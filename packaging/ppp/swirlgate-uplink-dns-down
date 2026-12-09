@@ -1,0 +1,6 @@
+#!/bin/sh
+# swirlgate: the link is down, its servers go with it. Installed as
+# /etc/ppp/ip-down.d/swirlgate-uplink-dns; the ip-up.d hook of the same name wrote the file.
+case "$PPP_IFACE" in
+    ppp-*) rm -f "/run/swirlgate/uplink-dns/$PPP_IFACE" ;;
+esac

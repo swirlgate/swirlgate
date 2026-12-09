@@ -1,0 +1,39 @@
+{# Step 3: the internet link. One port, one way to get an address. The password row belongs to its own form (the
+   `form=` attributes, no JavaScript): the password goes to the root helper on its own, the rest of the answer waits
+   on this page. Port names, the proto words (dhcp, pppoe, static) and example addresses stay. A port's note is
+   pages_welcome.py's English, translated here; the one naming another network stays English. #}
+<label>{% trans %}Port{% endtrans %}
+  <select name="port" required>
+    <option value="" disabled{% if not vals.port %} selected{% endif %}>{% trans %}— pick a port —{% endtrans %}</option>
+    {% for p in ports %}
+    <option value="{{ p.name }}"{% if p.name == vals.port %} selected{% endif %}{% if not p.free %} disabled{% endif %}>{{ p.name }}{% if p.note %} — {{ gettext(p.note) }}{% endif %}</option>
+    {% endfor %}
+  </select></label>
+<p class="help">{% trans %}The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>: the internet link cannot go there, or the setup would cut itself off. Move the management port onto the new network later, in the last steps.{% endtrans %}</p>
+
+<label>{% trans %}How it gets its address{% endtrans %}
+  <select name="proto" required>
+    <option value="" disabled{% if not vals.proto %} selected{% endif %}>{% trans %}— choose —{% endtrans %}</option>
+    {% for p in protos %}<option value="{{ p }}"{% if p == vals.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select></label>
+<p class="help">{% trans %}<code>dhcp</code> — your provider hands out an address. <code>pppoe</code> — DSL: the login and password your provider gave you. <code>static</code> — the address, gateway and DNS servers you were told to use.{% endtrans %}</p>
+
+<label>{% trans %}Address with prefix{% endtrans %}
+  <input name="address" value="{{ vals.address }}" placeholder="192.0.2.2/24"></label>
+<label>{% trans %}Gateway{% endtrans %}
+  <input name="gateway" value="{{ vals.gateway }}" placeholder="192.0.2.1"></label>
+<label>{% trans %}DNS servers{% endtrans %}
+  <input name="dns" value="{{ vals.dns }}" placeholder="192.0.2.1 192.0.2.53"></label>
+<p class="help">{% trans %}The three fields above are for a static link; leave them empty with dhcp or pppoe, which get their address from your provider.{% endtrans %}</p>
+
+<label>{% trans %}PPPoE login{% endtrans %}
+  <input name="username" value="{{ vals.username }}" placeholder="user@isp.example"></label>
+<label>{% trans %}PPPoE password{% endtrans %}
+  <input type="password" name="password" form="wz-pppoe-password" autocomplete="off"
+         placeholder="{% if password_set %}{% trans %}stored — type to replace it{% endtrans %}{% else %}{% trans %}not set — swirlgate cannot dial without it{% endtrans %}{% endif %}"></label>
+<button class="small" form="wz-pppoe-password">{% trans %}Store the PPPoE password{% endtrans %}</button>
+<input type="hidden" name="csrf" value="{{ csrf }}" form="wz-pppoe-password">
+{% for field in ("port", "proto", "address", "gateway", "dns", "username") %}
+<input type="hidden" name="{{ field }}" value="{{ vals[field] }}" form="wz-pppoe-password">
+{% endfor %}
+<p class="help">{% trans %}The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy, the audit log or a backup, and this page never shows it back. Press <em>Next</em> after storing it, to write the login itself.{% endtrans %}</p>

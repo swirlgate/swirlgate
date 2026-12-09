@@ -1,0 +1,435 @@
+{
+  "schema": 1,
+  "from": [
+    "dev/sizing/runs/i3-10100-0.0.43-2026-11-25T1757Z.json",
+    "dev/sizing/runs/i3-10100-0.0.43-2026-11-25T1807Z.json",
+    "dev/sizing/runs/i3-10100-0.0.43-2026-11-25T1821Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1340Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1346Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1401Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1416Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1424Z.json",
+    "dev/sizing/runs/n6005-0.0.43-2026-11-25T1518Z.json"
+  ],
+  "boxes": {
+    "i3-10100": {
+      "cpu": "Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz",
+      "cores": 8,
+      "mem_mib": 31770
+    },
+    "n6005": {
+      "cpu": "Intel(R) Pentium(R) Silver N6005 @ 2.00GHz",
+      "cores": 4,
+      "mem_mib": 15841
+    }
+  },
+  "scenarios": {
+    "nat": {
+      "i3-10100": {
+        "mbit": 934.0,
+        "direction": "up",
+        "busiest_core_pct": 7.5,
+        "avg_pct": 1.5,
+        "mem_used_mib": 806,
+        "rss_mib": {},
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 861.9,
+            "busiest_core_pct": 19.3,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 934.0,
+            "busiest_core_pct": 7.5,
+            "limited_by": "line"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 2337.8,
+        "direction": "down",
+        "busiest_core_pct": 12.7,
+        "avg_pct": 7.4,
+        "mem_used_mib": 773,
+        "rss_mib": {
+          "crowdsec": 202
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 2337.8,
+            "busiest_core_pct": 12.7,
+            "limited_by": "line"
+          },
+          "up": {
+            "mbit": 2337.8,
+            "busiest_core_pct": 12.8,
+            "limited_by": "line"
+          }
+        }
+      }
+    },
+    "cake": {
+      "i3-10100": {
+        "mbit": 761.6,
+        "direction": "up",
+        "busiest_core_pct": 10.8,
+        "avg_pct": 2.4,
+        "mem_used_mib": 899,
+        "rss_mib": {},
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 662.9,
+            "busiest_core_pct": 27.3,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 761.6,
+            "busiest_core_pct": 10.8,
+            "limited_by": "unknown"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 1902.5,
+        "direction": "down",
+        "busiest_core_pct": 33.4,
+        "avg_pct": 25.3,
+        "mem_used_mib": 817,
+        "rss_mib": {
+          "crowdsec": 202
+        },
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 1902.5,
+            "busiest_core_pct": 33.4,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 1902.2,
+            "busiest_core_pct": 33.9,
+            "limited_by": "unknown"
+          }
+        }
+      }
+    },
+    "pppoe": {
+      "i3-10100": {
+        "mbit": 929.1,
+        "direction": "up",
+        "busiest_core_pct": 14.2,
+        "avg_pct": 3.0,
+        "mem_used_mib": 1116,
+        "rss_mib": {},
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 884.5,
+            "busiest_core_pct": 20.7,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 929.1,
+            "busiest_core_pct": 14.2,
+            "limited_by": "line"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 2327.2,
+        "direction": "up",
+        "busiest_core_pct": 60.5,
+        "avg_pct": 22.8,
+        "mem_used_mib": 792,
+        "rss_mib": {
+          "crowdsec": 194
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "mbit_per_core": 3846.6,
+        "directions": {
+          "down": {
+            "mbit": 2326.0,
+            "busiest_core_pct": 75.2,
+            "limited_by": "line"
+          },
+          "up": {
+            "mbit": 2327.2,
+            "busiest_core_pct": 60.5,
+            "limited_by": "line"
+          }
+        }
+      }
+    },
+    "pppoe_cake": {
+      "i3-10100": {
+        "mbit": 757.3,
+        "direction": "up",
+        "busiest_core_pct": 16.8,
+        "avg_pct": 4.0,
+        "mem_used_mib": 1167,
+        "rss_mib": {},
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 665.1,
+            "busiest_core_pct": 29.8,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 757.3,
+            "busiest_core_pct": 16.8,
+            "limited_by": "unknown"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 1890.8,
+        "direction": "up",
+        "busiest_core_pct": 56.6,
+        "avg_pct": 27.3,
+        "mem_used_mib": 820,
+        "rss_mib": {
+          "crowdsec": 193
+        },
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "mbit_per_core": 3340.6,
+        "directions": {
+          "down": {
+            "mbit": 1832.7,
+            "busiest_core_pct": 93.2,
+            "limited_by": "box"
+          },
+          "up": {
+            "mbit": 1890.8,
+            "busiest_core_pct": 56.6,
+            "limited_by": "unknown"
+          }
+        }
+      }
+    },
+    "zeek_1": {
+      "i3-10100": {
+        "mbit": 933.9,
+        "direction": "up",
+        "busiest_core_pct": 10.0,
+        "avg_pct": 2.3,
+        "mem_used_mib": 1300,
+        "rss_mib": {
+          "zeek": 643
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 820.3,
+            "busiest_core_pct": 21.6,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 933.9,
+            "busiest_core_pct": 10.0,
+            "limited_by": "line"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 2342.2,
+        "direction": "down",
+        "busiest_core_pct": 40.2,
+        "avg_pct": 19.2,
+        "mem_used_mib": 1249,
+        "rss_mib": {
+          "crowdsec": 184,
+          "zeek": 641
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 2342.2,
+            "busiest_core_pct": 40.2,
+            "limited_by": "line"
+          },
+          "up": {
+            "mbit": 2337.5,
+            "busiest_core_pct": 28.4,
+            "limited_by": "line"
+          }
+        }
+      }
+    },
+    "suricata_ids": {
+      "i3-10100": {
+        "mbit": 934.2,
+        "direction": "up",
+        "busiest_core_pct": 20.5,
+        "avg_pct": 5.3,
+        "mem_used_mib": 1418,
+        "rss_mib": {
+          "Suricata-Main": 586
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "suricata_drop_pct": 0.0,
+        "directions": {
+          "down": {
+            "mbit": 838.6,
+            "busiest_core_pct": 29.9,
+            "limited_by": "unknown",
+            "suricata_drop_pct": 0.0
+          },
+          "up": {
+            "mbit": 934.2,
+            "busiest_core_pct": 20.5,
+            "limited_by": "line",
+            "suricata_drop_pct": 0.0
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 2343.5,
+        "direction": "down",
+        "busiest_core_pct": 68.8,
+        "avg_pct": 46.3,
+        "mem_used_mib": 1443,
+        "rss_mib": {
+          "crowdsec": 174
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "suricata_drop_pct": 0.01,
+        "mbit_per_core": 3406.2,
+        "directions": {
+          "down": {
+            "mbit": 2343.5,
+            "busiest_core_pct": 68.8,
+            "limited_by": "line",
+            "suricata_drop_pct": 0.01
+          },
+          "up": {
+            "mbit": 2335.7,
+            "busiest_core_pct": 93.3,
+            "limited_by": "box",
+            "suricata_drop_pct": 15.02
+          }
+        }
+      }
+    },
+    "suricata_ips": {
+      "i3-10100": {
+        "mbit": 934.3,
+        "direction": "up",
+        "busiest_core_pct": 39.5,
+        "avg_pct": 22.8,
+        "mem_used_mib": 1690,
+        "rss_mib": {
+          "Suricata-Main": 610
+        },
+        "limited_by": "line",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 797.4,
+            "busiest_core_pct": 42.3,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 934.3,
+            "busiest_core_pct": 39.5,
+            "limited_by": "line"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 1596.4,
+        "direction": "down",
+        "busiest_core_pct": 75.6,
+        "avg_pct": 71.5,
+        "mem_used_mib": 1305,
+        "rss_mib": {
+          "crowdsec": 169
+        },
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "mbit_per_core": 2111.6,
+        "directions": {
+          "down": {
+            "mbit": 1596.4,
+            "busiest_core_pct": 75.6,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 1342.7,
+            "busiest_core_pct": 79.2,
+            "limited_by": "unknown"
+          }
+        }
+      }
+    },
+    "all": {
+      "i3-10100": {
+        "mbit": 757.4,
+        "direction": "up",
+        "busiest_core_pct": 45.8,
+        "avg_pct": 29.0,
+        "mem_used_mib": 2190,
+        "rss_mib": {
+          "Suricata-Main": 592,
+          "zeek": 643
+        },
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "directions": {
+          "down": {
+            "mbit": 611.4,
+            "busiest_core_pct": 61.8,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 757.4,
+            "busiest_core_pct": 45.8,
+            "limited_by": "unknown"
+          }
+        }
+      },
+      "n6005": {
+        "mbit": 1003.8,
+        "direction": "down",
+        "busiest_core_pct": 73.2,
+        "avg_pct": 67.4,
+        "mem_used_mib": 1782,
+        "rss_mib": {
+          "Suricata-Main": 589,
+          "zeek": 643,
+          "crowdsec": 162
+        },
+        "limited_by": "unknown",
+        "swirlgate": "0.0.43",
+        "mbit_per_core": 1371.3,
+        "directions": {
+          "down": {
+            "mbit": 1003.8,
+            "busiest_core_pct": 73.2,
+            "limited_by": "unknown"
+          },
+          "up": {
+            "mbit": 855.7,
+            "busiest_core_pct": 78.2,
+            "limited_by": "unknown"
+          }
+        }
+      }
+    }
+  }
+}

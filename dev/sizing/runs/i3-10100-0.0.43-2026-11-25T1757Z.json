@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "99a4141",
+  "started": "2026-11-25T17:57:44Z",
+  "box": {
+    "name": "i3-10100",
+    "cpu": "Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz",
+    "cores": 8,
+    "mem_mib": 31770,
+    "wan_port": "nic0",
+    "lan_port": "nic1",
+    "link_mbit": 1000
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "nat",
+      "desc": "plain NAT, static WAN",
+      "error": "Command '['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '<generator>', 'iperf3 -c 10.99.0.1 -B 10.98.0.100 -P 4 -t 30 -J']' timed out after 90 seconds",
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 842.9,
+          "retransmits": 9262,
+          "cpu": {
+            "busiest_core_pct": 17.8,
+            "avg_pct": 4.0,
+            "softirq_pct": 4.0,
+            "per_core_pct": [
+              16.2,
+              0.1,
+              0.1,
+              0.1,
+              0.0,
+              15.8,
+              0.0,
+              0.0
+            ]
+          },
+          "mem_used_mib": 1160,
+          "conntrack": 50,
+          "rss_mib": {}
+        }
+      ]
+    },
+    {
+      "id": "cake",
+      "desc": "NAT + cake on a static WAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 662.9,
+          "retransmits": 10429,
+          "cpu": {
+            "busiest_core_pct": 27.3,
+            "avg_pct": 5.5,
+            "softirq_pct": 5.4,
+            "per_core_pct": [
+              27.3,
+              0.0,
+              0.0,
+              0.2,
+              0.1,
+              16.4,
+              0.0,
+              0.0
+            ]
+          },
+          "mem_used_mib": 1314,
+          "conntrack": 35,
+          "rss_mib": {}
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 761.6,
+          "retransmits": 291,
+          "cpu": {
+            "busiest_core_pct": 10.8,
+            "avg_pct": 2.4,
+            "softirq_pct": 2.4,
+            "per_core_pct": [
+              8.9,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              10.5,
+              0.0,
+              0.1
+            ]
+          },
+          "mem_used_mib": 899,
+          "conntrack": 45,
+          "rss_mib": {}
+        }
+      ]
+    },
+    {
+      "id": "pppoe",
+      "desc": "NAT over PPPoE",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 884.5,
+          "retransmits": 7521,
+          "cpu": {
+            "busiest_core_pct": 20.7,
+            "avg_pct": 4.6,
+            "softirq_pct": 4.5,
+            "per_core_pct": [
+              19.9,
+              0.1,
+              0.1,
+              0.0,
+              0.0,
+              16.8,
+              0.1,
+              0.2
+            ]
+          },
+          "mem_used_mib": 1168,
+          "conntrack": 42,
+          "rss_mib": {},
+          "server_cpu": {
+            "busiest_core_pct": 19.9,
+            "avg_pct": 1.8,
+            "softirq_pct": 1.6,
+            "per_core_pct": [
+              0.4,
+              0.1,
+              0.6,
+              0.2,
+              0.2,
+              0.1,
+              19.9,
+              0.0,
+              0.5,
+              0.0,
+              0.0,
+              0.1
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 929.1,
+          "retransmits": 239,
+          "cpu": {
+            "busiest_core_pct": 14.2,
+            "avg_pct": 3.0,
+            "softirq_pct": 3.0,
+            "per_core_pct": [
+              9.9,
+              0.0,
+              0.1,
+              0.0,
+              0.0,
+              14.0,
+              0.2,
+              0.1
+            ]
+          },
+          "mem_used_mib": 1116,
+          "conntrack": 40,
+          "rss_mib": {},
+          "server_cpu": {
+            "busiest_core_pct": 3.8,
+            "avg_pct": 0.8,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              0.2,
+              0.3,
+              0.8,
+              0.4,
+              0.2,
+              0.1,
+              3.5,
+              0.7,
+              1.7,
+              1.0,
+              0.2,
+              0.1
+            ]
+          }
+        }
+      ],
+      "link_mbit": 1000
+    },
+    {
+      "id": "pppoe_cake",
+      "desc": "NAT over PPPoE + cake (a home fibre line's shape)",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 665.1,
+          "retransmits": 10226,
+          "cpu": {
+            "busiest_core_pct": 29.8,
+            "avg_pct": 6.0,
+            "softirq_pct": 5.9,
+            "per_core_pct": [
+              29.7,
+              0.0,
+              0.1,
+              0.0,
+              0.0,
+              18.1,
+              0.0,
+              0.0
+            ]
+          },
+          "mem_used_mib": 1452,
+          "conntrack": 79,
+          "rss_mib": {},
+          "server_cpu": {
+            "busiest_core_pct": 22.8,
+            "avg_pct": 2.0,
+            "softirq_pct": 1.8,
+            "per_core_pct": [
+              0.1,
+              0.2,
+              0.5,
+              0.2,
+              0.1,
+              0.0,
+              22.8,
+              0.1,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 757.3,
+          "retransmits": 312,
+          "cpu": {
+            "busiest_core_pct": 16.8,
+            "avg_pct": 4.0,
+            "softirq_pct": 3.9,
+            "per_core_pct": [
+              15.9,
+              0.1,
+              0.1,
+              0.1,
+              0.0,
+              15.7,
+              0.1,
+              0.0
+            ]
+          },
+          "mem_used_mib": 1167,
+          "conntrack": 81,
+          "rss_mib": {},
+          "server_cpu": {
+            "busiest_core_pct": 6.2,
+            "avg_pct": 1.2,
+            "softirq_pct": 0.2,
+            "per_core_pct": [
+              0.2,
+              0.5,
+              1.4,
+              0.6,
+              0.1,
+              0.1,
+              6.1,
+              1.3,
+              2.4,
+              1.6,
+              0.3,
+              0.1
+            ]
+          }
+        }
+      ],
+      "link_mbit": 1000
+    },
+    {
+      "id": "suricata_ids",
+      "desc": "NAT + Suricata ids, ET Open, watching the LAN",
+      "error": "<dut>: sudo\u2026 exited 2: suricata refused its config (is the add-on installed?):\nInfo: conf-yaml-loader: Configuration node 'af-packet' redefined.\nInfo: conf-yaml-loader: Configuration node 'default-rule-path' redefined.\nInfo: conf-yaml-loader: Configuration node 'rule-files' redefined.\nInfo: conf-yaml-loader: Configuration",
+      "results": []
+    },
+    {
+      "id": "suricata_ips",
+      "desc": "NAT + Suricata inline (NFQUEUE), ET Open",
+      "error": "<dut>: sudo\u2026 exited 2: suricata refused its config (is the add-on installed?):\nInfo: conf-yaml-loader: Configuration node 'nfq' redefined.\nInfo: conf-yaml-loader: Configuration node 'default-rule-path' redefined.\nInfo: conf-yaml-loader: Configuration node 'rule-files' redefined.\nInfo: conf-yaml-loader: Configuration node ",
+      "results": []
+    },
+    {
+      "id": "zeek_1",
+      "desc": "NAT + Zeek, one worker",
+      "error": "Command '['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '<generator>', 'iperf3 -c 10.99.0.1 -B 10.98.0.100 -P 4 -t 30 -J']' timed out after 90 seconds",
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 833.5,
+          "retransmits": 9556,
+          "cpu": {
+            "busiest_core_pct": 21.6,
+            "avg_pct": 6.0,
+            "softirq_pct": 4.6,
+            "per_core_pct": [
+              21.1,
+              7.9,
+              0.2,
+              0.1,
+              1.3,
+              16.5,
+              0.1,
+              0.5
+            ]
+          },
+          "mem_used_mib": 1688,
+          "conntrack": 71,
+          "rss_mib": {
+            "zeek": 642
+          }
+        }
+      ]
+    },
+    {
+      "id": "all",
+      "desc": "PPPoE + cake + Suricata inline + Zeek",
+      "error": "<dut>: sudo\u2026 exited 2: suricata refused its config (is the add-on installed?):\nInfo: conf-yaml-loader: Configuration node 'nfq' redefined.\nInfo: conf-yaml-loader: Configuration node 'default-rule-path' redefined.\nInfo: conf-yaml-loader: Configuration node 'rule-files' redefined.\nInfo: conf-yaml-loader: Configuration node ",
+      "results": [],
+      "link_mbit": 1000
+    }
+  ]
+}

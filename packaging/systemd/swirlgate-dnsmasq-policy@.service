@@ -1,0 +1,13 @@
+# One more dnsmasq for a [[dns.policy]] — DNS only, on its own port (nft redirects the policy's
+# networks there). DHCP stays with swirlgate-dnsmasq.service.
+[Unit]
+Description=swirlgate: DNS for policy %i
+After=network.target swirlgate-render.service swirlgate-dnsmasq.service
+ConditionPathExists=/run/swirlgate/dnsmasq-policy-%i.conf
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/install -d -m 755 /var/lib/swirlgate/dns-policy.d/%i
+ExecStartPre=/usr/sbin/dnsmasq --test --conf-file=/run/swirlgate/dnsmasq-policy-%i.conf
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/run/swirlgate/dnsmasq-policy-%i.conf --user=dnsmasq --pid-file
+Restart=on-failure

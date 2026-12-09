@@ -1,0 +1,140 @@
+"""The Adblock page: the DNS blocklist feeds, their build status, and the never-block list.
+
+The list itself is built by the daily `swirlgate-blocklist.service` (and by Apply, from the caches);
+this page only edits the config and can start the job through `priv("blocklist-update")`.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse
+
+from swirlgate import audit, blocklist, users
+from swirlgate.config import Config, DnsPolicy, Feed
+from swirlgate.web.pages import FormError, editor
+
+
+def _list(text: str) -> list[str]:
+    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+
+
+def register(app: FastAPI) -> None:
+    h = app.state.helpers
+    stage = app.state.staging
+    current, admin, get_conn, check_origin, page = h["current"], h["admin"], h["get_conn"], h["check_origin"], h["page"]
+    check_csrf, back = h["check_csrf"], h["back"]
+    edit = editor(app)
+
+    def adblock_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None):
+        cfg, _ = stage.load()
+        return page(request, "adblock.html", session, status_code, dns=cfg.dns, networks=cfg.networks, dhcp=cfg.dhcp,
+                    bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error)
+
+    def fail(request, session):
+        return lambda e: adblock_page(request, session, 400, e)
+
+    @app.get("/adblock", response_class=HTMLResponse)
+    def adblock_view(request: Request, session: users.Session = Depends(current)):
+        return adblock_page(request, session)
+
+    @app.post("/adblock/allow", dependencies=[Depends(check_origin)])
+    def allow_save(request: Request, csrf: str = Form(""), allow: str | None = Form(None),
+                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            if allow is not None:
+                cfg.dns.allow = [d.lower() for d in _list(allow)]
+        return edit(request, session, conn, csrf, "dns.allow", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/feeds/add", dependencies=[Depends(check_origin)])
+    def feeds_add(request: Request, csrf: str = Form(""), name: str = Form(""), url: str = Form(""),
+                  preset: str = Form(""), session: users.Session = Depends(admin),
+                  conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            n, u = name.strip().lower(), url.strip()
+            if preset:
+                if preset not in blocklist.PRESETS:
+                    raise FormError(f"unknown preset '{preset}'")
+                if u:
+                    raise FormError("pick a preset or give a URL, not both")
+                u = blocklist.PRESETS[preset][1]
+                n = n or preset
+            if not u:
+                raise FormError("give a URL or pick a preset")
+            if any(f.name == n for f in cfg.dns.feed):
+                raise FormError(f"a feed named '{n}' already exists")
+            cfg.dns.feed.append(Feed(name=n, url=u))
+        return edit(request, session, conn, csrf, "dns.feed.add", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/feeds/{name}/delete", dependencies=[Depends(check_origin)])
+    def feeds_delete(request: Request, name: str, csrf: str = Form(""),
+                     session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            before = len(cfg.dns.feed)
+            cfg.dns.feed = [f for f in cfg.dns.feed if f.name != name]
+            if len(cfg.dns.feed) == before:
+                raise FormError(f"no feed named '{name}'")
+        return edit(request, session, conn, csrf, "dns.feed.delete", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/feeds/{name}/toggle", dependencies=[Depends(check_origin)])
+    def feeds_toggle(request: Request, name: str, csrf: str = Form(""),
+                     session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            for f in cfg.dns.feed:
+                if f.name == name:
+                    f.enabled = not f.enabled
+                    return
+            raise FormError(f"no feed named '{name}'")
+        return edit(request, session, conn, csrf, "dns.feed.toggle", fn, "/adblock", fail(request, session))
+
+    # DNS policies (a stricter list for some networks)
+
+    @app.post("/adblock/policy/add", dependencies=[Depends(check_origin)])
+    def policy_add(request: Request, csrf: str = Form(""), name: str = Form(""), networks: list[str] = Form([]),
+                   feeds: list[str] = Form([]), session: users.Session = Depends(admin),
+                   conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            n = name.strip()
+            if any(p.name == n for p in cfg.dns.policy):
+                raise FormError(f"a policy named '{n}' already exists")
+            if not networks:
+                raise FormError("tick at least one network")
+            cfg.dns.policy.append(DnsPolicy(name=n, networks=list(networks), feeds=list(feeds)))
+        return edit(request, session, conn, csrf, "dns.policy.add", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/policy/{name}/edit", dependencies=[Depends(check_origin)])
+    def policy_edit(request: Request, name: str, csrf: str = Form(""), networks: list[str] = Form([]),
+                    feeds: list[str] = Form([]), session: users.Session = Depends(admin),
+                    conn: sqlite3.Connection = Depends(get_conn)):
+        """A policy's networks and feeds, changed in place (new feeds could only
+        reach a policy by deleting it and adding it again). The name stays: it names the instance."""
+        def fn(cfg: Config):
+            pol = next((p for p in cfg.dns.policy if p.name == name), None)
+            if pol is None:
+                raise FormError(f"no policy named '{name}'")
+            if not networks:
+                raise FormError("tick at least one network")
+            pol.networks, pol.feeds = list(networks), list(feeds)
+        return edit(request, session, conn, csrf, "dns.policy.edit", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/policy/{name}/delete", dependencies=[Depends(check_origin)])
+    def policy_delete(request: Request, name: str, csrf: str = Form(""),
+                      session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            before = len(cfg.dns.policy)
+            cfg.dns.policy = [p for p in cfg.dns.policy if p.name != name]
+            if len(cfg.dns.policy) == before:
+                raise FormError(f"no policy named '{name}'")
+        return edit(request, session, conn, csrf, "dns.policy.delete", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/update", dependencies=[Depends(check_origin)])
+    def blocklist_update(request: Request, csrf: str = Form(""),
+                         session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        check_csrf(session, csrf)
+        code, out = stage.priv("blocklist-update")
+        audit.record(conn, session.user.username, "blocklist.update",
+                     "ok" if not code else f"failed: {out.get('error', '?')}"[:500])
+        if code:
+            return adblock_page(request, session, 400, out.get("error", "the update failed"))
+        return back("/adblock")

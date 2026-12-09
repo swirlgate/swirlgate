@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{# Stays as it is: lease times (12h), address and MAC examples, pool numbers and network names. #}
+{% block title %}{% trans %}DHCP · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}DHCP{% endtrans %}</h1>
+<p class="muted">{% trans %}swirlgate hands out addresses on the networks below; those devices use it as their DNS server. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<h2>{% trans %}Per network{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Hands out{% endtrans %}</th><th>{% trans %}Settings{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.net.name }}</td>
+    <td>{{ r.net.address }}</td>
+    <td>{% if r.enabled %}{{ r.first }} – {{ r.last }} ({{ r.dhcp.lease }}){% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
+    <td>
+      {% if me.is_admin %}
+      <form method="post" action="/dhcp/net/{{ r.net.name }}" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="check"><input type="checkbox" name="enabled"{% if r.enabled %} checked{% endif %}> {% trans %}on{% endtrans %}</label>
+        <input name="start" value="{{ r.dhcp.start }}" size="4" inputmode="numeric" title="{% trans %}first address (host number, e.g. 100){% endtrans %}">
+        –
+        <input name="end" value="{{ r.dhcp.start + r.dhcp.limit - 1 }}" size="4" inputmode="numeric" title="{% trans %}last address (host number, e.g. 250){% endtrans %}">
+        <input name="lease" value="{{ r.dhcp.lease }}" size="5" title="{% trans %}lease time, e.g. 12h{% endtrans %}">
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form>
+      {% else %}{% trans start=r.dhcp.start, end=r.dhcp.start + r.dhcp.limit - 1 %}.{{ start }} – .{{ end }}{% endtrans %}{% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}No network with a static address.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>{% trans %}Static leases{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for x in hosts %}
+  <tr><td>{{ x.name }}</td><td><code>{{ x.mac }}</code></td><td>{{ x.ip }}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/dhcp/hosts/{{ x.name }}/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}None.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/dhcp/hosts/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="{% trans %}name{% endtrans %}" required>
+  <input name="mac" placeholder="aa:bb:cc:dd:ee:ff" required>
+  <input name="ip" placeholder="192.168.10.10" required>
+  <button class="small">{% trans %}Add{% endtrans %}</button>
+</form>
+{% endif %}
+
+<h2>{% trans %}Current leases{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Hostname{% endtrans %}</th><th>{% trans %}Expires{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for l in leases %}
+  <tr><td>{{ l.network or "—" }}</td><td>{{ l.ip }}</td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td>
+    {% if me.is_admin %}<td>
+      {% if l.mac in quarantined %}<span class="error">{% trans %}quarantined{% endtrans %}</span>{% else %}
+      <form method="post" action="/firewall/quarantine/add">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="mac" value="{{ l.mac }}">
+        <input type="hidden" name="name" value="{{ l.hostname or '' }}">
+        <input type="hidden" name="back" value="/dhcp">
+        <button class="small danger">{% trans %}Quarantine{% endtrans %}</button>
+      </form>
+      <form method="post" action="/firewall/actions/add">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="kind" value="isolate_device">
+        <input type="hidden" name="target" value="{{ l.mac }}">
+        <input type="hidden" name="minutes" value="30">
+        <input type="hidden" name="reason" value="from the DHCP page">
+        <input type="hidden" name="back" value="/dhcp">
+        <button class="small">{% trans %}Isolate 30 min{% endtrans %}</button>
+      </form>{% endif %}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="6" class="muted">{% trans %}No leases.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,36 @@
+# Copy to rig.toml (git-ignored) and fill in. See README.md.
+
+[dut]
+name = "n6005"                       # the box's name in the run and coefficients files
+ssh = "swirlgateadmin@dut.lan"       # over its management port; passwordless sudo
+wan_port = "lan2"                    # swirlgate port names, as in [[port]]
+lan_port = "lan3"
+link_mbit = 2500                     # the slower of the two ports' line rates
+
+[wan]                                # the DUT's WAN: its own subnet, not the management LAN
+address = "10.99.0.2/24"
+sink = "10.99.0.1"                   # the sink's address on that subnet
+
+[lan]
+address = "10.98.0.1/24"             # the DUT's LAN; the generator takes a DHCP lease (or is static)
+generator = "10.98.0.100"            # the generator's address on it (for iperf3 -B)
+
+[generator]
+ssh = "user@notebook"                # iperf3 installed
+label = "notebook, USB 2.5G"
+
+[sink]
+ssh = "user@sink.lan"                # iperf3 installed
+label = "desktop, onboard 2.5G"
+
+[pppoe]                              # a pppoe-server on the WAN side
+username = "bench"
+server = "10.97.0.1"                 # pppoe-server's own address: iperf3's target over PPPoE
+ssh = "user@pppoe-host"             # the pppoe-server's host (iperf3 -s runs there too)
+password_file = "~/.config/swirlgate/sizing-pppoe.pw"   # never in the repo
+link_mbit = 1000                     # the pppoe-server host's line: the PPPoE scenarios' ceiling
+
+[test]
+streams = 4
+seconds = 30
+sqm_mbit = 2300                      # cake's rate in the cake scenarios: just under link_mbit

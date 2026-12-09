@@ -1,0 +1,44 @@
+# One read-only console request, as root but sandboxed. These verbs
+# parse what an attacker on the wire can shape — Suricata's eve.json, Zeek's logs, dnsmasq's query
+# log, CrowdSec's decisions — and the Status page asks every 10 s. They need root to read root's and
+# the add-ons' files, to list nftables and WireGuard (CAP_NET_ADMIN) and btrfs (ioctl), so the user
+# stays root; what goes is the ability to change the box: the filesystem is read-only but for the
+# few state directories the readers themselves keep (the CrowdSec CAPI cache and the Suricata severe-alert index under /run/swirlgate,
+# chronyc's reply socket, zeekctl's spool, apt's package cache, CrowdSec's database for cscli), no privilege gain, no
+# kernel tunables, modules, logs or clock. The network stays: doh-status asks a real query.
+[Unit]
+Description=swirlgate: read-only root helper request
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv serve-ro
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# These are the quiet verbs; only refusals and failures reach the journal
+LogLevelMax=notice
+# the longest read-only verb (120 s, swirlgate/verbs.py) plus a margin
+TimeoutStartSec=200
+
+ProtectSystem=strict
+# snapshots-status mounts the btrfs top level read-only at /run/swirlgate-btrfs-top (outside
+# /run/swirlgate, which an apply sweeps); a tmpfs there, private to this request, gives it a mount point under the
+# read-only /run, and its mount never shows outside this request
+TemporaryFileSystem=/run/swirlgate-btrfs-top
+# /run/chrony: chronyc binds its reply socket beside chronyd's (ntp-status), else falls back to UDP
+ReadWritePaths=-/run/swirlgate -/run/chrony -/opt/zeek/spool -/var/cache/apt -/var/lib/crowdsec/data
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native

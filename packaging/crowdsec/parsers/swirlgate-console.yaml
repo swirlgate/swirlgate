@@ -1,0 +1,22 @@
+# swirlgate web console: failed and throttled logins (swirlgate/web/app.py log_login).
+# Lines reach CrowdSec through the journal acquisition _SYSTEMD_UNIT=swirlgate-web.service, which only
+# the console's own unit can write under; the program name is the unit's SyslogIdentifier.
+# Installed into /etc/crowdsec/parsers/s01-parse/ by /usr/lib/swirlgate/crowdsec-setup.
+onsuccess: next_stage
+name: swirlgate/console-logs
+description: "Parse failed and throttled logins of the swirlgate web console"
+filter: "evt.Parsed.program == 'swirlgate-web'"
+pattern_syntax:
+  SWIRLGATE_USER: '[A-Za-z0-9._-]{1,64}'
+grok:
+  pattern: '^login %{WORD:outcome} src=%{IP:source_ip}(?: user=%{SWIRLGATE_USER:user})?$'
+  apply_on: message
+statics:
+  - meta: log_type
+    value: swirlgate_console_auth
+  - meta: service
+    value: swirlgate-console
+  - meta: source_ip
+    expression: evt.Parsed.source_ip
+  - meta: target_user
+    expression: evt.Parsed.user

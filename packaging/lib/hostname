@@ -1,0 +1,25 @@
+#!/bin/sh
+# Make /etc/hostname (rendered by swirlgate from [system] hostname) the live host name: the
+# kernel's, and Debian's 127.0.1.1 line in /etc/hosts, which keeps any domain part
+# (`127.0.1.1 old.lan old` → `127.0.1.1 new.lan new`). Run by apply when /etc/hostname changed.
+set -eu
+ROOT=${SWIRLGATE_ROOT:-}
+name=$(tr -d ' \t\r\n' < "$ROOT/etc/hostname")
+case "$name" in ''|*[!a-z0-9-]*) echo "hostname: refusing '$name'" >&2; exit 1 ;; esac
+[ -z "$ROOT" ] && hostname "$name"
+hosts="$ROOT/etc/hosts"
+[ -f "$hosts" ] || : > "$hosts"
+tmp="$hosts.swirlgate-tmp"
+awk -v n="$name" '
+    $1 == "127.0.1.1" {
+        if (done) next
+        dom = ""
+        if (NF >= 2 && index($2, ".") > 0) dom = substr($2, index($2, "."))
+        if (dom != "") print "127.0.1.1\t" n dom "\t" n; else print "127.0.1.1\t" n
+        done = 1; next
+    }
+    { print }
+    END { if (!done) print "127.0.1.1\t" n }
+' "$hosts" > "$tmp"
+chmod 644 "$tmp"
+mv "$tmp" "$hosts"

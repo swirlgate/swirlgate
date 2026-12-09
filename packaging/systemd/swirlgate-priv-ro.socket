@@ -1,0 +1,17 @@
+# The console's way to root for read-only verbs (swirlgate/privsock.py, swirlgate/verbs.py `read_only`):
+# status pages, logs, counters. Each connection starts one sandboxed swirlgate-priv-ro@.service.
+# Same ownership and checks as swirlgate-priv.socket; the full helper refuses these verbs.
+[Unit]
+Description=swirlgate: read-only root helper socket for the console
+
+[Socket]
+ListenStream=/run/swirlgate-priv-ro.sock
+SocketUser=root
+SocketGroup=swirlgate
+SocketMode=0660
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=16
+
+[Install]
+WantedBy=sockets.target

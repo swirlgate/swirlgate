@@ -1,0 +1,15 @@
+[Unit]
+Description=swirlgate: Suricata's, Zeek's and CrowdSec's counters for the Status page (swirlgate/addon_summary.py)
+# only when one of them is there: | makes the conditions an OR (CrowdSec: its CLI; the run itself
+# asks cscli only while [crowdsec] is in the running config)
+ConditionPathExists=|/var/log/suricata/eve.json
+ConditionPathExists=|/opt/zeek/logs/current
+ConditionPathExists=|/usr/bin/cscli
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv addon-summary
+Nice=10
+IOSchedulingClass=idle
+# systemd's own Starting/Finished lines about the unit too (a pair a minute)
+LogLevelMax=notice

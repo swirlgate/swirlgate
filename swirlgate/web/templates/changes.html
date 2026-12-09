@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Changes{% endtrans %} · swirlgate{% endblock %}
+{% block main %}
+<h1>{% trans %}Changes{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if pending %}<p>{% trans %}A change is waiting for confirmation: <a href="/changes/pending">confirm or roll back</a>.{% endtrans %}</p>{% endif %}
+{% if errors %}
+<h2>{% trans %}Problems{% endtrans %}</h2>
+<ul class="error">{% for e in errors %}<li><code>{{ e.path }}</code>: {{ e.message }}</li>{% endfor %}</ul>
+{% endif %}
+{% if diff %}
+{% include "changes_diff.html" %}
+{% if me.is_admin %}
+<p class="muted">{% trans %}Apply installs the change and starts a countdown. Confirm it from the next page before the countdown ends, or the box puts the previous config back by itself — so a change that cuts you off undoes itself.{% endtrans %}</p>
+<div class="actions">
+<form method="post" action="/changes/apply" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button{% if errors or pending %} disabled{% endif %}>{% trans %}Apply{% endtrans %}</button>
+</form>
+<form method="post" action="/changes/discard" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="danger">{% trans %}Discard{% endtrans %}</button>
+</form>
+</div>
+{% endif %}
+{% else %}
+<p class="muted">{% trans %}No unapplied changes. The running config and the staged one are the same.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

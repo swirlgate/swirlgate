@@ -1,0 +1,187 @@
+# A first shape for a box you are setting up: an uplink on lan1, three segments behind it.
+# Copy it to /etc/swirlgate/swirlgate.toml, put this box's own NIC addresses in the [[port]] sections
+# (`swirlgate ports` prints them), and change the addresses to your own plan.
+#
+# The console writes this same file itself, so comments do not survive a change made there: keep
+# this copy as your note.
+
+[system]
+hostname = "swirlgate"
+
+# --- ports ------------------------------------------------------------------
+# Every NIC, pinned by MAC, so lan1 is the same socket after every boot. Ports you name but put
+# in no network are taken down: an unplanned cable must not silently become a network.
+#
+# A port can answer on the wire with another MAC (MAC clone): `mac` stays the NIC's own permanent
+# address — it is how swirlgate finds the port, and it does not change when the address does — and
+# `clone_mac` is the MAC the wire sees. Some ISPs only talk to the router whose MAC they registered
+# (the old one's): put that MAC in clone_mac on the uplink port. Absent: the NIC's own.
+# The Ports page has the same field ("MAC on the wire"). A clone must be a unicast address, not all
+# zeros, and not another port's MAC: two ports answering to one MAC break switches. The .link file
+# pins it from boot; the port's networkd unit carries it, so Apply changes a running box without a
+# reboot.
+
+[[port]]
+name = "lan1"
+mac = "02:00:00:00:00:01"      # the uplink: your ISP's box, or the wall socket
+# clone_mac = "02:00:00:00:aa:01"   # only if your ISP knows another router's MAC
+
+[[port]]
+name = "lan2"
+mac = "02:00:00:00:00:02"
+
+[[port]]
+name = "lan3"
+mac = "02:00:00:00:00:03"
+
+[[port]]
+name = "lan4"
+mac = "02:00:00:00:00:04"
+
+# --- zones ------------------------------------------------------------------
+# A zone is a policy: what may enter the box, leave it, and be forwarded through it. The three
+# segments get a zone each, so one segment never reaches another by accident.
+
+[[zone]]
+name = "wan"
+input = "drop"                 # nothing from the uplink reaches this box
+forward = "drop"
+masquerade = true              # the segments leave with this box's uplink address
+
+[[zone]]
+name = "lan"                   # your own devices
+input = "accept"               # they may reach the console and SSH
+forward = "reject"             # but only where a forwarding or a rule below allows it
+
+[[zone]]
+name = "guest"                 # visitors: the internet, nothing else
+input = "reject"
+force_dns = true               # plain DNS from here comes to swirlgate whatever the device asks for
+
+[[zone]]
+name = "iot"                   # printers, cameras, bulbs
+input = "reject"
+force_dns = true
+
+# --- networks ---------------------------------------------------------------
+# One segment per network. A network with more than one port is bridged (one switch, one address).
+
+[[network]]
+name = "wan"
+ports = ["lan1"]
+proto = "dhcp"                 # the ISP's box hands out the address and the default route
+zone = "wan"
+
+# If your ISP asks for a login instead (PPPoE): replace the [[network]] above with this one. The
+# address and the default route come from the ISP, so there is no address line; the password is not
+# in this file, it goes in once with `swirlgate pppoe-password`.
+#
+# [[network]]
+# name = "wan"
+# ports = ["lan1"]
+# proto = "pppoe"
+# username = "you@your.isp"
+# mtu = 1492                 # optional; 1492 is the default
+# zone = "wan"
+
+[[network]]
+name = "lan"
+ports = ["lan2"]
+address = "192.168.10.1/24"    # this box is .1 of every segment: the gateway and the resolver
+zone = "lan"
+
+[[network]]
+name = "guest"
+ports = ["lan3"]
+address = "192.168.20.1/24"
+zone = "guest"
+
+[[network]]
+name = "iot"
+ports = ["lan4"]
+address = "192.168.30.1/24"
+zone = "iot"
+
+# --- forwardings ------------------------------------------------------------
+# All three segments may reach the internet, and that is all guest gets: it never reaches your
+# devices. lan may reach iot (a camera you open in a browser); iot answers but starts nothing
+# back into lan.
+
+[[forwarding]]
+src = "lan"
+dest = "wan"
+
+[[forwarding]]
+src = "guest"
+dest = "wan"
+
+[[forwarding]]
+src = "iot"
+dest = "wan"
+
+[[forwarding]]
+src = "lan"
+dest = "iot"
+
+# --- rules ------------------------------------------------------------------
+# With a zone's input set to reject, the segment's own DHCP and DNS traffic must be let in by
+# name. (lan needs no such rule: its input is accept.)
+
+[[rule]]
+name = "guest-dhcp-dns"
+src = "guest"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+[[rule]]
+name = "iot-dhcp-dns"
+src = "iot"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+# --- one port forward, uncommented when you need one ------------------------
+# dest_ip must be inside one of the networks above.
+
+# [[redirect]]
+# name = "camera-https"
+# proto = "tcp"
+# src_dport = "8443"
+# dest_ip = "192.168.30.50"
+# dest_port = "443"            # optional: the same as src_dport when it is left out
+
+# --- DNS --------------------------------------------------------------------
+# A documentation address here: put your own resolver in it (your ISP's, or any public one).
+# nxdomain: names swirlgate answers "no such name" for, itself, along with everything below them.
+# resolver.arpa is the one worth having — see docs/guides/dns.md.
+
+[dns]
+upstream = ["192.0.2.53"]
+# nxdomain = ["resolver.arpa"]
+
+# --- DHCP -------------------------------------------------------------------
+# start and limit count addresses inside the segment; lease is "12h", "30m", "1d", "infinite".
+
+[dhcp.lan]
+start = 100
+limit = 50
+lease = "12h"
+
+[dhcp.guest]
+start = 100
+limit = 100
+lease = "2h"
+
+[dhcp.iot]
+start = 100
+limit = 100
+lease = "12h"
+
+# --- not in this example, because they are not every box's shape ------------
+# [[wireguard]] and [[wireguard_peer]]: a VPN, with [[route]] lines for what it should reach.
+# [[dns.doh]]: DNS-over-HTTPS upstreams instead of plain ones.
+# [[dns_record]]: names this box answers itself, never asking upstream.
+# [sqm]: cake on the uplink, shaped to your line's real speed.
+# [netflow]: flow export to a flow collector.
+# [journal_export]: every log line swirlgate writes, pushed to a log collector.

@@ -1,0 +1,12 @@
+# Writes the console address, certificate fingerprint and setup code above the login prompt.
+[Unit]
+Description=swirlgate: console address on the login screen
+After=swirlgate-web.service systemd-networkd.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/swirlgate/issue
+
+[Install]
+WantedBy=multi-user.target

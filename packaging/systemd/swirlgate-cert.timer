@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlgate: the console's certificate, daily (certbot only renews what is due)
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,4 @@
+# Zeek, one worker on the LAN.
+[zeek]
+enabled = true
+networks = ["lan"]

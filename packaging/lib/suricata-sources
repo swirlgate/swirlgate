@@ -1,0 +1,86 @@
+#!/bin/sh
+# swirlgate-suricata-sources: make the rule sources suricata-update has enabled equal the ones
+# [suricata] sources names (docs/guides/suricata.md "Sources"). swirlgate's reload runs it; it then starts
+# the update unit itself, so the rules come from the new sources in the same step.
+#
+# What is wanted is read from /run/swirlgate/suricata-sources.list — one name per line, rendered from
+# the config, not a script: a script would be code the config had to write. A source that needs a
+# vendor code is enabled with the code on suricata-update's stdin, read here from the root-0600 file
+# `swirlgate suricata-source-secret` wrote. It never goes through swirlgate.toml, the config history
+# or a backup, and nothing here prints it.
+#
+# No list file means no list: everything that is enabled now is disabled again, which is the tool's
+# own default (ET Open alone). A box whose config never named `sources` is never run through here, so
+# an owner's own `suricata-update enable-source` is left as it was.
+#
+# The four settings (three paths and the update unit's name) can be pointed elsewhere by the environment so the tests can run this against a
+# fake suricata-update in a temp directory; production leaves them alone.
+set -u
+
+LIST=${SWIRLGATE_SOURCES_LIST:-/run/swirlgate/suricata-sources.list}
+SECRETS=${SWIRLGATE_SECRETS_DIR:-/etc/swirlgate/sources/suricata}
+UNIT=${SWIRLGATE_SURICATA_UPDATE_UNIT:-swirlgate-suricata-update.service}
+SOURCES_DIR=${SWIRLGATE_UPDATE_SOURCES_DIR:-/var/lib/suricata/update/sources}
+
+# The names on their own, dropping the table's header and legend: only a word that looks like
+# vendor/name counts. The shape is the one swirlgate's config validation accepts.
+NAMES='^[a-z0-9]+/[a-z0-9_-]+$'
+
+wanted() {
+    [ -f "$LIST" ] || return 0
+    tr -s ' \t\r' '\n' < "$LIST" | grep -E "$NAMES"
+}
+
+enabled() {
+    suricata-update list-enabled-sources 2>/dev/null | tr -s ' \t' '\n' | grep -E "$NAMES"
+}
+
+# The sources only fetchable with a code the vendor sold: the same small table as the module's.
+needs_code() {
+    case "$1" in
+        et/pro) return 0 ;;
+        scwx/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+secret_file() {
+    printf '%s/%s.secret\n' "$SECRETS" "$(printf '%s' "$1" | tr '/' '_')"
+}
+
+fail=0
+
+for name in $(wanted); do
+    if enabled | grep -qxF "$name"; then
+        continue
+    fi
+    if needs_code "$name"; then
+        file=$(secret_file "$name")
+        if [ ! -f "$file" ]; then
+            # The render already leaves this source out; here it is a second look, in case the code
+            # file went away after the apply. Enabling it without a code would only fail.
+            echo "suricata-sources: $name needs a secret code: swirlgate suricata-source-secret $name" >&2
+            fail=1
+            continue
+        fi
+        # The code goes in on stdin, not as secret-code=… on the command line: an argument is in
+        # `ps` and /proc/<pid>/cmdline for every local user while suricata-update runs. Given no
+        # secret-code=, enable-source asks for each parameter the source's index entry lists and
+        # reads the answer from stdin. A copy enabled once and disabled since is re-enabled from
+        # its old file without asking, keeping its old code; removing that file first makes a
+        # stored code that changed since take effect.
+        rm -f "$SOURCES_DIR/$(printf '%s' "$name" | tr '/' '-').yaml.disabled"
+        head -n 1 "$file" | suricata-update enable-source "$name" >/dev/null || fail=1
+    else
+        suricata-update enable-source "$name" || fail=1
+    fi
+done
+
+for name in $(enabled); do
+    if ! wanted | grep -qxF "$name"; then
+        suricata-update disable-source "$name" || fail=1
+    fi
+done
+
+systemctl start "$UNIT" || fail=1
+exit $fail

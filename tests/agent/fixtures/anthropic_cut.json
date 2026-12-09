@@ -1,0 +1,1 @@
+{"id":"msg_05","type":"message","role":"assistant","model":"test-model","content":[{"type":"thinking","thinking":"Thinking about the alert.","signature":"sig"},{"type":"text","text":"The verdict is"}],"stop_reason":"max_tokens","stop_sequence":null,"usage":{"input_tokens":900,"output_tokens":1024}}

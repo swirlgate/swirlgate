@@ -1,0 +1,138 @@
+# The documentation site: `make docs` builds it into site/ (tools/gen_docs.py first, then zensical
+# --strict). The same build is the public site (https://swirlgate.org/docs/) and the docs the console
+# serves at /docs on every box, so nothing here may reach outside the box: no web fonts, no
+# analytics, no CDN — the search runs in the browser. Every link is relative, so the site works
+# under /docs as well as at the root; site_url only sets the canonical link and the sitemap.
+
+[project]
+site_name = "swirlgate"
+site_description = "A Debian-based firewall with one declarative config and a web console"
+site_url = "https://swirlgate.org/docs/"
+docs_dir = "docs"
+site_dir = "site"
+use_directory_urls = true
+exclude_docs = """
+brand/build/
+"""
+
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    { "Install" = [
+      { "Quick start" = "install-quick.md" },
+      { "Full guide" = "install.md" },
+    ] },
+    { "First setup" = "first-setup.md" },
+    { "Replace a router" = "replace-a-router.md" },
+  ] },
+  { "Guides" = [
+    { "Internet uplink" = "guides/uplink.md" },
+    { "Networks and VLANs" = "guides/networks.md" },
+    { "Firewall" = [
+      { "Quick start" = "guides/firewall-quick.md" },
+      { "Full guide" = "guides/firewall.md" },
+    ] },
+    { "Swirlgate in a VM on Proxmox" = "guides/proxmox.md" },
+    { "DNS" = "guides/dns.md" },
+    { "IPv6" = "guides/ipv6.md" },
+    { "Block countries" = "guides/geoip.md" },
+    { "WireGuard" = "guides/wireguard.md" },
+    { "OpenVPN" = "guides/openvpn.md" },
+    { "IPsec site-to-site" = "guides/ipsec.md" },
+    { "CrowdSec" = [
+      { "Quick start" = "guides/crowdsec-quick.md" },
+      { "Full guide" = "guides/crowdsec.md" },
+    ] },
+    { "Suricata" = [
+      { "Quick start" = "guides/suricata-quick.md" },
+      { "Full guide" = "guides/suricata.md" },
+    ] },
+    { "Zeek" = "guides/zeek.md" },
+    { "Add-ons" = "guides/addons.md" },
+    { "Backup" = "guides/backup.md" },
+    { "Notifications" = "guides/notifications.md" },
+    { "A trusted console certificate" = "guides/certificate.md" },
+    { "Snapshots" = "guides/snapshots.md" },
+    { "Logs and disk writes" = "guides/logs.md" },
+    { "OS updates" = "guides/updates.md" },
+    { "Models and agents (MCP)" = [
+      { "Quick start" = "guides/mcp-quick.md" },
+      { "Full guide" = "guides/mcp.md" },
+    ] },
+    { "The brain" = [
+      { "Overview" = "guides/brain-overview.md" },
+      { "Full guide" = "guides/brain.md" },
+    ] },
+  ] },
+  { "Reference" = [
+    { "Configuration" = "reference/configuration.md" },
+    { "Command line" = "reference/cli.md" },
+    { "Health checks (doctor)" = "reference/doctor.md" },
+    { "Brain health checks (agent doctor)" = "reference/agent-doctor.md" },
+  ] },
+  { "How it works" = [
+    { "Apply and rollback" = "explanation/how-it-works.md" },
+    { "Hardening" = "explanation/hardening.md" },
+    { "Hardware" = "explanation/hardware.md" },
+    { "Third-party licences" = "explanation/third-party.md" },
+    { "Brand and logos" = "brand/README.md" },
+  ] },
+  { "Release notes" = [
+    { "0.0.60" = "releases/0.0.60.md" },
+  ] },
+]
+
+# A broken link or a missing anchor fails the build (--strict). Not unresolved_references: the
+# generated reference writes config sections as [openvpn], which Markdown reads as a reference.
+# The logo in the header leads out of the docs: to swirlgate.org's landing page on the site, and to the console's
+# first page on a box (the same build is served under /docs in both places). The docs' own start page is
+# the first entry of the navigation.
+[project.extra]
+homepage = "/"
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.theme]
+font = false
+logo = "brand/swirlgate-mark.svg"
+favicon = "brand/swirlgate-mark.svg"
+features = [
+  "navigation.sections",
+  "navigation.top",
+  "navigation.footer",
+  "search.highlight",
+  "content.code.copy",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "blue grey"
+accent = "amber"
+toggle.icon = "lucide/moon"
+toggle.name = "Dark"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "blue grey"
+accent = "amber"
+toggle.icon = "lucide/sun"
+toggle.name = "Light"
+
+[project.plugins.search]
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.def_list]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.tables]
+[project.markdown_extensions.toc]
+permalink = true
+[project.markdown_extensions."pymdownx.details"]
+[project.markdown_extensions."pymdownx.highlight"]
+[project.markdown_extensions."pymdownx.superfences"]
+[project.markdown_extensions."pymdownx.inlinehilite"]

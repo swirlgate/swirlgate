@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{# Stays English: the mode names (self-signed, acme, file), provider and host names, the issuer, paths, and what the
+   helper or certbot say (the last error). #}
+{% block title %}{% trans %}Certificate · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Certificate{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
+<p class="muted">{% trans %}The certificate the console presents on port 8443. By default it is a self-signed one made when swirlgate was installed, which browsers warn about. Here it can be a trusted one from Let's Encrypt, proved through your DNS provider (nothing is opened on the internet side), or a certificate and key of your own from any CA. The settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Renew now act at once on what is applied. The console keeps its own private key through every renewal and between the first two ways.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}The MCP endpoint is on the same port and uses it too, and because the key stays, a paired brain stays paired.{% endtrans %}{% endif %}</p>
+
+{% if not st %}
+<p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
+{% else %}
+<div class="table-wrap"><table>
+  <tbody>
+  <tr><th>{% trans %}In use now{% endtrans %}</th>
+    <td>{% if st.mode == "acme" %}{% trans %}A certificate from Let's Encrypt{% endtrans %}{% if st.staging %} ({% trans %}staging: browsers do not trust it{% endtrans %}){% endif %}
+        {% elif st.mode == "file" %}{% trans %}A certificate file of your own{% endtrans %}
+        {% else %}{% trans %}The self-signed certificate made at install{% endtrans %}{% endif %}
+        <span class="muted">(<code>{{ st.mode }}</code>)</span></td></tr>
+  {% if st.cert %}
+  <tr><th>{% trans %}Issued by{% endtrans %}</th><td><code>{{ st.cert.issuer }}</code></td></tr>
+  <tr><th>{% trans %}Valid for{% endtrans %}</th><td>{% for n in st.cert.names %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
+  <tr><th>{% trans %}Valid until{% endtrans %}</th>
+    <td>{{ st.cert.not_after | ts }}{% if st.cert.days_left is not none %} — {% if st.cert.days_left < 0 %}<span class="error">{% trans %}expired{% endtrans %}</span>
+      {% elif st.cert.days_left < 14 %}<span class="error">{% trans days=st.cert.days_left %}{{ days }} day(s) left{% endtrans %}</span>
+      {% else %}{% trans days=st.cert.days_left %}{{ days }} day(s) left{% endtrans %}{% endif %}{% endif %}</td></tr>
+  {% else %}
+  <tr><th>{% trans %}Certificate{% endtrans %}</th><td><span class="error">{% trans %}The console's certificate could not be read.{% endtrans %}</span></td></tr>
+  {% endif %}
+  {% if st.mode != "self-signed" or st.last %}
+  <tr><th>{% trans %}Last attempt{% endtrans %}</th>
+    <td>{% if not st.last %}<span class="muted">{% trans %}none yet{% endtrans %}</span>
+        {% elif st.last.ok %}{% if st.last.action == "issued" %}{% trans when=st.last.at | ts %}A certificate was issued — {{ when }}{% endtrans %}
+          {% elif st.last.action == "renewed" %}{% trans when=st.last.at | ts %}The certificate was renewed — {{ when }}{% endtrans %}
+          {% elif st.last.action == "deployed" %}{% trans when=st.last.at | ts %}A renewed certificate was put in use — {{ when }}{% endtrans %}
+          {% else %}{% trans when=st.last.at | ts %}Checked, nothing was due — {{ when }}{% endtrans %}{% endif %}
+        {% else %}<span class="error">{% trans when=st.last.at | ts %}Failed — {{ when }}{% endtrans %}</span><br><code>{{ st.last.error }}</code>
+          {% if st.last.ok_at %}<br><span class="muted">{% trans when=st.last.ok_at | ts %}The last good one: {{ when }}{% endtrans %}</span>{% endif %}
+          <br><span class="muted">{% trans %}The console keeps serving the certificate it had.{% endtrans %}</span>{% endif %}</td></tr>
+  {% endif %}
+  {% if st.mode == "acme" or console.tls == "acme" %}
+  <tr><th>{% trans %}DNS API token{% endtrans %}</th>
+    <td>{% if st.secret_set %}{% trans provider=st.secret_provider %}set (for {{ provider }}){% endtrans %}{% else %}<span class="muted">{% trans %}not set{% endtrans %}</span>{% endif %}</td></tr>
+  {% endif %}
+  {% if st.mode == "file" and st.own_key is false and "ai" in installed_addons %}{# only with the AI add-on #}
+  <tr><th>{% trans %}Brain{% endtrans %}</th><td><span class="error">{% trans %}The key of this file is not the console's own, so a brain that was paired before must pair again.{% endtrans %}</span></td></tr>
+  {% endif %}
+  {% if st.missing %}
+  <tr><th>{% trans %}Missing packages{% endtrans %}</th><td><span class="error">{% trans %}Install them first:{% endtrans %}</span> <code>apt install {{ st.missing | join(" ") }}</code></td></tr>
+  {% endif %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if me.is_admin %}
+<h2>{% trans %}Settings{% endtrans %}</h2>
+<form method="post" action="/certificate/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}The console's certificate comes from{% endtrans %}
+    <select name="tls">
+      <option value="self-signed"{% if console.tls == "self-signed" %} selected{% endif %}>{% trans %}the self-signed one made at install{% endtrans %}</option>
+      <option value="acme"{% if console.tls == "acme" %} selected{% endif %}>{% trans %}Let's Encrypt (ACME, DNS challenge){% endtrans %}</option>
+      <option value="file"{% if console.tls == "file" %} selected{% endif %}>{% trans %}a certificate file of my own{% endtrans %}</option>
+    </select></label>
+  <label>{% trans %}Name of the console{% endtrans %}
+    <input name="name" value="{{ console.name or '' }}" placeholder="swirlgate.example.net" maxlength="253"></label>
+  <p class="help">{% trans %}A fully qualified name that leads to this box: a certificate is issued for it. Required for Let's Encrypt; for a file of your own it is checked against what the certificate says. Add a DNS record for it on the DNS page, so devices on your network reach the box under it.{% endtrans %}</p>
+  <fieldset>
+    <legend>{% trans %}Let's Encrypt{% endtrans %}</legend>
+    <label>{% trans %}DNS provider{% endtrans %}
+      <select name="provider">{% for key, p in providers.items() %}<option value="{{ key }}"{% if console.provider == key %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></label>
+    <label>{% trans %}Contact e-mail (optional){% endtrans %}
+      <input name="email" type="email" value="{{ console.email or '' }}" placeholder="you@example.net"></label>
+    <label class="check"><input type="checkbox" name="staging" value="on"{% if console.staging %} checked{% endif %}>
+      {% trans %}Use Let's Encrypt's staging service (its certificates are not trusted by browsers; for trying the setup without rate limits){% endtrans %}</label>
+    <p class="help">{% trans %}swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet. certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored.{% endtrans %}</p>
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}A certificate file of my own{% endtrans %}</legend>
+    <label>{% trans %}Certificate (PEM, with its chain){% endtrans %}
+      <input name="cert" value="{{ console.cert or '' }}" placeholder="/srv/certs/console.pem"></label>
+    <label>{% trans %}Private key (PEM){% endtrans %}
+      <input name="key" value="{{ console.key or '' }}" placeholder="/srv/certs/console.key"></label>
+    <p class="help">{% trans %}Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up.{% endtrans %}</p>
+    {% if "ai" in installed_addons %}<p class="help">{% trans %}A paired brain pins the console's public key. Your key is a different one from the console's own, so a brain that is already paired has to pair again (swirlagent unpair, then pair). The other two ways keep the console's own key.{% endtrans %}</p>{% endif %}
+  </fieldset>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+
+<h2>{% trans %}DNS API token{% endtrans %}</h2>
+<form method="post" action="/certificate/token" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans provider=provider_title %}Token for {{ provider }}{% endtrans %}
+    <input type="password" name="token" autocomplete="off" required></label>
+  <button>{% if st and st.secret_set %}{% trans %}Replace token{% endtrans %}{% else %}{% trans %}Set token{% endtrans %}{% endif %}</button>
+</form>
+{% if st and st.secret_set %}
+<form method="post" action="/certificate/token/remove" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Remove token{% endtrans %}</button>
+</form>
+{% endif %}
+<p class="help">{% trans %}The token needs permission to edit DNS records of the zone and nothing else. It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+
+<h2>{% trans %}Renew now{% endtrans %}</h2>
+<form method="post" action="/certificate/renew" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="help">{% trans %}Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use. It also tries again after a failure. This takes up to a minute or two; it is done every day by itself.{% endtrans %}</p>
+  <button>{% trans %}Renew now{% endtrans %}</button>
+</form>
+{% endif %}
+{% endblock %}

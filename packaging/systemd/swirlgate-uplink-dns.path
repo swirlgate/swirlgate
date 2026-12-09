@@ -1,0 +1,17 @@
+# networkd rewrites a link's state file when its DHCP lease (and its DNS servers) change; the
+# PPPoE ip-up/ip-down hooks write and remove a file per ppp device. Either one reruns the service.
+[Unit]
+Description=swirlgate: watch the uplink's DNS servers
+# Armed before dnsmasq starts, whose ExecStartPre writes the file once: a lease that lands before that
+# is in the first write, one after it fires this. No window where a change is missed.
+Before=swirlgate-dnsmasq.service
+
+[Path]
+PathChanged=/run/systemd/netif/links
+PathChanged=/run/swirlgate/uplink-dns
+MakeDirectory=yes
+DirectoryMode=0755
+Unit=swirlgate-uplink-dns.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,45 @@
+#!/bin/sh
+# swirlgate-sqm: cake on the uplink (see swirlgate/modules/sqm.py). start reads /run/swirlgate/sqm.env and
+# remembers it in /run/swirlgate-sqm.active; stop undoes what that file says.
+# The two paths can be pointed elsewhere by the environment so the tests can run this script against
+# a fake tc/ip in a temp directory; production leaves both alone.
+set -u
+ACTIVE=${SWIRLGATE_SQM_ACTIVE:-/run/swirlgate-sqm.active}
+ENVFILE=${SWIRLGATE_SQM_ENV:-/run/swirlgate/sqm.env}
+
+stop() {
+    [ -f "$ACTIVE" ] || return 0
+    . "$ACTIVE"
+    tc qdisc del dev "$DEV" root 2>/dev/null
+    tc qdisc del dev "$DEV" ingress 2>/dev/null
+    ip link del "$IFB" 2>/dev/null
+    rm -f "$ACTIVE"
+}
+
+start() {
+    . "$ENVFILE"
+    stop
+    set -e
+    ip link show "$IFB" >/dev/null 2>&1 || ip link add "$IFB" type ifb
+    ip link set "$IFB" up
+    # An empty OVERHEAD means the config left the key out: let cake pick the overhead itself instead
+    # of a number from someone else's line. tc-cake(8): "conservative  Compensates for more overhead
+    # than is likely to occur on any widely-deployed link technology.  Equivalent to overhead 48 atm."
+    case "$OVERHEAD" in
+        '' | *[!0-9]*) set -- conservative ;;
+        *) set -- overhead "$OVERHEAD" ;;
+    esac
+    tc qdisc replace dev "$DEV" root cake bandwidth "${UP}mbit" besteffort triple-isolate nat nowash \
+        split-gso "$@"
+    tc qdisc add dev "$DEV" handle ffff: ingress
+    tc filter add dev "$DEV" parent ffff: matchall action mirred egress redirect dev "$IFB"
+    tc qdisc replace dev "$IFB" root cake bandwidth "${DOWN}mbit" besteffort triple-isolate nat wash \
+        ingress split-gso "$@"
+    cp "$ENVFILE" "$ACTIVE"
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    *) echo "usage: $0 start|stop" >&2; exit 2 ;;
+esac

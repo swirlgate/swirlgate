@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · {% trans %}History{% endtrans %} · swirlgate{% endblock %}
+{% block main %}
+<h1>{% trans name=name %}Confirmed config {{ name }}{% endtrans %}</h1>
+<p class="muted"><a href="/history">{% trans %}All versions{% endtrans %}</a></p>
+{% if me.is_admin %}
+<form method="post" action="/history/{{ name }}/stage" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Copy into the staged config{% endtrans %}</button>
+</form>
+<p class="muted">{% trans %}That only stages it: the running system changes when you apply it on the <a href="/changes">Changes</a> page, with the rollback timer watching as always.{% endtrans %}</p>
+{% endif %}
+<h2>{% trans %}Its own text{% endtrans %}</h2>
+<pre>{{ text }}</pre>
+<h2>{% trans %}Diff: running → this version{% endtrans %}</h2>
+{% if diff %}
+<pre class="diff">{% for line in diff %}{% if line.startswith("+") and not line.startswith("+++") %}<span class="add">{{ line }}</span>{% elif line.startswith("-") and not line.startswith("---") %}<span class="del">{{ line }}</span>{% else %}{{ line }}{% endif %}
+{% endfor %}</pre>
+{% else %}
+<p class="muted">{% trans %}Identical to the running config.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

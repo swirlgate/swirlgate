@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}CrowdSec · swirlgate{% endblock %}
+{% block main %}
+<h1>CrowdSec</h1>
+
+{% if not installed %}
+<p>CrowdSec is an add-on, and it is not on this box yet.
+<a href="/addons">Install the CrowdSec add-on first</a>; its settings appear here once it is installed.</p>
+{% else %}
+<p class="muted">CrowdSec reads this box's own logs and CrowdSec's community blocklist, and the bans
+land in nftables of their own — dropped at the edge, on the box and behind its port forwards, and kept
+across every Apply. Changes below are staged until you apply them on the
+<a href="/changes">Changes</a> page.</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/crowdsec" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="on" value="on"{% if enabled %} checked{% endif %}>
+    Ban attackers (enabled)</label>
+  {% if fe.crowdsec %}<p class="error">{{ fe.crowdsec }}</p>{% endif %}
+
+  <fieldset>
+    <legend>Community blocklist</legend>
+    {% for value, label, sentence in modes %}
+    <label class="check"><input type="radio" name="community" value="{{ value }}"{% if community == value %} checked{% endif %}>
+      {{ label }}</label>
+    <p class="help">{{ sentence }}</p>
+    {% endfor %}
+    {% if fe.community %}<p class="error">{{ fe.community }}</p>{% endif %}
+    {% if community != "off" %}
+    <label class="check"><input type="checkbox" name="blocklists" value="on"{% if blocklists %} checked{% endif %}>
+      Console blocklists</label>
+    <p class="help">Pull the blocklists this box is subscribed to in the CrowdSec Console.</p>
+    {% endif %}
+    {% if fe.blocklists %}<p class="error">{{ fe.blocklists }}</p>{% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>{% trans %}CrowdSec Console management{% endtrans %}</legend>
+    <label class="check"><input type="checkbox" name="console_management" value="on"{% if console_management %} checked{% endif %}>
+      {% trans %}Apply the bans the CrowdSec Console sends{% endtrans %}</label>
+    <p class="help">{% trans %}The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). Off: this box does not apply them. On: they take effect here at once, without Apply, and are not rolled back. The box's own networks are never banned.{% endtrans %}</p>
+    {% if fe.console_management %}<p class="error">{{ fe.console_management }}</p>{% endif %}
+  </fieldset>
+
+  <label>Ban duration <input name="ban" value="{{ ban }}" placeholder="4h">
+    <span class="help">How long a ban this box decides on lasts — <code>30m</code>, <code>4h</code>,
+      <code>24h</code>; at least a minute.</span>
+    {% if fe.ban %}<span class="error">{{ fe.ban }}</span>{% endif %}</label>
+
+  <fieldset>
+    <legend>What it reads</legend>
+    {% for s in sources %}
+    {% if s.offered %}
+    <label class="check"><input type="checkbox" name="sources" value="{{ s.src }}"{% if s.ticked %} checked{% endif %}>
+      {{ s.help }}</label>
+    {% else %}
+    <label class="check"><input type="checkbox" name="sources" value="{{ s.src }}" disabled>
+      {{ s.help }} <span class="muted">(needs the <a href="/suricata">Suricata</a> add-on on)</span></label>
+    {% endif %}
+    {% endfor %}
+    {% if fe.sources %}<p class="error">{{ fe.sources }}</p>{% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Port scans to log</legend>
+    {% for z in zones %}
+    <label class="check"><input type="checkbox" name="portscan" value="{{ z.zone.name }}"{% if z.ticked %} checked{% endif %}>
+      {{ z.zone.name }}</label>
+    {% else %}
+    <p class="muted">No zones in the config yet.</p>
+    {% endfor %}
+    <p class="help">Picked zones log the traffic they drop, which is what the port-scan scenario reads.
+      Nothing is logged while none is ticked.</p>
+    {% if fe.portscan %}<p class="error">{{ fe.portscan }}</p>{% endif %}
+  </fieldset>
+
+  <label>Never ban (one address or network per line)
+    <textarea name="allow" rows="3" placeholder="198.51.100.7&#10;203.0.113.0/28">{{ allow }}</textarea>
+    <span class="help">This box's own networks are never banned on their own; these are yours on top of them.</span>
+    {% if fe.allow %}<span class="error">{{ fe.allow }}</span>{% endif %}</label>
+
+  <label class="check"><input type="checkbox" name="outbound" value="on"{% if outbound %} checked{% endif %}>
+    Also drop connections from inside to a banned address</label>
+  {% if fe.outbound %}<p class="error">{{ fe.outbound }}</p>{% endif %}
+
+  <fieldset>
+    <legend>Other machines that may ask the local API</legend>
+    {% for r in networks %}
+    <label class="check"><input type="checkbox" name="remote" value="{{ r.net.name }}"{% if r.ticked %} checked{% endif %}>
+      {{ r.net.name }} <span class="muted">({{ r.net.device }})</span></label>
+    {% else %}
+    <p class="muted">No networks in the config yet.</p>
+    {% endfor %}
+    <p class="help">For a CrowdSec agent or bouncer on another machine. Nothing is ticked: only this box
+      talks to the local API. Adding a network here opens port 8080 to it; registering that machine
+      itself stays a <code>cscli bouncers add</code> step on this box.</p>
+    {% if fe.remote %}<p class="error">{{ fe.remote }}</p>{% endif %}
+  </fieldset>
+
+  <button>Save</button>
+</form>
+{% else %}
+{% if enabled %}
+<p>On: community list {{ community }}; a ban lasts {{ ban }}; it reads
+  {{ sources | selectattr("ticked") | map(attribute="src") | join(", ") or "nothing" }};
+  port scans {% if zones %}{{ zones | selectattr("ticked") | map(attribute="zone.name") | join(", ") or "not logged" }}{% endif %};
+  connections from inside to a banned address are {% if outbound %}dropped too{% else %}left alone{% endif %}.</p>
+{% else %}
+<p>Off: no log is read and nothing is banned.</p>
+{% endif %}
+{% endif %}
+
+{% if enabled %}
+<h2>Right now</h2>
+{% if status_error %}<p class="error">{{ status_error }}</p>{% endif %}
+{% for e in status.errors or [] %}<p class="error">{{ e }}</p>{% endfor %}
+{% if status.running is false %}<p class="muted">CrowdSec is not running.</p>{% else %}
+{% set capi = status.capi or {} %}
+<p>Central API:
+  {% if community == "off" %}<span class="muted">off in the config — this box does not talk to CrowdSec.</span>
+  {% elif capi.state == "ok" %}<span class="ok">registered</span>{% if capi.detail %} <span class="muted">({{ capi.detail }})</span>{% endif %}
+  {% elif capi.state == "error" %}<span class="error">{{ capi.detail or "not reachable" }}</span>
+  {% else %}—{% endif %}
+  {% if community != "off" and status.capi_checked %}<span class="muted">{% trans at=status.capi_checked | hhmm %}checked {{ at }}{% endtrans %}</span>{% endif %}</p>
+{% if community != "off" and capi_refused %}
+<p class="muted">{% trans %}The Central API refused this box. This is usually temporary when it sees too many logins from one public address — another CrowdSec box behind the same address counts. The community list already pulled stays in force.{% endtrans %}</p>
+{% endif %}
+{% if community != "off" and me.is_admin %}
+<form method="post" action="/crowdsec/capi-check" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Check now{% endtrans %}</button>
+  <span class="help">{% trans %}Each check is a login to CrowdSec's Central API. The answer is kept for 5 minutes (10 after an error); this button asks again, at most once a minute.{% endtrans %}</span>
+</form>
+{% endif %}
+{% if status.lists %}
+<h3>Lists</h3>
+{# The counts come from `cscli metrics`, which carries no time, so `last` is None for every row and the column is
+   not shown. #}
+{% set any_last = status.lists | selectattr("last") | list %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Name</th><th>Addresses</th>{% if any_last %}<th>Last update</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for l in status.lists %}
+  <tr><td>{{ "Community blocklist" if l.name == "community" else l.name }}</td>
+    <td>{{ l.count if l.count is not none else "—" }}</td>
+    {% if any_last %}<td>{{ l.last or "—" }}</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted">One row per list this box pulls — counts only; the lists themselves stay on this box.
+  The engine pulls them every 2 hours (1 hour with a paid plan).</p>
+{% else %}
+<p>Community blocklist: {{ status.community_count or 0 }} addresses on it
+  <span class="muted">(a count — the list itself stays on this box).</span></p>
+{% endif %}
+
+{% if community != "off" %}
+<h3>Console</h3>
+{% set enrolled = capi.get("enrolled") %}
+<p>Console:
+  {% if enrolled is none and capi.state == "error" %}<span class="muted">{% trans %}unknown — the Central API did not let this box log in (above), so it cannot tell; app.crowdsec.net shows it{% endtrans %}</span>
+  {% elif enrolled is none %}<span class="muted">unknown — <code>cscli console status</code> did not say</span>
+  {% elif enrolled %}<span class="ok">enrolled</span>
+  {% else %}<span class="muted">not enrolled</span>{% endif %}</p>
+{% if me.is_admin %}
+<form method="post" action="/crowdsec/enroll" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Enrollment key
+    <input type="password" name="key" autocomplete="off">
+    <span class="help">Machines → <em>Enroll a machine</em> at app.crowdsec.net prints a one-line key of
+      letters and digits; it is stored on this box and never shown again.</span></label>
+  <button>Enroll</button>
+</form>
+<p class="muted">A box you deleted in the Console enrolls again with the same key.</p>
+<form method="post" action="/crowdsec/reload" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>Reload after accepting</button>
+  <span class="help">Accept this box at app.crowdsec.net first. Reload pulls every subscribed blocklist
+    at once; a list you subscribe to later arrives
+    with the engine's next pull — every 2 hours on the
+    free plan, every hour on a paid one.</span>
+</form>
+{% endif %}
+{% endif %}
+
+<h3>Bans this box decided</h3>
+{% if status.console_count %}
+<p>{% trans count=status.console_count %}{{ count }} of them came from the CrowdSec Console.{% endtrans %}
+  <span class="muted">{% trans %}The Console writes them itself: they are not in the config, and an Apply does not undo them.{% endtrans %}</span></p>
+{% endif %}
+{% if status.local_count or 0 > (status.bans or []) | length %}
+<p class="muted">{{ status.local_count }} in all — the {{ (status.bans or []) | length }} listed here are the first ones.</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Address</th><th>Scenario</th><th>Origin</th><th>Expires</th>
+    {% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for b in status.bans or [] %}
+  <tr>
+    <td><code>{{ b.value }}</code></td>
+    <td>{{ b.scenario or "—" }}</td>
+    {# a decision the Console pushed in reads as what it is, not as cscli's origin word. #}
+    <td>{% if (b.origin or "") | lower == "console" %}{% trans %}CrowdSec Console (remote){% endtrans %}{% else %}{{ b.origin or "—" }}{% endif %}</td>
+    <td>{{ b.until or "—" }}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/crowdsec/unban">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="ip" value="{{ b.value }}">
+        <button class="small">Unban</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}5{% else %}4{% endif %}" class="muted">Nothing is banned by this box.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h3>What it has seen</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Scenario</th><th>Events</th></tr></thead>
+  <tbody>
+  {% for a in status.alerts or [] %}
+  <tr><td>{{ a.scenario or "—" }}</td><td>{{ a.count if a.count is not none else "—" }}</td></tr>
+  {% else %}<tr><td colspan="2" class="muted">No alerts.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h3>Sources</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Source</th><th>Lines read</th><th>Lines parsed</th></tr></thead>
+  <tbody>
+  {% for s in status.sources or [] %}
+  <tr><td>{{ s.source or "—" }}</td><td>{{ s.read if s.read is not none else "—" }}</td>
+    <td>{{ s.parsed if s.parsed is not none else "—" }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No source numbers.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h3>Bouncers</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Name</th><th>Version</th><th>Last pull</th></tr></thead>
+  <tbody>
+  {% for b in status.bouncers or [] %}
+  <tr><td>{{ b.name or "—" }}</td><td>{{ b.version or "—" }}</td><td>{{ b.last_pull or "—" }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No bouncer has talked to this box.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% elif installed %}
+<p class="muted">CrowdSec is installed but switched off: no log is read and nothing is banned. Tick
+  <em>Ban attackers</em> above to turn it on.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

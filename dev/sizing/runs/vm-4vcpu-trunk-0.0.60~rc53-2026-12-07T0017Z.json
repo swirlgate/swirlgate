@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.60~rc53",
+  "commit": "b7c4d9d",
+  "started": "2026-12-07T00:17:24Z",
+  "box": {
+    "name": "vm-4vcpu-trunk",
+    "cpu": "Intel(R) Core(TM) i3-10100T CPU @ 3.00GHz",
+    "cores": 4,
+    "mem_mib": 7947,
+    "wan_port": "seg_b",
+    "lan_port": "seg_a",
+    "link_mbit": 100000,
+    "virtual": true
+  },
+  "rig": {
+    "generator": "VM, 2 vCPU, virtio-net",
+    "sink": "VM, 2 vCPU, virtio-net",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "routed_trunk",
+      "desc": "routed, the three segments as VLANs on one trunk port",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5989.9,
+          "retransmits": 5154,
+          "cpu": {
+            "busiest_core_pct": 21.6,
+            "avg_pct": 8.7,
+            "softirq_pct": 7.1,
+            "per_core_pct": [
+              10.8,
+              20.9,
+              1.4,
+              1.7
+            ]
+          },
+          "mem_used_mib": 417,
+          "conntrack": 21,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 61.7,
+            "avg_pct": 42.6,
+            "softirq_pct": 25.6,
+            "per_core_pct": [
+              23.5,
+              61.7
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 22.5,
+            "avg_pct": 16.5,
+            "softirq_pct": 8.6,
+            "per_core_pct": [
+              10.6,
+              22.5
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 67.6,
+            "avg_pct": 53.9,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              52.2,
+              51.7,
+              53.7,
+              55.9,
+              53.9,
+              53.7,
+              55.3,
+              54.7
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5828.0,
+          "retransmits": 2264,
+          "cpu": {
+            "busiest_core_pct": 21.0,
+            "avg_pct": 8.2,
+            "softirq_pct": 7.1,
+            "per_core_pct": [
+              11.3,
+              21.0,
+              0.2,
+              0.3
+            ]
+          },
+          "mem_used_mib": 419,
+          "conntrack": 10,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 21.1,
+            "avg_pct": 16.3,
+            "softirq_pct": 7.5,
+            "per_core_pct": [
+              11.5,
+              21.1
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 61.2,
+            "avg_pct": 43.1,
+            "softirq_pct": 25.0,
+            "per_core_pct": [
+              25.0,
+              61.2
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 67.8,
+            "avg_pct": 55.5,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              57.4,
+              53.9,
+              56.5,
+              56.3,
+              54.4,
+              54.1,
+              54.8,
+              56.8
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routed_trunk_ips",
+      "desc": "routed on one trunk port + Suricata inline",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 595.0,
+          "retransmits": 353,
+          "cpu": {
+            "busiest_core_pct": 62.1,
+            "avg_pct": 47.6,
+            "softirq_pct": 10.2,
+            "per_core_pct": [
+              61.9,
+              47.4,
+              40.5,
+              40.5
+            ]
+          },
+          "mem_used_mib": 958,
+          "conntrack": 26,
+          "rss_mib": {
+            "Suricata-Main": 572
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2072897
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 35.3,
+            "avg_pct": 24.2,
+            "softirq_pct": 15.9,
+            "per_core_pct": [
+              13.0,
+              35.3
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 9.2,
+            "avg_pct": 6.4,
+            "softirq_pct": 3.4,
+            "per_core_pct": [
+              3.7,
+              9.2
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 62.9,
+            "avg_pct": 58.7,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              60.2,
+              57.7,
+              57.8,
+              59.9,
+              58.5,
+              57.7,
+              58.5,
+              59.2
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 603.7,
+          "retransmits": 1725,
+          "cpu": {
+            "busiest_core_pct": 63.5,
+            "avg_pct": 49.8,
+            "softirq_pct": 9.8,
+            "per_core_pct": [
+              62.9,
+              50.0,
+              42.7,
+              43.5
+            ]
+          },
+          "mem_used_mib": 958,
+          "conntrack": 14,
+          "rss_mib": {
+            "Suricata-Main": 573
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 1263879
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 10.4,
+            "avg_pct": 7.5,
+            "softirq_pct": 3.8,
+            "per_core_pct": [
+              4.6,
+              10.4
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 36.1,
+            "avg_pct": 25.1,
+            "softirq_pct": 15.8,
+            "per_core_pct": [
+              14.0,
+              36.1
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 65.2,
+            "avg_pct": 60.4,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              59.8,
+              59.2,
+              59.5,
+              60.9,
+              60.3,
+              61.1,
+              61.4,
+              60.6
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "vm": {
+    "layout": "trunk",
+    "multiqueue": "off"
+  },
+  "hypervisor": {
+    "cpu": "Intel(R) Core(TM) i3-10100T CPU @ 3.00GHz",
+    "threads": 8,
+    "mem_mib": 31712,
+    "kernel": "7.0.14-30-pve",
+    "hypervisor": "pve-manager/9.3.1",
+    "qemu": "QEMU emulator version 11.1.3 (pve-qemu-kvm_11.1.3-4)",
+    "other_vms_running": 5,
+    "vms": {
+      "dut": {
+        "cores": "4",
+        "cpu": "host",
+        "memory": "8192",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr90",
+        "net2": "virtio,bridge=vmbr91",
+        "net3": "virtio,bridge=vmbr92",
+        "net4": "virtio,bridge=vmbr93",
+        "scsihw": "virtio-scsi-single"
+      },
+      "generator": {
+        "cores": "2",
+        "cpu": "host",
+        "memory": "1024",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr93,tag=10",
+        "scsihw": "virtio-scsi-single"
+      },
+      "sink": {
+        "cores": "2",
+        "cpu": "host",
+        "memory": "1024",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr93,tag=20",
+        "scsihw": "virtio-scsi-single"
+      }
+    }
+  }
+}

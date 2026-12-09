@@ -1,0 +1,110 @@
+<!doctype html>
+{# <html lang> follows the signed-in user's choice; the pages reached before signing in (/setup, /login) are
+   English, the language the templates are written in. #}
+<html lang="{{ me.language if me else 'en' }}"{% if theme and theme != "auto" %} data-theme="{{ theme }}"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}swirlgate{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" type="image/svg+xml" href="/static/brand/swirlgate-mark.svg">
+{% block head %}{% endblock %}
+</head>
+<body>
+{# The menu labels are words, not sentences: they stay in the dicts below and go through gettext() where printed.
+   The catalog holds each as a plain msgid; a label with no msgid shows in English. #}
+{% set SUBNAV = {
+  "status": [("/", "Overview"), ("/traffic", "Traffic"), ("/logs", "Logs")],
+  "network": [("/networks", "Networks"), ("/ports", "Ports"), ("/dns", "DNS"), ("/dhcp", "DHCP"),
+              ("/ntp", "NTP"), ("/mdns", "mDNS"), ("/adblock", "Adblock"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"),
+              ("/wireguard", "WireGuard")],
+  "firewall": [("/firewall", "Zones & forwarding"), ("/firewall/rules", "Rules"),
+               ("/firewall/redirects", "Port forwards"), ("/firewall/quarantine", "Quarantine"), ("/firewall/feeds", "Block feeds"),
+               ("/firewall/countries", "Block countries"), ("/firewall/actions", "Actions")],
+  "addons": [("/addons", "Install"), ("/suricata", "Suricata"), ("/zeek", "Zeek"), ("/crowdsec", "CrowdSec"), ("/openvpn", "OpenVPN"), ("/ipsec", "IPsec"),
+             ("/mcp-tokens", "MCP"), ("/brain", "Brain")],
+  "changes": [("/changes", "Review"), ("/changes/pending", "Pending")],
+  "system": [("/general", "General"), ("/users", "Users"), ("/security", "Security"), ("/updates", "Updates"),
+             ("/snapshots", "Snapshots"), ("/history", "History"), ("/export", "Export"), ("/backup", "Backup"),
+             ("/notifications", "Notifications"), ("/certificate", "Certificate"),
+             ("/audit", "Audit")],
+} %}
+{% set ADDON_OF = {"/suricata": "suricata", "/zeek": "zeek", "/crowdsec": "crowdsec", "/openvpn": "openvpn",
+                   "/ipsec": "ipsec", "/mcp-tokens": "ai", "/brain": "ai"} %}
+{% set path = request.url.path %}
+{% set NAV = [("status", "Status"), ("system", "System"), ("firewall", "Firewall"),
+              ("network", "Network"), ("addons", "Add-ons"), ("changes", "Changes")] %}
+{% set items = [] %}
+{% set roots = {} %}
+{% if me %}
+{% for gkey, urls in SUBNAV.items() %}
+{% for url, label in urls %}
+{# /audit stays admin-only; the pages of add-ons that are not installed are not offered (MCP and Brain are the AI
+   add-on's). #}
+{% if (url not in ("/audit", "/logs") or me.is_admin) and (url not in ADDON_OF or ADDON_OF[url] in installed_addons) %}
+{% if gkey not in roots %}{% set _ = roots.update({gkey: url}) %}{% endif %}
+{% if gkey == group %}{% set _ = items.append((url, label)) %}{% endif %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endif %}
+<header>
+  <a class="brand" href="/"><img src="/static/brand/swirlgate-mark.svg" alt="" width="20" height="23">{{ device_name or "swirlgate" }}</a>
+  {% if me %}
+  <nav>
+    {% for gkey, label in NAV %}
+    <a href="{{ roots.get(gkey, "/") }}"{% if group == gkey %} class="active"{% endif %}>{{ gettext(label) }}{% if gkey == "changes" and unapplied %} <span class="badge">{% trans %}unapplied{% endtrans %}</span>{% endif %}</a>
+    {% endfor %}
+    {# Docs is not a group: it sits with the buttons on the right and opens the guide for this page in its own tab. #}
+    <a class="docs-link" href="{{ docs_url }}" target="_blank" rel="noopener">{% trans %}Docs{% endtrans %}</a>
+    {# One click between light and dark: the form posts the theme the page is not showing, and CSS picks which of
+       the two buttons is visible (no JavaScript). Auto stays under System → Users. #}
+    <form method="post" action="/account/theme" class="inline theme-toggle">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="back_to" value="{{ path }}">
+      <button class="nav-button to-light" name="theme" value="light" title="{% trans %}Light theme{% endtrans %}" aria-label="{% trans %}Light theme{% endtrans %}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button class="nav-button to-dark" name="theme" value="dark" title="{% trans %}Dark theme{% endtrans %}" aria-label="{% trans %}Dark theme{% endtrans %}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+    </form>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="nav-button">{% trans %}Sign out{% endtrans %}</button>
+    </form>
+  </nav>
+  {% endif %}
+</header>
+{% if items %}
+<nav class="subnav">
+  {% for url, label in items %}
+  <a href="{{ url }}"{% if path == url %} class="active"{% endif %}>{{ gettext(label) }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+<main>
+{% if me and pending_state and pending_state.state == "pending" %}
+<div class="banner pending" role="alert">
+{% trans %}<strong>An apply is waiting to be confirmed.</strong> <a href="/changes/pending">Confirm it</a> before the countdown ends, or the box rolls itself back.{% endtrans %}
+</div>
+{% elif me and unapplied %}
+<div class="banner">
+{% trans %}<a href="/changes">Unapplied changes</a> — the running config is not what these pages show.{% endtrans %}
+</div>
+{% endif %}
+{% if renames %}
+<div class="panel" role="alert">
+  <h2>{% trans %}Reboot required{% endtrans %}</h2>
+  <p class="help">{% trans %}These ports are renamed in their .link file, which takes effect at the next boot; the kernel still uses the old names.{% endtrans %}</p>
+  <ul class="renames">
+    {% for old, new in renames %}<li>{{ old }} → {{ new }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if rollback and rollback.staged is not none and path != "/snapshots" %}
+<div class="banner pending" role="alert">
+{% trans number=(rollback.staged.number if rollback.staged.number is not none else "?") %}<strong>A rollback to snapshot {{ number }} is staged.</strong> <a href="/snapshots">Reboot to finish it, or cancel it</a> — until the box reboots, it still runs the system it is running now.{% endtrans %}
+</div>
+{% endif %}
+{% block main %}{% endblock %}
+</main>
+<footer>swirlgate {{ version }} · <a href="/docs/">{% trans %}Documentation{% endtrans %}</a></footer>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# StevenBlack/hosts — trimmed fixture: hosts format
+0.0.0.0 localhost
+127.0.0.1 localhost.localdomain
+0.0.0.0 ads.stevenblack.example
+0.0.0.0 tracker.stevenblack.example # trailing comment

@@ -1,0 +1,8 @@
+# PPPoE to the sink's pppoe-server. The password goes in with `swirlgate pppoe-password`
+# (the runner pipes it from the rig's password file), never into the config.
+[[network]]
+name = "wan"
+ports = ["{wan_port}"]
+zone = "wan"
+proto = "pppoe"
+username = "{pppoe_username}"

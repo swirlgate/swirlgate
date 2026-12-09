@@ -1,0 +1,54 @@
+[Unit]
+Description=swirlgate: web console
+After=network.target swirlgate-priv.socket swirlgate-priv-ro.socket
+Wants=swirlgate-priv.socket swirlgate-priv-ro.socket
+
+[Service]
+User=swirlgate
+Group=swirlgate
+Environment=SWIRLGATE_STATE_DIR=/var/lib/swirlgate/console
+# --no-access-log: one journal line per request, and Status reloads itself every 10 s. Failed
+# logins are still logged (app.log_login, what CrowdSec reads).
+ExecStart=/usr/bin/python3 -m uvicorn --factory swirlgate.web.app:create_app --host 0.0.0.0 --port 8443 --ssl-keyfile /var/lib/swirlgate/console/tls.key --ssl-certfile /var/lib/swirlgate/console/tls.crt --no-access-log
+Restart=on-failure
+# The journal's identifier for this unit's lines (CrowdSec's parser keys on it; its acquisition
+# selects _SYSTEMD_UNIT=swirlgate-web.service, which no other process can claim).
+SyslogIdentifier=swirlgate-web
+# The console faces the network, so it gets the tightest sandbox Python allows. It reaches root only
+# through /run/swirlgate-priv.sock (swirlgate/privsock.py): the root side is its own unit, started by systemd
+# per request, so nothing here limits what apply may do. What the console itself needs: write its
+# state dir, read /etc/swirlgate, /var/lib/swirlgate/history, /proc and /sys (status), and talk TCP plus
+# Unix sockets (the root helper, systemd's bus for `systemctl show`).
+NoNewPrivileges=yes
+ProtectSystem=strict
+# strict leaves /run writable (it is not in the hierarchy strict remounts); the console writes nothing
+# there. Connecting to a socket under it (the root helper, the bus, the journal) is not a write.
+ReadOnlyPaths=/run
+# The console drops "a brain was paired / unpaired / is back" into the notification spool (group swirlgate, 2770).
+ReadWritePaths=/var/lib/swirlgate/console /var/lib/swirlgate/notify
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RemoveIPC=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

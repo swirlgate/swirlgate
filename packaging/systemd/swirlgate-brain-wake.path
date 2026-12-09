@@ -1,0 +1,12 @@
+# A switch of the brain to online, with [brain] wake_mac set, writes the MAC to this file (the console,
+# the CLI or the window's watch: none of them has a network to send from). This unit sees it and starts the
+# one service that may send the Wake-on-LAN packet.
+[Unit]
+Description=swirlgate: watch for a request to wake the brain's box
+
+[Path]
+PathChanged=/var/lib/swirlgate/console/brain-wake
+Unit=swirlgate-brain-wake.service
+
+[Install]
+WantedBy=multi-user.target

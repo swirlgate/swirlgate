@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}OpenVPN · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}OpenVPN{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}OpenVPN is an add-on, and it is not on this box yet. <a href="/addons">Install the OpenVPN add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}A VPN server for remote devices that cannot run <a href="/wireguard">WireGuard</a>, or that sit on networks that only let TCP 443 out. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="help">{% trans %}The box has its own certificate authority. Its keys are made on this box by the apply and are never in the config, the history or a config backup. A client added here gets its certificate on the next apply. A client removed here is shut out as soon as the change is applied, and its certificate is revoked when the change is confirmed: a change that is rolled back gives the client its access back, with the same profile.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+{% if section %}
+<p>{% trans %}Server:{% endtrans %} {% if state.running %}<span class="ok">{% trans %}running{% endtrans %}</span>{% elif state.configured %}<span class="warn">{% trans %}not running{% endtrans %}</span>{% else %}<span class="muted">{% trans %}starts on the next apply{% endtrans %}</span>{% endif %}
+  · {{ section.proto or "udp" }} {{ section.port or 1194 }} · {% trans network=section.network, zone=section.zone %}pool <code>{{ network }}</code> · zone <strong>{{ zone }}</strong>{% endtrans %}
+  {% if state.server_expires %}{% trans expires=state.server_expires %}· server certificate until {{ expires }}{% endtrans %}{% endif %}
+  {% if state.ca_expires %}{% trans expires=state.ca_expires %}· CA until {{ expires }}{% endtrans %}{% endif %}</p>
+
+<h2>{% trans %}Clients{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Certificate{% endtrans %}</th><th>{% trans %}Connected{% endtrans %}</th><th>{% trans %}From{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Traffic (rx / tx){% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for c in clients %}
+  <tr>
+    <td>{{ c.name }}</td>
+    <td>{% if c.cert and c.cert.state == "issued" %}<span class="ok">{% trans %}issued{% endtrans %}</span>{% if c.cert.expires %} <span class="muted">{% trans expires=c.cert.expires %}until {{ expires }}{% endtrans %}</span>{% endif %}
+        {% else %}<span class="muted">{% trans %}made on the next apply{% endtrans %}</span>{% endif %}</td>
+    <td>{% if c.live %}<span class="ok">{% trans since=c.live.since | ts %}since {{ since }}{% endtrans %}</span>{% else %}<span class="muted">{% trans %}no{% endtrans %}</span>{% endif %}</td>
+    <td>{{ c.live.real if c.live else "—" }}</td>
+    <td>{{ c.live.virtual if c.live else "—" }}</td>
+    <td>{% if c.live %}{{ c.live.rx | bytes }} / {{ c.live.tx | bytes }}{% else %}—{% endif %}</td>
+    {% if me.is_admin %}<td>
+      {% if c.cert and c.cert.state == "issued" %}
+      <form method="post" action="/openvpn/clients/{{ c.name }}/profile" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{% trans %}Download profile{% endtrans %}</button>
+      </form>{% endif %}
+      <form method="post" action="/openvpn/clients/{{ c.name }}/delete" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">{% trans %}No clients.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if gone %}
+<p class="muted">{% trans %}Removed:{% endtrans %} {% for c in gone %}{{ c.name }} ({% if c.state == "revoked" %}{% trans %}revoked{% endtrans %}{% else %}{% trans %}revoked when the next change is confirmed{% endtrans %}{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/openvpn/clients/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="laptop" required pattern="[a-z0-9][a-z0-9-]{0,30}" title="{% trans %}lowercase letters, digits and '-', up to 31{% endtrans %}">
+  <button class="small">{% trans %}Add client{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}A profile is one <code>.ovpn</code> file with everything inside, <strong>the client's private key too</strong>: treat it like a password, hand it over privately and delete it once it is imported. Every download is in the audit log.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+
+{% if me.is_admin %}
+<details{% if not section or error %} open{% endif %}>
+  <summary>{% if section %}{% trans %}Change the server settings{% endtrans %}{% else %}{% trans %}Turn the server on{% endtrans %}{% endif %}</summary>
+  {% if zones %}
+  <form method="post" action="/openvpn" class="narrow">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>{% trans %}Zone{% endtrans %} <select name="zone" required>{% for z in zones %}<option{% if section and section.zone == z %} selected{% endif %}>{{ z }}</option>{% endfor %}</select></label>
+    <label>{% trans %}Client pool{% endtrans %} <input name="network" value="{{ section.network if section else '' }}" placeholder="10.9.0.0/24" required></label>
+    <label>{% trans %}Protocol{% endtrans %} <select name="proto">
+      {% for p in ("udp", "tcp") %}<option{% if (section.proto if section and section.proto else defaults.proto) == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select></label>
+    <label>{% trans %}Port{% endtrans %} <input name="port" value="{{ section.port if section and section.port else defaults.port }}" inputmode="numeric" size="6"></label>
+    <label>{% trans %}Routes for the clients{% endtrans %} <input name="routes" value="{{ (section.routes or []) | join(', ') if section else '' }}" placeholder="192.168.40.0/24"></label>
+    <label>{% trans %}Address the profiles dial{% endtrans %} <input name="host" value="{{ section.host or '' if section else '' }}" placeholder="{% trans %}vpn.example.org (optional){% endtrans %}"></label>
+    <label class="check"><input type="checkbox" name="dns"{% if not section or section.dns is not sameas false %} checked{% endif %}> {% trans %}Clients use this box for DNS{% endtrans %}</label>
+    <label class="check"><input type="checkbox" name="full_tunnel"{% if section and section.full_tunnel %} checked{% endif %}> {% trans %}Send all client traffic through this box{% endtrans %}</label>
+    <button>{% trans %}Save{% endtrans %}</button>
+  </form>
+  <p class="help">{% trans %}Give the VPN its own zone, so its clients get exactly the access you allow on the <a href="/firewall">Firewall</a> page. The port is opened on the uplink. Use TCP 443 for networks that only let web traffic out. With "all client traffic", the zone also needs a forwarding to the uplink's zone. Without an address to dial, profiles use the uplink's current address.{% endtrans %}</p>
+  {% else %}
+  <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: the server belongs to one.{% endtrans %}</p>
+  {% endif %}
+  {% if section %}
+  <form method="post" action="/openvpn/off" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Turn the server off{% endtrans %}</button>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

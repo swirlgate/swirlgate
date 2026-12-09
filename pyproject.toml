@@ -1,0 +1,36 @@
+[project]
+name = "swirlgate"
+version = "0.0.60"
+description = "A Debian-based firewall with one declarative config and a web console"
+requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+# Pinned to what Debian 13 ships: the .deb depends on the system packages, so the dev venv must
+# not drift ahead of them. Never bump a pin past Debian's version.
+# The core (config, renderers, apply) needs only tomli-w; the console needs the [web] extra.
+dependencies = ["tomli-w==1.0.0"]
+
+[project.optional-dependencies]
+web = [
+    "fastapi==0.115.11",
+    "starlette==0.46.1",
+    "pydantic==2.10.6",
+    "uvicorn==0.32.0",
+    "jinja2==3.1.6",
+    "python-multipart==0.0.20",
+]
+# Hosts on Python 3.14 cannot build the Debian-pinned pydantic: tests there use current releases.
+web-latest = ["fastapi", "uvicorn", "jinja2", "python-multipart"]
+dev = ["pytest==8.3.5", "pytest-xdist==3.8.0", "httpx==0.28.1"]
+
+[project.scripts]
+swirlgate = "swirlgate.cli:main"
+swg = "swirlgate.cli:main"
+swirlagent = "swirlagent.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["swirlgate*", "swirlagent*"]

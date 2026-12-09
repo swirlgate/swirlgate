@@ -1,0 +1,29 @@
+# Zeek as swirlgate drives it (OBS packages under /opt/zeek, config symlinked to /run/swirlgate/zeek).
+# `zeekctl install` before every start picks up a changed node.cfg / local.zeek.
+[Unit]
+Description=swirlgate: Zeek network monitor
+After=network.target swirlgate-render.service
+ConditionPathExists=/run/swirlgate/zeek/node.cfg
+ConditionPathExists=/opt/zeek/bin/zeekctl
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=forking
+Environment=PATH=/opt/zeek/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStartPre=/opt/zeek/bin/zeekctl cleanup --all
+ExecStartPre=/opt/zeek/bin/zeekctl install
+ExecStart=/opt/zeek/bin/zeekctl start
+# '-': when [zeek] goes away the apply removes node.cfg before the stop, and zeekctl cannot stop
+# without it, so the unit would stay failed. systemd still ends every
+# Zeek process in the unit's cgroup, so nothing is left running.
+ExecStop=-/opt/zeek/bin/zeekctl stop
+TimeoutStartSec=180
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=30
+Nice=5
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

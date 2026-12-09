@@ -1,0 +1,15 @@
+# One trunk port, one VLAN per segment (the Proxmox bridge is VLAN-aware and tags each VM's port).
+[[vlan]]
+name = "vlan10"
+port = "{trunk_port}"
+id = 10
+
+[[vlan]]
+name = "vlan20"
+port = "{trunk_port}"
+id = 20
+
+[[vlan]]
+name = "vlan30"
+port = "{trunk_port}"
+id = 30

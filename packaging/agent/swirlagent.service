@@ -1,0 +1,57 @@
+[Unit]
+Description=swirlagent: the brain's agent for a swirlgate firewall
+After=network-online.target
+Wants=network-online.target
+# Starting the agent also starts the watcher that applies its request for the model's address.
+Wants=swirlagent-allow.path
+# ...and the one that points apt at the firewall's update proxy when the firewall says it runs one.
+Wants=swirlagent-apt.path
+# ...and the timer that runs `swirlagent doctor` as root every 6 hours (the checkup reports what it finds).
+Wants=swirlagent-doctor.timer
+# Nothing starts until `swirlagent pair` has written the pairing (it also enables the unit).
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+[Service]
+User=swirlagent
+Group=swirlagent
+ExecStart=/usr/bin/swirlagent run
+Restart=always
+RestartSec=5
+SyslogIdentifier=swirlagent
+# The agent opens connections and accepts none: no listening socket of any kind, no socket unit, and the
+# process binds nothing. It may reach the firewall and the model and nothing else:
+# `swirlagent pair` writes the allow-list into /etc/systemd/system/swirlagent.service.d/10-addresses.conf and
+# `swirlagent apply-allow` (root, swirlagent-allow.service) rewrites it when the owner's model moves.
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RemoveIPC=yes
+UMask=0027
+MemoryMax=512M
+# /var/lib/swirlagent: state.json lives here; the group may read it (`swirlagent status`).
+StateDirectory=swirlagent
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=swirlgate: get, renew and deploy the console's certificate ([console] tls = acme | file)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Not sandboxed, like the root helper's unit: certbot writes /etc/letsencrypt, and the deployed pair
+# goes to the console's state directory. Started by the daily timer, by an apply that changed [console]
+# (without waiting for it) and by the console's "Renew now" (through the helper, the same code).
+# With [console] absent or self-signed it only makes sure the install-time certificate is the one served.
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv cert-renew
+# a DNS-01 challenge waits for the TXT record to spread (30 s) and for Let's Encrypt to look: a minute or two
+TimeoutStartSec=400
+Nice=10

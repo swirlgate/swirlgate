@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlagent: apply the agent's request for the model's address to its egress allow-list
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+# Runs as root: the agent's own sandbox cannot write systemd configuration (a drop-in can say User=root).
+# `swirlagent apply-allow` reads ONE word from the agent's state directory (localhost, an IP address or
+# any), validates it, and writes /etc/systemd/system/swirlagent.service.d/10-addresses.conf itself.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/swirlagent apply-allow

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{# One line per trans body. Stays as it is: snapshot numbers, dates, types (pre / post / single), descriptions, an
+   old root's name, sizes and everything in <code>. The helper's own lines (s_error, st.errors, rb.reason) and the
+   route's refusals stay English. The newest-pair count is snapper's own setting, so it arrives as a named
+   placeholder. #}
+{% block title %}{% trans %}Snapshots · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Snapshots{% endtrans %} &amp; {% trans %}OS rollback{% endtrans %}</h1>
+
+{% if s_error %}<p class="error">{{ s_error }}</p>{% endif %}
+{% for e in st.errors or [] %}<p class="error">{{ e }}</p>{% endfor %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if not rb.layout_ok %}
+<p class="error">{% trans reason=rb.reason %}No OS rollback on this box: {{ reason }}.{% endtrans %}</p>
+<p class="help">{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/security">System → Security</a>.{% endtrans %}</p>
+{% else %}
+
+{% if rb.staged %}
+<div class="banner pending" role="alert">
+  <strong>{% trans number=rb.staged.number if rb.staged.number is not none else "?" %}A rollback to snapshot {{ number }} is staged.{% endtrans %}</strong> {% trans %}The next boot comes up in it; until then it can be cancelled.{% endtrans %}
+  {% if me.is_admin %}
+  {# This POST reaches /updates/reboot, whose confirmation page is the console's one reboot confirmation. #}
+  <div class="actions">
+  <form method="post" action="/updates/reboot" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Reboot…{% endtrans %}</button>
+  </form>
+  <form method="post" action="/snapshots/cancel" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Cancel it{% endtrans %}</button>
+  </form>
+  </div>
+  {% endif %}
+</div>
+<p class="help">{% trans %}The reboot is the console's one reboot: its confirmation page says what goes down for about a minute. Cancel puts this box's own root back under the name <code>@rootfs</code> and deletes the copy — nothing else changes, and no reboot is needed after it.{% endtrans %}</p>
+{% elif rb.done and rb.done.number is not none %}
+<p class="ok">{% trans number=rb.done.number, when=rb.done.snapshot_date or "?" %}This box rolled back to snapshot {{ number }} ({{ when }}) and is running on it.{% endtrans %}</p>
+{% endif %}
+
+{% if confirm and confirm.kind == "rollback" %}
+<div class="panel" role="alert">
+  <h2>{% trans number=confirm.number %}Roll the system back to snapshot {{ number }}?{% endtrans %}</h2>
+  <p>{{ confirm.snap.date }} — {% if confirm.snap.description %}{{ confirm.snap.description }}{% else %}{% trans %}no description{% endtrans %}{% endif %} ({% if confirm.snap.type == "pre" %}{% trans %}before an apt run{% endtrans %}{% else %}{% trans %}a single snapshot{% endtrans %}{% endif %}).</p>
+  <p><b>{% trans %}What goes back:{% endtrans %}</b> {% trans %}the operating system — every package — and <code>/etc</code> with it, including swirlgate's own config: the box boots the config it had at that moment.{% endtrans %}</p>
+  <p><b>{% trans %}What does not:{% endtrans %}</b> {% trans %}the logs (<code>/var/log</code>), the config history and the console's accounts and audit (<code>/var/lib/swirlgate</code>) are separate subvolumes; they stay as they are. Newer confirmed configs are still in <a href="/history">History</a>.{% endtrans %}</p>
+  <p><b>{% trans %}A reboot is needed{% endtrans %}</b> {% trans %}to finish it. Until the box reboots it runs the system it is running now, and the rollback can be cancelled.{% endtrans %}</p>
+  {% if confirm.staged %}
+  <p class="error">{% trans number=confirm.staged.number if confirm.staged.number is not none else "?" %}A rollback to snapshot {{ number }} is already staged — reboot into it or cancel it first; this question is only a question.{% endtrans %}</p>
+  {% endif %}
+  <form method="post" action="/snapshots/rollback/{{ confirm.number }}/confirm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Stage it{% endtrans %}</button>
+  </form>
+  <a class="button" href="/snapshots">{% trans %}Cancel{% endtrans %}</a>
+</div>
+{% endif %}
+
+{% if confirm and confirm.kind == "drop" %}
+<div class="panel" role="alert">
+  <h2>{% trans name=confirm.name %}Delete the old root {{ name }}?{% endtrans %}</h2>
+  <p>{% trans %}This is the system the last rollback replaced. Deleting it frees the space it holds; after that there is no going back to it from here — the only way is another snapshot.{% endtrans %}</p>
+  <form method="post" action="/snapshots/drop-old-root/{{ confirm.name }}/confirm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Delete it{% endtrans %}</button>
+  </form>
+  <a class="button" href="/snapshots">{% trans %}Cancel{% endtrans %}</a>
+</div>
+{% endif %}
+
+<h2>{% trans %}Snapshot list{% endtrans %}</h2>
+<p class="muted">{% trans limit=st.snapper.config.NUMBER_LIMIT or "?" %}Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included. The newest {{ limit }} pairs are kept; snapper's own cleanup prunes them. Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem.{% endtrans %}</p>
+{% if rows %}
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>{% trans %}Date{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Description{% endtrans %}</th><th></th></tr></thead>
+  <tbody>
+  {% for s in rows %}
+  <tr>
+    <td>{{ s.number }}</td>
+    <td>{{ s.date or "—" }}</td>
+    <td>{% if s.type == "pre" %}pre{% elif s.type == "single" %}single{% else %}{{ s.type }}{% endif %}
+      {%- if s.post %} <span class="badge">post #{{ s.post }}</span>{% endif %}</td>
+    <td>{{ s.description or "—" }}{% if s.important %} <span class="muted">{% trans %}(important){% endtrans %}</span>{% endif %}</td>
+    <td>
+      {% if me.is_admin and not rb.staged %}
+      <form method="post" action="/snapshots/rollback/{{ s.number }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button>{% trans %}Roll back to here…{% endtrans %}</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted">{% trans %}No snapshots yet. They start with the next apt run.{% endtrans %}</p>
+{% endif %}
+
+<h2>{% trans %}The old roots{% endtrans %}</h2>
+{% set old = rb.old_roots or [] %}
+{% if old %}
+<p class="muted">{% trans %}Each rollback keeps the system it replaced, under its own name, until you delete it. It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href="/docs/guides/snapshots/">Snapshots</a> in the documentation).{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Alone it holds{% endtrans %}</th><th></th></tr></thead>
+  <tbody>
+  {% for o in old %}
+  <tr><td><code>{{ o.name }}</code></td>
+    <td>{% if o.size is not none %}{{ o.size | bytes }}{% else %}— {% trans %}(quotas are off){% endtrans %}{% endif %}</td>
+    <td>{% if me.is_admin and not rb.staged %}
+      <form method="post" action="/snapshots/drop-old-root/{{ o.name }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button>{% trans %}Delete old root…{% endtrans %}</button>
+      </form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% elif rb.done %}
+<p class="muted">{% trans %}Nothing left behind — the old root was already deleted.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}Nothing left behind by a rollback.{% endtrans %}</p>
+{% endif %}
+
+<p class="help">{% trans %}From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,188 @@
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/swirlgate-horizontal-dark-transparent.svg">
+    <img alt="Swirlgate" src="docs/brand/swirlgate-horizontal-light-transparent.svg" width="420">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/headline-dark.svg">
+    <img alt="A firewall your own local model can watch — and, if you allow it, defend." src="docs/images/readme/headline-light.svg" width="760">
+  </picture>
+</p>
+
+<div align="center">
+
+Debian-based | x86 | console for you | optional read-only MCP for agents$`\color{#EF4F5F}{\textsf{*}}`$ | optional brain that runs on your hardware$`\color{#EF4F5F}{\textsf{*}}`$ | single config file | built-in add-ons | signed kernel | secure boot | a btrfs root you can roll back
+
+<small>$\color{#EF4F5F}{\textsf{*}}$ Any model & agent harness can connect. Inference on the same LAN recommended, the defence should not depend on the internet being up.</small>
+
+</div>
+
+<br>
+
+<div align="center">
+
+[Install](docs/install-quick.md) | [First setup](docs/first-setup.md) | [Replace a router](docs/replace-a-router.md) | [Guides](#documentation) | [Configuration](docs/reference/configuration.md) | [Hardening](docs/explanation/hardening.md) | [Hardware](docs/explanation/hardware.md)
+
+</div>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/console/shots/status-dark.webp">
+  <img alt="The Status page" src="website/console/shots/status.webp">
+</picture>
+
+<br>
+
+## Why swirlgate
+
+<br>
+
+- Linux network management the way you know it: config-based, plain text, one file. Yours.
+  → [Configuration](docs/reference/configuration.md)
+
+- Debian's signed kernel, Secure Boot, Debian's security updates, and a btrfs root that takes a snapshot around
+  every upgrade and can boot back. → [Snapshots](docs/guides/snapshots.md)
+
+- Who knows, one day you may hand its management to the inference server on your own LAN as well.
+  → [The brain](docs/guides/brain-overview.md)
+
+<br>
+
+## What is in the box
+
+<br>
+
+| | |
+|---|---|
+| **Routing** | Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks; IPv6 with prefix delegation; SQM (cake) |
+| **Firewall** | Zones and rules with time windows, port forwarding, device quarantine, anti-spoofing, country blocking |
+| **DNS and DHCP** | Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream, an NTP server |
+| **VPN** | WireGuard, OpenVPN, IPsec site-to-site |
+| **Inspection** ([add-ons](docs/guides/addons.md)) | Suricata (IDS/IPS), Zeek (connection logs), CrowdSec (shared ban lists), NetFlow/IPFIX export |
+| **Models and agents** | A read-only MCP server with a token per client, for any model or agent; the [brain](docs/guides/brain-overview.md) for a local model that may act |
+| **Keeping it running** | Nightly backups, unattended security updates, `swirlgate doctor` health checks, a [hardened](docs/explanation/hardening.md) console |
+
+<br>
+
+## Hardware
+
+<br>
+
+- Any x86-64 (amd64) box, UEFI or legacy BIOS.
+
+- Two or more wired network ports to be a router and firewall; with one port the box only offers the console
+  until you add a second.
+
+- How much CPU and memory a box needs depends on your line's speed and on the add-ons you switch on, so there
+  is no single recommended size. → [Hardware](docs/explanation/hardware.md)
+
+- Optional: a second box for the [brain](docs/guides/brain-overview.md): the `swirlagent` package, one package
+  for Debian, Ubuntu and Raspberry Pi OS on x86-64 or ARM (a Raspberry Pi 4 is enough; the firewall itself is
+  x86-64 only), watching or managing the firewall. The model can be on that machine, on an inference server on your
+  network, or hosted. → [Where the agent runs](docs/guides/brain.md#where-the-agent-runs)
+
+- Runs as a VM too: on Proxmox, put inference, storage and management on separate bridges and let one
+  swirlgate VM route and filter between them. → [Guide and measurements](docs/guides/proxmox.md)
+
+<br>
+
+## Install
+
+<br>
+
+1. **Get the installer ISO** and its `.sha256` from the
+   [latest release](https://github.com/swirlgate/swirlgate/releases/latest) (both are attached to each release),
+   or build it yourself with `installer/build-iso.sh`. Write it to a USB stick.
+
+2. **Boot the box from the stick.** The install asks three things: the keyboard, the password of
+   `swirlgateadmin` (the box's Linux account) and whether it may erase the disk. It needs internet on
+   the port that becomes the uplink (`nic0`, the lowest PCI address).
+
+3. **Open the console.** Plug a computer into `nic1`, open `https://192.168.2.1:8443`, compare the
+   certificate fingerprint with the one on the box's screen, enter the setup code shown there and
+   make the first console account. The **setup wizard** then asks for the host name and time zone,
+   an SSH key, the uplink (DHCP, PPPoE or static) and your LAN ports, and applies it all with a confirm
+   countdown.
+
+Later changes go the same way: edit, review the diff on **Changes**, apply, confirm within the window
+(or `sudo swirlgate confirm`). The full walk-through is [Install](docs/install.md) and
+[First setup](docs/first-setup.md).
+
+On an existing Debian 13: add the project's apt repository, `apt.swirlgate.org`, as
+[OS updates](docs/guides/updates.md#where-swirlgate-itself-comes-from) shows, and
+`sudo apt install swirlgate`; then write a config starting from
+[`examples/example.toml`](examples/example.toml) (`swirlgate ports` prints this box's NICs), check it
+with `swirlgate validate` and apply it.
+
+<br>
+
+## Documentation
+
+<br>
+
+Read it at https://swirlgate.org, or on any box at `https://<box>:8443/docs/` without signing in. The source is
+in [`docs/`](docs/index.md) (`make docs` builds it).
+
+| | |
+|---|---|
+| **Get started** | [Install](docs/install-quick.md) · [Install, the full guide](docs/install.md) · [First setup](docs/first-setup.md) · [Replace a router](docs/replace-a-router.md) |
+| **Network** | [Uplink](docs/guides/uplink.md) · [Networks and VLANs](docs/guides/networks.md) · [DNS](docs/guides/dns.md) · [IPv6](docs/guides/ipv6.md) |
+| **Firewall** | [Firewall](docs/guides/firewall.md) · [Block countries](docs/guides/geoip.md) |
+| **VPN** | [WireGuard](docs/guides/wireguard.md) · [OpenVPN](docs/guides/openvpn.md) · [IPsec](docs/guides/ipsec.md) |
+| **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) |
+| **Models and agents** | [MCP](docs/guides/mcp.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
+| **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) |
+| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.60.md) |
+| **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |
+
+<br>
+
+## Contributing
+
+<br>
+
+Bug reports, hardware reports and documentation fixes are as welcome as code. For a code change, open an
+issue first and wait for a go: [`CONTRIBUTING.md`](CONTRIBUTING.md) says why, what fits the project, and what
+a change needs to be merged (tests, documentation, a signed-off commit). Security problems go the private way,
+see [below](#reporting-a-security-problem).
+
+Want an add-on that is not there yet? A new one is contributed by pull request:
+[`dev/ADDONS.md`](dev/ADDONS.md) says what is accepted and which pieces an add-on has.
+
+<br>
+
+## Development
+
+<br>
+
+`WEB=1 make test` runs the tests; `packaging/build-deb.sh` builds the .deb. [`AGENTS.md`](AGENTS.md)
+has the working rules, [`dev/`](dev/) the plans, roadmap and test notes, and
+[`dev/THEME.md`](dev/THEME.md) the console's look.
+
+<br>
+
+## License
+
+<br>
+
+GPL-3.0-or-later — see [`LICENSE`](LICENSE). swirlgate runs on Debian and other people's free software
+(Suricata, Zeek, CrowdSec and the rest): [third-party licences](docs/explanation/third-party.md).
+
+<br>
+
+## Reporting a security problem
+
+<br>
+
+Please do not open a public issue. Use GitHub's private vulnerability reporting (the repository's
+*Security* tab → *Report a vulnerability*), or the e-mail address in [`SECURITY.md`](SECURITY.md),
+which also says what to include and what to expect.
+
+Before release, a candidate build was attacked from inside its LAN for two hours by three language models in
+parallel, with automatic blocking switched off. Three findings came out;
+[the hardening page](docs/explanation/hardening.md#testing) lists them and what was done about each.

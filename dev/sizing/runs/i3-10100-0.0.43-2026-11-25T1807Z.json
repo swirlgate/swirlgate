@@ -1,0 +1,354 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "99a4141",
+  "started": "2026-11-25T18:07:31Z",
+  "box": {
+    "name": "i3-10100",
+    "cpu": "Intel(R) Core(TM) i3-10100 CPU @ 3.60GHz",
+    "cores": 8,
+    "mem_mib": 31770,
+    "wan_port": "nic0",
+    "lan_port": "nic1",
+    "link_mbit": 1000
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "nat",
+      "desc": "plain NAT, static WAN",
+      "error": "Command '['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '<generator>', 'iperf3 -c 10.99.0.1 -B 10.98.0.100 -P 4 -t 30 -J']' timed out after 90 seconds",
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 818.0,
+          "retransmits": 9380,
+          "cpu": {
+            "busiest_core_pct": 17.2,
+            "avg_pct": 3.9,
+            "softirq_pct": 3.8,
+            "per_core_pct": [
+              14.9,
+              0.1,
+              0.1,
+              0.0,
+              0.0,
+              15.9,
+              0.1,
+              0.1
+            ]
+          },
+          "mem_used_mib": 1096,
+          "conntrack": 54,
+          "rss_mib": {}
+        }
+      ]
+    },
+    {
+      "id": "suricata_ids",
+      "desc": "NAT + Suricata ids, ET Open, watching the LAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 838.6,
+          "retransmits": 9704,
+          "cpu": {
+            "busiest_core_pct": 29.9,
+            "avg_pct": 7.6,
+            "softirq_pct": 4.7,
+            "per_core_pct": [
+              28.2,
+              6.4,
+              1.8,
+              0.0,
+              2.2,
+              18.3,
+              1.4,
+              2.3
+            ]
+          },
+          "mem_used_mib": 1718,
+          "conntrack": 29,
+          "rss_mib": {
+            "Suricata-Main": 584
+          },
+          "suricata": {
+            "kernel_packets": 2564794,
+            "kernel_drops": 0,
+            "drop_pct": 0.0,
+            "decoder_pkts": 2582564
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 934.2,
+          "retransmits": 227,
+          "cpu": {
+            "busiest_core_pct": 20.5,
+            "avg_pct": 5.3,
+            "softirq_pct": 2.5,
+            "per_core_pct": [
+              6.5,
+              2.8,
+              0.6,
+              0.1,
+              3.6,
+              20.5,
+              4.8,
+              3.4
+            ]
+          },
+          "mem_used_mib": 1418,
+          "conntrack": 35,
+          "rss_mib": {
+            "Suricata-Main": 586
+          },
+          "suricata": {
+            "kernel_packets": 2694005,
+            "kernel_drops": 0,
+            "drop_pct": 0.0,
+            "decoder_pkts": 2693465
+          }
+        }
+      ]
+    },
+    {
+      "id": "suricata_ips",
+      "desc": "NAT + Suricata inline (NFQUEUE), ET Open",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 797.4,
+          "retransmits": 9755,
+          "cpu": {
+            "busiest_core_pct": 42.3,
+            "avg_pct": 21.4,
+            "softirq_pct": 6.2,
+            "per_core_pct": [
+              42.0,
+              16.2,
+              14.7,
+              15.1,
+              16.8,
+              36.9,
+              15.0,
+              14.6
+            ]
+          },
+          "mem_used_mib": 1905,
+          "conntrack": 33,
+          "rss_mib": {
+            "Suricata-Main": 610
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2174865
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 934.3,
+          "retransmits": 244,
+          "cpu": {
+            "busiest_core_pct": 39.5,
+            "avg_pct": 22.8,
+            "softirq_pct": 5.0,
+            "per_core_pct": [
+              30.0,
+              20.1,
+              18.4,
+              18.4,
+              19.7,
+              39.5,
+              17.8,
+              18.6
+            ]
+          },
+          "mem_used_mib": 1690,
+          "conntrack": 23,
+          "rss_mib": {
+            "Suricata-Main": 610
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 3395010
+          }
+        }
+      ]
+    },
+    {
+      "id": "zeek_1",
+      "desc": "NAT + Zeek, one worker",
+      "error": "Command '['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '<generator>', 'iperf3 -c 10.99.0.1 -B 10.98.0.100 -P 4 -t 30 -J']' timed out after 90 seconds",
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 815.6,
+          "retransmits": 11083,
+          "cpu": {
+            "busiest_core_pct": 23.0,
+            "avg_pct": 5.9,
+            "softirq_pct": 4.7,
+            "per_core_pct": [
+              22.9,
+              7.3,
+              0.1,
+              0.4,
+              0.0,
+              16.8,
+              0.0,
+              0.0
+            ]
+          },
+          "mem_used_mib": 1707,
+          "conntrack": 42,
+          "rss_mib": {
+            "zeek": 641
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "all",
+      "desc": "PPPoE + cake + Suricata inline + Zeek",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 611.4,
+          "retransmits": 10484,
+          "cpu": {
+            "busiest_core_pct": 61.8,
+            "avg_pct": 27.2,
+            "softirq_pct": 8.3,
+            "per_core_pct": [
+              61.8,
+              20.0,
+              18.2,
+              17.9,
+              22.2,
+              40.5,
+              18.5,
+              18.5
+            ]
+          },
+          "mem_used_mib": 2361,
+          "conntrack": 86,
+          "rss_mib": {
+            "Suricata-Main": 592,
+            "zeek": 642
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2165277
+          },
+          "server_cpu": {
+            "busiest_core_pct": 20.3,
+            "avg_pct": 1.8,
+            "softirq_pct": 1.6,
+            "per_core_pct": [
+              0.2,
+              0.1,
+              1.0,
+              0.1,
+              0.2,
+              0.0,
+              20.2,
+              0.2,
+              0.0,
+              0.0,
+              0.0,
+              0.1
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 757.4,
+          "retransmits": 374,
+          "cpu": {
+            "busiest_core_pct": 45.8,
+            "avg_pct": 29.0,
+            "softirq_pct": 6.9,
+            "per_core_pct": [
+              39.3,
+              25.7,
+              23.2,
+              24.7,
+              26.0,
+              45.6,
+              23.8,
+              23.9
+            ]
+          },
+          "mem_used_mib": 2190,
+          "conntrack": 92,
+          "rss_mib": {
+            "Suricata-Main": 592,
+            "zeek": 643
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 3095834
+          },
+          "server_cpu": {
+            "busiest_core_pct": 6.4,
+            "avg_pct": 1.0,
+            "softirq_pct": 0.3,
+            "per_core_pct": [
+              0.3,
+              0.4,
+              1.0,
+              0.4,
+              0.2,
+              0.1,
+              6.4,
+              1.1,
+              1.1,
+              0.8,
+              0.3,
+              0.1
+            ]
+          }
+        }
+      ],
+      "link_mbit": 1000
+    }
+  ]
+}

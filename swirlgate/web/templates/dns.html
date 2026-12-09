@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{# Stays English: addresses, URLs, names, placeholder examples, NXDOMAIN, DoH, dnsmasq, rebind, MCP, the
+   <em>traffic</em> scope name, and the helper's status line ({{ doh.error }}). #}
+{% block title %}{% trans %}DNS · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}DNS{% endtrans %}</h1>
+<p class="muted">{% trans %}swirlgate answers DNS on the networks where it runs DHCP and asks the servers below when it does not know the answer — or the DNS over HTTPS proxy, when one is set. The ad block list and the never-block names are on the <a href="/adblock">Adblock</a> page. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<h2>{% trans %}DNS over HTTPS{% endtrans %}</h2>
+<p class="muted">{% trans %}With a server below, dnsmasq asks swirlgate's own proxy instead of the upstream servers: what leaves the box is HTTPS. The cache, the ad block list, the local records and the rebind protection stay exactly where they are. The address is part of every server, so swirlgate never needs DNS to reach DNS.{% endtrans %}</p>
+{% if doh %}
+<p>{% if doh.answered %}<span class="ok">{% trans ms=doh.ms %}DoH is answering in {{ ms }} ms.{% endtrans %}</span>
+  {% elif doh.active %}<span class="error">{% trans err=doh.error %}The proxy is running but nothing gets answered: {{ err }}{% endtrans %}</span>
+  {% else %}<span class="muted">{{ doh.error }}</span>{% endif %}</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}URL{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for d in dns.doh %}
+  <tr><td><code>{{ d.name }}</code></td><td><code>{{ d.url }}</code></td><td>{{ d.ip }}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/dns/doh/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ d.name }}">
+        <button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{{ 4 if me.is_admin else 3 }}" class="muted">{% trans %}None — DNS leaves the box unencrypted.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/dns/doh/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <select name="preset" title="{% trans %}a known provider; fills the URL and the address{% endtrans %}">
+    <option value="">{% trans %}custom…{% endtrans %}</option>
+    {% for key, p in presets.items() %}<option value="{{ key }}">{{ p[0] }}</option>{% endfor %}
+  </select>
+  <input name="name" placeholder="{% trans %}Name{% endtrans %}" size="12">
+  <input name="url" placeholder="https://dns.example.org/dns-query" size="34">
+  <input name="ip" placeholder="198.51.100.9" size="14">
+  <button class="small">{% trans %}Add{% endtrans %}</button>
+</form>
+{% endif %}
+{% if dns.doh %}
+{% if me.is_admin %}
+<form method="post" action="/dns/doh/fallback" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset>
+    <legend>{% trans %}When DoH cannot reach any server{% endtrans %}</legend>
+    <label class="check"><input type="radio" name="fallback" value="none"{% if dns.doh_fallback != "plain" %} checked{% endif %}>
+      {% trans %}None: if DoH is down, nothing resolves.{% endtrans %}</label>
+    <label class="check"><input type="radio" name="fallback" value="plain"{% if dns.doh_fallback == "plain" %} checked{% endif %}>
+      {% trans %}Plain: falls back to the upstream servers below, unencrypted.{% endtrans %}</label>
+  </fieldset>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if dns.doh_fallback == "plain" %}{% trans %}When DoH is down: the unencrypted upstream servers.{% endtrans %}{% else %}{% trans %}When DoH is down: nothing resolves.{% endtrans %}{% endif %}</p>
+{% endif %}
+<p class="help">{% trans %}Firefox and iCloud Private Relay are told to step aside (NXDOMAIN for their canary names), so what a device resolves goes through swirlgate either way.{% endtrans %}</p>
+{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/dns/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% if dns.doh %}{% trans %}Upstream servers — used only for the plain fallback{% endtrans %}{% else %}{% trans %}Upstream servers{% endtrans %}{% endif %}
+    <input name="upstream" value="{{ dns.upstream | join(', ') }}" placeholder="192.0.2.53"></label>
+  <label>{% trans %}Domains allowed to answer with private addresses (rebind exceptions){% endtrans %}
+    <input name="rebind_domains" value="{{ dns.rebind_domains | join(', ') }}" placeholder="example.org"></label>
+  <label class="check"><input type="checkbox" name="log_queries" value="on"{% if dns.log_queries %} checked{% endif %}>
+    {% trans %}Log every query (name, type, asking device) to the journal{% endtrans %}</label>
+  <p class="help">{% trans %}Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}An MCP client with the <em>traffic</em> scope can read them too.{% endtrans %}{% endif %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% trans upstream=dns.upstream | join(", ") or "—" %}Upstream: {{ upstream }}.{% endtrans %} {% trans rebind=dns.rebind_domains | join(", ") or "—" %}Rebind exceptions: {{ rebind }}.{% endtrans %} {% if dns.log_queries %}{% trans %}Query log: on.{% endtrans %}{% else %}{% trans %}Query log: off.{% endtrans %}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Local DNS records{% endtrans %}</h2>
+<p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream. A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan).{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in records %}
+  <tr><td><code>{{ r.name }}</code></td><td>{{ r.ip }}</td>
+    <td>{% if r.subdomains %}{% trans %}the name and every name below it{% endtrans %}{% else %}{% trans %}this name only{% endtrans %}{% endif %}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/dns/records/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ r.name }}">
+        <button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}None.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/dns/records/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="printer.lan" required>
+  <input name="ip" placeholder="192.168.10.30" required>
+  <label class="check" title="{% trans %}also answer x.name, y.x.name, …{% endtrans %}"><input type="checkbox" name="subdomains" value="on"> {% trans %}with subdomains{% endtrans %}</label>
+  <button class="small">{% trans %}Add{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}A record wins over a blocklist entry for the same name. Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
+{% endif %}
+
+<h2>{% trans %}Names answered NXDOMAIN{% endtrans %}</h2>
+<p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream. A short hand-written list — the blocklists on the <a href="/adblock">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for n in dns.nxdomain %}
+  <tr><td><code>{{ n }}</code></td><td>{% trans %}the name and every name below it{% endtrans %}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/dns/nxdomain/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ n }}">
+        <button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}3{% else %}2{% endif %}" class="muted">{% trans %}None.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/dns/nxdomain/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" placeholder="resolver.arpa" required>
+  <button class="small">{% trans %}Add{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}A name here cannot also have a local record: the NXDOMAIN answer would win and the record would never be seen.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

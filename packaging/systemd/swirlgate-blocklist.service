@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlgate: rebuild the DNS blocklist from [[dns.feed]]
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/swirlgate/swirlgate.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.blocklist update
+TimeoutStartSec=360
+Nice=10

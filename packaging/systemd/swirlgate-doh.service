@@ -1,0 +1,25 @@
+# Our own dnscrypt-proxy instance (dnscrypt-proxy-base is not a thing: the package's own unit and
+# socket are masked by postinst, the way swirlgate-dnsmasq.service replaces Debian's dnsmasq). It reads
+# only /run/swirlgate/dnscrypt-proxy.toml, never /etc/dnscrypt-proxy/, and dnsmasq forwards to it on
+# 127.0.0.1:5053. Port 5053 needs no capabilities, and its cache is off: dnsmasq caches.
+[Unit]
+Description=swirlgate: DNS over HTTPS proxy for dnsmasq
+After=network.target swirlgate-render.service
+Before=swirlgate-dnsmasq.service
+ConditionPathExists=/run/swirlgate/dnscrypt-proxy.toml
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/dnscrypt-proxy -config /run/swirlgate/dnscrypt-proxy.toml
+Restart=on-failure
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

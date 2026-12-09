@@ -1,0 +1,33 @@
+{
+  "doctor": {"checks": [
+    {"name": "sysctl", "level": "ok", "detail": "kernel settings as expected", "fix": ""},
+    {"name": "ssh", "level": "ok", "detail": "sshd -T agrees", "fix": ""},
+    {"name": "secure-boot", "level": "skip", "detail": "no EFI variables here", "fix": ""}
+  ]},
+  "status": {"hostname": "gw-example", "version": "1.2.3", "uptime_s": 86400, "load": [0.1, 0.2, 0.2],
+             "memory_used_pct": 41.5, "temperatures_c": {"cpu": 52.0, "nvme": 38.0}, "apply_state": "idle",
+             "networks": [{"network": "wan", "device": "wan0", "zone": "wan", "proto": "dhcp", "address": "",
+                           "ipv6": false, "present": true, "up": true, "carrier": true, "rx_bps": 1200, "tx_bps": 800}]},
+  "updates": {"pending": 0, "security": 0, "kept_back": 0, "reboot_required": false, "lists_age_s": 3600,
+              "apt_busy": false, "last_auto": {"started": "2026-11-26 06:00", "outcome": "ok"}, "errors": 0},
+  "backup": {"configured": true, "keep": 7, "readable": true, "kept": 2, "last_success_at": 1795000000,
+             "last_success_age_s": 3600, "last_error": null},
+  "snapshots": {"btrfs_root": true, "snapper": true, "count": 2,
+                "newest": {"number": 5, "type": "single", "date": "2026-11-21 00:00:00"},
+                "oldest": {"number": 3, "type": "pre", "date": "2026-11-20 07:15:02"},
+                "space": {"size_bytes": 1000, "used_bytes": 250, "used_pct": 25.0, "quotas": true},
+                "rollback_staged": null, "old_roots": 0, "errors": 0},
+  "storage": {"filesystems": [
+    {"mount": "/", "fstype": "btrfs", "size_bytes": 1000000, "used_bytes": 300000, "used_pct": 30.0},
+    {"mount": "/var/log", "fstype": "tmpfs", "size_bytes": 100000, "used_bytes": 10000, "used_pct": 10.0}],
+    "truncated": false, "logs": {"mode": "ram", "flash": true}},
+  "services": {"units": [
+    {"unit": "swirlgate-web.service", "state": "active", "enabled": true, "since_s": 90, "restarts": 0},
+    {"unit": "crowdsec.service", "state": "active", "enabled": true, "since_s": 90, "restarts": 0}],
+    "truncated": false, "failed": []},
+  "uplink": {"uplinks": [{"network": "wan", "proto": "dhcp", "device": "wan0", "link_present": true, "link_up": true,
+                          "carrier": true, "address_present": true, "default_route": true}]},
+  "actions": {"live": [], "recent": [], "truncated": false, "untrusted": ["live[].reason", "recent[].reason"]},
+  "mode_get": {"mode": "management", "since": "2026-11-26T10:00:00Z", "by": "swirlgate", "reason": null,
+               "may_enter": "management", "defense_ends_at": null, "groups": ["health", "traffic"]}
+}

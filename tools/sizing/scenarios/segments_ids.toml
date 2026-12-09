@@ -1,0 +1,5 @@
+# Suricata, ids mode (a copy of the traffic), ET Open, watching the inference segment.
+[suricata]
+enabled = true
+mode = "ids"
+networks = ["inference"]

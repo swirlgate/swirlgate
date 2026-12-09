@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "c4517ac",
+  "started": "2026-11-25T13:40:31Z",
+  "box": {
+    "name": "n6005",
+    "cpu": "Intel(R) Pentium(R) Silver N6005 @ 2.00GHz",
+    "cores": 4,
+    "mem_mib": 15841,
+    "wan_port": "lan2",
+    "lan_port": "lan3",
+    "link_mbit": 2500
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": "suricata_ids/suricata_ips failed here: apply's suricata -T on a fresh box (fixed the same day, re-run in T1346Z/T1401Z)"
+  },
+  "scenarios": [
+    {
+      "id": "nat",
+      "desc": "plain NAT, static WAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2337.8,
+          "retransmits": 421,
+          "cpu": {
+            "busiest_core_pct": 12.7,
+            "avg_pct": 7.4,
+            "softirq_pct": 6.4,
+            "per_core_pct": [
+              4.6,
+              4.1,
+              9.3,
+              11.6
+            ]
+          },
+          "mem_used_mib": 773,
+          "conntrack": 109,
+          "rss_mib": {
+            "crowdsec": 202
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2337.8,
+          "retransmits": 360,
+          "cpu": {
+            "busiest_core_pct": 12.8,
+            "avg_pct": 8.5,
+            "softirq_pct": 7.4,
+            "per_core_pct": [
+              6.5,
+              8.7,
+              11.7,
+              7.0
+            ]
+          },
+          "mem_used_mib": 809,
+          "conntrack": 74,
+          "rss_mib": {
+            "crowdsec": 202
+          }
+        }
+      ]
+    },
+    {
+      "id": "cake",
+      "desc": "NAT + cake on a static WAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1902.5,
+          "retransmits": 124,
+          "cpu": {
+            "busiest_core_pct": 33.4,
+            "avg_pct": 25.3,
+            "softirq_pct": 24.1,
+            "per_core_pct": [
+              18.5,
+              32.0,
+              29.8,
+              20.9
+            ]
+          },
+          "mem_used_mib": 817,
+          "conntrack": 66,
+          "rss_mib": {
+            "crowdsec": 202
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1902.2,
+          "retransmits": 151,
+          "cpu": {
+            "busiest_core_pct": 33.9,
+            "avg_pct": 16.7,
+            "softirq_pct": 15.6,
+            "per_core_pct": [
+              11.7,
+              4.8,
+              16.5,
+              33.9
+            ]
+          },
+          "mem_used_mib": 769,
+          "conntrack": 89,
+          "rss_mib": {
+            "crowdsec": 202
+          }
+        }
+      ]
+    },
+    {
+      "id": "suricata_ids",
+      "desc": "NAT + Suricata ids, ET Open, watching the LAN",
+      "error": "dut: sudo\u2026 exited 2: suricata refused its config (is the add-on installed?):\nInfo: conf-yaml-loader: Configuration node 'af-packet' redefined.\nInfo: conf-yaml-loader: Configuration node 'default-rule-path' redefined.\nInfo: conf-yaml-loader: Configuration node 'rule-files' redefined.\nInfo: conf-yaml-loader: Configuration",
+      "results": []
+    },
+    {
+      "id": "suricata_ips",
+      "desc": "NAT + Suricata inline (NFQUEUE), ET Open",
+      "error": "dut: sudo\u2026 exited 2: suricata refused its config (is the add-on installed?):\nInfo: conf-yaml-loader: Configuration node 'nfq' redefined.\nInfo: conf-yaml-loader: Configuration node 'default-rule-path' redefined.\nInfo: conf-yaml-loader: Configuration node 'rule-files' redefined.\nInfo: conf-yaml-loader: Configuration node ",
+      "results": []
+    },
+    {
+      "id": "zeek_1",
+      "desc": "NAT + Zeek, one worker",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2343.7,
+          "retransmits": 0,
+          "cpu": {
+            "busiest_core_pct": 32.3,
+            "avg_pct": 18.9,
+            "softirq_pct": 10.7,
+            "per_core_pct": [
+              27.3,
+              13.3,
+              19.2,
+              16.0
+            ]
+          },
+          "mem_used_mib": 1270,
+          "conntrack": 87,
+          "rss_mib": {
+            "crowdsec": 202,
+            "zeek": 642
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2336.7,
+          "retransmits": 235,
+          "cpu": {
+            "busiest_core_pct": 31.4,
+            "avg_pct": 19.2,
+            "softirq_pct": 13.1,
+            "per_core_pct": [
+              24.5,
+              19.3,
+              8.6,
+              24.5
+            ]
+          },
+          "mem_used_mib": 1302,
+          "conntrack": 110,
+          "rss_mib": {
+            "crowdsec": 202,
+            "zeek": 644
+          }
+        }
+      ]
+    }
+  ]
+}

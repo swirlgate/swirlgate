@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Zeek · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Zeek{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}Zeek is an add-on, and it is not on this box yet. <a href="/addons">Install the Zeek add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}Zeek writes connection, DNS, HTTP and TLS metadata about the traffic on the networks you pick below. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/zeek" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled"{% if enabled %} checked{% endif %}>
+    {% trans %}Watch traffic (enabled){% endtrans %}</label>
+  <fieldset>
+    <legend>{% trans %}Networks to watch{% endtrans %}</legend>
+    {% for r in networks %}
+    <label class="check">
+      <input type="checkbox" name="networks" value="{{ r.net.name }}"{% if r.watched %} checked{% endif %}>
+      {{ r.net.name }} <span class="muted">({{ r.net.device }})</span>
+    </label>
+    {% else %}
+    <p class="muted">{% trans %}No networks in the config yet.{% endtrans %}</p>
+    {% endfor %}
+  </fieldset>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if enabled %}{% trans %}Watching:{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}
+  {% if networks %}{{ networks | selectattr("watched") | map(attribute="net.name") | join(", ") or gettext("nothing") }}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Where it looks{% endtrans %}</h2>
+<p class="help">{% trans %}One Zeek cluster runs on this box: a manager, a proxy and a logger, plus one capture worker per watched network (on that network's device — a bridge device when the network spans several ports). Traffic between two devices behind the same external switch never reaches the box and is not seen; traffic between two of the box's own ports on one bridge crosses the bridge device it listens on. Watch the networks: a flow between two watched networks is seen on both. Pick the internal networks, not the upstream one: then each internet-bound flow is seen once, with the client's real address.{% endtrans %}</p>
+
+<h2>{% trans %}Nodes{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Status{% endtrans %}</th><th>{% trans %}Pid{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for n in nodes %}
+  <tr>
+    <td>{{ n.name or "—" }}</td>
+    <td>{{ n.type or "—" }}</td>
+    <td>{% if n.status == "running" %}<span class="ok">{% trans %}running{% endtrans %}</span>{% else %}{{ n.status or "—" }}{% endif %}</td>
+    <td>{{ n.pid if n.pid is not none else "—" }}</td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}No nodes.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>{% trans %}Current logs{% endtrans %}</h2>
+<p class="help">{% trans %}Sizes only: the console never reads a log file, and the logs themselves stay in <code>/opt/zeek/logs</code> on this box.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Log{% endtrans %}</th><th>{% trans %}Size{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for l in logs %}
+  <tr><td>{{ l.name or "—" }}</td><td>{{ l.bytes | bytes }}</td></tr>
+  {% else %}<tr><td colspan="2" class="muted">{% trans %}No logs yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

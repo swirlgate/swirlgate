@@ -1,0 +1,592 @@
+/* Palette blocks: :root is the dark default. The light values live in two blocks that must stay in
+   sync: the media query for a browser that asks for light, and the data-theme hook a per-user
+   setting sets.
+
+   Design tokens also live in :root only: they are not colour, so the light blocks do not repeat
+   them. Component rules consume tokens; they hold no hand-written sizes, weights, radii, shadows
+   or durations. */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0e1319;
+  --panel: #161d26;
+  --panel-2: #1e2733;
+  --line: #2a3542;
+  --text: #e8edf3;
+  --muted: #8fa0b0;
+  --accent: #57a8ff;
+  --accent-ink: #0b2c4d;
+  --ok: #46b981;
+  --danger: #e15555;
+  --warn: #d9a441;
+
+  --selection: #2b527a;
+  --field: #10161d;
+  --code-bg: #0b1017;
+  --alert-line: #5a3030;
+  --alert-bg: #241a1a;
+  --row-line: #222c38;
+  --row-hover: #1b2430;
+  --hover-line: #3a4859;
+  --hover-bg: #26313f;
+  --danger-line: #7a3535;
+  --danger-ink: #f1928b;
+  --danger-hover: #3a1f1f;
+  --warn-ink: #211a08;
+  --focus-ring: rgba(87, 168, 255, .18);
+  --ok-glow: rgba(70, 185, 129, .6);
+
+  --radius: 8px;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+
+  /* type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: .75rem;
+  --text-sm: .82rem;
+  --text-md: .9rem;
+  --text-base: 15px;
+  --text-lg: 1.15rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --leading-tight: 1.25;
+  --leading: 1.55;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* space (a 1px line is a border, not space — see --border-w) */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* shape */
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  --border-w: 1px;
+
+  /* shadow */
+  --shadow-focus: 0 0 0 3px var(--focus-ring);
+  --shadow-glow: 0 0 6px var(--ok-glow);
+  --shadow-tab: inset 0 -2px 0 var(--accent);
+
+  /* motion */
+  --duration-fast: .15s;
+
+  /* density: a hook for a compact mode; it multiplies nothing yet */
+  --density: 1;
+}
+
+/* A browser that asks for light gets the light palette, unless the page says
+   otherwise (data-theme="dark", which keeps the defaults above). */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --panel-2: #f2f2f2;
+    --line: #d8d8d8;
+    --text: #1e1e1e;
+    --muted: #5e5c64;
+    --accent: #1668bd;
+    --accent-ink: #f0f6ff;
+    --ok: #0f7a4d;
+    --danger: #b3261e;
+    --warn: #7a5600;
+
+    --selection: #cfe3f7;
+    --field: #f6f6f6;
+    --code-bg: #f2f2f2;
+    --alert-line: #e0b4ae;
+    --alert-bg: #fbeaea;
+    --row-line: #e4e4e4;
+    --row-hover: #f2f2f2;
+    --hover-line: #b9b9b9;
+    --hover-bg: #e8e8e8;
+    --danger-line: #e0b4ae;
+    --danger-ink: #b3261e;
+    --danger-hover: #fbeaea;
+    --warn-ink: #fdf6e7;
+    --focus-ring: rgba(22, 104, 189, .20);
+    --ok-glow: rgba(15, 122, 77, .35);
+  }
+}
+
+/* The hook a per-user setting sets; data-theme="dark" needs no block,
+   the :root defaults are already dark. Keep these values in step with the
+   media block above. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --panel-2: #f2f2f2;
+  --line: #d8d8d8;
+  --text: #1e1e1e;
+  --muted: #5e5c64;
+  --accent: #1668bd;
+  --accent-ink: #f0f6ff;
+  --ok: #0f7a4d;
+  --danger: #b3261e;
+  --warn: #7a5600;
+
+  --selection: #cfe3f7;
+  --field: #f6f6f6;
+  --code-bg: #f2f2f2;
+  --alert-line: #e0b4ae;
+  --alert-bg: #fbeaea;
+  --row-line: #e4e4e4;
+  --row-hover: #f2f2f2;
+  --hover-line: #b9b9b9;
+  --hover-bg: #e8e8e8;
+  --danger-line: #e0b4ae;
+  --danger-ink: #b3261e;
+  --danger-hover: #fbeaea;
+  --warn-ink: #fdf6e7;
+  --focus-ring: rgba(22, 104, 189, .20);
+  --ok-glow: rgba(15, 122, 77, .35);
+}
+
+/* Motion is the one token the theme cannot carry: the user's own setting wins. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0s;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+::selection { background: var(--selection); }
+
+/* header */
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-6);
+  background: var(--field);
+  border-bottom: var(--border-w) solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--mono);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  letter-spacing: .06em;
+  color: var(--text);
+}
+.brand img { display: block; }
+.brand:hover { color: var(--accent); text-decoration: none; }
+
+header nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* Sign out is a POST form, but it must read exactly like the links beside it: one rule for both,
+   so padding, radius, font and colour cannot drift apart. It never gets the "active" look: that
+   selector stays a-tag-only. */
+header nav a, header nav .nav-button {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+header nav .nav-button { background: none; border: none; font: inherit; cursor: pointer; }
+header nav a:hover, header nav .nav-button:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
+header nav a.active { background: var(--accent); color: var(--accent-ink); }
+header nav a.active:hover { color: var(--accent-ink); }
+/* Docs is a way out, not a group: a gap sets it apart from the six groups before it */
+header nav .docs-link { margin-left: var(--space-4); }
+
+/* The header's theme button: dark shows the sun (go light), light shows the moon (go dark). The
+   same two conditions as the palette blocks at the top decide which page is light. */
+header nav .theme-toggle .nav-button { display: inline-flex; align-items: center; }
+header nav .theme-toggle .to-dark { display: none; }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) header nav .theme-toggle .to-light { display: none; }
+  html:not([data-theme="dark"]) header nav .theme-toggle .to-dark { display: inline-flex; }
+}
+html[data-theme="light"] header nav .theme-toggle .to-light { display: none; }
+html[data-theme="light"] header nav .theme-toggle .to-dark { display: inline-flex; }
+
+.badge {
+  display: inline-block;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--warn);
+  color: var(--warn-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  vertical-align: 1px;
+}
+/* The brain's state on Add-ons → Brain: online, silent, offline (starting keeps the default) */
+.badge.ok { background: var(--ok); color: var(--bg); }
+.badge.error { background: var(--danger); color: var(--bg); }
+.badge.neutral { background: var(--panel-2); color: var(--muted); }
+
+/* subnav */
+
+.subnav {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-6);
+  background: var(--field);
+  border-bottom: var(--border-w) solid var(--line);
+}
+
+.subnav a {
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.subnav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
+.subnav a.active { background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-tab); }
+
+/* layout */
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+
+h1 { font-size: var(--text-xl); line-height: var(--leading-tight); margin: 0 0 var(--space-5); letter-spacing: -.01em; }
+h2 { font-size: var(--text-lg); line-height: var(--leading-tight); margin: var(--space-7) 0 var(--space-4); color: var(--text); }
+h1 + h2 { margin-top: 0; }
+
+p { margin: var(--space-4) 0; }
+
+footer {
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--border-w) solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  font-family: var(--mono);
+}
+
+/* banners & panels */
+
+.banner {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-w) solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.banner.pending { border-left-color: var(--warn); }
+.banner a { font-weight: var(--weight-semibold); }
+
+.panel {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.panel h2 { margin: 0 0 var(--space-2); }
+.panel.wide { max-width: none; }
+
+.panel[role="alert"] { border-color: var(--alert-line); background: var(--alert-bg); }
+
+.renames { list-style: none; margin: var(--space-3) 0 0; padding: 0; font-family: var(--mono); font-size: var(--text-md); }
+
+/* status cards */
+
+.cards { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); }
+
+/* Every card is four rows tall — label, figure, a line under it, and the sparkline or a second
+   line — whether or not it fills them, so a row of cards lines up and none grows on a refresh.
+   Lines do not wrap: a fifth row would break the standard. */
+.card {
+  min-width: 9rem;
+  min-height: calc(var(--text-xs) * var(--leading) + (var(--text-lg) + var(--text-sm)) * var(--leading)
+                   + var(--space-2) + 24px + 2 * var(--space-3) + 2 * var(--border-w));
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.card .label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.card .value { font-family: var(--mono); font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.card .sub { color: var(--muted); font-family: var(--mono); font-size: var(--text-sm); }
+.card > div { white-space: nowrap; }
+
+/* status.html steady(): the line now and its widest form share one grid cell; the widest is hidden */
+.steady { display: inline-grid; }
+.steady > span { grid-area: 1 / 1; }
+.steady > .ghost { visibility: hidden; }
+
+/* the figure itself says which: sysinfo.THRESHOLDS, not a colour chosen in the template */
+.card.warn { border-color: var(--warn); }
+.card.warn .value { color: var(--warn); }
+.card.crit { border-color: var(--danger); }
+.card.crit .value { color: var(--danger); }
+
+/* ten minutes of history under the number; the number is the accessible value, not this */
+/* as wide as its card: a WAN card is wide for its figures, and a 120 px line under them looked
+   like half a graph. The svg is stretched (preserveAspectRatio="none"), the stroke is not. */
+.spark { display: block; width: 100%; height: 24px; margin-top: var(--space-2); }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.spark polyline.down { stroke: var(--accent); }
+.spark polyline.up { stroke: var(--ok); }
+
+/* tables */
+
+.table-wrap {
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  overflow: auto;
+  background: var(--panel);
+}
+
+table { border-collapse: collapse; width: 100%; font-size: var(--text-md); }
+
+th, td { padding: var(--space-3) var(--space-4); text-align: left; vertical-align: middle; }
+
+td form.row { margin: 0; }
+
+thead th {
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+tbody tr + tr { border-top: var(--border-w) solid var(--row-line); }
+tbody tr:hover { background: var(--row-hover); }
+
+td.num, td:last-child { font-variant-numeric: tabular-nums; }
+/* The Suricata page's two rule tables (on, turned off): the same columns at the same widths, so a
+   rule that moves from one to the other lines up, and a button that does not break in two. */
+table.rules { table-layout: fixed; }
+table.rules col.sid { width: 7rem; }
+table.rules col.kind { width: 22%; }
+table.rules col.sev { width: 4.5rem; }
+table.rules col.count { width: 6rem; }
+table.rules col.last { width: 10rem; }
+table.rules col.act { width: 8rem; }
+table.rules td { overflow-wrap: anywhere; }
+table.rules button { white-space: nowrap; }
+
+.matrix td { text-align: center; }
+.matrix td:first-child { text-align: left; font-weight: var(--weight-semibold); }
+.matrix input[type="checkbox"] { width: 16px; height: 16px; }
+
+.table-wrap + button, .table-wrap + p { margin-top: var(--space-5); }
+
+/* code */
+
+/* .86em is relative to the surrounding text, not a scale step: code reads
+   smaller next to any size, which no rem token can do. */
+code, pre { font-family: var(--mono); font-size: .86em; }
+
+code { background: var(--panel-2); padding: var(--space-0) var(--space-2); border-radius: var(--radius-sm); }
+
+pre {
+  background: var(--code-bg);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4) var(--space-5);
+  overflow: auto;
+}
+
+pre.diff { white-space: pre-wrap; word-break: break-word; }
+
+/* forms */
+
+label { display: block; margin: 0 0 var(--space-4); font-size: var(--text-md); }
+label > input, label > select, label > textarea { margin-top: var(--space-1); width: 100%; }
+
+input, select, textarea {
+  background: var(--field);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+}
+input:hover, select:hover, textarea:hover { border-color: var(--hover-line); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus);
+}
+
+input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; accent-color: var(--accent); }
+label.check { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+label.check > input { margin-top: 0; flex: none; }
+
+form.row, form.inline { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
+form.inline { margin: 0; }
+.actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
+form.row label { margin: 0; }
+form.row input, form.row select { margin-top: 0; width: auto; }
+
+fieldset {
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+legend { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--space-2); }
+
+details { margin: var(--space-7) 0 0; }
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "\25B8"; color: var(--muted); transition: transform var(--duration-fast) ease; }
+details[open] > summary::before { transform: rotate(90deg); }
+details[open] > summary { margin-bottom: var(--space-4); }
+
+.narrow { max-width: 30rem; }
+form.narrow { margin: var(--space-5) 0; }
+
+section.narrow {
+  margin: var(--space-8) auto;
+  padding: var(--space-6);
+  background: var(--panel);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* The Swirlgate mark above the sign-in / first-account form */
+section.narrow .mark { margin: 0 0 var(--space-5); text-align: center; }
+section.narrow .mark img { display: block; margin: 0 auto; }
+
+/* buttons */
+
+button {
+  background: var(--panel-2);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { border-color: var(--hover-line); background: var(--hover-bg); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+button.danger { border-color: var(--danger-line); color: var(--danger-ink); }
+button.danger:hover { background: var(--danger-hover); border-color: var(--danger); }
+
+button.small { padding: var(--space-1) var(--space-4); font-size: var(--text-sm); }
+button.small.danger { padding: var(--space-1) var(--space-4); }
+
+/* The wizard's Back/Next row uses links that have to read as buttons next to real ones. */
+a.button {
+  display: inline-block;
+  background: var(--panel-2);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+}
+a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); color: var(--text); }
+
+.wizard-steps li { margin: var(--space-2) 0; }
+.wizard-sections li { margin: var(--space-1) 0; }
+
+/* status bits */
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: var(--border-w) solid var(--muted);
+  vertical-align: -1px;
+}
+.dot.up { background: var(--ok); border-color: var(--ok); box-shadow: var(--shadow-glow); }
+
+.ok { color: var(--ok); }
+.error { color: var(--danger); }
+.warn { color: var(--warn); }
+.muted { color: var(--muted); }
+.small { font-size: var(--text-sm); }
+.help { color: var(--muted); font-size: var(--text-sm); }
+.tag {
+  display: inline-block;
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: var(--space-0) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.add { color: var(--ok); }
+.del { color: var(--danger); }
+.edit { color: var(--accent); }
+
+.countdown { font-family: var(--mono); font-size: var(--text-2xl); color: var(--warn); }
+.days { color: var(--muted); }
+
+/* A pager under a long table (Suricata's recent alerts): numbers, the current one marked. */
+nav.pager { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-4) 0 0; }
+nav.pager a, nav.pager span { min-width: 2rem; padding: var(--space-1) var(--space-3); text-align: center;
+  border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+nav.pager a { border: var(--border-w) solid var(--line); text-decoration: none; }
+nav.pager .current { font-weight: var(--weight-semibold); border: var(--border-w) solid currentColor; }
+/* A pager or SID link lands on #recent: keep its title and notice clear of the sticky header. */
+details#recent { scroll-margin-top: 7rem; }

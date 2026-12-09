@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{# Stays English: MAC addresses, placeholder examples and the DHCP page's name. #}
+{% block title %}{% trans %}Quarantine · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Device quarantine{% endtrans %}</h1>
+<p class="muted">{% trans %}A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box. Matched by MAC, so it holds on every network. It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Current lease{% endtrans %}</th><th>{% trans %}Note{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for q in quarantine %}
+  {% set l = lease_of.get(q.mac | lower) %}
+  <tr>
+    <td>{{ q.name }}</td>
+    <td><code>{{ q.mac }}</code></td>
+    <td>{% if l %}{{ l.ip }}{% if l.hostname %} ({{ l.hostname }}){% endif %}{% else %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endif %}</td>
+    <td>{{ q.note or "" }}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/firewall/quarantine/release">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="mac" value="{{ q.mac }}">
+        <button class="small">{% trans %}Release{% endtrans %}</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}5{% else %}4{% endif %}" class="muted">{% trans %}No device is quarantined.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if me.is_admin %}
+<h2>{% trans %}Quarantine a device{% endtrans %}</h2>
+<form method="post" action="/firewall/quarantine/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="mac" placeholder="aa:bb:cc:dd:ee:ff" required>
+  <input name="name" placeholder="{% trans %}name (optional){% endtrans %}">
+  <input name="note" placeholder="{% trans %}why (optional){% endtrans %}" maxlength="200">
+  <button class="small danger">{% trans %}Quarantine{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}A device can also be quarantined straight from its lease on the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "c4517ac",
+  "started": "2026-11-25T14:16:05Z",
+  "box": {
+    "name": "n6005",
+    "cpu": "Intel(R) Pentium(R) Silver N6005 @ 2.00GHz",
+    "cores": 4,
+    "mem_mib": 15841,
+    "wan_port": "lan2",
+    "lan_port": "lan3",
+    "link_mbit": 2500
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": "PPPoE scenarios: pppoe-server on a VM behind a 1G port (its host's 1G port)"
+  },
+  "scenarios": [
+    {
+      "id": "pppoe",
+      "desc": "NAT over PPPoE",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 918.1,
+          "retransmits": 244,
+          "cpu": {
+            "busiest_core_pct": 21.5,
+            "avg_pct": 9.1,
+            "softirq_pct": 8.0,
+            "per_core_pct": [
+              21.5,
+              6.5,
+              7.0,
+              1.3
+            ]
+          },
+          "mem_used_mib": 740,
+          "conntrack": 124,
+          "rss_mib": {
+            "crowdsec": 140
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 0
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 935.9,
+          "retransmits": 65,
+          "cpu": {
+            "busiest_core_pct": 13.5,
+            "avg_pct": 6.9,
+            "softirq_pct": 5.8,
+            "per_core_pct": [
+              13.4,
+              6.4,
+              5.4,
+              2.3
+            ]
+          },
+          "mem_used_mib": 713,
+          "conntrack": 110,
+          "rss_mib": {
+            "crowdsec": 146
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 0
+          }
+        }
+      ],
+      "link_mbit": 1000
+    },
+    {
+      "id": "pppoe_cake",
+      "desc": "NAT over PPPoE + cake (a home fibre line's shape)",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 919.8,
+          "retransmits": 238,
+          "cpu": {
+            "busiest_core_pct": 50.9,
+            "avg_pct": 16.2,
+            "softirq_pct": 15.0,
+            "per_core_pct": [
+              50.8,
+              7.7,
+              4.5,
+              1.7
+            ]
+          },
+          "mem_used_mib": 765,
+          "conntrack": 95,
+          "rss_mib": {
+            "crowdsec": 146
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 0
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 936.2,
+          "retransmits": 46,
+          "cpu": {
+            "busiest_core_pct": 26.5,
+            "avg_pct": 11.4,
+            "softirq_pct": 10.3,
+            "per_core_pct": [
+              26.1,
+              14.6,
+              3.8,
+              1.2
+            ]
+          },
+          "mem_used_mib": 750,
+          "conntrack": 114,
+          "rss_mib": {
+            "crowdsec": 146
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 0
+          }
+        }
+      ],
+      "link_mbit": 1000
+    },
+    {
+      "id": "all",
+      "desc": "PPPoE + cake + Suricata inline + Zeek",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 898.8,
+          "retransmits": 554,
+          "cpu": {
+            "busiest_core_pct": 85.8,
+            "avg_pct": 71.6,
+            "softirq_pct": 20.1,
+            "per_core_pct": [
+              85.7,
+              63.3,
+              67.8,
+              69.6
+            ]
+          },
+          "mem_used_mib": 1768,
+          "conntrack": 61,
+          "rss_mib": {
+            "zeek": 643,
+            "crowdsec": 154
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2904090
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 810.5,
+          "retransmits": 556,
+          "cpu": {
+            "busiest_core_pct": 80.8,
+            "avg_pct": 67.9,
+            "softirq_pct": 15.7,
+            "per_core_pct": [
+              77.0,
+              58.2,
+              67.8,
+              68.4
+            ]
+          },
+          "mem_used_mib": 1841,
+          "conntrack": 80,
+          "rss_mib": {
+            "zeek": 645,
+            "crowdsec": 148
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2903871
+          }
+        }
+      ],
+      "link_mbit": 1000
+    }
+  ]
+}

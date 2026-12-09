@@ -1,0 +1,7 @@
+[Unit]
+Description=swirlagent: watch the agent's request for apt's proxy through the firewall
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+[Path]
+PathChanged=/var/lib/swirlagent/apt-request
+Unit=swirlagent-apt.service

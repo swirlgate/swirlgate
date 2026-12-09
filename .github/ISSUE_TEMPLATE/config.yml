@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/swirlgate/swirlgate/security/advisories/new
+    about: Report it privately, never as a public issue (SECURITY.md).
+  - name: Documentation
+    url: https://swirlgate.org/docs/
+    about: Guides, the configuration reference and the doctor checks.

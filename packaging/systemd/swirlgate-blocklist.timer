@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlgate: daily DNS blocklist update
+
+[Timer]
+OnCalendar=*-*-* 05:20
+RandomizedDelaySec=30min
+Persistent=true
+OnBootSec=3min
+
+[Install]
+WantedBy=timers.target

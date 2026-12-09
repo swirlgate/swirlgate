@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{# The wizard's front door. The step titles and blurbs come from pages_welcome.py's STEPS and are translated where
+   this page prints them; the error line is the route's English sentence, translated here. #}
+{% block title %}{% trans %}Setup · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Set up this box{% endtrans %}</h1>
+<p class="muted">{% trans %}A few questions, one per page. Every answer is written to the <a href="/changes">staged config</a> as you go — nothing is applied until you say so at the end, and nothing is lost if you stop halfway. Skip the wizard whenever you like and use the pages yourself instead.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+<ol class="wizard-steps">
+  {% for s in steps %}
+  <li><a href="/welcome/{{ s.n }}">{{ gettext(s.title) }}</a><span class="muted"> — {{ gettext(s.blurb) }}</span></li>
+  {% endfor %}
+</ol>
+
+<div class="actions">
+  <a class="button" href="/welcome/1">{% trans %}Start{% endtrans %}</a>
+  <form method="post" action="/welcome/skip" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Skip the wizard{% endtrans %}</button>
+  </form>
+</div>
+{% endblock %}

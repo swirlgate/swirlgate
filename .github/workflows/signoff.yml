@@ -1,0 +1,20 @@
+name: signoff
+# Every commit of a pull request carries a Signed-off-by line (CONTRIBUTING.md: the Developer Certificate
+# of Origin, no contributor licence agreement). The check is tools/check-signoff.sh; it reads commit
+# messages only, runs no code from the pull request and uses no secret.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  signed-off:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - name: fetch the pull request's commits
+        run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/remotes/pr/head"
+      - name: every commit is signed off
+        run: bash tools/check-signoff.sh "${{ github.event.pull_request.base.sha }}" refs/remotes/pr/head

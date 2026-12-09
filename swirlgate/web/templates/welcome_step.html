@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# The shell's heading carries the step's translated title (Python's, from STEPS) as a named placeholder, never a
+   sentence cut in two around it. The errors are the routes' English sentences, translated here. #}
+{% block title %}{% trans n=step.n, title=gettext(step.title) %}Setup {{ n }} · {{ title }} · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans n=step.n, total=steps | length, title=gettext(step.title) %}Set up this box <span class="muted">— step {{ n }} of {{ total }}: {{ title }}</span>{% endtrans %}</h1>
+<p class="muted">{{ gettext(step.blurb) }}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+<form method="post" action="/welcome/{{ step.n }}" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% include form_partial %}
+  <div class="actions"><button>{% trans %}Next{% endtrans %}</button></div>
+</form>
+{# The internet-link step's PPPoE password has its own form. Its inputs sit inside the step's form above and point here with
+   form="wz-pppoe-password"; the form itself must be outside it: a <form> inside a <form> is dropped by the
+   browser's parser, and its </form> then closes the step's form early and Next does nothing. #}
+{% if step.n == 3 %}<form id="wz-pppoe-password" method="post" action="/welcome/3/pppoe-password" class="inline"></form>{% endif %}
+
+<div class="actions">
+  <a class="button" href="{% if step.n > 1 %}/welcome/{{ step.n - 1 }}{% else %}/welcome{% endif %}">{% trans %}Back{% endtrans %}</a>
+  <form method="post" action="/welcome/skip" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Skip the rest{% endtrans %}</button>
+  </form>
+</div>
+<p class="help">{% trans %}Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href="/changes">Changes</a> page already shows it. Nothing is applied until you apply it yourself.{% endtrans %}</p>
+{% endblock %}

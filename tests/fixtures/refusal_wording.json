@@ -1,0 +1,7 @@
+{
+  "_comment": "The firewall's fixed refusal words an agent reads. tests/test_refusal_wording.py checks the firewall says exactly these; tests/agent/test_agent_refusal_wording.py checks the agent reads them. Change both sides together.",
+  "not_granted": {"tool": "counters", "group": "traffic", "mode": "management",
+                  "message": "tool 'counters' needs the group 'traffic', which the management mode does not grant"},
+  "offline": {"message": "the brain is offline"},
+  "feature_off": {"tool": "dns_queries", "message": "query logging is off on this box ([dns] log_queries = false)"}
+}

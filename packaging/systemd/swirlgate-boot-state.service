@@ -1,0 +1,21 @@
+# The second half of the boot (swirlgate/apply.py, boot_state): swirlgate-render.service runs before
+# local-fs.target and so before /var/lib/swirlgate is mounted (the installer gives it its own btrfs
+# subvolume). Here, after the mount: a change that was never confirmed is forgotten (pending.toml,
+# state.json), and the initramfs is rebuilt if its port-naming .link files are not the confirmed ones.
+# Before the console, so the console never shows a stale "waiting for confirmation". Also puts
+# un-cloned ports back on their own MAC once udev has named them (apply._restore_macs).
+[Unit]
+Description=swirlgate: forget an unconfirmed change, sync the initramfs
+RequiresMountsFor=/var/lib/swirlgate /etc/swirlgate /boot
+After=swirlgate-render.service systemd-udev-trigger.service systemd-networkd.service
+Before=swirlgate-web.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/swirlgate-priv boot-state
+# update-initramfs takes most of a minute on a small box, only when the port names changed
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+// swirlagent: after every apt update, read again which package source new swirlagent versions come
+// from (/etc/apt/apt.conf.d/52swirlagent-unattended-upgrades): a registry that catches up with a version installed
+// from a file is only known after an update. Never fails apt. Removed with the package.
+// Post-Invoke, not -Success: one failing source (an expired Release) makes apt exit 100 although
+// it fetched the others, and the origin must still be read then.
+APT::Update::Post-Invoke {
+        "if [ -x /usr/bin/swirlagent ]; then /usr/bin/swirlagent apply-apt --origin-only >/dev/null 2>&1 || true; fi";
+};

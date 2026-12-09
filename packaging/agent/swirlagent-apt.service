@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlagent: point apt at the firewall's update proxy, or stop, as the agent asked
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+# Runs as root: the agent's sandbox cannot write /etc/apt. `swirlagent apply-apt` reads ONE word from the
+# agent's state directory (`off` or a port), validates it, and writes or removes
+# /etc/apt/apt.conf.d/80swirlagent-proxy itself, with the firewall's address from /etc/swirlagent/pairing.json
+# (never from the request).
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/swirlagent apply-apt

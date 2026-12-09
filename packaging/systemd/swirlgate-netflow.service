@@ -1,0 +1,26 @@
+# NetFlow export to a flow collector (swirlgate/modules/netflow.py renders the JSON and one pmacctd
+# config per network, swirlgate/netflow.py runs one pmacctd per watched interface). Enabled by postinst
+# but idle without a [netflow] section: the ConditionPathExists below is what keeps it down, the way
+# the journal uploader's drop-in keeps that one idle. Debian's own pmacctd.service / nfacctd /
+# sfacctd / uacctd read /etc/pmacct/ and /etc/default/, so postinst masks them — nothing under /etc
+# is ever written here. pmacctd needs a raw socket, so this runs as root; it could run as
+# User= + AmbientCapabilities=CAP_NET_RAW, which works too.
+[Unit]
+Description=swirlgate: NetFlow export to a flow collector
+After=swirlgate-render.service systemd-networkd.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/run/swirlgate/netflow.json
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m swirlgate.netflow run
+# The runner exits non-zero when any of its children does: restart the whole set, because a feed
+# that is missing one interface is a hole in the collector's view. RestartSec keeps a network
+# that is not up yet from turning into a tight loop.
+Restart=on-failure
+RestartSec=10
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

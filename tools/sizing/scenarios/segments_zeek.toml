@@ -1,0 +1,4 @@
+# Zeek, one worker on the inference segment.
+[zeek]
+enabled = true
+networks = ["inference"]

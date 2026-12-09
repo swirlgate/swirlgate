@@ -1,0 +1,332 @@
+# Demo config for the dev console (tools/devserver.py): exercises every page.
+# Not a supported example — the supported one is examples/example.toml.
+
+[system]
+hostname = "swirlgate-dev"
+
+[[port]]
+name = "nic0"
+mac = "02:00:00:00:00:01"
+
+[[port]]
+name = "nic1"
+mac = "02:00:00:00:00:02"
+
+[[port]]
+name = "nic2"
+mac = "02:00:00:00:00:03"
+
+[[port]]
+name = "nic3"
+mac = "02:00:00:00:00:04"
+
+[[port]]
+name = "nic4"
+mac = "02:00:00:00:00:05"
+
+[[port]]
+name = "nic5"
+mac = "02:00:00:00:00:06"
+
+[[vlan]]
+name = "guest"
+port = "nic5"
+id = 20
+
+[[network]]
+name = "wan"
+ports = ["nic0"]
+address = "198.51.100.2/30"
+gateway = "198.51.100.1"
+zone = "wan"
+
+[[network]]
+name = "iot"
+ports = ["nic1"]
+address = "192.168.3.1/24"
+zone = "iot"
+
+[[network]]
+name = "home"
+ports = ["nic2"]
+address = "192.168.4.1/24"
+zone = "home"
+
+[[network]]
+name = "srv"
+ports = ["nic3", "nic4"]
+address = "192.168.6.1/24"
+zone = "srv"
+
+[[network]]
+name = "guestv"
+ports = ["guest"]
+address = "192.168.5.1/24"
+zone = "guest"
+
+[[route]]
+target = "10.8.0.0/24"
+via = "198.51.100.1"
+
+[[zone]]
+name = "wan"
+input = "drop"
+forward = "drop"
+masquerade = true
+
+[[zone]]
+name = "iot"
+input = "reject"
+force_dns = true
+
+[[zone]]
+name = "home"
+input = "reject"
+force_dns = true
+
+[[zone]]
+name = "srv"
+input = "accept"
+
+[[zone]]
+name = "guest"
+input = "reject"
+forward = "reject"
+force_dns = true
+
+[[zone]]
+name = "vpn"
+input = "accept"
+
+[[zone]]
+name = "lab"
+
+[[forwarding]]
+src = "iot"
+dest = "wan"
+
+[[forwarding]]
+src = "home"
+dest = "wan"
+
+[[forwarding]]
+src = "srv"
+dest = "wan"
+
+[[forwarding]]
+src = "srv"
+dest = "home"
+
+[[forwarding]]
+src = "srv"
+dest = "iot"
+
+[[forwarding]]
+src = "guest"
+dest = "wan"
+
+[[forwarding]]
+src = "vpn"
+dest = "srv"
+
+[[rule]]
+name = "dns-dhcp-iot"
+src = "iot"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+[[rule]]
+name = "dns-dhcp-home"
+src = "home"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+[[rule]]
+name = "home-to-web"
+src = "home"
+dest = "srv"
+proto = "tcp"
+dest_ip = "192.168.6.6"
+dest_port = "80,443"
+target = "accept"
+
+[[rule]]
+name = "vpn-to-srv"
+src = "wan"
+src_ip = "10.8.0.0/24"
+dest = "srv"
+target = "accept"
+
+[[rule]]
+name = "kids-off-nights"
+src = "home"
+dest = "wan"
+target = "reject"
+start_time = "22:00"
+stop_time = "07:00"
+weekdays = ["mon", "tue", "wed", "thu", "fri"]
+
+[[quarantine]]
+mac = "02:00:00:00:20:77"
+name = "old-laptop"
+note = "suspected malware, 2026-11-18"
+
+[[redirect]]
+name = "https-nas"
+proto = "tcp"
+src_dport = "8443"
+dest_ip = "192.168.6.3"
+dest_port = "443"
+src = "wan"
+
+[[wireguard]]
+name = "wg0"
+address = "10.8.0.1/24"
+zone = "vpn"
+listen_port = 51820
+
+[[wireguard_peer]]
+interface = "wg0"
+name = "laptop"
+public_key = "Wt3Ed3rY1qabZKJrLfEACYXFwuGZluJKY2FMk/NjUbU="
+allowed_ips = ["10.8.0.20/32"]
+
+[[wireguard_peer]]
+interface = "wg0"
+name = "vps"
+public_key = "yHrnH9xWaN4EUJK5+ajsoFqRRV2lC7ELCJuTEITw9E8="
+allowed_ips = ["10.14.0.0/16"]
+endpoint = "fw.example.net:51820"
+keepalive = 25
+
+[dhcp.iot]
+start = 100
+limit = 150
+lease = "12h"
+
+[dhcp.home]
+start = 100
+limit = 150
+lease = "12h"
+
+[dhcp.srv]
+start = 100
+limit = 150
+lease = "12h"
+
+[dhcp.guestv]
+start = 100
+limit = 50
+lease = "2h"
+
+[[host]]
+name = "web"
+mac = "02:00:00:00:10:06"
+ip = "192.168.6.6"
+
+[[host]]
+name = "nas"
+mac = "02:00:00:00:10:03"
+ip = "192.168.6.3"
+
+[dns]
+upstream = ["192.0.2.53"]
+rebind_domains = ["example.org"]
+allow = ["example.org"]
+
+[[dns.feed]]
+name = "main"
+url = "https://adblock.example.org/hosts.txt"
+
+[[dns_record]]
+name = "nas.example"
+ip = "192.168.6.3"
+
+[[dns_record]]
+name = "lab.example.org"
+ip = "192.168.6.3"
+subdomains = true
+
+[ntp]
+servers = ["192.0.2.123", "192.0.2.124"]
+serve = ["iot", "home", "srv", "guestv"]
+
+[sqm]
+network = "wan"
+download = 940
+upload = 74
+overhead = 44
+
+[suricata]
+enabled = true
+networks = ["iot", "home", "srv"]
+
+[zeek]
+enabled = true
+networks = ["iot", "home", "srv"]
+
+[netflow]
+collector = "192.0.2.10:2055"
+networks = ["iot", "home", "srv"]
+
+[journal_export]
+url = "http://192.0.2.10:19532"
+
+[[block_feed]]
+name = "scanners"
+url = "https://feeds.example.org/scanners.txt"
+every = "1h"
+
+[[block_feed]]
+name = "ids-quarantine"
+url = "https://ids.example.net/quarantine.txt"
+kind = "mac"
+every = "10m"
+
+[geoip]
+countries = ["RU", "CN", "KP"]
+
+# CrowdSec on with swirlgate's defaults: the section itself is "on" (swirlgate/modules/crowdsec.py)
+[crowdsec]
+
+[[notify]]
+name = "phone"
+kind = "telegram"
+chat = "123456789"
+min_severity = "warn"
+
+[[notify]]
+name = "ops-hook"
+kind = "webhook"
+url = "https://hooks.example.net/swirlgate"
+min_severity = "urgent"
+events = ["system", "brain"]
+
+[console]
+tls = "acme"
+name = "gateway.example.net"
+provider = "cloudflare"
+email = "admin@example.net"
+
+# Timed actions: the NAS is never blocked or isolated (the demo's attack scenarios target it)
+[actions]
+protected = ["192.168.6.3", "02:00:00:00:10:03"]
+
+# The AI add-on's brain: a host on the server network (the demo has no free port for a direct link)
+[brain]
+link = "lan"
+network = "srv"
+address = "192.168.6.20"
+window = "06:00-23:30"
+
+[brain.grants]
+management = ["health", "config", "alerts", "notify", "maintain"]
+monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]
+defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic", "block", "isolate"]
+
+[brain.model]
+api = "openai"
+url = "http://192.168.6.30:8080/v1"
+model = "local-model"

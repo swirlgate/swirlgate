@@ -1,0 +1,13 @@
+[Unit]
+Description=swirlgate: update Suricata rules (the sources [suricata] names; ET Open by default)
+ConditionPathExists=/usr/bin/suricata-update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Reload only when the ruleset changed (a reload is a short pause in what
+# Suricata sees) and only if swirlgate runs Suricata right now (USR2 = rule reload,
+# no restart). A failed update reloads nothing.
+ExecStart=/bin/sh -c 'r=/var/lib/suricata/rules/suricata.rules; before=$$(sha256sum "$$r" 2>/dev/null); /usr/bin/suricata-update --no-reload || exit $$?; [ "$$(sha256sum "$$r" 2>/dev/null)" = "$$before" ] || /bin/systemctl reload swirlgate-suricata.service || true'
+Nice=10

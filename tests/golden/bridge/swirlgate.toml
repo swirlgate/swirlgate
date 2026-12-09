@@ -1,0 +1,58 @@
+# A 4-port mini PC whose LAN is three of its own ports in one bridge (br-lan), with a quarantined
+# device and a MAC block feed: the bridge table carries all three MAC sets.
+
+[system]
+hostname = "gw-bridge"
+
+[[port]]
+name = "wan0"
+mac = "02:00:00:00:10:01"
+
+[[port]]
+name = "lan1"
+mac = "02:00:00:00:10:02"
+
+[[port]]
+name = "lan2"
+mac = "02:00:00:00:10:03"
+
+[[port]]
+name = "lan3"
+mac = "02:00:00:00:10:04"
+
+[[network]]
+name = "wan"
+ports = ["wan0"]
+proto = "dhcp"
+zone = "wan"
+
+[[network]]
+name = "lan"
+ports = ["lan1", "lan2", "lan3"]
+address = "192.168.60.1/24"
+zone = "lan"
+
+[[zone]]
+name = "wan"
+input = "drop"
+forward = "drop"
+masquerade = true
+
+[[zone]]
+name = "lan"
+input = "accept"
+forward = "accept"
+
+[[forwarding]]
+src = "lan"
+dest = "wan"
+
+[[quarantine]]
+mac = "02:00:00:00:66:01"
+name = "old-camera"
+
+[[block_feed]]
+name = "sensor"
+url = "https://lists.example.net/macs.txt"
+kind = "mac"
+every = "1h"

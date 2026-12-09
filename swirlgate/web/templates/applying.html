@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Applying{% endtrans %} · swirlgate{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="1">{% endblock %}
+{% block main %}
+<h1>{% trans %}Applying…{% endtrans %}</h1>
+<p class="countdown">
+{% if step == "check-suricata" %}{% trans %}Suricata is loading its rules to check the new config.{% endtrans %}
+{% elif step == "suricata-rules" %}{% trans %}Suricata is rebuilding its rules, testing them and loading them. With ET Open this takes about a minute.{% endtrans %}
+{% elif step == "install" %}{% trans %}Installing the new config.{% endtrans %}
+{% elif step == "restart" and detail %}{% trans unit=detail %}Restarting {{ unit }}.{% endtrans %}
+{% elif step == "restart" %}{% trans %}Reloading the services.{% endtrans %}
+{% else %}{% trans %}Checking the new config.{% endtrans %}{% endif %}
+</p>
+<p class="muted">{% trans %}Starting Suricata or Zeek can take half a minute. The countdown to confirm starts when this is done.{% endtrans %}</p>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{# Stays as it is: the proto values (static, dhcp, none, pppoe), example addresses, the MTU and device names. #}
+{% block title %}{% trans %}Networks · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Networks{% endtrans %}</h1>
+<p class="muted">{% trans bridge="br-<network>" %}A network is one or more ports bridged together, with a zone and an address. Two ports in one network become a bridge named <code>{{ bridge }}</code>; a single port keeps its own name. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Ports{% endtrans %}</th><th>{% trans %}Zone{% endtrans %}</th><th>{% trans %}Proto{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Gateway{% endtrans %}</th><th>{% trans %}DHCP{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for n in networks %}
+  <tr>
+    <td>{{ n.name }}</td>
+    <td><code>{{ n.device }}</code></td>
+    <td>{{ n.ports | join(", ") }}</td>
+    <td>{{ n.zone }}</td>
+    <td>{{ n.proto }}</td>
+    <td>{{ n.address or "—" }}</td>
+    <td>{{ n.gateway or "—" }}</td>
+    <td>{% if n.name in dhcp %}{% trans %}on{% endtrans %}{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/networks/{{ n.name }}/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Delete{% endtrans %}</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% if me.is_admin %}
+  <tr class="edit">
+    <td colspan="9">
+      <form method="post" action="/networks/{{ n.name }}/edit" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="zone" title="{% trans %}Zone{% endtrans %}">
+          {% for z in zones %}<option value="{{ z.name }}"{% if z.name == n.zone %} selected{% endif %}>{{ z.name }}</option>{% endfor %}
+        </select>
+        <select name="proto" title="{% trans %}How it gets its address{% endtrans %}">
+          {% for p in protos %}<option value="{{ p }}"{% if p == n.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select>
+        <input name="address" value="{{ n.address or "" }}" placeholder="192.168.10.1/24" title="{% trans %}address with prefix (static only){% endtrans %}">
+        <input name="gateway" value="{{ n.gateway or "" }}" placeholder="192.168.10.254" title="{% trans %}default-route gateway (static only){% endtrans %}">
+        <input name="username" value="{{ n.username or "" }}" placeholder="PPPoE login" title="{% trans %}ISP login (pppoe only){% endtrans %}">
+        <input name="mtu" value="{{ n.mtu or "" }}" size="5" placeholder="1492" title="{% trans %}PPP MTU (pppoe only, default 1492){% endtrans %}">
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form>
+      <p class="help">{% trans name=n.name, ports=n.ports | join(", ") %}Ports of {{ name }}: {{ ports }} — change them on the <a href="/ports">Ports</a> page. An empty address or gateway means "not set"; only a static network has one.{% endtrans %}</p>
+    </td>
+  </tr>
+  {% endif %}
+  {% else %}<tr><td colspan="9" class="muted">{% trans %}No networks yet. Add one below.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Add a network{% endtrans %}</summary>
+<form method="post" action="/networks/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="lab"></label>
+  <label>{% trans %}Zone{% endtrans %}
+    <select name="zone" required>
+      {% for z in zones %}<option value="{{ z.name }}">{{ z.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>{% trans %}Port{% endtrans %}
+    <select name="port" required>
+      <option value="" disabled selected>{% trans %}— pick a port —{% endtrans %}</option>
+      {% for p in free_ports %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <p class="help">{% trans %}Every port is already in a network? Assign a free one on the <a href="/ports">Ports</a> page first.{% endtrans %}</p>
+  <label>{% trans %}Proto{% endtrans %}
+    <select name="proto">
+      {% for p in protos %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>{% trans %}Address{% endtrans %} <input name="address" placeholder="192.168.5.1/24"></label>
+  <label>{% trans %}Gateway{% endtrans %} <input name="gateway" placeholder="192.168.5.254"></label>
+  <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" placeholder="user@isp"></label>
+  <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" placeholder="1492" inputmode="numeric"></label>
+  <button>{% trans %}Add{% endtrans %}</button>
+</form>
+</details>
+{% endif %}
+
+{% if pppoe %}
+<h2>{% trans name=pppoe.net.name %}PPPoE ({{ name }}){% endtrans %}</h2>
+<p>{% if not pppoe.applied %}<span class="muted">{% trans %}Not applied yet: apply the change on the <a href="/changes">Changes</a> page.{% endtrans %}</span>
+  {% elif pppoe.up %}<span class="ok">{% trans %}Connected{% endtrans %}</span> {% trans device=pppoe.net.device, address=pppoe.address, tail=(gettext(", peer %(peer)s") | replace("%(peer)s", pppoe.peer)) if pppoe.peer else "" %}on <code>{{ device }}</code>: {{ address }}{{ tail }}.{% endtrans %}
+  {% else %}<span class="error">{% trans %}Not connected.{% endtrans %}</span>{% endif %}
+  {% trans %}Password:{% endtrans %} {% if pppoe.password_set %}{% trans %}stored{% endtrans %}{% else %}{% trans %}<strong>not set</strong> — swirlgate does not dial without it{% endtrans %}{% endif %}.</p>
+{% if me.is_admin %}
+<form method="post" action="/networks/pppoe-password" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="password" name="password" autocomplete="off" placeholder="{% trans %}PPPoE password{% endtrans %}" required>
+  <button class="small">{% if pppoe.password_set %}{% trans %}Replace password{% endtrans %}{% else %}{% trans %}Store password{% endtrans %}{% endif %}</button>
+</form>
+<p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config, its history or a backup, and this page never shows it back. The login and the MTU are ordinary settings above.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% endblock %}

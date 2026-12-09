@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Security · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Security{% endtrans %}</h1>
+<p class="muted">{% trans %}What <code>swirlgate doctor</code> finds on this box, read when this page opens.{% endtrans %}{% if me.is_admin %} <a href="/logs?source=swirlgate">{% trans %}Logs{% endtrans %}</a>{% endif %}</p>
+{% if doctor.error %}<p class="error">{% trans err=doctor.error %}The checks could not run: {{ err }}{% endtrans %}</p>{% endif %}
+{% if doctor.checks %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Check{% endtrans %}</th><th>{% trans %}Result{% endtrans %}</th><th>{% trans %}Detail{% endtrans %}</th></tr></thead>
+  <tbody>{% for c in doctor.checks %}
+  <tr><td>{{ c.name }}</td>
+    <td>{% if c.level == "ok" %}<span class="ok">{% trans %}OK{% endtrans %}</span>{% elif c.level == "warn" %}<span class="warn">{% trans %}Warning{% endtrans %}</span>{% elif c.level == "fail" %}<span class="error">{% trans %}Fail{% endtrans %}</span>{% else %}<span class="muted">{% trans %}Skipped{% endtrans %}</span>{% endif %}</td>
+    <td>{{ c.detail }}{% if c.fix %}<br><span class="muted">{{ c.fix }}</span>{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h2>{% trans %}SSH keys{% endtrans %}</h2>
+<p class="muted">{% trans %}Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>. SSH on swirlgate takes keys only (always on a box from the swirlgate installer; <code>swirlgate doctor</code> says where it does not yet), and answers only on networks whose zone accepts input (on a new box: the LAN, not the uplink). A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href="/changes">Changes</a> page; removing the key you are logged in with is undone unless you confirm.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if keys %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}User{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Fingerprint{% endtrans %}</th><th>{% trans %}Comment{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for k in keys %}
+  <tr><td>{{ k.user }}</td><td>{{ k.type }}</td><td><code>{{ k.fingerprint }}</code></td><td>{{ k.comment }}</td>
+    {% if me.is_admin %}<td><form method="post" action="/security/keys/remove">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user" value="{{ k.user }}">
+      <input type="hidden" name="fingerprint" value="{{ k.fingerprint }}"><button>{% trans %}Remove{% endtrans %}</button></form></td>{% endif %}</tr>{% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p>{% trans %}No keys set here.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/security/keys/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}User{% endtrans %}
+    {% if accounts %}<select name="user">{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
+    {% else %}<input name="user" required>{% endif %}</label>
+  <label>{% trans %}Public key (one line: type, key, optional comment){% endtrans %}
+    <textarea name="key" rows="3" required placeholder="ssh-ed25519 AAAA… admin@laptop">{{ form_key }}</textarea></label>
+  <p class="help">{% trans %}ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits. Paste the <code>.pub</code> file, never the private key.{% endtrans %}</p>
+  <button>{% trans %}Add key{% endtrans %}</button>
+</form>
+{% endif %}
+{% endblock %}

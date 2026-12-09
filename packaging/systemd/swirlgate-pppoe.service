@@ -1,0 +1,23 @@
+# The PPPoE uplink, when the config has a network with proto = "pppoe" (see swirlgate/modules/pppoe.py).
+[Unit]
+Description=swirlgate: PPPoE uplink
+After=network.target swirlgate-render.service systemd-networkd.service
+Wants=network.target
+ConditionPathExists=/run/swirlgate/pppoe.options
+ConditionPathExists=/etc/swirlgate/pppoe.secret
+
+[Service]
+Type=simple
+# `nolog`: with nodetach pppd also writes every message to stdout, which the journal took as a second,
+# priority-less copy of each syslog line. Syslog alone keeps the priorities.
+ExecStart=/usr/sbin/pppd nodetach nolog file /run/swirlgate/pppoe.options
+# pppd's own `persist` redials a dropped session; this catches pppd itself dying.
+Restart=always
+# pppd exits 5 when a signal ends it (systemctl stop/restart, shutdown). That is the clean way out,
+# not a failure: without this the unit would stay `failed` after the uplink moved off PPPoE, the
+# condition keeping it from starting again.
+SuccessExitStatus=5
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

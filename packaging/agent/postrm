@@ -1,0 +1,37 @@
+#!/bin/sh
+set -e
+# Apt's proxy through the firewall and swirlagent's own upgrade origin go with the package: a box without the
+# agent must not keep pointing apt at a firewall's proxy.
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    rm -f /etc/apt/apt.conf.d/80swirlagent-proxy /etc/apt/apt.conf.d/52swirlagent-unattended-upgrades \
+        /etc/apt/apt.conf.d/51swirlagent-origin
+fi
+# A directory that is a mount point cannot be removed (rm: Device or resource busy, which under `set -e`
+# leaves the package half purged): it is emptied, dotfiles too, and stays. Nothing is unmounted.
+remove_dir() {
+    for d in "$@"; do
+        if mountpoint -q "$d" 2>/dev/null; then
+            find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+        else
+            rm -rf "$d"
+        fi
+    done
+}
+if [ "$1" = purge ]; then
+    remove_dir /etc/swirlagent /var/lib/swirlagent
+    rm -rf /etc/systemd/system/swirlagent.service.d
+    getent passwd swirlagent >/dev/null && deluser --system swirlagent >/dev/null 2>&1 || true
+    # The group goes when nobody is in it. A person added to it (the guide's way to read
+    # `swirlagent status` without sudo) keeps it: Debian leaves a system group that may still mean something to
+    # someone, and its number must not pass to a later group while files may still carry it. Said once.
+    if getent group swirlagent >/dev/null; then
+        members=$(getent group swirlagent | cut -d: -f4)
+        if [ -z "$members" ]; then
+            delgroup --system swirlagent >/dev/null 2>&1 || true
+        else
+            echo "swirlagent: the group swirlagent stays ($members still in it); sudo delgroup swirlagent removes it" >&2
+        fi
+    fi
+fi
+systemctl daemon-reload >/dev/null 2>&1 || true
+exit 0

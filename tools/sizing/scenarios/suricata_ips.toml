@@ -1,0 +1,5 @@
+# Suricata inline (NFQUEUE, fail-open), ET Open, on the LAN's forwarded traffic.
+[suricata]
+enabled = true
+mode = "ips"
+networks = ["lan"]

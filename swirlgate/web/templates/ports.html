@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Ports · swirlgate{% endblock %}
+{% block main %}
+<h1>Ports</h1>
+<p class="muted">A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them.
+Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.
+A renamed or re-pinned port takes effect after a reboot.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>Port</th><th>MAC</th><th>Link</th><th>Network</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows %}{% set i = r.iface %}
+  <tr>
+    <td><span class="dot{% if i.carrier %} up{% endif %}"></span></td>
+    <td>{{ r.port }}</td>
+    <td><code>{{ i.mac or "—" }}</code>
+      {% if clones.get(r.port) %}<br><span class="muted">{% trans %}on the wire{% endtrans %}</span> <code>{{ clones[r.port] }}</code>{% endif %}
+      {% if me.is_admin %}
+      <form method="post" action="/ports/{{ r.port }}/mac" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>{% trans %}MAC on the wire{% endtrans %}
+          <input name="clone_mac" size="18" pattern="[0-9a-fA-F:]{17}"
+                 placeholder="{{ macs.get(r.port, 'aa:bb:cc:dd:ee:ff') }}" value="{{ clones.get(r.port, '') }}"></label>
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form>
+      <p class="help">{% trans %}Some ISPs only answer the router whose MAC they know: copy the old router's WAN MAC here.{% endtrans %}</p>
+      {% endif %}
+    </td>
+    <td>{% if not i.present %}not found{% elif i.carrier %}{{ i.speed or "?" }} Mb/s{% else %}no link{% endif %}</td>
+    <td>
+      {% if me.is_admin %}
+      <form method="post" action="/ports/assign" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="port" value="{{ r.port }}">
+        <select name="network">
+          <option value=""{% if not r.network %} selected{% endif %}>— unassigned (down) —</option>
+          {% for n in networks %}<option value="{{ n.name }}"{% if n.name == r.network %} selected{% endif %}>{{ n.name }} ({{ n.zone }})</option>{% endfor %}
+        </select>
+        <button class="small">Assign</button>
+      </form>
+      {% else %}{{ r.network or "—" }}{% endif %}
+    </td>
+    {% if me.is_admin %}
+    <td>{% if not r.network %}
+      <form method="post" action="/ports/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="port" value="{{ r.port }}">
+        <button class="small danger">Remove</button>
+      </form>{% endif %}
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">No ports yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>VLANs</h2>
+<p class="muted">A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any
+other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it
+cannot be bridged with other ports — bridge its VLAN instead. The switch or access point on the other
+end must send the same VLAN id tagged.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>VLAN</th><th>On port</th><th>Id</th><th>Network</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in vlans %}
+  <tr>
+    <td>{{ r.vlan.name }}</td>
+    <td>{{ r.vlan.port }}</td>
+    <td>{{ r.vlan.id }}</td>
+    <td>
+      {% if me.is_admin %}
+      <form method="post" action="/ports/assign" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="port" value="{{ r.vlan.name }}">
+        <select name="network">
+          <option value=""{% if not r.network %} selected{% endif %}>— unassigned (down) —</option>
+          {% for n in networks %}<option value="{{ n.name }}"{% if n.name == r.network %} selected{% endif %}>{{ n.name }} ({{ n.zone }})</option>{% endfor %}
+        </select>
+        <button class="small">Assign</button>
+      </form>
+      {% else %}{{ r.network or "—" }}{% endif %}
+    </td>
+    {% if me.is_admin %}
+    <td>{% if not r.network %}
+      <form method="post" action="/ports/vlans/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ r.vlan.name }}">
+        <button class="small danger">Remove</button>
+      </form>{% endif %}
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No VLANs.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin and port_names %}
+<form method="post" action="/ports/vlans/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="guest">
+  <select name="port" required>{% for p in port_names %}<option>{{ p }}</option>{% endfor %}</select>
+  <input name="id" required size="5" inputmode="numeric" placeholder="20" title="VLAN id, 1-4094">
+  <button class="small">Add VLAN</button>
+</form>
+<p class="help">Then create a network on it on the <a href="/networks">Networks</a> page, or assign it above.</p>
+{% endif %}
+
+<h2>Detected, not configured</h2>
+<p class="muted">Physical NICs the system sees whose MAC address is not in the config yet. Name one to add it as a port.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>NIC</th><th>MAC</th><th>Driver</th><th>Link</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for n in found %}
+  <tr>
+    <td>{{ n.name }}</td>
+    <td><code>{{ n.mac or "—" }}</code></td>
+    <td>{{ n.driver or "—" }}</td>
+    <td>{% if n.carrier %}{{ n.speed or "?" }} Mb/s{% else %}no link{% endif %}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/ports/add" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="mac" value="{{ n.mac }}">
+        <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="lan1">
+        <button class="small">Add</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">Nothing unconfigured.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<details{% if error %} open{% endif %}>
+<summary>Add a port</summary>
+<form method="post" action="/ports/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Name <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="lan1"></label>
+  <label>MAC address <input name="mac" required pattern="[0-9a-fA-F:]{17}" placeholder="aa:bb:cc:dd:ee:ff"></label>
+  <button>Add</button>
+</form>
+</details>
+{% endif %}
+{% endblock %}

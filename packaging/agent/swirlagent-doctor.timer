@@ -1,0 +1,8 @@
+[Unit]
+Description=swirlagent: run the brain's doctor a minute after the agent starts, then every 6 hours
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=6h
+RandomizedDelaySec=5min

@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "c4517ac",
+  "started": "2026-11-25T14:01:59Z",
+  "box": {
+    "name": "n6005",
+    "cpu": "Intel(R) Pentium(R) Silver N6005 @ 2.00GHz",
+    "cores": 4,
+    "mem_mib": 15841,
+    "wan_port": "lan2",
+    "lan_port": "lan3",
+    "link_mbit": 2500
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "pppoe",
+      "desc": "NAT over PPPoE",
+      "error": "dut: for\u2026 exited 1: ",
+      "results": []
+    },
+    {
+      "id": "pppoe_cake",
+      "desc": "NAT over PPPoE + cake (a home fibre line's shape)",
+      "error": "dut: for\u2026 exited 1: ",
+      "results": []
+    },
+    {
+      "id": "suricata_ids",
+      "desc": "NAT + Suricata ids, ET Open, watching the LAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2343.5,
+          "retransmits": 0,
+          "cpu": {
+            "busiest_core_pct": 68.8,
+            "avg_pct": 46.3,
+            "softirq_pct": 17.5,
+            "per_core_pct": [
+              53.3,
+              30.6,
+              45.7,
+              55.5
+            ]
+          },
+          "mem_used_mib": 1443,
+          "conntrack": 78,
+          "rss_mib": {
+            "crowdsec": 174
+          },
+          "suricata": {
+            "kernel_packets": 6291301,
+            "kernel_drops": 321,
+            "drop_pct": 0.01,
+            "decoder_pkts": 6331935
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2335.7,
+          "retransmits": 47,
+          "cpu": {
+            "busiest_core_pct": 93.3,
+            "avg_pct": 71.1,
+            "softirq_pct": 32.4,
+            "per_core_pct": [
+              83.2,
+              71.2,
+              55.6,
+              74.5
+            ]
+          },
+          "mem_used_mib": 1373,
+          "conntrack": 65,
+          "rss_mib": {
+            "crowdsec": 174
+          },
+          "suricata": {
+            "kernel_packets": 6584355,
+            "kernel_drops": 989102,
+            "drop_pct": 15.02,
+            "decoder_pkts": 5591065
+          }
+        }
+      ]
+    },
+    {
+      "id": "suricata_ips",
+      "desc": "NAT + Suricata inline (NFQUEUE), ET Open",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1596.4,
+          "retransmits": 561,
+          "cpu": {
+            "busiest_core_pct": 75.6,
+            "avg_pct": 71.5,
+            "softirq_pct": 16.5,
+            "per_core_pct": [
+              67.4,
+              74.1,
+              75.1,
+              69.4
+            ]
+          },
+          "mem_used_mib": 1305,
+          "conntrack": 70,
+          "rss_mib": {
+            "crowdsec": 169
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 4696139
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1342.7,
+          "retransmits": 754,
+          "cpu": {
+            "busiest_core_pct": 79.2,
+            "avg_pct": 73.9,
+            "softirq_pct": 15.8,
+            "per_core_pct": [
+              72.9,
+              72.5,
+              71.1,
+              79.1
+            ]
+          },
+          "mem_used_mib": 1312,
+          "conntrack": 64,
+          "rss_mib": {
+            "crowdsec": 171
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 4073764
+          }
+        }
+      ]
+    },
+    {
+      "id": "all",
+      "desc": "PPPoE + cake + Suricata inline + Zeek",
+      "error": "dut: for\u2026 exited 1: ",
+      "results": []
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+// swirlgate: Debian's security and stable updates every day, through unattended-upgrades and
+// its default origins (/etc/apt/apt.conf.d/50unattended-upgrades). Never an automatic reboot:
+// a firewall reboots when its owner says so; `swirlgate doctor` shows when one is needed.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";

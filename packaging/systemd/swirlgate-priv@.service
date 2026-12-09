@@ -1,0 +1,19 @@
+# One console request, as root: `swirlgate-priv serve` reads one JSON line from the connection, checks the
+# caller and the verb (swirlgate/privsock.py), runs `swirlgate-priv <verb>` and answers. Not sandboxed on
+# purpose: apply writes /etc/swirlgate and /run, restarts units and arms the rollback timer, and add-on
+# verbs run apt. What this side may be asked is the fixed verb list, not a sandbox.
+[Unit]
+Description=swirlgate: root helper request
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv serve
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Notice and up only. Drops systemd's Starting/Finished lines for every instance and the
+# helper's info lines for quiet verbs (`quiet` in swirlgate/verbs.py); apply, confirm and refusals stay.
+LogLevelMax=notice
+# the longest verb (an add-on install, 900 s) plus a margin
+TimeoutStartSec=1000

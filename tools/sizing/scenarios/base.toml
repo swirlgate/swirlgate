@@ -1,0 +1,22 @@
+# The LAN side and the two zones every scenario shares: lan → wan, masquerade on wan.
+[[zone]]
+name = "wan"
+input = "drop"
+forward = "drop"
+masquerade = true
+
+[[zone]]
+name = "lan"
+input = "accept"
+forward = "accept"
+
+[[forwarding]]
+src = "lan"
+dest = "wan"
+
+[[network]]
+name = "lan"
+ports = ["{lan_port}"]
+zone = "lan"
+proto = "static"
+address = "{lan_address}"

@@ -1,0 +1,43 @@
+#!/bin/sh
+# The text above the login prompt on the box's own screen: where the console is, how to recognise
+# its certificate, and (until the first account exists) the setup code. agetty fills \4{<dev>} with
+# that device's current IPv4 address at the moment it prints the prompt, so a DHCP change needs no
+# rewrite. The device is where the console is meant to be reached: the `lan` network's (the factory's
+# nic1, or its bridge), else `mgmt`'s (a one-NIC box, or an older install).
+C=/var/lib/swirlgate/console
+port=$(python3 -c 'from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("/etc/swirlgate/swirlgate.toml"))
+net = cfg.network("lan") or cfg.network("mgmt")
+print(net.device if net else "")' 2>/dev/null)
+[ -n "$port" ] && [ -e /sys/class/net/$port ] || port=
+fp=$(openssl x509 -in $C/tls.crt -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
+# the key's pin (SHA-256 of the SubjectPublicKeyInfo): what a brain's agent shows when it pairs. It stays the
+# same when the certificate is renewed with the same key.
+pub=$(openssl x509 -in $C/tls.crt -noout -pubkey 2>/dev/null)
+kp=
+[ -n "$pub" ] && kp=$(printf '%s\n' "$pub" | openssl pkey -pubin -outform DER 2>/dev/null | openssl dgst -sha256 2>/dev/null \
+    | sed 's/^.*= *//' | tr a-f A-F | sed 's/../&:/g;s/:$//')
+code=$(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code 2>/dev/null) || code=
+version=$(dpkg-query -W -f '${Version}' swirlgate 2>/dev/null)
+mkdir -p /run/issue.d
+{
+    # printf, not echo: dash's echo would turn agetty's \4 into a control character
+    printf 'swirlgate %s\n' "$version"
+    if [ -n "$port" ]; then
+        printf '  console      https://\\4{%s}:8443   (on %s)\n' "$port" "$port"
+    else
+        printf '  console      https://\\4:8443\n'
+    fi
+    [ -n "$fp" ] && echo "  certificate  $fp"
+    [ -n "$kp" ] && echo "  console key  $kp"
+    [ -n "$code" ] && echo "  setup code   $code   (creates the first web console account)"
+    # Two accounts on day one, and they are easy to mix up: the
+    # installer's Linux account logs in here and over SSH and uses sudo; the console's own accounts
+    # live in the console and have no shell. Say which is which, as long as the installer's exists.
+    if id swirlgateadmin >/dev/null 2>&1; then
+        echo "  this screen  log in as swirlgateadmin, with the password set during the install (sudo)"
+        echo "               the web console has its own accounts; they do not log in here"
+    fi
+    echo
+} > /run/issue.d/50-swirlgate.issue

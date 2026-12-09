@@ -1,0 +1,36 @@
+#!/bin/sh
+# swirlgate.org: the landing page at the root, the docs site (make docs) under /docs.
+# Output: public/ — a static tree for Cloudflare Pages. Brand files and the console screenshots
+# are copied from docs/, so there is one copy of each in the repo.
+#
+# The landing page (website/index.html) is dark only, with motion (reveal on scroll, a ticker, a tilting
+# screen). The rules: no framework, nothing from another host, no inline style or script (the
+# Content-Security-Policy in website/_headers), one font file served from this site (Montserrat for headings).
+# The console tour keeps its own style.css and theme.js (light and dark).
+set -eu
+cd "$(dirname "$0")/.."
+
+make docs
+
+rm -rf public
+mkdir -p public/assets/brand public/assets/console
+cp website/_headers public/
+cp website/index.html public/
+# style.css and theme.js are the console tour's; v2.css and v2.js the landing page's
+cp website/assets/style.css website/assets/theme.js website/assets/og-cover.png public/assets/
+cp website/assets/v2.css website/assets/v2.js public/assets/
+# the one font file and its licence (SIL OFL 1.1 asks that the licence travels with the font)
+cp website/assets/montserrat-600-800.woff2 website/assets/OFL-Montserrat.txt public/assets/
+cp -r website/console public/console
+cp docs/brand/swirlgate-mark.svg public/assets/brand/
+# The horizontal logos carry their own background rectangle; the header has its own colour.
+for s in dark light; do
+  sed 's|<rect width="760" height="190" fill="#[0-9A-Fa-f]*"/>||' \
+    "docs/brand/swirlgate-horizontal-$s.svg" > "public/assets/brand/swirlgate-horizontal-$s.svg"
+done
+for p in status brain-reports firewall brain changes suricata snapshots; do
+  cp "docs/images/console/$p-dark.png" public/assets/console/
+done
+cp -r site public/docs
+
+echo "public/ ready: $(du -sh public | cut -f1)"

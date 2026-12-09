@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{# cake, tc-cake(8), bufferbloat and the ifb device's name are the tools' own names; the rates' units print as they
+   are. #}
+{% block title %}{% trans %}SQM · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}SQM (smart queueing){% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p class="muted">{% trans device="ifb-<network>", rates="90–95%" %}cake keeps the line responsive under load (no bufferbloat): it shapes the uplink a little below the line's real speed, upload on the port and download through an <code>{{ device }}</code> device. On a PPPoE uplink it sits on the port below the ppp device. Set the rates to about {{ rates }} of what a speed test shows.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/networks/sqm" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if sqm %} checked{% endif %}> {% trans %}Shape the uplink{% endtrans %}</label>
+  <label>{% trans %}Network{% endtrans %} <select name="network">
+    {% for n in networks %}<option value="{{ n.name }}"{% if sqm and sqm.network == n.name %} selected{% endif %}>{{ n.name }} ({{ n.zone }})</option>{% endfor %}
+  </select></label>
+  <label>{% trans %}Download, Mbit/s{% endtrans %} <input name="download" value="{{ sqm.download if sqm else '' }}" inputmode="numeric" placeholder="940"></label>
+  <label>{% trans %}Upload, Mbit/s{% endtrans %} <input name="upload" value="{{ sqm.upload if sqm else '' }}" inputmode="numeric" placeholder="74"></label>
+  <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead" value="{{ sqm.overhead if sqm and sqm.overhead is not none else '' }}" inputmode="numeric"></label>
+  <p class="muted">{% trans %}empty = cake's conservative setting; set it if you know your line (see tc-cake(8)).{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if sqm %}{% trans network=sqm.network, down=sqm.download, up=sqm.upload, overhead=(sqm.overhead if sqm.overhead is not none else gettext("cake's conservative")) %}On {{ network }}: {{ down }}/{{ up }} Mbit/s, overhead {{ overhead }}.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+{% endif %}
+{% endblock %}

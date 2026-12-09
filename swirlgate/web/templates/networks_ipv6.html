@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{# Stays as it is: the IPv6 mode values (off, dhcpv6, static, delegated), example addresses, prefix sizes, device
+   names and the route protocol the helper reports. #}
+{% block title %}{% trans %}IPv6 · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}IPv6{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p class="muted">{% trans %}The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway). Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it. A network left on <strong>off</strong> has no IPv6 at all.{% endtrans %}</p>
+
+<h2>{% trans %}Networks{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}IPv6{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Anti-spoofing{% endtrans %}</th><th>{% trans %}Now{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for n in networks %}
+  <tr>
+    <td>{{ n.name }}</td>
+    <td><code>{{ n.device }}</code></td>
+    <td>{{ n.ipv6 }}{% if n.v6_uplink %} <span class="muted">{% trans %}(uplink){% endtrans %}</span>{% endif %}</td>
+    <td>{% if n.ipv6 == "static" %}{% if n.gateway6 %}{% trans address=n.address6, gateway=n.gateway6 %}{{ address }} via {{ gateway }}{% endtrans %}{% else %}{{ n.address6 }}{% endif %}
+        {% elif n.ipv6 == "dhcpv6" %}<span class="muted">{% trans size=n.pd_length or 56 %}from the provider, asks for a /{{ size }}{% endtrans %}</span>
+        {% elif n.ipv6 == "delegated" %}<span class="muted">{% trans tail=(gettext(", subnet %(subnet)s") | replace("%(subnet)s", "%x" | format(n.subnet_id))) if n.subnet_id is not none else "" %}a /64 of the delegated prefix{{ tail }}{% endtrans %}</span>
+        {% else %}—{% endif %}</td>
+    <td>{% if n.antispoof %}{% trans %}on{% endtrans %}{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
+    <td>{% for a in live.addresses.get(n.device, []) %}<code>{{ a.address }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
+  </tr>
+  {% if me.is_admin %}
+  <tr class="edit">
+    <td colspan="6">
+      <form method="post" action="/networks/{{ n.name }}/ipv6" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="ipv6" title="{% trans %}IPv6 mode{% endtrans %}">
+          {% for m in modes %}<option value="{{ m }}"{% if m == n.ipv6 %} selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select>
+        <input name="address6" value="{{ n.address6 or "" }}" placeholder="2001:db8:0:10::1/64" title="{% trans %}address with prefix (static only){% endtrans %}">
+        <input name="gateway6" value="{{ n.gateway6 or "" }}" placeholder="fe80::1" title="{% trans %}IPv6 gateway (static uplink only){% endtrans %}">
+        <input name="pd_length" value="{{ n.pd_length or "" }}" size="4" placeholder="56" inputmode="numeric" title="{% trans %}prefix size to ask the provider for, 48-64 (dhcpv6 only){% endtrans %}">
+        <input name="subnet_id" value="{{ n.subnet_id if n.subnet_id is not none else "" }}" size="6" placeholder="1" title="{% trans %}which /64 of the delegated prefix, 0-65535 or 0x… (delegated only){% endtrans %}">
+        <label class="check"><input type="checkbox" name="antispoof" value="on"{% if n.antispoof %} checked{% endif %}> {% trans %}anti-spoofing{% endtrans %}</label>
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form>
+    </td>
+  </tr>
+  {% endif %}
+  {% else %}<tr><td colspan="6" class="muted">{% trans %}No networks yet: add them on the <a href="/networks">Networks</a> page.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6). Turn it off only for a network you route asymmetrically on purpose.{% endtrans %}</p>
+
+<h2>{% trans %}Unique local prefix{% endtrans %}</h2>
+<p class="muted">{% trans example="<prefix>:<subnet>::/64" %}Optional. A ULA /48 (inside <code>fd00::/8</code>) gives every delegated network a second, stable /64 — <code>{{ example }}</code> — that keeps working when the provider's prefix changes or is missing. Pick a random one (RFC 4193); every delegated network then needs a subnet number.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/networks/ipv6" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="ula_prefix" value="{{ ula or "" }}" placeholder="fd12:3456:789a::/48" size="24" title="{% trans %}ULA /48, empty = none{% endtrans %}">
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if ula %}<code>{{ ula }}</code>{% else %}{% trans %}None.{% endtrans %}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Right now{% endtrans %}</h2>
+{% if live.error %}<p class="error">{{ gettext(live.error) }}</p>
+{% else %}
+<p>{% trans %}Default route:{% endtrans %} {% if live.default %}<code>{{ live.default.via or "—" }}</code> {% trans device=live.default.dev %}on <code>{{ device }}</code>{% endtrans %}{% if live.default.proto %} <span class="muted">({{ live.default.proto }})</span>{% endif %}{% else %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endif %}.</p>
+{% endif %}
+{% endblock %}

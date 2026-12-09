@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{# The heading carries the step's translated title as a placeholder. Section names (`network`, `dns`) are config
+   words and stay; the problems are the validator's English, shown as they are. #}
+{% block title %}{% trans n=step.n, title=gettext(step.title) %}Setup {{ n }} · {{ title }} · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans n=step.n, total=steps | length, title=gettext(step.title) %}Set up this box <span class="muted">— step {{ n }} of {{ total }}: {{ title }}</span>{% endtrans %}</h1>
+<p class="muted">{{ gettext(step.blurb) }}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if pending_state and pending_state.state == "pending" %}<p>{% trans %}A change is waiting for confirmation: <a href="/changes/pending">confirm or roll back</a>.{% endtrans %}</p>{% endif %}
+
+{% if staged %}
+{% if errors %}
+<h2>{% trans %}Problems{% endtrans %}</h2>
+<ul class="error">{% for e in errors %}<li><code>{{ e.path }}</code>: {{ e.message }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>{% trans %}What this wizard changed{% endtrans %}</h2>
+<ul class="wizard-sections">
+  {% for s in sections %}
+  <li><code>{{ s.name }}</code>{% if s.step %} — <a href="/welcome/{{ s.step }}">{% trans n=s.step %}step {{ n }}{% endtrans %}</a>{% endif %}</li>
+  {% endfor %}
+</ul>
+<p class="help">{% trans %}A section with no step was changed on one of the normal pages, not here. Everything the wizard staged, line by line — the same diff the <a href="/changes">Changes</a> page shows:{% endtrans %}</p>
+{% include "changes_diff.html" %}
+
+<p class="muted">{% trans %}Apply installs the change and starts a countdown. Confirm it from the next page before the countdown ends, or the box puts the previous config back by itself — so a change that cuts you off undoes itself.{% endtrans %}</p>
+<div class="actions">
+  <form method="post" action="/welcome/6/apply" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button{% if errors or pending_state and pending_state.state == "pending" %} disabled{% endif %}>{% trans %}Apply{% endtrans %}</button>
+  </form>
+  <form method="post" action="/welcome/6" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger">{% trans %}Finish without applying{% endtrans %}</button>
+  </form>
+</div>
+{% else %}
+<p class="muted">{% trans %}Nothing is staged: every step so far left its answer out, or the changes were applied or discarded. The running config and the staged one are the same.{% endtrans %}</p>
+<div class="actions">
+  <form method="post" action="/welcome/6" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Finish{% endtrans %}</button>
+  </form>
+</div>
+<p class="help">{% trans %}Go back through the steps to stage something first, or use the normal pages and apply from <a href="/changes">Changes</a> whenever you like.{% endtrans %}</p>
+{% endif %}
+
+<div class="actions">
+  <a class="button" href="/welcome/5">{% trans %}Back{% endtrans %}</a>
+  <form method="post" action="/welcome/skip" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>{% trans %}Skip the rest{% endtrans %}</button>
+  </form>
+</div>
+<p class="help">{% trans %}Nothing here is applied until you press Apply yourself; the wizard only staged these answers.{% endtrans %}</p>
+{% endblock %}

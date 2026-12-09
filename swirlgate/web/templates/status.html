@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{# Figures and units stay as they are (a percentage, °C, Mb/s, GiB, MACs, interface names). A table header is a
+   word, so it is wrapped. The list of running problems arrives as one named placeholder: the validator's messages
+   are not translated here. #}
+{% block title %}{% trans %}Status · swirlgate{% endtrans %}{% endblock %}
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}; url=/?auto=1">{% endif %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Status{% endtrans %}</h1>
+{% if welcome_hint %}
+<div class="banner" role="alert">
+  {% trans %}<strong>Finish setting up this box.</strong>{% endtrans %}
+  {% trans %}<a href="/welcome">The setup wizard</a> walks through its name, clock, SSH key, internet link and first LAN; you can skip it and use the pages yourself.{% endtrans %}
+</div>
+{% endif %}
+<p class="small">{% if refresh %}<a href="/?refresh=0">{% trans %}Stop auto-refresh{% endtrans %}</a>{% else %}<a href="/">{% trans %}Auto-refresh 10 s{% endtrans %}</a>{% endif %}{% if me.is_admin %} · <a href="/logs?source=swirlgate">{% trans %}Logs{% endtrans %}</a>{% endif %}</p>
+{% if running_errors %}<p class="error">{% trans problems=(running_errors | join("; ")) %}The running config has problems: {{ problems }}{% endtrans %}</p>{% endif %}
+{% if actions_running %}<p><a href="/firewall/actions">{% trans count=actions_running %}{{ count }} timed action running{% pluralize %}{{ count }} timed actions running{% endtrans %}</a></p>{% endif %}
+{#- A card's figures change on every refresh; its width must not. steady() prints its body twice:
+once with the figures it has now, once — hidden, out of the accessibility tree — with the widest each
+can be (100%, 1023.9 MiB, 999.9 Mb/s), stacked in one grid cell, so the line is as wide as its widest
+form in this language and the slack sits at its end, not in the middle. -#}
+{% macro steady() -%}
+<span class="steady"><span>{{ caller(False) }}</span><span class="ghost" aria-hidden="true">{{ caller(True) }}</span></span>
+{%- endmacro %}
+{% set widest_bytes = "1023.9 MiB" %}
+{% if cpu is not none or load or mem or uptime is not none or temps %}
+<h2>{% trans %}System{% endtrans %}</h2>
+<div class="cards">
+  {% if cpu is not none or load %}
+  <div class="card {{ cpu | level("cpu") }}">
+    <div class="label">{% trans %}CPU{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ "100%" if w else cpu | pct }}{% endcall %}</div>
+    <div class="sub">{% call(w) steady() %}{% trans %}load{% endtrans %} {% if w %}99.99 99.99 99.99{% elif load %}{{ "%.2f %.2f %.2f" | format(*load) }}{% else %}—{% endif %}{% endcall %}</div>
+    {% if cpu_points %}<svg class="spark" width="120" height="24" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ cpu_points }}"/></svg>{% endif %}
+  </div>
+  {% endif %}
+  {% if mem %}
+  <div class="card {{ mem_pct | level("memory") }}">
+    <div class="label">{% trans %}Memory{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ widest_bytes if w else mem.used | bytes }} / {{ mem.total | bytes }}{% endcall %}</div>
+    <div class="sub">{% call(w) steady() %}{{ "100%" if w else mem_pct | pct }} {% trans %}used{% endtrans %}{% endcall %}</div>
+  </div>
+  {% endif %}
+  {% if temps.get("cpu") is not none or temps.get("cpu_core_max") is not none %}
+  <div class="card {{ temps.get("cpu") | level("cpu_temp") }}">
+    <div class="label">{% trans %}CPU temperature{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{% if w %}105.5 °C{% elif temps.get("cpu") is not none %}{{ temps["cpu"] }} °C{% else %}—{% endif %}{% endcall %}</div>
+    {% if temps.get("cpu_core_max") is not none %}<div class="sub">{% call(w) steady() %}{% trans core_max=("105.5" if w else temps["cpu_core_max"]) %}hottest core {{ core_max }} °C{% endtrans %}{% endcall %}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% if temps.get("nvme") is not none %}
+  <div class="card {{ temps["nvme"] | level("nvme") }}">
+    <div class="label">{% trans %}NVMe temperature{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ "105.5" if w else temps["nvme"] }} °C{% endcall %}</div>
+  </div>
+  {% endif %}
+  {% if uptime is not none %}
+  <div class="card">
+    <div class="label">{% trans %}Uptime{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ "999d 23h" if w else uptime | dur }}{% endcall %}</div>
+  </div>
+  {% endif %}
+  {% if writes %}
+  <div class="card">
+    <div class="label">{% trans %}Disk writes{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{% trans rate=(widest_bytes if w else writes.per_min_bytes | bytes) %}{{ rate }}/min{% endtrans %}{% endcall %}</div>
+    <div class="sub">{% call(w) steady() %}{% trans total=("1023.9 GiB" if w else writes.written_bytes | bytes) %}{{ total }} since boot{% endtrans %}{% endcall %}</div>
+    <div class="sub">{% if writes.mode == "ram" %}{% trans %}logs in RAM{% endtrans %}{% else %}{% trans %}logs on disk{% endtrans %}{% endif %}</div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% if brain %}
+<h2>{% trans %}Brain{% endtrans %}</h2>
+<div class="cards">
+  <div class="card{% if brain.state == "silent" %} crit{% endif %}">
+    <div class="label"><a href="/brain">{{ brain.name }}</a></div>
+    <div class="value">{% if brain.state == "online" %}{% trans %}alive{% endtrans %}{% elif brain.state == "starting" %}{% trans %}starting…{% endtrans %}{% elif brain.state == "offline" %}{% trans %}offline{% endtrans %}{% else %}{% trans %}silent{% endtrans %}{% endif %}</div>
+    <div class="sub">{% trans mode=brain.mode %}mode {{ mode }}{% endtrans %}</div>
+  </div>
+</div>
+{% endif %}
+{% if ids_on or zeek_on or crowdsec_on %}{% set sur = addon.get("suricata") or {} %}{% set zk = addon.get("zeek") or {} %}{% set cs = addon.get("crowdsec") or {} %}
+<h2>{% trans %}Inspection{% endtrans %}</h2>
+<div class="cards">
+  {% if ids_on %}
+  <div class="card{% if sur and not sur.running %} crit{% elif sur.drop_pct %} warn{% endif %}">
+    <div class="label"><a href="/suricata">Suricata</a></div>
+    <div class="value">{% call(w) steady() %}{% trans n=("99999" if w else (sur.alerts_24h if sur else "—")) %}{{ n }} alerts / 24 h{% endtrans %}{% endcall %}</div>
+    {% if sur.alerts_24h %}<div class="sub">{% trans high=sur.high, medium=sur.medium, low=sur.low %}{{ high }} high · {{ medium }} medium · {{ low }} low{% endtrans %}</div>
+    <div class="sub">{% trans at=(sur.get("last_alert") | int | ts) %}latest {{ at }}{% endtrans %}</div>{% endif %}
+    {% if sur and not sur.running %}<div class="sub">{% trans %}not running{% endtrans %}</div>
+    {% elif sur %}<div class="sub">{% if sur.rules %}{% trans n=sur.rules %}{{ n }} rules{% endtrans %}{% endif %}{% if sur.drop_pct is not none %} · {% trans pct=sur.drop_pct %}{{ pct }}% of packets missed{% endtrans %}{% endif %}</div>
+    {% else %}<div class="sub">{% trans %}no figures yet: they come every minute{% endtrans %}</div>{% endif %}
+    {% if sur.doh %}<div class="sub">{% trans %}a device uses its own encrypted DNS: <a href="/firewall">Block DoH</a>{% endtrans %}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% if zeek_on %}
+  <div class="card{% if zk and not zk.processes %} crit{% endif %}">
+    <div class="label"><a href="/zeek">Zeek</a></div>
+    <div class="value">{% call(w) steady() %}{% trans n=("999999" if w else (zk.connections_1h if zk else "—")) %}{{ n }} connections / 1 h{% endtrans %}{% endcall %}</div>
+    {% if zk and not zk.processes %}<div class="sub">{% trans %}not running{% endtrans %}</div>
+    {% elif zk %}<div class="sub">{% trans n=zk.get("hosts_24h", 0) %}{{ n }} devices in 24 h{% endtrans %}</div>
+    <div class="sub">{% trans size=(zk.log_bytes | bytes) %}logs {{ size }}{% endtrans %}</div>
+    {% else %}<div class="sub">{% trans %}no figures yet: they come every minute{% endtrans %}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% if crowdsec_on %}{% macro num(v) %}{{ "—" if v is none else v }}{% endmacro %}
+  <div class="card{% if cs and not cs.get('running') %} crit{% elif cs and not cs.get('bouncer') %} warn{% endif %}">
+    <div class="label"><a href="/crowdsec">CrowdSec</a></div>
+    <div class="value">{% call(w) steady() %}{% trans n=("999999" if w else (num(cs.get("banned")) if cs else "—")) %}{{ n }} banned{% endtrans %}{% endcall %}</div>
+    {% if cs and not cs.get("running") %}<div class="sub">{% trans %}not running{% endtrans %}</div>
+    {% elif cs %}{% if not cs.get("bouncer") %}<div class="sub">{% trans %}bans are not enforced: the bouncer is not running{% endtrans %}</div>{% endif %}
+    <div class="sub">{% trans m=num(cs.get("local")), k=num(cs.get("alerts_24h")) %}{{ m }} by this box · {{ k }} alerts / 24 h{% endtrans %}</div>
+    {% if cs.get("top_scenario") %}<div class="sub">{% trans name=cs.top_scenario.name, n=cs.top_scenario.count %}top: {{ name }} ({{ n }}){% endtrans %}</div>{% endif %}
+    <div class="sub">{% trans n=num(cs.get("community")), lists=num(cs.get("lists")) %}{{ n }} from the community, {{ lists }} lists{% endtrans %}</div>
+    {% else %}<div class="sub">{% trans %}no figures yet: they come every minute{% endtrans %}</div>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% if networks %}
+<h2>{% trans %}Network traffic{% endtrans %}</h2>
+<div class="cards">
+  {% for t in traffic %}{% set rate = rates.get(t.device) %}
+  <div class="card">
+    <div class="label">{{ t.name }}</div>
+    <div class="value">{% call(w) steady() %}↓ {{ "999.9 Mb/s" if w else (rate[0] | bps if rate else "—") }} ↑ {{ "999.9 Mb/s" if w else (rate[1] | bps if rate else "—") }}{% endcall %}</div>
+    <div class="sub"><code>{{ t.device }}</code></div>
+    {% if t.down_points or t.up_points %}
+    <svg class="spark" width="120" height="24" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+      {% if t.down_points %}<polyline class="down" points="{{ t.down_points }}"/>{% endif %}
+      {% if t.up_points %}<polyline class="up" points="{{ t.up_points }}"/>{% endif %}
+    </svg>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+<h2>{% trans %}Ports{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>{% trans %}Port{% endtrans %}</th><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Zone{% endtrans %}</th><th>{% trans %}Link{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Received{% endtrans %}</th><th>{% trans %}Rate in{% endtrans %}</th><th>{% trans %}Sent{% endtrans %}</th><th>{% trans %}Rate out{% endtrans %}</th><th>{% trans %}Errors{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for r in ports %}{% set i = r.iface %}{% set rate = rates.get(i.name) %}
+  <tr>
+    <td><span class="dot{% if i.carrier %} up{% endif %}"></span></td>
+    <td>{{ r.port }}</td>
+    <td>{{ r.network or "—" }}</td>
+    <td>{{ r.zone or "—" }}</td>
+    <td>{% if not i.present %}<span class="error">{% trans %}missing{% endtrans %}</span>{% elif i.carrier %}{{ i.speed or "?" }} Mb/s{% elif i.up %}{% trans %}no cable{% endtrans %}{% else %}{% trans %}down{% endtrans %}{% endif %}</td>
+    <td><code>{{ i.mac or "—" }}</code></td>
+    <td>{{ i.rx_bytes | bytes }}</td>
+    <td>{{ rate[0] | bps if rate else "—" }}</td>
+    <td>{{ i.tx_bytes | bytes }}</td>
+    <td>{{ rate[1] | bps if rate else "—" }}</td>
+    <td>{{ i.rx_errors + i.tx_errors }}</td>
+  </tr>
+  {% else %}<tr><td colspan="11" class="muted">{% trans %}No ports configured. Start on the <a href="/ports">Ports</a> page.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>{% trans %}Networks{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Zone{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for n in networks %}
+  <tr><td>{{ n.name }}</td><td><code>{{ n.device }}</code></td><td>{{ n.address or n.proto }}</td><td>{{ n.zone }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>{% trans %}DHCP leases{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Hostname{% endtrans %}</th><th>{% trans %}Expires{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for l in leases %}
+  <tr><td>{{ l.network or "—" }}</td><td>{{ l.ip }}</td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{% trans %}No leases.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

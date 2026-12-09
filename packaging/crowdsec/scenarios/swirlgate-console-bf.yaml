@@ -1,0 +1,21 @@
+# Password guessing on the swirlgate web console: five failed or throttled logins from one address
+# within about a minute (the console itself answers 429 after five a minute, and every 429 is a
+# line here too). Installed into /etc/crowdsec/scenarios/ by /usr/lib/swirlgate/crowdsec-setup.
+type: leaky
+name: swirlgate/console-bf
+description: "Detect password guessing on the swirlgate web console"
+filter: "evt.Meta.log_type == 'swirlgate_console_auth' && evt.Parsed.outcome in ['failed', 'throttled']"
+groupby: evt.Meta.source_ip
+leakspeed: 60s
+capacity: 4
+blackhole: 5m
+reprocess: true
+labels:
+  service: swirlgate
+  confidence: 3
+  spoofable: 0
+  classification:
+    - attack.T1110
+  label: "swirlgate console brute force"
+  behavior: "http:bruteforce"
+  remediation: true

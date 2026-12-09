@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+# See postinst: an older swirlgate's sudoers file goes, the root helper's socket replaced it.
+dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
+exit 0

@@ -1,0 +1,13 @@
+# The text on the box's own screen is written again when the running config is replaced (an apply, a confirm, a
+# rollback) and when the setup code goes, so it never names an old LAN port or keeps printing the setup code after
+# the first console account exists.
+[Unit]
+Description=swirlgate: rewrite the console address on the login screen when the config or the setup code changes
+
+[Path]
+PathChanged=/etc/swirlgate/swirlgate.toml
+PathChanged=/var/lib/swirlgate/console/setup-code
+Unit=swirlgate-issue.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1 @@
+{"id":"msg_04","type":"message","role":"assistant","model":"test-model","content":[{"type":"tool_use","id":"toolu_01D","name":"finish","input":{"summary":"One warning: updates are pending.","first_step":"Install the updates."}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":300,"output_tokens":25}}

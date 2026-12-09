@@ -1,0 +1,17 @@
+# The console's only way to root (swirlgate/privsock.py). Each connection starts one root
+# swirlgate-priv@.service, which is not a child of the console and does not share its sandbox.
+# The file is root:swirlgate 0660; the service checks the caller's uid again (SO_PEERCRED).
+[Unit]
+Description=swirlgate: root helper socket for the console
+
+[Socket]
+ListenStream=/run/swirlgate-priv.sock
+SocketUser=root
+SocketGroup=swirlgate
+SocketMode=0660
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=16
+
+[Install]
+WantedBy=sockets.target

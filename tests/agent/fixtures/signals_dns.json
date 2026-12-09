@@ -1,0 +1,4 @@
+{"minutes": 5, "queries": 60, "clients": [
+  {"client": "192.168.10.5", "queries": 40, "top": [{"name": "example.com", "type": "A", "count": 30}]},
+  {"client": "192.168.10.9", "queries": 20, "top": [{"name": "example.org", "type": "AAAA", "count": 20}]}],
+ "untrusted": ["clients[].top[].name"]}

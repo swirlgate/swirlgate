@@ -1,0 +1,4022 @@
+# swirlgate console, Turkish. The msgids are exactly what the templates ask for: a menu label is one short
+# phrase, a banner is a whole sentence with its link inside it (never a sentence glued from fragments), and a
+# value that comes from the page arrives as a named placeholder. Product names (CrowdSec, Suricata, Zeek,
+# WireGuard, PPPoE, DNS, DHCP, NTP, SQM, MCP) stay as they are.
+#
+# The .mo the console reads is not in the repo: packaging/build-deb.sh compiles it with tools/msgfmt.py,
+# and the tests compile it into a temp dir.
+msgid ""
+msgstr ""
+"Project-Id-Version: swirlgate\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+# the header's six groups, the Traffic and account links, and the sign-out button
+msgid "Status"
+msgstr "Durum"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Firewall"
+msgstr "Güvenlik duvarı"
+
+msgid "Network"
+msgstr "Ağ"
+
+msgid "Add-ons"
+msgstr "Eklentiler"
+
+msgid "Changes"
+msgstr "Değişiklikler"
+
+msgid "Traffic"
+msgstr "Trafik"
+
+msgid "Overview"
+msgstr "Genel bakış"
+
+msgid "Docs"
+msgstr "Belgeler"
+
+msgid "Sign out"
+msgstr "Çıkış yap"
+
+msgid "Light theme"
+msgstr "Açık tema"
+
+msgid "Dark theme"
+msgstr "Koyu tema"
+
+msgid "Documentation"
+msgstr "Belgeler"
+
+msgid "unapplied"
+msgstr "uygulanmadı"
+
+# the sub-menus, in the order they appear in base.html
+msgid "Networks"
+msgstr "Ağlar"
+
+msgid "Ports"
+msgstr "Portlar"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "DHCP"
+msgstr "DHCP"
+
+msgid "NTP"
+msgstr "NTP"
+
+msgid "mDNS"
+msgstr "mDNS"
+
+msgid "Adblock"
+msgstr "Reklam engelleme"
+
+msgid "SQM"
+msgstr "SQM"
+
+msgid "IPv6"
+msgstr "IPv6"
+
+msgid "WireGuard"
+msgstr "WireGuard"
+
+msgid "Zones & forwarding"
+msgstr "Bölgeler ve yönlendirme"
+
+msgid "Rules"
+msgstr "Kurallar"
+
+msgid "Port forwards"
+msgstr "Port yönlendirmeleri"
+
+msgid "Quarantine"
+msgstr "Karantina"
+
+msgid "Block feeds"
+msgstr "Engelleme listeleri"
+
+msgid "Install"
+msgstr "Kur"
+
+msgid "Suricata"
+msgstr "Suricata"
+
+msgid "Zeek"
+msgstr "Zeek"
+
+msgid "CrowdSec"
+msgstr "CrowdSec"
+
+msgid "Review"
+msgstr "İncele"
+
+msgid "Pending"
+msgstr "Beklemede"
+
+msgid "General"
+msgstr "Genel"
+
+msgid "Users"
+msgstr "Kullanıcılar"
+
+msgid "Security"
+msgstr "Güvenlik"
+
+msgid "Updates"
+msgstr "Güncellemeler"
+
+msgid "Snapshots"
+msgstr "Anlık kopyalar"
+
+msgid "History"
+msgstr "Geçmiş"
+
+msgid "Export"
+msgstr "Dışa aktarma"
+
+msgid "Backup"
+msgstr "Yedekleme"
+
+msgid "MCP"
+msgstr "MCP"
+
+msgid "Audit"
+msgstr "Denetim"
+
+# the banners; the link is part of the sentence, so the sentence carries it
+msgid "<strong>An apply is waiting to be confirmed.</strong> <a href=\"/changes/pending\">Confirm it</a> before the countdown ends, or the box rolls itself back."
+msgstr "<strong>Onay bekleyen bir uygulama var.</strong> Sayım bitmeden <a href=\"/changes/pending\">onaylayın</a>, yoksa kutu kendini geri alır."
+
+msgid "<a href=\"/changes\">Unapplied changes</a> — the running config is not what these pages show."
+msgstr "<a href=\"/changes\">Uygulanmamış değişiklikler</a> — çalışan yapılandırma bu sayfaların gösterdiğinden farklı."
+
+msgid "Reboot required"
+msgstr "Yeniden başlatma gerekiyor"
+
+# one .link file's own word (`.link`) stays as it is: it is the name of the file
+msgid "These ports are renamed in their .link file, which takes effect at the next boot; the kernel still uses the old names."
+msgstr "Bu portlar .link dosyalarında yeniden adlandırıldı; adlar bir sonraki açılışta geçerli olur, çekirdek şimdilik eski adları kullanıyor."
+
+msgid "<strong>A rollback to snapshot %(number)s is staged.</strong> <a href=\"/snapshots\">Reboot to finish it, or cancel it</a> — until the box reboots, it still runs the system it is running now."
+msgstr "<strong>Anlık kopya %(number)s için geri yükleme hazırlandı.</strong> Bitirmek için <a href=\"/snapshots\">yeniden başlatın ya da vazgeçin</a> — kutu yeniden başlayana kadar şu an çalıştırdığı sistemi çalıştırmaya devam eder."
+
+# The own-account sections on the Users page. The two language names are the words each language is called
+# by, so they stay as they are.
+msgid "Appearance"
+msgstr "Görünüm"
+
+msgid "Auto — follows your browser"
+msgstr "Otomatik — tarayıcınızın seçimine uyar"
+
+msgid "Light"
+msgstr "Açık"
+
+msgid "Dark"
+msgstr "Koyu"
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgid "Language"
+msgstr "Dil"
+
+msgid "English"
+msgstr "English"
+
+msgid "Türkçe"
+msgstr "Türkçe"
+
+msgid "Changing it signs out your other sessions; this one stays open."
+msgstr "Değiştirdiğinizde diğer oturumlarınız kapanır; bu oturum açık kalır."
+
+msgid "Current password"
+msgstr "Şimdiki şifre"
+
+msgid "New password"
+msgstr "Yeni şifre"
+
+msgid "New password again"
+msgstr "Yeni şifre, tekrar"
+
+msgid "Change password"
+msgstr "Şifreyi değiştir"
+
+# the lines the account routes put on the page, and the errors they show. The msgid is the exact English
+# sentence the page prints (translated where it is shown, never where it is raised).
+msgid "Appearance saved."
+msgstr "Görünüm kaydedildi."
+
+msgid "Language saved."
+msgstr "Dil kaydedildi."
+
+msgid "Password changed. Your other sessions were signed out."
+msgstr "Şifre değiştirildi. Diğer oturumlarınız kapatıldı."
+
+msgid "Appearance: choose Auto, Light or Dark."
+msgstr "Görünüm: Otomatik, Açık ya da Koyu seçin."
+
+msgid "Language: choose English or Türkçe."
+msgstr "Dil: English ya da Türkçe seçin."
+
+msgid "The two new passwords differ."
+msgstr "Yeni şifrelerin ikisi aynı değil."
+
+msgid "The current password is wrong."
+msgstr "Şimdiki şifre yanlış."
+
+msgid "Use at least 10 characters."
+msgstr "En az 10 karakter kullanın."
+
+msgid "Too many failed attempts. Wait a minute and try again."
+msgstr "Çok fazla başarısız deneme. Bir dakika bekleyip yeniden deneyin."
+
+# The Status page. Figures and their units (%, °C, Mb/s, GiB, a MAC address, a rate) are not words and stay;
+# a table header is a word. A network or port name comes from the box's config and is printed as written.
+# The running config's own problems arrive as one named placeholder (the validator's sentences are not
+# translated).
+msgid "Status · swirlgate"
+msgstr "Durum · swirlgate"
+
+# the wizard hint, while the setup has not been finished or skipped
+msgid "<strong>Finish setting up this box.</strong>"
+msgstr "<strong>Bu kutunun kurulumunu bitirin.</strong>"
+
+msgid "<a href=\"/welcome\">The setup wizard</a> walks through its name, clock, SSH key, internet link and first LAN; you can skip it and use the pages yourself."
+msgstr "<a href=\"/welcome\">Kurulum sihirbazı</a> kutunun adını, saatini, SSH anahtarını, internet bağlantısını ve ilk yerel ağı adım adım kurar; isterseniz atlayıp sayfaları kendiniz de kullanabilirsiniz."
+
+msgid "Stop auto-refresh"
+msgstr "Otomatik yenilemeyi durdur"
+
+msgid "Auto-refresh 10 s"
+msgstr "10 saniyede bir otomatik yenile"
+
+msgid "The running config has problems: %(problems)s"
+msgstr "Çalışan yapılandırmada sorunlar var: %(problems)s"
+
+# the system strip: the card labels and the small line under each figure
+msgid "CPU"
+msgstr "CPU"
+
+msgid "load"
+msgstr "yük"
+
+msgid "Memory"
+msgstr "Bellek"
+
+msgid "used"
+msgstr "kullanımda"
+
+msgid "CPU temperature"
+msgstr "CPU sıcaklığı"
+
+msgid "hottest core %(core_max)s °C"
+msgstr "en sıcak çekirdek %(core_max)s °C"
+
+msgid "NVMe temperature"
+msgstr "NVMe sıcaklığı"
+
+msgid "Uptime"
+msgstr "Açık kalma süresi"
+
+msgid "Network traffic"
+msgstr "Ağ trafiği"
+
+# the port table: its headers, and the three link states
+msgid "Port"
+msgstr "Port"
+
+msgid "Zone"
+msgstr "Bölge"
+
+msgid "Link"
+msgstr "Bağlantı"
+
+msgid "MAC"
+msgstr "MAC"
+
+msgid "Received"
+msgstr "Alınan"
+
+msgid "Rate in"
+msgstr "Giriş hızı"
+
+msgid "Sent"
+msgstr "Gönderilen"
+
+msgid "Rate out"
+msgstr "Çıkış hızı"
+
+msgid "Errors"
+msgstr "Hatalar"
+
+msgid "missing"
+msgstr "yok"
+
+msgid "no cable"
+msgstr "kablo yok"
+
+msgid "down"
+msgstr "kapalı"
+
+msgid "No ports configured. Start on the <a href=\"/ports\">Ports</a> page."
+msgstr "Yapılandırılmış port yok. İşe <a href=\"/ports\">Portlar</a> sayfasından başlayın."
+
+# the network and lease tables
+msgid "Device"
+msgstr "Aygıt"
+
+msgid "Address"
+msgstr "Adres"
+
+msgid "DHCP leases"
+msgstr "DHCP kiralamaları"
+
+msgid "IP"
+msgstr "IP"
+
+msgid "Hostname"
+msgstr "Makine adı"
+
+msgid "Expires"
+msgstr "Bitiş"
+
+msgid "never"
+msgstr "süresiz"
+
+msgid "No leases."
+msgstr "Kiralama yok."
+
+# The CrowdSec page's Console management fieldset and the Console's own bans. "Console" is the name of
+# CrowdSec's site (app.crowdsec.net), so it stays; "box" is "kutu".
+msgid "CrowdSec Console management"
+msgstr "CrowdSec Console yönetimi"
+
+msgid "Apply the bans the CrowdSec Console sends"
+msgstr "CrowdSec Console'un gönderdiği yasakları uygula"
+
+msgid "The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). Off: this box does not apply them. On: they take effect here at once, without Apply, and are not rolled back. The box's own networks are never banned."
+msgstr "Console yasak göndermeyi yalnızca ücretli CrowdSec planlarında (SecOps, Enterprise) yapar. Kapalıyken bu kutu onları uygulamaz. Açıkken Uygula adımından geçmeden hemen etkili olurlar ve geri alınmazlar. Kutunun kendi ağları hiçbir zaman yasaklanmaz."
+
+msgid "%(count)s of them came from the CrowdSec Console."
+msgstr "Bunlardan %(count)s tanesi CrowdSec Console tarafından yasaklandı."
+
+msgid "The Console writes them itself: they are not in the config, and an Apply does not undo them."
+msgstr "Console bunları kendisi yazar: yapılandırmada yer almazlar ve Uygula bunları geri almaz."
+
+msgid "CrowdSec Console (remote)"
+msgstr "CrowdSec Console (uzaktan)"
+
+# The Central API line's read time and the admin's "check now". "Central API" is CrowdSec's own name for its
+# service, so it stays. "Check now" is the Updates page's entry, shared.
+msgid "checked %(at)s"
+msgstr "son kontrol %(at)s"
+
+msgid "The Central API refused this box. This is usually temporary when it sees too many logins from one public address — another CrowdSec box behind the same address counts. The community list already pulled stays in force."
+msgstr "Central API bu kutuyu reddetti. Bu, aynı genel adresten çok fazla oturum açıldığını gördüğünde genellikle geçicidir; aynı adresin arkasındaki başka bir CrowdSec kutusu da sayılır. Daha önce çekilmiş topluluk listesi geçerliliğini korur."
+
+msgid "unknown — the Central API did not let this box log in (above), so it cannot tell; app.crowdsec.net shows it"
+msgstr "bilinmiyor — Central API bu kutunun oturum açmasına izin vermedi (yukarıda), bu yüzden söyleyemiyor; app.crowdsec.net gösterir"
+
+msgid "Each check is a login to CrowdSec's Central API. The answer is kept for 5 minutes (10 after an error); this button asks again, at most once a minute."
+msgstr "Her kontrol, CrowdSec Central API'ye bir oturum açmadır. Cevap 5 dakika saklanır (hatadan sonra 10 dakika); bu düğme en fazla dakikada bir yeniden sorar."
+
+# The Ports page's "MAC on the wire" field (clone_mac): the MAC the port answers with. "on the wire" is the
+# same "hat" the help line uses.
+msgid "MAC on the wire"
+msgstr "Hattaki MAC"
+
+msgid "on the wire"
+msgstr "hatta"
+
+msgid "Some ISPs only answer the router whose MAC they know: copy the old router's WAN MAC here."
+msgstr "Bazı İSS'ler yalnızca MAC adresini bildikleri yönlendiriciye cevap verir: eski yönlendiricinizin WAN MAC adresini buraya kopyalayın."
+
+# The wizard's shell (welcome_step.html): the heading, the buttons, the help line. The step titles and
+# blurbs come from pages_welcome.py (its STEPS list); the shell prints them through gettext, the title inside
+# the heading as a named placeholder.
+msgid "Setup %(n)s · %(title)s · swirlgate"
+msgstr "Kurulum %(n)s · %(title)s · swirlgate"
+
+msgid "Set up this box <span class=\"muted\">— step %(n)s of %(total)s: %(title)s</span>"
+msgstr "Bu kutuyu kurun <span class=\"muted\">— adım %(n)s / %(total)s: %(title)s</span>"
+
+# the six steps, in the order of the wizard's own list
+msgid "This box"
+msgstr "Bu kutu"
+
+msgid "SSH key"
+msgstr "SSH anahtarı"
+
+msgid "Internet link"
+msgstr "İnternet bağlantısı"
+
+msgid "First LAN"
+msgstr "İlk yerel ağ"
+
+msgid "Management"
+msgstr "Yönetim"
+
+msgid "Review and apply"
+msgstr "İnceleme ve uygulama"
+
+msgid "The name, the clock and the keyboard of this machine."
+msgstr "Bu makinenin adı, saati ve klavyesi."
+
+msgid "A key that may sign in as swirlgateadmin, so you can leave the password behind."
+msgstr "swirlgateadmin olarak oturum açabilen bir anahtar; böylece şifre kullanmanıza gerek kalmaz."
+
+msgid "Which port faces your provider, and how it gets its address: DHCP, PPPoE or a fixed address."
+msgstr "Hangi portunuz operatöre bakar ve adresini nasıl alır: DHCP, PPPoE ya da sabit adres."
+
+msgid "The ports your own devices go on, the address this box takes on them, and whether it hands out addresses."
+msgstr "Cihazlarınızın bağlandığı portlar, bu kutunun onlarda alacağı adres ve adres dağıtıp dağıtmayacağı."
+
+msgid "Keep the console on its own port, or move it onto the LAN you just made."
+msgstr "Konsolu kendi portunda bırakın ya da yeni kurduğunuz yerel ağa taşıyın."
+
+msgid "Everything the wizard staged, as the Changes page shows it — and the Apply that makes it real."
+msgstr "Sihirbazın hazırladıklarının hepsi, Değişiklikler sayfasının gösterdiği haliyle — ve bunları gerçek yapacak Uygula."
+
+msgid "Next"
+msgstr "Sonraki"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Skip the rest"
+msgstr "Kalanı atla"
+
+msgid "Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href=\"/changes\">Changes</a> page already shows it. Nothing is applied until you apply it yourself."
+msgstr "Sonraki, bu cevabı hazırlanan yapılandırmaya hemen yazar; burada dursanız bile yaptıklarınız korunur ve <a href=\"/changes\">Değişiklikler</a> sayfası onu zaten gösterir. Siz kendiniz uygulamadıkça hiçbir şey uygulanmaz."
+
+# the wizard's own refusals, printed by the shell (pages_welcome.py's English sentences, translated where
+# they are shown). The ones built around a port or a network name are not here: they stay English.
+msgid "Pick a time zone: the wizard sets the clock this box runs on."
+msgstr "Bir saat dilimi seçin: sihirbaz, bu kutunun çalışacağı saati kurar."
+
+msgid "how should it get its address? one of dhcp, pppoe, static"
+msgstr "adresi nasıl alacak? dhcp, pppoe ya da static"
+
+msgid "pick the port your provider's cable is plugged into"
+msgstr "operatörünüzün kablosunun takılı olduğu portu seçin"
+
+msgid "type the PPPoE password"
+msgstr "PPPoE şifresini yazın"
+
+msgid "pick the port your devices go on (more than one becomes one bridge)"
+msgstr "cihazlarınızın bağlanacağı portu seçin (birden fazlası tek köprü olur)"
+
+msgid "there is no LAN to move onto: the first LAN step has not staged one yet"
+msgstr "taşıyacak bir yerel ağ yok: ilk yerel ağ adımı henüz bir tane hazırlamadı"
+
+# Step 1 (welcome_step1.html): the three fields System → General has. A zone name and a keymap code are the
+# box's own words.
+msgid "Host name"
+msgstr "Makine adı"
+
+msgid "leave the box's own name"
+msgstr "kutu kendi adında kalsın"
+
+msgid "Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has."
+msgstr "Küçük harfler, rakamlar ve <code>-</code>, en çok 63 karakter. Boş bırakırsanız kutunun adı kalır."
+
+msgid "Time zone"
+msgstr "Saat dilimi"
+
+msgid "choose a time zone…"
+msgstr "bir saat dilimi seçin…"
+
+msgid "The zones installed on this box. The wizard asks for one: a time rule (<em>after 22:00</em>) and every log line run on this clock."
+msgstr "Bu kutuya kurulmuş saat dilimleri. Sihirbaz birini ister: bir saat kuralı (<em>22:00'dan sonra</em>) ve her günlük satırı bu saate göre yazılır."
+
+msgid "Keyboard"
+msgstr "Klavye"
+
+msgid "leave as installed"
+msgstr "kurulduğu gibi kalsın"
+
+# welcome.html, the wizard's front door. The step titles and blurbs under the list are the shell's entries
+# (pages_welcome.py's STEPS, in the catalog above).
+msgid "Setup · swirlgate"
+msgstr "Kurulum · swirlgate"
+
+msgid "Set up this box"
+msgstr "Bu kutuyu kurun"
+
+msgid "A few questions, one per page. Every answer is written to the <a href=\"/changes\">staged config</a> as you go — nothing is applied until you say so at the end, and nothing is lost if you stop halfway. Skip the wizard whenever you like and use the pages yourself instead."
+msgstr "Birkaç soru, her sayfada biri. Her cevap yazdıkça <a href=\"/changes\">hazırlanan yapılandırmaya</a> işlenir; sonda siz söylemedikçe hiçbir şey uygulanmaz, yarıda kesseniz de yaptıklarınız kaybolmaz. Sihirbazı istediğiniz zaman atlayıp sayfaları kendiniz kullanabilirsiniz."
+
+msgid "Start"
+msgstr "Başla"
+
+msgid "Skip the wizard"
+msgstr "Sihirbazı atla"
+
+# welcome_step2.html, the SSH key step. The account name (swirlgateadmin) and the example key in the
+# placeholder are the box's own words. The count sentence is one msgid in two English forms; Turkish says
+# the same thing either way, so the one plural form carries it.
+msgid "The config already holds %(count)s key; the Security page lists and removes them. A key added here is added to that list."
+msgid_plural "The config already holds %(count)s keys; the Security page lists and removes them. A key added here is added to that list."
+msgstr[0] "Yapılandırma zaten %(count)s anahtar içeriyor; Güvenlik sayfası onları listeler ve kaldırır. Buraya eklenen anahtar o listeye eklenir."
+
+msgid "Public key for <code>%(user)s</code>"
+msgstr "<code>%(user)s</code> için açık anahtar"
+
+msgid "Paste the <em>public</em> half of a key you already have (<code>cat ~/.ssh/id_ed25519.pub</code>). A key here is a shell on this box as <code>%(user)s</code>; it is staged like every other change and appears in the audit log. Leave it empty and you can still log in as <code>%(user)s</code> on the box's own screen; on a box from the swirlgate installer, SSH takes keys only."
+msgstr "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın (<code>cat ~/.ssh/id_ed25519.pub</code>). Buraya girilen anahtar, bu kutuda <code>%(user)s</code> olarak bir shell demektir; diğer her değişiklik gibi hazırlanır ve denetim kaydına girer. Boş bırakırsanız kutunun kendi ekranında <code>%(user)s</code> olarak yine oturum açabilirsiniz; swirlgate kurulum aracından gelen bir kutuda SSH yalnızca anahtar kabul eder."
+
+# welcome_step3.html, the internet link. A port's note is pages_welcome.py's English, translated here (the
+# one naming another network stays English). dhcp/pppoe/static are config values and stay, as do the example
+# addresses.
+msgid "— pick a port —"
+msgstr "— bir port seçin —"
+
+msgid "The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>: the internet link cannot go there, or the setup would cut itself off. Move the management port onto the new network later, in the last steps."
+msgstr "Hiçbir ağa ait olmayan portlar. Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir: internet bağlantısı oraya konamaz, yoksa kurulum kendini keser. Yönetim portunu son adımlarda yeni ağa taşıyın."
+
+msgid "management, in use"
+msgstr "yönetim, kullanımda"
+
+msgid "the internet link today"
+msgstr "bugünkü internet bağlantısı"
+
+msgid "How it gets its address"
+msgstr "Adresi nasıl alacak"
+
+msgid "— choose —"
+msgstr "— seçin —"
+
+msgid "<code>dhcp</code> — your provider hands out an address. <code>pppoe</code> — DSL: the login and password your provider gave you. <code>static</code> — the address, gateway and DNS servers you were told to use."
+msgstr "<code>dhcp</code> — adresi operatörünüz verir. <code>pppoe</code> — DSL: operatörünüzün verdiği kullanıcı adı ve şifre. <code>static</code> — size verilen adres, ağ geçidi ve DNS sunucuları."
+
+msgid "Address with prefix"
+msgstr "Önekiyle adres"
+
+msgid "Gateway"
+msgstr "Ağ geçidi"
+
+msgid "DNS servers"
+msgstr "DNS sunucuları"
+
+msgid "The three fields above are for a static link; leave them empty with dhcp or pppoe, which get their address from your provider."
+msgstr "Yukarıdaki üç alan sabit adresli hat içindir; dhcp ya da pppoe'de boş bırakın, adresi operatörünüz verir."
+
+msgid "PPPoE login"
+msgstr "PPPoE kullanıcı adı"
+
+msgid "PPPoE password"
+msgstr "PPPoE şifresi"
+
+msgid "stored — type to replace it"
+msgstr "kayıtlı — değiştirmek için yazın"
+
+msgid "not set — swirlgate cannot dial without it"
+msgstr "tanımlı değil — swirlgate olmadan bağlantı kuramaz"
+
+msgid "Store the PPPoE password"
+msgstr "PPPoE şifresini kaydet"
+
+msgid "The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy, the audit log or a backup, and this page never shows it back. Press <em>Next</em> after storing it, to write the login itself."
+msgstr "Şifre hemen bu kutuda, yalnızca root'un okuyabildiği şekilde tutulur ve uygulanmış bir PPPoE hattını yeniden arar. Yapılandırmaya, hazırlanan kopyaya, denetim kaydına ya da yedeğe girmez; bu sayfa onu bir daha göstermez. Kaydettikten sonra kullanıcı adının da yazılması için <em>Sonraki</em>'e basın."
+
+# welcome_step4.html, the first LAN. "this LAN today" and "management, in use" are the port notes above.
+# `br-lan`, RFC 1918, the address placeholder and the lease are the box's own words.
+msgid "this LAN today"
+msgstr "bugünkü yerel ağ"
+
+msgid "The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either. Tick two or more and they become one switch (<code>br-lan</code>)."
+msgstr "Hiçbir ağa ait olmayan portlar. Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir; internet bağlantınızın portu da zaten dolu: yerel ağ ikisini de alamaz. İkiden fazlasını işaret ederseniz tek anahtar olurlar (<code>br-lan</code>)."
+
+msgid "Address this box takes, with its prefix"
+msgstr "Bu kutunun alacağı adres, önekiyle"
+
+msgid "Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you. This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there."
+msgstr "Bunu kullandığınız planla karşılaştırın: bu, özel (RFC 1918) alanda bir başlangıç noktası; sizin için seçilmiş bir adres değil. Bu kutu segmentin <code>.1</code> adresi olur; cihazlar konsolu, DNS'i ve DHCP'yi orada bulur."
+
+msgid "Hand out addresses on this LAN (DHCP)"
+msgstr "Bu yerel ağda adres ver (DHCP)"
+
+msgid "First address in the pool (number inside the segment)"
+msgstr "Havuzdaki ilk adres (segment içindeki numara)"
+
+msgid "Last address in the pool (number inside the segment)"
+msgstr "Havuzdaki son adres (segment içindeki numara)"
+
+msgid "With DHCP off nothing hands out addresses, so every device sets its own. The pool and the lease are the <a href=\"/dhcp\">DHCP</a> page's own settings; the lease stays at its default here (%(lease)s) until you change it there."
+msgstr "DHCP kapalıyken hiçbir şey adres vermez, her cihaz kendi adresini belirler. Havuz ve kiralama <a href=\"/dhcp\">DHCP</a> sayfasının kendi ayarlarıdır; kiralama orada değiştirene kadar burada varsayılanında kalır (%(lease)s)."
+
+msgid "No internet link yet: this LAN gets its <em>lan → wan</em> forwarding as soon as step <em>Internet link</em> is done — run that step and this one again, or finish the wizard and tick the box on the <a href=\"/firewall\">Firewall</a> page."
+msgstr "Henüz internet bağlantısı yok: bu yerel ağın <em>lan → wan</em> yönlendirmesi, <em>İnternet bağlantısı</em> adımı biter bitmez gelir — o adımı ve bunu yeniden çalıştırın ya da sihirbazı bitirip <a href=\"/firewall\">Güvenlik duvarı</a> sayfasındaki kutuyu işaretleyin."
+
+# welcome_step5.html, where the console is answered from. The network and port names come from the box as
+# named placeholders. The dhcp clause is the same sentence's tail, so it is a placeholder of its own,
+# translated here.
+msgid "Right now this console answers on <strong>%(ports)s</strong> — the port the installer was run through — in its own network <code>%(name)s</code> and zone <code>%(name)s</code>%(tail)s. The LAN you just made is separate from it."
+msgstr "Şu anda bu konsol <strong>%(ports)s</strong> üzerinden cevap veriyor — kurulumun yapıldığı port — kendi ağı <code>%(name)s</code> ve bölgesi <code>%(name)s</code> içinde%(tail)s. Az önce kurduğunuz yerel ağ ondan ayrıdır."
+
+msgid ", taking its address from your network"
+msgstr ", adresini ağınızdan alarak"
+
+msgid "The management port is already part of <code>%(name)s</code>: nothing here needs changing."
+msgstr "Yönetim portu zaten <code>%(name)s</code> ağının içinde: burada değiştirilecek bir şey yok."
+
+msgid "Move management onto the LAN"
+msgstr "Yönetimi yerel ağa taşı"
+
+msgid "Ticked, the management port joins <code>%(name)s</code> (%(ports)s) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them. The LAN's own zone decides what may reach the console from there."
+msgstr "İşaretlerseniz yönetim portu <code>%(name)s</code> ağına (%(ports)s) katılır; <code>mgmt</code> ağı ve bölgesi, adlarını kullanan yönlendirme, kural ya da port yönlendirme ile birlikte kalkar. Buradan konsola kimin ulaşabileceğine yerel ağın kendi bölgesi karar verir."
+
+msgid "After you apply this"
+msgstr "Bunu uyguladıktan sonra"
+
+msgid "The console answers on the LAN address — <code>%(addr)s</code> — and no longer on a separate management port. Leave this unticked if you want to keep the two apart."
+msgstr "Konsol, yerel ağ adresi üzerinden cevap verir — <code>%(addr)s</code> — artık ayrı bir yönetim portu üzerinden değil. İkisini ayrı tutmak istiyorsanız bu kutuyu işaretlemeyin."
+
+msgid "the address of %(name)s"
+msgstr "%(name)s adresinin"
+
+msgid "There is no staged LAN to move onto yet: go back to the <a href=\"/welcome/4\">First LAN</a> step first. This box keeps its management port exactly as it is."
+msgstr "Taşınacak hazırlanmış bir yerel ağ henüz yok: önce <a href=\"/welcome/4\">İlk yerel ağ</a> adımına dönün. Bu kutu, yönetim portunu olduğu gibi korur."
+
+# welcome_step6.html, the review step. The heading and Back / Skip are the shell's.
+msgid "A change is waiting for confirmation: <a href=\"/changes/pending\">confirm or roll back</a>."
+msgstr "Onay bekleyen bir değişiklik var: <a href=\"/changes/pending\">onaylayın ya da geri alın</a>."
+
+# changes.html. "Apply" is the word the Changes page's own button uses (the banner and the wizard's help
+# line already call the step "Uygula"). The diff itself is the config's own text and stays as it is.
+msgid "Problems"
+msgstr "Sorunlar"
+
+msgid "What this wizard changed"
+msgstr "Bu sihirbazın değiştirdikleri"
+
+msgid "step %(n)s"
+msgstr "adım %(n)s"
+
+msgid "A section with no step was changed on one of the normal pages, not here. Everything the wizard staged, line by line — the same diff the <a href=\"/changes\">Changes</a> page shows:"
+msgstr "Adımı olmayan bir bölüm burada değil, normal sayfalardan birinde değiştirildi. Sihirbazın hazırladığı her şey, satır satır — <a href=\"/changes\">Değişiklikler</a> sayfasının gösterdiği farkın aynısı:"
+
+msgid "Apply installs the change and starts a countdown. Confirm it from the next page before the countdown ends, or the box puts the previous config back by itself — so a change that cuts you off undoes itself."
+msgstr "Uygula değişikliği kurar ve bir geri sayım başlatır. Geri sayım bitmeden sonraki sayfadan onaylayın; onaylamazsanız kutu önceki yapılandırmaya kendisi döner — böylece bağlantınızı kesen bir değişiklik kendini geri alır."
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid "Finish without applying"
+msgstr "Uygulamadan bitir"
+
+msgid "Nothing is staged: every step so far left its answer out, or the changes were applied or discarded. The running config and the staged one are the same."
+msgstr "Hazırlanmış bir şey yok: şimdiye kadarki adımlar cevaplarını boş bıraktı ya da değişiklikler uygulandı veya atıldı. Çalışan yapılandırma ile hazırlanan aynı."
+
+msgid "Finish"
+msgstr "Bitir"
+
+msgid "Go back through the steps to stage something first, or use the normal pages and apply from <a href=\"/changes\">Changes</a> whenever you like."
+msgstr "Önce adımlara dönüp bir şey hazırlayın ya da normal sayfaları kullanıp istediğiniz zaman <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayın."
+
+msgid "Nothing here is applied until you press Apply yourself; the wizard only staged these answers."
+msgstr "Uygula'ya siz basmadıkça buradan hiçbir şey uygulanmaz; sihirbaz bu cevapları yalnızca hazırladı."
+
+msgid "Discard"
+msgstr "Vazgeç"
+
+msgid "No unapplied changes. The running config and the staged one are the same."
+msgstr "Uygulanmamış değişiklik yok. Çalışan yapılandırma ile hazırlanan aynı."
+
+# pending.html, the page Apply redirects to. The countdown's "s" is a unit. The rollback line carries the
+# timestamp as a named placeholder so the sentence stays one piece, and its link is inside it. The helper's
+# own error line (st.error) is printed through gettext but has no msgid: its sentences are the root helper's.
+msgid "Confirm"
+msgstr "Onayla"
+
+msgid "Keep this change?"
+msgstr "Bu değişiklik kalsın mı?"
+
+msgid "You can still see this page, so the console is reachable. Confirm to keep the change; otherwise it is rolled back when the countdown ends."
+msgstr "Bu sayfayı hâlâ görebiliyorsanız konsola ulaşabiliyorsunuz demektir. Değişikliğin kalması için onaylayın; onaylamazsanız sayım bitince geri alınır."
+
+msgid "Roll back now"
+msgstr "Şimdi geri al"
+
+msgid "Applied"
+msgstr "Uygulandı"
+
+msgid "The change is kept and is now the running config."
+msgstr "Değişiklik kaldı; artık çalışan yapılandırma bu."
+
+msgid "Rolled back"
+msgstr "Geri alındı"
+
+msgid "The previous config was put back %(at)s. Your staged change is still there on the <a href=\"/changes\">Changes</a> page."
+msgstr "Önceki yapılandırma %(at)s tarihinde geri konuldu. Hazırladığınız değişiklik hâlâ <a href=\"/changes\">Değişiklikler</a> sayfasında duruyor."
+
+msgid "Nothing pending"
+msgstr "Bekleyen bir şey yok"
+
+msgid "Back to Changes"
+msgstr "Değişiklikler sayfasına dön"
+
+# history.html. The version names in the table are the file names apply.confirm makes (YYYYMMDD-HHMMSS),
+# so they print as they are. "staged" is the same "hazırlanan" the wizard's help line uses.
+msgid "Every config that was confirmed after an apply, newest first. Opening one shows how it differs from the running config; an admin can copy it back into the staged copy and apply it from there."
+msgstr "Bir uygulamadan sonra onaylanmış her yapılandırma, yenisi üstte. Birini açmak onun çalışan yapılandırmadan farkını gösterir; yönetici onu hazırlanan kopyaya geri kopyalayıp oradan uygulayabilir."
+
+msgid "Confirmed"
+msgstr "Onaylanma"
+
+msgid "view, diff to running"
+msgstr "görüntüle, çalışanla farkı"
+
+msgid "No confirmed changes yet."
+msgstr "Henüz onaylanmış değişiklik yok."
+
+# history_one.html, one confirmed version. The heading carries the version's own name as a named
+# placeholder. The version's text and its diff block are the config's own text and stay as they are.
+# "staged" is the same "hazırlanan" as elsewhere.
+msgid "Confirmed config %(name)s"
+msgstr "Onaylanmış yapılandırma %(name)s"
+
+msgid "All versions"
+msgstr "Tüm sürümler"
+
+msgid "Copy into the staged config"
+msgstr "Hazırlanan yapılandırmaya kopyala"
+
+msgid "That only stages it: the running system changes when you apply it on the <a href=\"/changes\">Changes</a> page, with the rollback timer watching as always."
+msgstr "Bu yalnızca hazırlar: çalışan sistem, her zamanki geri alma sayacı sizi izlerken bunu <a href=\"/changes\">Değişiklikler</a> sayfasında uyguladığınızda değişir."
+
+msgid "Its own text"
+msgstr "Kendi metni"
+
+msgid "Diff: running → this version"
+msgstr "Fark: çalışan → bu sürüm"
+
+msgid "Identical to the running config."
+msgstr "Çalışan yapılandırmanın aynısı."
+
+# audit.html. The four column headers are one word each. What the rows hold (staged.system.general,
+# admin (admin), an IP address) is the console's own record and prints as it is.
+msgid "When"
+msgstr "Ne zaman"
+
+msgid "Who"
+msgstr "Kim"
+
+msgid "What"
+msgstr "Ne"
+
+msgid "Detail"
+msgstr "Ayrıntı"
+
+msgid "Nothing recorded yet."
+msgstr "Henüz bir kayıt yok."
+
+msgid "The latest 200 entries: who changed what, and when. Sign-ins are recorded too."
+msgstr "Son 200 kayıt: kim neyi değiştirdi, ne zaman. Oturum açmalar da kaydedilir."
+
+# error.html, the page a viewer sees for an admin-only action.
+msgid "Not allowed · swirlgate"
+msgstr "İzin yok · swirlgate"
+
+msgid "Not allowed"
+msgstr "İzin yok"
+
+msgid "You are not allowed to do that."
+msgstr "Bunu yapmaya yetkiniz yok."
+
+msgid "Back to the overview"
+msgstr "Genel bakışa dön"
+
+# backup.html: paths and commands stay as they are.
+msgid "Backup · swirlgate"
+msgstr "Yedekleme · swirlgate"
+
+msgid "Every night at about 03:10 swirlgate writes one archive of its own state — this config and its history, the secrets in <code>/etc/swirlgate</code> (WireGuard keys, the PPPoE password) and the console's accounts — into a directory you provide: a mounted USB disk or network share. swirlgate never mounts anything; when the directory is missing the night's run fails instead of filling this box's disk. The newest archives are kept, older ones of this box deleted. The archives hold secrets: protect the directory. An archive right now: <code>sudo swirlgate backup</code>."
+msgstr "swirlgate her gece 03:10 civarında kendi durumunun tek bir arşivini — bu yapılandırma ve geçmişi, <code>/etc/swirlgate</code> içindeki sırlar (WireGuard anahtarları, PPPoE şifresi) ve konsol hesapları — sizin verdiğiniz bir dizine yazar: takılı bir USB disk ya da ağ paylaşımı. swirlgate hiçbir şeyi kendisi bağlamaz; dizin yoksa gecenin çalışması bu kutunun diskini doldurmak yerine başarısız olur. En yeni arşivler tutulur, bu kutunun eskileri silinir. Arşivler sır içerir: dizini koruyun. Hemen bir arşiv için: <code>sudo swirlgate backup</code>."
+
+msgid "Nightly backup"
+msgstr "Gecelik yedek"
+
+msgid "Directory"
+msgstr "Dizin"
+
+msgid "Keep"
+msgstr "Saklanacak"
+
+msgid "Nightly into <code>%(dir)s</code>, the newest %(keep)s kept."
+msgstr "Her gece <code>%(dir)s</code> dizinine; en yeni %(keep)s arşiv tutulur."
+
+msgid "Off."
+msgstr "Kapalı."
+
+msgid "Restore on a fresh install: <code>sudo tar --numeric-owner -xpzf swirlgate-….tar.gz -C /</code>, then <code>sudo systemctl restart swirlgate-web swirlgate-priv.socket swirlgate-priv-ro.socket</code> and apply <code>/etc/swirlgate/swirlgate.toml</code> with <code>sudo swirlgate apply /etc/swirlgate/swirlgate.toml</code> + <code>swirlgate confirm</code>."
+msgstr "Yeni kurulumda geri yükleme: <code>sudo tar --numeric-owner -xpzf swirlgate-….tar.gz -C /</code>, ardından <code>sudo systemctl restart swirlgate-web swirlgate-priv.socket swirlgate-priv-ro.socket</code> ve <code>/etc/swirlgate/swirlgate.toml</code> dosyasını <code>sudo swirlgate apply /etc/swirlgate/swirlgate.toml</code> + <code>swirlgate confirm</code> ile uygulayın."
+
+msgid "Download a backup"
+msgstr "Yedek indir"
+
+msgid "Your password"
+msgstr "Şifreniz"
+
+msgid "The archive is made right now, with the same content as <code>sudo swirlgate backup</code>, and sent to your browser; no copy stays on this box. It holds every secret the box has: the WireGuard private keys, the PPPoE password, the console's accounts, the notification tokens and any other key or token the box stores. Anyone who has the file has them. Keep it somewhere only you can read, never in a mail or a shared folder, and delete it when you no longer need it. Every download is written to the audit log."
+msgstr "Arşiv tam o anda, <code>sudo swirlgate backup</code> ile aynı içerikle hazırlanır ve tarayıcınıza gönderilir; bu kutuda hiçbir kopyası kalmaz. Kutunun bütün sırlarını içerir: WireGuard özel anahtarları, PPPoE şifresi, konsolun hesapları, bildirim belirteçleri ve kutunun sakladığı diğer her anahtar ya da belirteç. Dosyaya sahip olan herkes bunlara da sahiptir. Onu yalnız sizin okuyabileceğiniz bir yerde saklayın, hiçbir zaman e-postayla ya da ortak bir klasörle taşımayın ve işiniz bitince silin. Her indirme denetim günlüğüne yazılır."
+
+msgid "Wrong password."
+msgstr "Şifre yanlış."
+
+msgid "The backup could not be made. The reason is in the audit log."
+msgstr "Yedek hazırlanamadı. Nedeni denetim günlüğünde."
+
+# firewall.html, the zones table and the forwarding matrix. A zone name, a policy value (accept, reject,
+# drop) and the example in a placeholder are the box's own words. "Masquerade" is the nftables word, kept
+# as "maskeleme".
+msgid "Firewall · swirlgate"
+msgstr "Güvenlik duvarı · swirlgate"
+
+msgid "A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out. A forwarding opens one zone to another; everything else is forwarded only if a <a href=\"/firewall/rules\">rule</a> allows it. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bölge bir politikadır: neyin girebileceğini, çıkabileceğini, kutu üzerinden iletilebileceğini ve çıkışta trafiğinin maskelenip maskelenmeyeceğini belirler. Bir iletim, bir bölgeyi diğerine açar; gerisi ancak bir <a href=\"/firewall/rules\">kural</a> izin verirse iletilir. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "Zones"
+msgstr "Bölgeler"
+
+msgid "Input"
+msgstr "Giriş"
+
+msgid "Output"
+msgstr "Çıkış"
+
+msgid "Forward"
+msgstr "İletim"
+
+msgid "Masquerade"
+msgstr "Maskeleme"
+
+msgid "Force DNS"
+msgstr "DNS'i zorla"
+
+msgid "plain DNS from this zone goes to swirlgate whatever server the device asked; DNS-over-TLS is refused"
+msgstr "düz DNS bu bölgeden hangi sunucu istenirse istensin swirlgate'e gider; DNS-over-TLS reddedilir"
+
+msgid "yes"
+msgstr "evet"
+
+msgid "no"
+msgstr "hayır"
+
+msgid "none"
+msgstr "yok"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "No zones yet."
+msgstr "Henüz bölge yok."
+
+msgid "Add a zone"
+msgstr "Bölge ekle"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "Add zone"
+msgstr "Bölge ekle"
+
+msgid "Force DNS: plain DNS (port 53) from the zone is answered by swirlgate whatever server a device asked, so the blocklist and the per-device query log cannot be skipped; DNS-over-TLS (853) is refused. DNS-over-HTTPS looks like any other HTTPS and is not stopped by it. Every network in the zone needs DHCP on."
+msgstr "DNS'i zorla: bölgeden gelen düz DNS (port 53) cihaz hangi sunucuyu isterse istensin swirlgate tarafından cevaplanır; böylece reklam engelleme listesi ve cihaz başına sorgu kaydından kaçılamaz. DNS-over-TLS (853) reddedilir. DNS-over-HTTPS diğer HTTPS trafiğinden farksız görünür, bu ayar onu durdurmaz. Bölgedeki her ağda DHCP açık olmalıdır."
+
+msgid "Forwarding"
+msgstr "İletim"
+
+msgid "Tick a box to let one zone reach another through this box (read the row, tick the column). Saving this table replaces every forwarding at once; untick to close a path. Traffic inside one zone is not shown here — that is the zone's own forward policy."
+msgstr "Bir bölgenin bu kutu üzerinden diğerine ulaşabilmesi için bir kutuyu işaretleyin (satırı okuyun, sütunu işaretleyin). Bu tabloyu kaydetmek bütün iletimleri bir kerede değiştirir; bir yolu kapatmak için işareti kaldırın. Bir bölgenin kendi iç trafiği burada gösterilmez — o, bölgenin kendi iletim politikasıdır."
+
+msgid "From \\ To"
+msgstr "Kaynak \\ Hedef"
+
+msgid "Save forwardings"
+msgstr "İletimleri kaydet"
+
+# firewall_rules.html, the rules table and its add form. A rule name, a zone name, a protocol (tcp, udp,
+# icmp, any) and a target (accept, reject, drop) are the box's own words, as is everything in <code> and
+# every example in a placeholder. "Target" is the word for the accept or drop a rule ends with, so it is
+# "Eylem" here, while a rule's "Destination" zone is "Hedef".
+msgid "Rules · swirlgate"
+msgstr "Kurallar · swirlgate"
+
+msgid "A rule is checked before the forward policy of a zone. No destination means traffic to this box itself. Empty fields mean \"any\". Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bir kural, bölgenin iletim politikasından önce denenir. Hedef yoksa bu kutunun kendisine giden trafik kastedilir. Boş alanlar \"any\" demektir. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "Rule"
+msgstr "Kural"
+
+msgid "Source"
+msgstr "Kaynak"
+
+msgid "Destination"
+msgstr "Hedef"
+
+msgid "Proto"
+msgstr "Protokol"
+
+msgid "Source address"
+msgstr "Kaynak adres"
+
+msgid "Destination address"
+msgstr "Hedef adres"
+
+msgid "Time window"
+msgstr "Saat aralığı"
+
+msgid "Target"
+msgstr "Eylem"
+
+msgid "this box"
+msgstr "bu kutu"
+
+msgid "always"
+msgstr "her zaman"
+
+msgid "No rules yet."
+msgstr "Henüz kural yok."
+
+msgid "Add a rule"
+msgstr "Kural ekle"
+
+msgid "Source zone"
+msgstr "Kaynak bölge"
+
+msgid "Destination zone"
+msgstr "Hedef bölge"
+
+msgid "Protocol"
+msgstr "Protokol"
+
+msgid "Destination ports"
+msgstr "Hedef portlar"
+
+msgid "Start time"
+msgstr "Başlangıç saati"
+
+msgid "Stop time"
+msgstr "Bitiş saati"
+
+msgid "Days"
+msgstr "Günler"
+
+msgid "No time and no day ticked = the rule always applies. A window that passes midnight (start later than stop) is allowed; only one of the two times is not."
+msgstr "Ne saat ne gün işaretlenmişse kural her zaman geçerlidir. Gece yarısını aşan bir aralık (başlangıç, bitişten sonra) serbesttir; yalnızca birini girmek serbest değildir."
+
+msgid "Add rule"
+msgstr "Kural ekle"
+
+# firewall_redirects.html, the port forwardings table and its add form. A name, a zone and tcp/udp are the
+# box's own words, as is every example in a placeholder, except "same as above", which is a hint.
+msgid "Port forwards · swirlgate"
+msgstr "Port yönlendirmeleri · swirlgate"
+
+msgid "Port forwarding"
+msgstr "Port yönlendirme"
+
+msgid "A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bir port yönlendirme, bir bölgeden belirli bir port (ya da aralık) için gelen trafiği başka bir ağtaki bir makineye yollar. Hedef adres, swirlgate'in bildiği bir ağın içinde olmalıdır. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "From zone"
+msgstr "Geldiği bölge"
+
+msgid "Arriving on"
+msgstr "Geldiği port"
+
+msgid "Goes to"
+msgstr "Gittiği yer"
+
+msgid "No port forwardings yet."
+msgstr "Henüz port yönlendirme yok."
+
+msgid "Add a port forwarding"
+msgstr "Port yönlendirme ekle"
+
+msgid "Arriving on port"
+msgstr "Geldiği port"
+
+msgid "Destination port"
+msgstr "Hedef port"
+
+msgid "same as above"
+msgstr "yukarıdakiyle aynı"
+
+msgid "Add port forwarding"
+msgstr "Port yönlendirme ekle"
+
+# firewall_quarantine.html, the quarantine table and its form. A MAC address and the example in a
+# placeholder are the box's own words.
+msgid "Quarantine · swirlgate"
+msgstr "Karantina · swirlgate"
+
+msgid "Device quarantine"
+msgstr "Cihaz karantinası"
+
+msgid "A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box. Matched by MAC, so it holds on every network. It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Karantinaya alınan cihaz DHCP kiralamasını yine alır, ama gönderdiği hiçbir şey iletilmez ve kutunun kendisine ulaşamaz. MAC ile eşleştirilir, bu yüzden her ağda geçerlidir. Kutunun köprülenmiş diğer LAN portlarındaki cihazlardan da kesilir; ayrı bir switch'in arkasındaki cihaz o switch'teki komşularına yine ulaşır. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "Current lease"
+msgstr "Şu anki kiralama"
+
+msgid "Note"
+msgstr "Not"
+
+msgid "Release"
+msgstr "Serbest bırak"
+
+msgid "No device is quarantined."
+msgstr "Karantinada cihaz yok."
+
+msgid "Quarantine a device"
+msgstr "Bir cihazı karantinaya al"
+
+msgid "name (optional)"
+msgstr "ad (isteğe bağlı)"
+
+msgid "why (optional)"
+msgstr "neden (isteğe bağlı)"
+
+msgid "A device can also be quarantined straight from its lease on the <a href=\"/dhcp\">DHCP</a> page."
+msgstr "Bir cihazı doğrudan <a href=\"/dhcp\">DHCP</a> sayfasındaki kiralamasından da karantinaya alabilirsiniz."
+
+# firewall_feeds.html, the feeds table, the Countries line and the two forms. ip, mac, IPv4/IPv6, DHCP,
+# DB-IP, CC BY 4.0, a URL, a schedule (1d, 7d) and a country code are names, keys or figures and stay. The
+# Countries line is one sentence per direction, with the codes, the range count and the timestamp coming
+# in as named placeholders.
+msgid "Block feeds · swirlgate"
+msgstr "Engelleme listeleri · swirlgate"
+
+msgid "A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply. <strong>ip</strong>: IPv4/IPv6 addresses and prefixes — traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (they still get a DHCP lease, nothing else) — e.g. the list a detection box on your network publishes. Entries that would block this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list."
+msgstr "Engelleme listesi, adres döndüren bir URL'dir; kendi takvimine göre indirilir ve uygulama olmadan yüklenir. <strong>ip</strong>: IPv4/IPv6 adresleri ve önekleri — bunlara giden ve bunlardan gelen trafik, açık bağlantılar da dahil olmak üzere düşürülür. <strong>mac</strong>: karantinaya katılan cihazlar (DHCP kiralamalarını yine alırlar, başka bir şey almazlar) — örneğin ağınızdaki bir algılama kutusunun yayınladığı liste. Bu kutunun kendi ağlarını, loopback'i, link-local'i veya multicast'i engelleyecek girdiler yok sayılır. İndirilemeyen bir liste son iyi halini korur."
+
+msgid "Feed"
+msgstr "Liste"
+
+msgid "Kind"
+msgstr "Tür"
+
+msgid "Every"
+msgstr "Sıklık"
+
+msgid "Entries"
+msgstr "Girdi"
+
+msgid "Last success"
+msgstr "Son başarı"
+
+msgid "Last error"
+msgstr "Son hata"
+
+# networks.html. `Proto` is the config key's name, so the Turkish is the same word; the proto values
+# (static, dhcp, none, pppoe), the example addresses, the MTU and the device names print as they are. The
+# two error lines built around a name ("a network named 'x' already exists", "password not stored: …")
+# stay English.
+msgid "Networks · swirlgate"
+msgstr "Ağlar · swirlgate"
+
+msgid "A network is one or more ports bridged together, with a zone and an address. Two ports in one network become a bridge named <code>%(bridge)s</code>; a single port keeps its own name. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bir ağ, bir ya da daha fazla portun köprülenmesiyle oluşur; bir bölgesi ve bir adresi vardır. Aynı ağdaki iki port <code>%(bridge)s</code> adında bir köprü olur; tek port kendi adını korur. Değişiklikler hazırlanır; onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey değişmez."
+
+msgid "on"
+msgstr "açık"
+
+msgid "off"
+msgstr "kapalı"
+
+msgid "Turn on"
+msgstr "Aç"
+
+msgid "Turn off"
+msgstr "Kapat"
+
+msgid "No feeds."
+msgstr "Liste yok."
+
+msgid "The root helper did not answer: the status above may be out of date."
+msgstr "Yetkili yardımcı cevap vermedi: yukarıdaki durum eskimiş olabilir."
+
+msgid "Traffic from these countries is dropped at the box: <strong>%(countries)s</strong>"
+msgstr "Bu ülkelerden gelen trafik kutuda düşürülür: <strong>%(countries)s</strong>"
+
+msgid "Traffic from and to these countries is dropped at the box: <strong>%(countries)s</strong>"
+msgstr "Bu ülkelerden gelen ve bu ülkelere giden trafik kutuda düşürülür: <strong>%(countries)s</strong>"
+
+msgid "%(count)s ranges, updated %(updated)s"
+msgstr "%(count)s aralık, güncelleme %(updated)s"
+
+msgid "the database has never downloaded"
+msgstr "veritabanı hiç indirilmedi"
+
+msgid ", last error: <span class=\"error\">%(err)s</span>"
+msgstr ", son hata: <span class=\"error\">%(err)s</span>"
+
+msgid "IP geolocation by <a href=\"https://db-ip.com\">DB-IP</a> (db-ip.com), DB-IP Lite under <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>; swirlgate downloads it, it is not shipped with the package. See <a href=\"/docs/guides/geoip/\">Block countries</a> in the documentation."
+msgstr "IP konum belirleme: <a href=\"https://db-ip.com\">DB-IP</a> (db-ip.com), DB-IP Lite, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a> altında; swirlgate bunu indirir, pakette birlikte gelmez. Belgelerdeki <a href=\"/docs/guides/geoip/\">Ülke engelleme</a> rehberine bakın."
+
+msgid "Change the blocked countries"
+msgstr "Engellenen ülkeleri değiştir"
+
+msgid "Block countries"
+msgstr "Ülkeleri engelle"
+
+msgid "Country codes"
+msgstr "Ülke kodları"
+
+msgid "Two-letter ISO 3166-1 codes, separated by spaces or commas."
+msgstr "Boşlukla ya da virgülle ayrılan iki harfli ISO 3166-1 kodları."
+
+msgid "Direction"
+msgstr "Yön"
+
+msgid "in — traffic from them"
+msgstr "giriş — onlardan gelen trafik"
+
+msgid "both — also traffic to them"
+msgstr "ikisi de — onlara giden trafik de"
+
+msgid "Download every"
+msgstr "İndirme sıklığı"
+
+msgid "The DB-IP Lite file is published monthly; a week is plenty."
+msgstr "DB-IP Lite dosyası aylık yayımlanır; bir hafta yeterlidir."
+
+msgid "Turn off country blocking"
+msgstr "Ülke engellemeyi kapat"
+
+msgid "Update now"
+msgstr "Şimdi güncelle"
+
+msgid "fetches every applied feed now"
+msgstr "uygulanmış her listeyi hemen indirir"
+
+msgid "Add a feed"
+msgstr "Liste ekle"
+
+msgid "URL"
+msgstr "URL"
+
+msgid "ip — drop these addresses"
+msgstr "ip — bu adresleri düşür"
+
+msgid "mac — quarantine these devices"
+msgstr "mac — bu cihazları karantinaya al"
+
+msgid "http:// is accepted only for a private address (a box on your own network); anything else needs https://."
+msgstr "http:// yalnızca özel bir adreste (ağınızdaki bir kutuda) kabul edilir; diğer her şey https:// gerektirir."
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "address with prefix (static only)"
+msgstr "önekiyle adres (yalnızca static)"
+
+msgid "default-route gateway (static only)"
+msgstr "varsayılan yol ağ geçidi (yalnızca static)"
+
+msgid "ISP login (pppoe only)"
+msgstr "operatör kullanıcı adı (yalnızca pppoe)"
+
+msgid "PPP MTU (pppoe only, default 1492)"
+msgstr "PPP MTU (yalnızca pppoe, varsayılan 1492)"
+
+msgid "Ports of %(name)s: %(ports)s — change them on the <a href=\"/ports\">Ports</a> page. An empty address or gateway means \"not set\"; only a static network has one."
+msgstr "%(name)s ağının portları: %(ports)s — bunları <a href=\"/ports\">Portlar</a> sayfasında değiştirin. Boş bırakılmış adres ya da ağ geçidi \"tanımlı değil\" demektir; yalnızca static bir ağın adresi ve ağ geçidi olur."
+
+msgid "No networks yet. Add one below."
+msgstr "Henüz ağ yok. Aşağıdan bir tane ekleyin."
+
+msgid "Add a network"
+msgstr "Ağ ekle"
+
+msgid "Every port is already in a network? Assign a free one on the <a href=\"/ports\">Ports</a> page first."
+msgstr "Her port zaten bir ağda mı? Önce <a href=\"/ports\">Portlar</a> sayfasından boş bir port atayın."
+
+msgid "PPPoE login (pppoe only)"
+msgstr "PPPoE kullanıcı adı (yalnızca pppoe)"
+
+msgid "PPPoE MTU (pppoe only)"
+msgstr "PPPoE MTU (yalnızca pppoe)"
+
+msgid "PPPoE (%(name)s)"
+msgstr "PPPoE (%(name)s)"
+
+msgid "Not applied yet: apply the change on the <a href=\"/changes\">Changes</a> page."
+msgstr "Henüz uygulanmadı: değişikliği <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayın."
+
+msgid "Connected"
+msgstr "Bağlı"
+
+msgid "on <code>%(device)s</code>: %(address)s%(tail)s."
+msgstr "<code>%(device)s</code> üzerinde: %(address)s%(tail)s."
+
+msgid ", peer %(peer)s"
+msgstr ", eş %(peer)s"
+
+msgid "Not connected."
+msgstr "Bağlı değil."
+
+msgid "Password:"
+msgstr "Şifre:"
+
+msgid "stored"
+msgstr "kayıtlı"
+
+msgid "<strong>not set</strong> — swirlgate does not dial without it"
+msgstr "<strong>tanımlı değil</strong> — swirlgate olmadan bağlantı kuramaz"
+
+msgid "Replace password"
+msgstr "Şifreyi değiştir"
+
+msgid "Store password"
+msgstr "Şifreyi kaydet"
+
+msgid "The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config, its history or a backup, and this page never shows it back. The login and the MTU are ordinary settings above."
+msgstr "Şifre hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/pppoe.secret) ve uygulanmış bir PPPoE hattını yeniden arar; yapılandırmaya, geçmişine ya da bir yedeğe asla girmez ve bu sayfa onu bir daha göstermez. Kullanıcı adı ve MTU yukarıdaki olağan ayarlardır."
+
+# the Networks routes' own refusals, shown on the page (translated where they are shown).
+msgid "give the network a name"
+msgstr "ağa bir ad verin"
+
+msgid "pick the port this network lives on"
+msgstr "bu ağın üzerinde duracağı portu seçin"
+
+msgid "proto: one of static, dhcp, none, pppoe"
+msgstr "proto: şunlardan biri olmalı: static, dhcp, none, pppoe"
+
+msgid "a static network needs an address with a prefix, e.g. 192.168.10.1/24"
+msgstr "static bir ağ için önekiyle bir adres gerekir, örneğin 192.168.10.1/24"
+
+msgid "MTU must be a whole number"
+msgstr "MTU tam sayı olmalı"
+
+# networks_ipv6.html. The mode values (off, dhcpv6, static, delegated), the example addresses, the prefix
+# sizes, the subnet number and the route protocol the helper reports stay as they are. "no network named
+# 'x'" is built around a name and stays English.
+msgid "IPv6 · swirlgate"
+msgstr "IPv6 · swirlgate"
+
+msgid "The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway). Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it. A network left on <strong>off</strong> has no IPv6 at all."
+msgstr "Üst hat, adresini ve devredilen öneki operatörden alır (<strong>dhcpv6</strong>) ya da sabit değerlere sahiptir (ağ geçidiyle <strong>static</strong>). İç ağların her biri devredilen önekin bir /64'ünü alır (<strong>delegated</strong>) ya da kendi öneki vardır (ağ geçidi olmadan <strong>static</strong>); swirlgate bunu duyurur: aygıtlar adreslerini kendileri seçer (SLAAC) ve swirlgate'in DNS'ini bu duyurudan öğrenir. Güvenlik duvarı bölgeleri ve kuralları IPv6'yı aynı şekilde kapsar; IPv6 için NAT yoktur, bu yüzden port yönlendirmeler IPv4'te kalır — IPv6'da aygıtın adresine yazılan bir kural yeter. <strong>off</strong> bırakılmış bir ağın IPv6'sı hiç yoktur."
+
+msgid "Anti-spoofing"
+msgstr "Sahte kaynak engelleme"
+
+msgid "Now"
+msgstr "Şimdi"
+
+msgid "(uplink)"
+msgstr "(üst hat)"
+
+msgid "%(address)s via %(gateway)s"
+msgstr "%(address)s, %(gateway)s üzerinden"
+
+msgid "from the provider, asks for a /%(size)s"
+msgstr "operatörden, /%(size)s ister"
+
+msgid "a /64 of the delegated prefix%(tail)s"
+msgstr "devredilen önekin bir /64'ü%(tail)s"
+
+msgid ", subnet %(subnet)s"
+msgstr ", alt ağ %(subnet)s"
+
+msgid "IPv6 mode"
+msgstr "IPv6 modu"
+
+msgid "IPv6 gateway (static uplink only)"
+msgstr "IPv6 ağ geçidi (yalnızca static üst hat)"
+
+msgid "prefix size to ask the provider for, 48-64 (dhcpv6 only)"
+msgstr "operatörden istenecek önek boyutu, 48-64 (yalnızca dhcpv6)"
+
+msgid "which /64 of the delegated prefix, 0-65535 or 0x… (delegated only)"
+msgstr "devredilen önekin hangi /64'ü, 0-65535 ya da 0x… (yalnızca delegated)"
+
+msgid "anti-spoofing"
+msgstr "sahte kaynak engelleme"
+
+msgid "No networks yet: add them on the <a href=\"/networks\">Networks</a> page."
+msgstr "Henüz ağ yok: onları <a href=\"/networks\">Ağlar</a> sayfasından ekleyin."
+
+msgid "Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6). Turn it off only for a network you route asymmetrically on purpose."
+msgstr "Sahte kaynak engelleme, kaynak adresi geldiği ağdan geri yönlendirilmeyecek bir paketi düşürür (hem IPv4 hem IPv6 için). Bunu yalnızca bilinçli olarak asimetrik yönlendirdiğiniz bir ağ için kapatın."
+
+msgid "Unique local prefix"
+msgstr "Benzersiz yerel önek"
+
+msgid "Optional. A ULA /48 (inside <code>fd00::/8</code>) gives every delegated network a second, stable /64 — <code>%(example)s</code> — that keeps working when the provider's prefix changes or is missing. Pick a random one (RFC 4193); every delegated network then needs a subnet number."
+msgstr "İsteğe bağlı. Bir ULA /48 (<code>fd00::/8</code> içinde), devredilen her ağa ikinci ve kararlı bir /64 verir — <code>%(example)s</code> — operatörün öneki değiştiğinde ya da hiç olmadığında da çalışmaya devam eder. Rastgele bir tane seçin (RFC 4193); devredilen her ağ sonrasında bir alt ağ numarası ister."
+
+msgid "ULA /48, empty = none"
+msgstr "ULA /48, boş = yok"
+
+msgid "None."
+msgstr "Yok."
+
+msgid "Right now"
+msgstr "Şu an"
+
+msgid "CrowdSec is not running."
+msgstr "CrowdSec çalışmıyor."
+
+msgid "the root helper did not answer"
+msgstr "kök yardımcı yanıt vermedi"
+
+msgid "Default route:"
+msgstr "Varsayılan yol:"
+
+msgid "on <code>%(device)s</code>"
+msgstr "<code>%(device)s</code> üzerinde"
+
+# the IPv6 routes' own refusals. The two number messages name the config key they are about.
+msgid "ipv6: one of off, dhcpv6, static, delegated"
+msgstr "ipv6: şunlardan biri olmalı: off, dhcpv6, static, delegated"
+
+msgid "a static IPv6 network needs address6, e.g. 2001:db8:0:10::1/64"
+msgstr "static bir IPv6 ağ için address6 gerekir, örneğin 2001:db8:0:10::1/64"
+
+msgid "pd_length: a whole number"
+msgstr "pd_length tam sayı olmalı"
+
+msgid "subnet_id: a whole number"
+msgstr "subnet_id tam sayı olmalı"
+
+# networks_sqm.html. cake, tc-cake(8), bufferbloat and the ifb device are the tools' own names; Mbit/s and
+# bytes are units.
+msgid "SQM · swirlgate"
+msgstr "SQM · swirlgate"
+
+msgid "SQM (smart queueing)"
+msgstr "SQM (akıllı kuyruklama)"
+
+msgid "cake keeps the line responsive under load (no bufferbloat): it shapes the uplink a little below the line's real speed, upload on the port and download through an <code>%(device)s</code> device. On a PPPoE uplink it sits on the port below the ppp device. Set the rates to about %(rates)s of what a speed test shows."
+msgstr "cake hat yük altında akıcı tutar (bufferbloat olmaz): üst hattı, hattın gerçek hızının biraz altında şekillendirir; yükleme portta, indirme <code>%(device)s</code> aygıtı üzerinden yapılır. PPPoE üst hatta ppp aygıtının altındaki portta durur. Hızları, hız testinin gösterdiğinin yaklaşık %(rates)s kadarı olarak ayarlayın."
+
+msgid "Shape the uplink"
+msgstr "Üst hattı şekillendir"
+
+msgid "Download, Mbit/s"
+msgstr "İndirme, Mbit/s"
+
+msgid "Upload, Mbit/s"
+msgstr "Yükleme, Mbit/s"
+
+msgid "Overhead, bytes"
+msgstr "Ek yük, bayt"
+
+msgid "empty = cake's conservative setting; set it if you know your line (see tc-cake(8))."
+msgstr "boş bırakılırsa cake'in temkinli değeri kullanılır; hattınızı biliyorsanız siz belirleyin (bkz. tc-cake(8))."
+
+msgid "On %(network)s: %(down)s/%(up)s Mbit/s, overhead %(overhead)s."
+msgstr "%(network)s ağında: %(down)s/%(up)s Mbit/s, ek yük %(overhead)s."
+
+msgid "cake's conservative"
+msgstr "cake'in temkinli değeri"
+
+# the SQM route's own refusal.
+msgid "download, upload and overhead are whole numbers"
+msgstr "indirme, yükleme ve ek yük tam sayı olmalı"
+
+# dhcp.html. The lease time (12h), the pool numbers, the addresses and the MAC stay as they are. "no
+# network named 'x'" and "no static lease named 'x'" are built around a name and stay English.
+msgid "DHCP · swirlgate"
+msgstr "DHCP · swirlgate"
+
+msgid "swirlgate hands out addresses on the networks below; those devices use it as their DNS server. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "swirlgate aşağıdaki ağlarda adres dağıtır; bu aygıtlar onu DNS sunucusu olarak kullanır. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "Per network"
+msgstr "Ağ başına"
+
+msgid "Hands out"
+msgstr "Dağıttığı aralık"
+
+msgid "Settings"
+msgstr "Ayarlar"
+
+msgid "first address (host number, e.g. 100)"
+msgstr "ilk adres (makine numarası, ör. 100)"
+
+msgid "last address (host number, e.g. 250)"
+msgstr "son adres (makine numarası, ör. 250)"
+
+msgid "lease time, e.g. 12h"
+msgstr "kiralama süresi, örneğin 12h"
+
+msgid ".%(start)s – .%(end)s"
+msgstr ".%(start)s – .%(end)s"
+
+msgid "No network with a static address."
+msgstr "Sabit adresli ağ yok."
+
+msgid "Static leases"
+msgstr "Sabit kiralamalar"
+
+# dns.html, the DoH table and its form, the fallback radios, the forwarder settings, the local records and
+# the NXDOMAIN list. NXDOMAIN, DoH, HTTPS, DNS-over-TLS, dnsmasq, rebind, MCP, Firefox, iCloud Private
+# Relay, journal and the scope name <em>traffic</em> are the box's own words; an address, a URL and a name
+# in a placeholder (192.0.2.53, example.org, printer.lan, 198.51.100.9, resolver.arpa) are examples. The
+# status line the root helper reports ({{ doh.error }}) is the helper's sentence, not this page's, so it is
+# not wrapped.
+msgid "DNS · swirlgate"
+msgstr "DNS · swirlgate"
+
+msgid "swirlgate answers DNS on the networks where it runs DHCP and asks the servers below when it does not know the answer — or the DNS over HTTPS proxy, when one is set. The ad block list and the never-block names are on the <a href=\"/adblock\">Adblock</a> page. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "swirlgate, DHCP çalıştırdığı ağlarda DNS sorularını kendisi yanıtlar ve yanıtı bilmediğinde aşağıdaki sunuculara sorar — ya da ayarlanmışsa DNS over HTTPS vekiline. Reklam engelleme listesi ve hiç engellenmeyecek adlar <a href=\"/adblock\">Reklam engelleme</a> sayfasındadır. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "DNS over HTTPS"
+msgstr "DNS over HTTPS"
+
+msgid "With a server below, dnsmasq asks swirlgate's own proxy instead of the upstream servers: what leaves the box is HTTPS. The cache, the ad block list, the local records and the rebind protection stay exactly where they are. The address is part of every server, so swirlgate never needs DNS to reach DNS."
+msgstr "Aşağıda bir sunucu varsa dnsmasq, üst akış sunucuları yerine swirlgate'in kendi vekiline sorar: kutudan çıkan şey HTTPS'tir. Önbellek, reklam engelleme listesi, yerel kayıtlar ve rebind koruması oldukları yerde kalır. Adres her sunucunun parçası olduğu için swirlgate, DNS'e ulaşmak için DNS'e ihtiyaç duymaz."
+
+msgid "DoH is answering in %(ms)s ms."
+msgstr "DoH %(ms)s ms içinde yanıt veriyor."
+
+msgid "The proxy is running but nothing gets answered: %(err)s"
+msgstr "Vekil çalışıyor ama hiçbir şey yanıtlanmıyor: %(err)s"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "name"
+msgstr "ad"
+
+msgid "Current leases"
+msgstr "Güncel kiralamalar"
+
+msgid "quarantined"
+msgstr "karantinada"
+
+# the DHCP routes' own refusal.
+msgid "the first and last address must be whole numbers"
+msgstr "ilk ve son adres tam sayı olmalı"
+
+msgid "the last address comes before the first"
+msgstr "son adres ilkinden önce geliyor"
+
+msgid "None — DNS leaves the box unencrypted."
+msgstr "Yok — DNS kutudan şifrelenmeden çıkar."
+
+msgid "a known provider; fills the URL and the address"
+msgstr "bilinen bir sağlayıcı; URL'yi ve adresi doldurur"
+
+msgid "custom…"
+msgstr "özel…"
+
+msgid "When DoH cannot reach any server"
+msgstr "DoH hiçbir sunucuya ulaşamadığında"
+
+msgid "None: if DoH is down, nothing resolves."
+msgstr "Hiçbiri: DoH kapalıysa hiçbir şey çözümlenmez."
+
+msgid "Plain: falls back to the upstream servers below, unencrypted."
+msgstr "Düz: şifrelemeden aşağıdaki üst akış sunucularına döner."
+
+msgid "When DoH is down: the unencrypted upstream servers."
+msgstr "DoH kapalıyken: şifrelenmemiş üst akış sunucuları."
+
+msgid "When DoH is down: nothing resolves."
+msgstr "DoH kapalıyken: hiçbir şey çözümlenmez."
+
+msgid "Firefox and iCloud Private Relay are told to step aside (NXDOMAIN for their canary names), so what a device resolves goes through swirlgate either way."
+msgstr "Firefox ve iCloud Private Relay kenara çekilmeye çağrılır (canary adlarına NXDOMAIN yanıtı verilir), böylece bir cihazın çözdüğü her şey her durumda swirlgate üzerinden geçer."
+
+msgid "Upstream servers — used only for the plain fallback"
+msgstr "Üst akış sunucuları — yalnızca düz yedek için kullanılır"
+
+msgid "Upstream servers"
+msgstr "Üst akış sunucuları"
+
+msgid "Domains allowed to answer with private addresses (rebind exceptions)"
+msgstr "Özel adreslerle yanıt verebilen alan adları (rebind istisnaları)"
+
+msgid "Log every query (name, type, asking device) to the journal"
+msgstr "Her soruyu (ad, tür, soran cihaz) günlüğe yaz"
+
+msgid "Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector."
+msgstr "Varsayılan olarak kapalı: günlük, her cihazın gezinti geçmişidir. Açıkken bir günlük dışa aktarımı (Sistem → Dışa aktar) soruları ve DHCP olaylarını toplayıcıya taşır."
+
+# only with the AI add-on installed
+msgid "An MCP client with the <em>traffic</em> scope can read them too."
+msgstr "<em>traffic</em> kapsamına sahip bir MCP istemcisi de bunları okuyabilir."
+
+msgid "Upstream: %(upstream)s."
+msgstr "Üst akış: %(upstream)s."
+
+msgid "Rebind exceptions: %(rebind)s."
+msgstr "Rebind istisnaları: %(rebind)s."
+
+msgid "Query log: on."
+msgstr "Soru günlüğü: açık."
+
+msgid "Query log: off."
+msgstr "Soru günlüğü: kapalı."
+
+msgid "Local DNS records"
+msgstr "Yerel DNS kayıtları"
+
+msgid "Names swirlgate answers itself, without asking upstream. A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan)."
+msgstr "swirlgate'in yukarı sormadan kendisinin yanıtladığı adlar. Bir static kiralamanın adı zaten çözümlenir; başka bir şey ya da alan adı taşıyan bir ad (printer.lan) için bir kayıt ekleyin."
+
+msgid "Covers"
+msgstr "Neyi kapsar"
+
+msgid "the name and every name below it"
+msgstr "ad ve altındaki her ad"
+
+msgid "this name only"
+msgstr "yalnızca bu ad"
+
+msgid "also answer x.name, y.x.name, …"
+msgstr "x.ad, y.x.ad, … için de yanıtla"
+
+msgid "with subdomains"
+msgstr "alt alan adlarıyla"
+
+msgid "A record wins over a blocklist entry for the same name. Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href=\"/dhcp\">DHCP</a> page."
+msgstr "Bir kayıt, aynı ad için bir engelleme listesi girdisine üstün gelir. Kayıtlar, swirlgate'in DHCP çalıştırdığı ağlarda işe yarar; DNS sunucusu olarak onu kullanan ağlar onlardır — <a href=\"/dhcp\">DHCP</a> sayfasına bakın."
+
+msgid "Names answered NXDOMAIN"
+msgstr "NXDOMAIN yanıtı verilen adlar"
+
+msgid "swirlgate answers \"no such name\" for these names and everything below them, and never asks upstream. A short hand-written list — the blocklists on the <a href=\"/adblock\">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box."
+msgstr "swirlgate bu adlar ve altlarındaki her şey için \"öyle bir ad yok\" yanıtı verir, yukarıya asla sormaz. Kısa, elle yazılmış bir liste — <a href=\"/adblock\">Reklam engelleme</a> sayfasındaki engelleme listeleri indirilen akışlardır; burası birkaç adı kendinizin belirlediği yer. Sahip olmaya değer tek ad <code>resolver.arpa</code>: cihazlar şifreli bir çözücü bulmak için onu kullanır; onu yanıtlamak her soruyu bu kutuda tutar."
+
+msgid "A name here cannot also have a local record: the NXDOMAIN answer would win and the record would never be seen."
+msgstr "Buradaki bir adın yerel bir kaydı da olamaz: NXDOMAIN yanıtı kazanır ve kayıt asla görülmez."
+
+# adblock.html, the never-block form, the feeds table and its add form, the policies table and its form,
+# the build status and its table. "Feed" is "Liste". NXDOMAIN, dnsmasq, systemd, DNS-over-HTTPS, EasyList,
+# IoT, Apply, a feed or policy name and the examples in placeholders (cdn.example.com, strict) are the box's
+# own words or names, so they stay. The never-block names and the blocklist state's error text come from
+# Python and print as they are.
+msgid "Adblock · swirlgate"
+msgstr "Reklam engelleme · swirlgate"
+
+msgid "Adblock (DNS blocklist)"
+msgstr "Reklam engelleme (DNS engelleme listesi)"
+
+msgid "swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it. The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "swirlgate bu listelerdeki her ad için NXDOMAIN yanıtı verir — arkasındaki hiçbir cihazda reklam ya da izleyici yüklenmez. Listeler her gün ve <em>Şimdi güncelle</em> ile indirilir; indirilemeyen bir liste son iyi kopyasına döner, Uygula ise çevrimiçi olmadan o kopyalardan yeniden kurar. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "Never block (subdomains included)"
+msgstr "Hiç engellenmeyecekler (alt alan adları dahil)"
+
+msgid "The never-block list takes effect on Save + Apply; no download is needed for it."
+msgstr "Hiç engellenmeyecekler listesi Kaydet + Uygula ile yürürlüğe girer; onun için indirme gerekmez."
+
+msgid "Never blocked: %(names)s."
+msgstr "Hiç engellenmeyenler: %(names)s."
+
+msgid "Feeds"
+msgstr "Listeler"
+
+msgid "None — nothing is blocked."
+msgstr "Yok — hiçbir şey engellenmiyor."
+
+msgid "a well-known list; fills the URL"
+msgstr "bilinen bir liste; URL'yi doldurur"
+
+msgid "custom URL"
+msgstr "özel URL"
+
+msgid "https://… (hosts, plain domains or ||domain^ lists)"
+msgstr "https://… (hosts, düz alan adı ya da ||domain^ listesi)"
+
+msgid "Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Full EasyList is rule-based and cannot be offered here."
+msgstr "İki ya da üç liste genellikle yeter; büyük ölçüde örtüşürler — toplamı aşağıdaki tablo gösterir. Tam EasyList kural tabanlıdır ve burada sunulamaz."
+
+msgid "Policies"
+msgstr "İlkeler"
+
+msgid "A policy gives some networks their own block list — e.g. a stricter one for IoT or guests — from the feeds you pick here, on or off above (an \"off\" feed is still fetched for a policy that uses it). Those networks then ask a second DNS server on this box (systemd restarts it if it stops; while it is down they have no DNS). It is a filter, not a wall: a device that uses DNS-over-HTTPS of its own goes around it, as around any DNS block list."
+msgstr "Bir ilke, bazı ağlara kendi engelleme listesini verir — örneğin IoT ya da misafirler için daha katı biri — burada seçtiğiniz listelerden, yukarıda açık ya da kapalı olsun (kapalı bir liste de onu kullanan bir ilke için indirilir). O ağlar bu kutudaki ikinci bir DNS sunucusuna sorar (durursa systemd yeniden başlatır; kapalıyken DNS'leri olmaz). Bu bir filtre, duvar değil: kendi DNS-over-HTTPS'ini kullanan bir cihaz, her DNS engelleme listesinde olduğu gibi, bunun etrafından dolaşır."
+
+msgid "Policy"
+msgstr "İlke"
+
+msgid "none (only the local records)"
+msgstr "yok (yalnızca yerel kayıtlar)"
+
+msgid "No policies: every network uses the feeds that are on."
+msgstr "İlke yok: her ağ açık olan listeleri kullanır."
+
+msgid "Networks (with DHCP)"
+msgstr "Ağlar (DHCP olanlar)"
+
+msgid "Add policy"
+msgstr "İlke ekle"
+
+msgid "Build status"
+msgstr "Üretim durumu"
+
+msgid "Last build: %(at)s — %(count)s names."
+msgstr "Son üretim: %(at)s — %(count)s ad."
+
+msgid "Above 300 000 names: dnsmasq on a small box needs a lot of memory — consider trimming a feed."
+msgstr "300 000 adın üzerinde: küçük bir kutuda dnsmasq çok bellek ister — bir listeyi kısaltmayı düşünün."
+
+msgid "The block list has never been built."
+msgstr "Engelleme listesi hiç üretilmedi."
+
+msgid "Last fetch"
+msgstr "Son indirme"
+
+msgid "Names"
+msgstr "Ad"
+
+msgid "from cache"
+msgstr "önbellekten"
+
+msgid "never fetched"
+msgstr "hiç indirilmedi"
+
+msgid "No feeds — nothing is blocked."
+msgstr "Liste yok — hiçbir şey engellenmiyor."
+
+msgid "Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes. A feed that is down falls back to its last good copy."
+msgstr "Günlük işi hemen, <em>uygulanmış</em> yapılandırma üzerinde çalıştırır — yeni bir liste eklediyseniz ya da değiştirdiyseniz önce Uygula. Etkin her listeyi indirir ve liste değiştiyse dnsmasq'ı yeniden başlatır; birkaç dakika sürebilir. İndirilemeyen bir liste son iyi kopyasına döner."
+
+# mdns.html, the reflector's one status line, the network checkboxes and the help line. mDNS, Chromecast,
+# AirPlay, .local, avahi-daemon, apt and Apply are the box's own words or a name; a network name with its
+# port and address next to each checkbox is the config's own word. The form's refusal comes from
+# config.validate and is shown as it is.
+msgid "mDNS · swirlgate"
+msgstr "mDNS · swirlgate"
+
+msgid "mDNS reflector"
+msgstr "mDNS yansıtıcısı"
+
+msgid "A Chromecast, an AirPlay speaker or a printer found through mDNS is only visible on its own network. Tick the networks that should see each other's mDNS and swirlgate runs a reflector between them. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "mDNS ile bulunan bir Chromecast, AirPlay hoparlörü ya da yazıcı yalnızca kendi ağında görünür. mDNS'lerini birbirine göstermesini istediğiniz ağları işaretleyin; swirlgate aralarında bir yansıtıcı çalıştırır. Değişiklikler hazırlanır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey olmaz."
+
+msgid "Reflecting between <strong>%(networks)s</strong>."
+msgstr "<strong>%(networks)s</strong> arasında yansıtılıyor."
+
+msgid "Off: nothing is reflected between networks."
+msgstr "Kapalı: ağlar arasında hiçbir şey yansıtılmıyor."
+
+msgid "Reflect mDNS between"
+msgstr "mDNS'in yansıtılacağı ağlar"
+
+msgid "No network with an address of its own."
+msgstr "Kendi adresi olan ağ yok."
+
+msgid "At least two networks. A network in the zone the default route leaves by is refused: the reflector would carry every <code>.local</code> query onto the uplink. The reflector announces nothing of its own and touches no other interface. If it is not installed, Apply says <code>apt install avahi-daemon</code>."
+msgstr "En az iki ağ. Varsayılan rotanın çıktığı bölgedeki bir ağ reddedilir: yansıtıcı her <code>.local</code> sorusunu üst hatta taşırdı. Yansıtıcı kendi adına hiçbir şey duyurmaz ve başka bir arayüze dokunmaz. Kurulu değilse Uygula <code>apt install avahi-daemon</code> der."
+
+msgid "Reflecting between %(networks)s."
+msgstr "%(networks)s arasında yansıtılıyor."
+
+msgid "Nothing is reflected between networks."
+msgstr "Ağlar arasında hiçbir şey yansıtılmıyor."
+
+msgid "Only an admin can change this."
+msgstr "Bunu yalnızca bir yönetici değiştirebilir."
+
+# ntp.html: source names, chrony's state letters and addresses stay.
+msgid "NTP · swirlgate"
+msgstr "NTP · swirlgate"
+
+msgid "Time (NTP)"
+msgstr "Saat (NTP)"
+
+msgid "swirlgate keeps its own clock and can serve time to the networks you tick. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "swirlgate kendi saatini tutar ve işaretlediğiniz ağlara saat sunabilir. Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanana kadar hazırlanmış olarak bekler."
+
+msgid "<span class=\"ok\">Synchronised</span> to %(ref)s, stratum %(stratum)s, offset %(offset)s ms."
+msgstr "%(ref)s ile <span class=\"ok\">eşitlendi</span>, stratum %(stratum)s, sapma %(offset)s ms."
+
+msgid "Not synchronised yet."
+msgstr "Henüz eşitlenmedi."
+
+msgid "chrony is not answering."
+msgstr "chrony yanıt vermiyor."
+
+msgid "State"
+msgstr "Durum"
+
+msgid "Stratum"
+msgstr "Stratum"
+
+msgid "Reach"
+msgstr "Erişim"
+
+msgid "Managed by swirlgate (off = chrony on Debian's defaults: the Debian pool, serving nobody)"
+msgstr "swirlgate yönetsin (kapalıysa chrony Debian varsayılanlarında çalışır: Debian havuzu, kimseye saat sunmaz)"
+
+msgid "Time servers (preferred over the Debian pool, which stays as a fallback)"
+msgstr "Saat sunucuları (Debian havuzuna tercih edilir; havuz yedek olarak kalır)"
+
+msgid "Answer NTP on"
+msgstr "NTP'ye yanıt verilecek ağlar"
+
+msgid "On these networks the firewall lets UDP 123 in, and DHCP tells devices to use swirlgate as their time server."
+msgstr "Bu ağlarda güvenlik duvarı UDP 123'ü içeri alır ve DHCP cihazlara swirlgate'i saat sunucusu olarak bildirir."
+
+msgid "Servers: %(servers)s. Answers on: %(serve)s."
+msgstr "Sunucular: %(servers)s. Yanıt verilen ağlar: %(serve)s."
+
+msgid "Debian pool"
+msgstr "Debian havuzu"
+
+# suricata.html. "ID" is a column of numbers, "enabled" the config key's own name; an interface (lan2), an
+# address, a protocol (TCP) and a signature print as they are.
+msgid "Suricata · swirlgate"
+msgstr "Suricata · swirlgate"
+
+msgid "Suricata is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the Suricata add-on first</a>; its settings appear here once it is installed."
+msgstr "Suricata bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">Suricata eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
+msgid "Suricata only watches a copy of the traffic on the networks you pick below. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Suricata yalnızca aşağıda seçtiğiniz ağlardaki trafiğin bir kopyasını izler. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "Watch traffic (enabled)"
+msgstr "Trafiği izle (enabled)"
+
+msgid "Networks to watch"
+msgstr "İzlenecek ağlar"
+
+msgid "No networks in the config yet."
+msgstr "Yapılandırmada henüz ağ yok."
+
+msgid "Watching:"
+msgstr "İzlenen:"
+
+msgid "nothing"
+msgstr "hiçbiri"
+
+msgid "chrony runs on Debian's defaults."
+msgstr "chrony Debian varsayılanlarında çalışıyor."
+
+# wireguard.html
+msgid "VPN interfaces on this box and the peers allowed to use them. An interface belongs to a zone: what its peers may reach is set on the <a href=\"/firewall\">Firewall</a> page, like any other zone. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bu kutudaki VPN arayüzleri ve bu arayüzleri kullanan eşler. Bir arayüz bir bölgeye aittir: eşlerinin neleri görebileceği, diğer tüm bölgelerde olduğu gibi <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında belirlenir. Değişiklikler hazırlanır; onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hiçbir şey değişmez."
+
+msgid "Each interface's private key is made on this box by the first apply and never leaves it — it is not in the config, the history or a backup. Peers are added by their <em>public</em> key only."
+msgstr "Her arayüzün özel anahtarı ilk uygulamada bu kutuda üretilir ve kutudan asla çıkmaz — ne yapılandırmada, ne geçmişte ne de bir yedekte bulunur. Eşler yalnızca <em>genel</em> anahtarlarıyla eklenir."
+
+msgid "up"
+msgstr "çalışıyor"
+
+msgid "not running"
+msgstr "çalışmıyor"
+
+msgid "Address <code>%(address)s</code> · zone <strong>%(zone)s</strong> ·"
+msgstr "Adres <code>%(address)s</code> · bölge <strong>%(zone)s</strong> ·"
+
+msgid "listens on UDP %(port)s"
+msgstr "UDP %(port)s üzerinden dinliyor"
+
+msgid "no listen port (dials out only)"
+msgstr "dinleme portu yok (yalnızca dışarı arar)"
+
+msgid "Public key:"
+msgstr "Genel anahtar:"
+
+msgid "made on the first apply"
+msgstr "ilk uygulamada üretilir"
+
+msgid "Peer"
+msgstr "Eş"
+
+msgid "Public key"
+msgstr "Genel anahtar"
+
+msgid "Allowed IPs"
+msgstr "İzin verilen IP'ler"
+
+msgid "Endpoint"
+msgstr "Uç nokta"
+
+msgid "Preshared key"
+msgstr "Önceden paylaşılan anahtar"
+
+msgid "Last handshake"
+msgstr "Son el sıkışma"
+
+msgid "Traffic (rx / tx)"
+msgstr "Trafik (alınan / gönderilen)"
+
+msgid "No peers."
+msgstr "Eş yok."
+
+msgid "(keepalive %(seconds)s s)"
+msgstr "(keepalive %(seconds)s sn)"
+
+msgid "name (phone)"
+msgstr "ad (telefon)"
+
+msgid "peer public key"
+msgstr "eşin genel anahtarı"
+
+msgid "the peer's tunnel address; networks behind it, comma-separated"
+msgstr "eşin tünel adresi; arkasındaki ağlar, virgülle ayrılmış"
+
+msgid "host:port (optional)"
+msgstr "sunucu:port (isteğe bağlı)"
+
+msgid "only for a peer this box dials"
+msgstr "yalnızca bu kutunun aradığı eş için"
+
+msgid "keepalive s"
+msgstr "keepalive sn"
+
+msgid "optional, for a peer behind NAT"
+msgstr "isteğe bağlı, NAT arkasındaki eş için"
+
+msgid "a second secret for this peer; swirlgate makes it on apply — read it back with `sudo swirlgate wg-psk %(name)s <name>`"
+msgstr "bu eş için ikinci bir sır; swirlgate bunu uygularken üretir — geri okumak için: `sudo swirlgate wg-psk %(name)s <name>`"
+
+msgid "preshared key"
+msgstr "önceden paylaşılan anahtar"
+
+msgid "Add peer"
+msgstr "Eş ekle"
+
+msgid "Delete %(name)s"
+msgstr "%(name)s sil"
+
+msgid "Config for a new device"
+msgstr "Yeni bir aygıt için yapılandırma"
+
+msgid "Make a key pair on the device itself (the WireGuard app does it, or <code>wg genkey | tee priv | wg pubkey</code>), add its public key above as a peer, then give it this:"
+msgstr "Anahtar çiftini aygıtın kendisinde üretin (WireGuard uygulaması bunu yapar, ya da <code>wg genkey | tee priv | wg pubkey</code>); onun genel anahtarını yukarıda bir eş olarak ekleyin, sonra ona bunu verin:"
+
+msgid "Add the networks the device should reach through the tunnel to its AllowedIPs; the firewall still decides what zone <strong>%(zone)s</strong> may open."
+msgstr "Aygıtın tünel üzerinden ulaşması gereken ağları onun AllowedIPs listesine ekleyin; <strong>%(zone)s</strong> bölgesinin neleri açabileceğine yine güvenlik duvarı karar verir."
+
+msgid "No WireGuard interface yet."
+msgstr "Henüz WireGuard arayüzü yok."
+
+msgid "New interface"
+msgstr "Yeni arayüz"
+
+msgid "UDP port; empty = dial out only"
+msgstr "UDP portu; boş = yalnızca dışarı arar"
+
+msgid "Give the VPN its own zone (add one on the Firewall page), so its peers get exactly the access you allow. A listen port also needs a rule letting the upstream zone reach this box on that UDP port."
+msgstr "VPN'e kendi bölgesini verin (Güvenlik duvarı sayfasından bir tane ekleyin); böylece eşleri, tam olarak izin verdiğiniz erişimi alır. Bir dinleme portu ayrıca, üst bölgenin bu kutuya o UDP portundan ulaşmasına izin veren bir kural ister."
+
+msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: every interface belongs to one."
+msgstr "Önce <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında bir bölge ekleyin: her arayüz bir bölgeye aittir."
+
+msgid "Where it looks"
+msgstr "Nereye bakar"
+
+msgid "A capture point is a network, not a cable: swirlgate listens on the device of each network you pick (a bridge device when the network spans several ports). In ids mode traffic between two of the box's own ports on one bridge is seen on the bridge device; in ips mode only routed traffic is inspected. Traffic between two devices behind the same external switch never reaches the box and is not seen. Watch the networks: a flow between two watched networks is seen on both. Pick the internal networks, not the upstream one: then each internet-bound flow is seen once, with the client's real address."
+msgstr "Bir yakalama noktası bir ağdır, kablo değil: swirlgate, seçtiğiniz her ağın aygıtını dinler (ağ birkaç porta yayılıyorsa bir bridge aygıtını). IDS kipinde kutunun aynı bridge'deki iki portu arasındaki trafik bridge aygıtında görülür; IPS kipinde yalnızca yönlendirilen trafik incelenir. Aynı harici switch'in arkasındaki iki cihaz arasındaki trafik kutuya hiç ulaşmaz ve görülmez. Ağları izleyin: izlenen iki ağ arasındaki bir akış her iki tarafta da görülür. Üst hatta giden ağ değil, iç ağlar seçin: böylece internete giden her akış bir kez, istemcinin gerçek adresiyle görülür."
+
+msgid "Recent alerts"
+msgstr "Son uyarılar"
+
+msgid "Time"
+msgstr "Zaman"
+
+msgid "Interface"
+msgstr "Arayüz"
+
+msgid "Sev"
+msgstr "Seviye"
+
+msgid "Signature"
+msgstr "İmza"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "No alerts."
+msgstr "Uyarı yok."
+
+# the Suricata module's own refusal, shown by the page's save.
+msgid "suricata.networks: pick at least one network to watch"
+msgstr "suricata.networks: izlemek için en az bir ağ seçin"
+
+# zeek.html. Zeek's own node names and types (manager, worker), a pid, a log name (conn) and a size are not
+# words; the other status values (crashed) come from Zeek and print as they are.
+msgid "Zeek · swirlgate"
+msgstr "Zeek · swirlgate"
+
+msgid "Zeek is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the Zeek add-on first</a>; its settings appear here once it is installed."
+msgstr "Zeek bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">Zeek eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
+msgid "Zeek writes connection, DNS, HTTP and TLS metadata about the traffic on the networks you pick below. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Zeek, aşağıda seçtiğiniz ağlardaki trafik hakkında bağlantı, DNS, HTTP ve TLS üst verisi yazar. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "One Zeek cluster runs on this box: a manager, a proxy and a logger, plus one capture worker per watched network (on that network's device — a bridge device when the network spans several ports). Traffic between two devices behind the same external switch never reaches the box and is not seen; traffic between two of the box's own ports on one bridge crosses the bridge device it listens on. Watch the networks: a flow between two watched networks is seen on both. Pick the internal networks, not the upstream one: then each internet-bound flow is seen once, with the client's real address."
+msgstr "Bu kutuda tek bir Zeek kümesi çalışır: bir manager, bir proxy ve bir logger, ayrıca izlenen her ağ için bir yakalama worker'ı (o ağın aygıtı üzerinde — ağ birkaç porta yayılıyorsa bir bridge aygıtı). Aynı harici switch'in arkasındaki iki cihaz arasındaki trafik kutuya hiç ulaşmaz ve görülmez; kutunun aynı bridge'deki iki portu arasındaki trafik ise dinlediği bridge aygıtından geçer. Ağları izleyin: izlenen iki ağ arasındaki bir akış her iki tarafta da görülür. Üst hatta giden ağ değil, iç ağlar seçin: böylece internete giden her akış bir kez, istemcinin gerçek adresiyle görülür."
+
+msgid "Nodes"
+msgstr "Düğümler"
+
+msgid "Type"
+msgstr "Tür"
+
+msgid "Pid"
+msgstr "PID"
+
+msgid "running"
+msgstr "çalışıyor"
+
+msgid "No nodes."
+msgstr "Düğüm yok."
+
+msgid "Current logs"
+msgstr "Güncel günlükler"
+
+msgid "Sizes only: the console never reads a log file, and the logs themselves stay in <code>/opt/zeek/logs</code> on this box."
+msgstr "Yalnızca boyutlar: konsol hiçbir günlük dosyasını okumaz, günlüklerin kendisi bu kutuda <code>/opt/zeek/logs</code> içinde kalır."
+
+msgid "Log"
+msgstr "Günlük"
+
+msgid "Size"
+msgstr "Boyut"
+
+msgid "No logs yet."
+msgstr "Henüz günlük yok."
+
+# the Zeek module's own refusal, shown by the page's save.
+msgid "zeek.networks: pick at least one network to watch"
+msgstr "zeek.networks: izlemek için en az bir ağ seçin"
+
+# security.html. A check's own name (sysctl), its detail and fix, a user name, a key type (ssh-ed25519), a
+# fingerprint and a comment are the box's or the tool's own words; so are the key formats named in the help
+# line.
+msgid "Security · swirlgate"
+msgstr "Güvenlik · swirlgate"
+
+msgid "What <code>swirlgate doctor</code> finds on this box, read when this page opens."
+msgstr "<code>swirlgate doctor</code>'ın bu kutuda buldukları; bu sayfa açıldığında okunur."
+
+msgid "The checks could not run: %(err)s"
+msgstr "Denetimler yapılamadı: %(err)s"
+
+msgid "Check"
+msgstr "Kontrol"
+
+msgid "Result"
+msgstr "Sonuç"
+
+msgid "OK"
+msgstr "Tamam"
+
+msgid "Warning"
+msgstr "Uyarı"
+
+msgid "Fail"
+msgstr "Başarısız"
+
+msgid "Skipped"
+msgstr "Atlandı"
+
+msgid "SSH keys"
+msgstr "SSH anahtarları"
+
+msgid "Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>. SSH on swirlgate takes keys only (always on a box from the swirlgate installer; <code>swirlgate doctor</code> says where it does not yet), and answers only on networks whose zone accepts input (on a new box: the LAN, not the uplink). A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page; removing the key you are logged in with is undone unless you confirm."
+msgstr "SSH üzerinden bu kutuya oturum açabilen anahtarlar; her kullanıcının kendi <code>~/.ssh/authorized_keys</code> dosyasının yanında dururlar. swirlgate'ta SSH yalnızca anahtar kabul eder (swirlgate kurulum aracından gelen bir kutuda her zaman; henüz öyle olmayan yeri <code>swirlgate doctor</code> söyler) ve yalnızca bölgesi girişe izin veren ağlarda yanıt verir (yeni bir kutuda LAN'da, uplink'te değil). Buraya eklenen bir anahtar, güvenlik duvarında bir kabuktur: yalnızca kendi yöneticilerinizin anahtarlarını ekleyin. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler; oturum açtığınız anahtarı kaldırmak, onaylamadığınız geri alınır."
+
+msgid "User"
+msgstr "Kullanıcı"
+
+msgid "Fingerprint"
+msgstr "Parmak izi"
+
+msgid "Comment"
+msgstr "Yorum"
+
+msgid "No keys set here."
+msgstr "Burada anahtar tanımlı değil."
+
+msgid "Public key (one line: type, key, optional comment)"
+msgstr "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)"
+
+msgid "ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits. Paste the <code>.pub</code> file, never the private key."
+msgstr "ed25519 (önerilen), ECDSA, FIDO (sk-) anahtarları ya da en az 3072 bit RSA. <code>.pub</code> dosyasını yapıştırın, özel anahtarı asla."
+
+msgid "Add key"
+msgstr "Anahtar ekle"
+
+# the Security page's own refusal, shown by its remove form.
+msgid "that key is not in the config any more"
+msgstr "o anahtar artık yapılandırmada değil"
+
+# addons.html. An add-on's own title (Suricata, Zeek, CrowdSec, IPsec site-to-site), its one-word summary
+# (IDS, metadata, bans, vpn), a package name and its version are not the page's words.
+msgid "Add-ons · swirlgate"
+msgstr "Eklentiler · swirlgate"
+
+msgid "Applications swirlgate can put on this box and drive from its own config — an IDS now, more later. The list comes from swirlgate's registry, so an add-on here is one swirlgate knows how to install, configure and remove; the console can never ask for a package of its own."
+msgstr "swirlgate'in bu kutuya kurabildiği ve kendi yapılandırmasından yönetebildiği uygulamalar — şimdilik bir IDS, ileride daha fazlası. Liste swirlgate'in kataloğundan gelir; buradaki bir eklenti, kurulumunu, yapılandırmasını ve kaldırılmasını bildiği bir eklentidir; konsol asla kendi seçeceği bir paket isteyemez."
+
+msgid "Add-on"
+msgstr "Eklenti"
+
+msgid "What it is"
+msgstr "Nedir"
+
+msgid "Packages"
+msgstr "Paketler"
+
+msgid "Installed"
+msgstr "Kurulu"
+
+msgid "Not installed"
+msgstr "Kurulu değil"
+
+msgid "No add-ons in the registry."
+msgstr "Katalogda eklenti yok."
+
+msgid "Installing an add-on runs apt on this box — it fetches the packages and can take several minutes, during which this page waits. Installing and removing are written to the <a href=\"/audit\">audit</a> log; they change the system right away and are not part of the staged config, so they are not rolled back with a config rollback."
+msgstr "Bir eklenti kurmak bu kutuda apt çalıştırır — paketleri indirir ve birkaç dakika sürebilir; bu süre boyunca sayfa bekler. Kurma ve kaldırma <a href=\"/audit\">denetim</a> günlüğüne yazılır; sistemi hemen değiştirirler ve hazırlanmış yapılandırmanın parçası olmadıkları için bir yapılandırma geri alma ile geri alınmazlar."
+
+# openvpn.html. A client's name, an address, a port, a protocol, a certificate date and the byte figures
+# print as they are. The root helper's own lines (a profile that is not made yet) are built around a name
+# and stay English.
+msgid "OpenVPN · swirlgate"
+msgstr "OpenVPN · swirlgate"
+
+msgid "OpenVPN"
+msgstr "OpenVPN"
+
+msgid "OpenVPN is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the OpenVPN add-on first</a>; its settings appear here once it is installed."
+msgstr "OpenVPN bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">OpenVPN eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
+msgid "A VPN server for remote devices that cannot run <a href=\"/wireguard\">WireGuard</a>, or that sit on networks that only let TCP 443 out. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Uzak aygıtlar için bir VPN sunucusu: <a href=\"/wireguard\">WireGuard</a> çalıştıramayanlar ya da yalnızca TCP 443'ün dışarı çıkabildiği ağlarda bulunanlar. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "The box has its own certificate authority. Its keys are made on this box by the apply and are never in the config, the history or a config backup. A client added here gets its certificate on the next apply. A client removed here is shut out as soon as the change is applied, and its certificate is revoked when the change is confirmed: a change that is rolled back gives the client its access back, with the same profile."
+msgstr "Kutu kendi sertifika otoritesine sahiptir. Anahtarları uygulama sırasında bu kutuda üretilir ve ne yapılandırmada, ne geçmişte ne de bir yapılandırma yedeğinde bulunur. Burada eklenen bir istemci sertifikasını bir sonraki uygulamada alır. Burada kaldırılan bir istemci, değişiklik uygulanır uygulanmaz dışarıda kalır; sertifikası ise değişiklik onaylandığında iptal edilir: geri alınan bir değişiklik istemcinin erişimini aynı profille geri verir."
+
+msgid "Server:"
+msgstr "Sunucu:"
+
+msgid "starts on the next apply"
+msgstr "bir sonraki uygulamada başlar"
+
+msgid "pool <code>%(network)s</code> · zone <strong>%(zone)s</strong>"
+msgstr "havuz <code>%(network)s</code> · bölge <strong>%(zone)s</strong>"
+
+msgid "· server certificate until %(expires)s"
+msgstr "· sunucu sertifikası bitiş: %(expires)s"
+
+msgid "· CA until %(expires)s"
+msgstr "· CA bitiş: %(expires)s"
+
+msgid "Clients"
+msgstr "İstemciler"
+
+msgid "Certificate"
+msgstr "Sertifika"
+
+msgid "From"
+msgstr "Nereden"
+
+msgid "issued"
+msgstr "verildi"
+
+msgid "until %(expires)s"
+msgstr "bitiş: %(expires)s"
+
+msgid "made on the next apply"
+msgstr "bir sonraki uygulamada üretilir"
+
+msgid "since %(since)s"
+msgstr "%(since)s tarihinden beri"
+
+msgid "Download profile"
+msgstr "Profili indir"
+
+msgid "No clients."
+msgstr "İstemci yok."
+
+msgid "Removed:"
+msgstr "Kaldırılanlar:"
+
+msgid "revoked"
+msgstr "iptal edildi"
+
+msgid "revoked when the next change is confirmed"
+msgstr "bir sonraki değişiklik onaylandığında iptal edilir"
+
+msgid "lowercase letters, digits and '-', up to 31"
+msgstr "küçük harfler, rakamlar ve '-', en fazla 31 karakter"
+
+msgid "Add client"
+msgstr "İstemci ekle"
+
+msgid "A profile is one <code>.ovpn</code> file with everything inside, <strong>the client's private key too</strong>: treat it like a password, hand it over privately and delete it once it is imported. Every download is in the audit log."
+msgstr "Bir profil, her şeyi içinde barındıran tek bir <code>.ovpn</code> dosyasıdır, <strong>istemcinin özel anahtarı da dahil</strong>: ona bir parola gibi davranın, özel olarak teslim edin ve içe aktarıldıktan sonra silin. Her indirme denetim günlüğünde kayıtlıdır."
+
+msgid "Change the server settings"
+msgstr "Sunucu ayarlarını değiştir"
+
+msgid "Turn the server on"
+msgstr "Sunucuyu aç"
+
+msgid "Client pool"
+msgstr "İstemci havuzu"
+
+msgid "Routes for the clients"
+msgstr "İstemciler için rotalar"
+
+msgid "Address the profiles dial"
+msgstr "Profillerin aradığı adres"
+
+msgid "vpn.example.org (optional)"
+msgstr "vpn.example.org (isteğe bağlı)"
+
+msgid "Clients use this box for DNS"
+msgstr "İstemciler DNS için bu kutuyu kullanır"
+
+msgid "Send all client traffic through this box"
+msgstr "Tüm istemci trafiğini bu kutu üzerinden geçir"
+
+msgid "Give the VPN its own zone, so its clients get exactly the access you allow on the <a href=\"/firewall\">Firewall</a> page. The port is opened on the uplink. Use TCP 443 for networks that only let web traffic out. With \"all client traffic\", the zone also needs a forwarding to the uplink's zone. Without an address to dial, profiles use the uplink's current address."
+msgstr "VPN'e kendi bölgesini verin; böylece istemcileri, <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında izin verdiğiniz erişimin tamını alır. Port, üst hat üzerinde açılır. Yalnızca web trafiğine izin veren ağlar için TCP 443 kullanın. \"tüm istemci trafiği\" seçiliyken bölgenin üst hat bölgesine bir yönlendirmeye de ihtiyacı vardır. Aranacak bir adres yokken profiller, üst hattın o anki adresini kullanır."
+
+msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: the server belongs to one."
+msgstr "Önce <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında bir bölge ekleyin: sunucu bir bölgeye aittir."
+
+msgid "Turn the server off"
+msgstr "Sunucuyu kapat"
+
+# The page's own refusals, shown by its save.
+msgid "the port must be a whole number"
+msgstr "port tam sayı olmalı"
+
+msgid "save the server settings first"
+msgstr "önce sunucu ayarlarını kaydedin"
+
+# ipsec.html. "IPsec site-to-site" is the add-on registry's own title, kept as the page's name. A tunnel's
+# name, its zone, its address or host name, its subnets, its proposal names, a byte figure and the "The
+# other end" config sample print as they are. strongSwan's own reload line, built around a tunnel name,
+# stays English.
+msgid "IPsec · swirlgate"
+msgstr "IPsec · swirlgate"
+
+msgid "IPsec site-to-site"
+msgstr "IPsec site-to-site"
+
+msgid "strongSwan is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the IPsec add-on first</a>; its tunnels appear here once it is installed."
+msgstr "strongSwan bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">IPsec eklentisini kurun</a>; kurulduktan sonra tünelleri burada görünür."
+
+msgid "Routed tunnels to another gateway. Each tunnel is an interface in a zone, like a <a href=\"/wireguard\">WireGuard</a> one: what its peers may reach is set on the <a href=\"/firewall\">Firewall</a> page. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Başka bir ağ geçidine yönlendirilen tüneller. Her tünel, bir bölgede bir arayüzdür, tıpkı bir <a href=\"/wireguard\">WireGuard</a> tüneli gibi: eşlerinin neleri görebileceği <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında belirlenir. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "Each tunnel's pre-shared key is <strong>not</strong> in the config: it lives in a root-only file on this box, is never in the history or a backup, and is never shown back — except once, for a key you generate here, because the other end needs it. A tunnel with no key is skipped at apply and says so."
+msgstr "Her tünelin önceden paylaşılan anahtarı yapılandırmada <strong>bulunmaz</strong>: bu kutuda yalnızca root'un okuyabildiği bir dosyada durur, ne geçmişte ne bir yedekte yer alır ve bir daha asla gösterilmez — tek istisna, burada ürettiğiniz bir anahtarın bir kez gösterilmesidir, çünkü karşı ucun ona ihtiyacı vardır. Anahtarı olmayan bir tünel uygulamada atlanır ve bunu söyler."
+
+msgid "Tunnels:"
+msgstr "Tüneller:"
+
+msgid "strongSwan running"
+msgstr "strongSwan çalışıyor"
+
+msgid "strongSwan not running"
+msgstr "strongSwan çalışmıyor"
+
+msgid "This key is shown once and cannot be read back. Give it to the other end now (the same key on both sides), then save it somewhere safe:"
+msgstr "Bu anahtar bir kez gösterilir ve bir daha okunamaz. Ona hemen karşı uca verin (her iki tarafta aynı anahtar), sonra güvenli bir yere kaydedin:"
+
+msgid "Remote"
+msgstr "Karşı uç"
+
+msgid "Local → remote subnets"
+msgstr "Yerel → karşı alt ağlar"
+
+msgid "Proposals"
+msgstr "Öneriler"
+
+msgid "Dials"
+msgstr "Arayan"
+
+msgid "Key"
+msgstr "Anahtar"
+
+msgid "Since"
+msgstr "Başlama"
+
+msgid "the peer"
+msgstr "karşı uç"
+
+msgid "set"
+msgstr "tanımlı"
+
+msgid "connecting"
+msgstr "bağlanıyor"
+
+msgid "the pre-shared key"
+msgstr "önceden paylaşılan anahtar"
+
+msgid "Set key"
+msgstr "Anahtarı tanımla"
+
+msgid "Generate"
+msgstr "Üret"
+
+msgid "No tunnels."
+msgstr "Tünel yok."
+
+msgid "A key set or generated here is stored at once, but a running tunnel is not touched: <strong>apply to (re)load it</strong> from the <a href=\"/changes\">Changes</a> page."
+msgstr "Burada tanımlanan ya da üretilen anahtar hemen saklanır, ancak çalışan bir tünele dokunulmaz: <strong>onu (yeniden) yüklemek için</strong> <a href=\"/changes\">Değişiklikler</a> sayfasından <strong>uygulayın</strong>."
+
+msgid "Add a tunnel"
+msgstr "Tünel ekle"
+
+msgid "lowercase letters, digits and '-', up to 10 (the interface is xfrm-<name>)"
+msgstr "küçük harfler, rakamlar ve '-', en fazla 10 karakter (arayüz xfrm-<name>)"
+
+msgid "the peer: an IPv4 address or a host name"
+msgstr "karşı uç: bir IPv4 adresi ya da bir sunucu adı"
+
+msgid "Local subnets"
+msgstr "Yerel alt ağlar"
+
+msgid "what this side offers into the tunnel; comma-separated"
+msgstr "bu tarafın tünel üzerinden sunduğu; virgülle ayrılmış"
+
+msgid "Remote subnets"
+msgstr "Karşı alt ağlar"
+
+msgid "what is behind the peer; comma-separated"
+msgstr "karşı ucun arkasındaki; virgülle ayrılmış"
+
+msgid "This box dials"
+msgstr "Bu kutu arar"
+
+msgid "Local id"
+msgstr "Yerel kimlik"
+
+msgid "optional; default: this box's address"
+msgstr "isteğe bağlı; varsayılan: bu kutunun adresi"
+
+msgid "Remote id"
+msgstr "Karşı kimlik"
+
+msgid "optional; default: remote"
+msgstr "isteğe bağlı; varsayılan: karşı uç"
+
+msgid "Add tunnel"
+msgstr "Tünel ekle"
+
+msgid "Give the tunnel its own zone, so its traffic is allowed exactly where you want on the <a href=\"/firewall\">Firewall</a> page. The key is not asked here: the tunnel shows <em>missing</em> until you set one, and it is skipped at apply until then."
+msgstr "Tünele kendi bölgesini verin; böylece trafiğine, <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında istediğiniz yerde izin verilir. Anahtar burada sorulmaz: siz bir tane tanımlayana kadar tünel <em>yok</em> olarak görünür ve o zamana kadar uygulamada atlanır."
+
+msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: a tunnel belongs to one."
+msgstr "Önce <a href=\"/firewall\">Güvenlik duvarı</a> sayfasında bir bölge ekleyin: her tünel bir bölgeye aittir."
+
+msgid "The other end: %(name)s"
+msgstr "Karşı uç: %(name)s"
+
+msgid "On the peer's box, the same shape with the two halves swapped:"
+msgstr "Karşı ucun kutusunda, iki yarısı yer değiştirmiş olarak aynı biçim:"
+
+msgid "And the same key on both ends — set it on the peer with its own \"Set key\" or <code>sudo swirlgate ipsec-psk %(name)s-peer</code>. The key itself is never shown here."
+msgstr "Ve her iki uçta aynı anahtar — karşı uçta kendi \"Anahtarı tanımla\" ile ya da <code>sudo swirlgate ipsec-psk %(name)s-peer</code> ile tanımlayın. Anahtarın kendisi burada asla gösterilmez."
+
+# The page's own lines, shown where they are printed: the key form's answer and the refusals its routes
+# hand over.
+msgid "type the pre-shared key"
+msgstr "önceden paylaşılan anahtarı yazın"
+
+msgid "the root helper did not store the key"
+msgstr "root yardımcısı anahtarı saklamadı"
+
+msgid "apply to (re)load the tunnel"
+msgstr "tünelleri yeniden yüklemek için uygulayın"
+
+# traffic.html: MACs, device names and byte figures stay.
+msgid "Traffic · swirlgate"
+msgstr "Trafik · swirlgate"
+
+msgid "What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one. They are the firewall's own counters, not a sample: every packet that was forwarded is in them."
+msgstr "Güvenlik duvarının kendi saydıkları: her ağdan geçen baytlar ve her aygıtın gönderdiği baytlar. Rakamlar <strong>son uygulamadan beri</strong> geçerlidir — yeni bir kural seti yüklemek sayaçları sıfırlar ve sayaçlar bir uygulamadan ötekine taşınmaz. Bunlar örnekleme değil, güvenlik duvarının kendi sayaçlarıdır: yönlendirilen her paket içlerindedir."
+
+msgid "Into the network"
+msgstr "Ağa giren"
+
+msgid "Out of it"
+msgstr "Ağdan çıkan"
+
+msgid "No networks."
+msgstr "Ağ yok."
+
+msgid "“Into the network” is what its devices downloaded, “out of it” what they sent. The uplink's own figures count the traffic of every network behind it, so they are not added to the others: the totals would be counted twice."
+msgstr "“Ağa giren”, aygıtlarının indirdiği; “ağdan çıkan”, gönderdiğidir. Uplink'in kendi rakamları arkasındaki her ağın trafiğini sayar, bu yüzden diğerlerine eklenmez: toplamlar iki kez sayılmış olurdu."
+
+msgid "Per device"
+msgstr "Aygıt başına"
+
+msgid "Uploads only, keyed by the MAC in the packet's source address. A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again."
+msgstr "Yalnız yüklemeler, paketin kaynak adresindeki MAC'e göre. İndirme burada bir aygıtın yanına konamaz: yönlendirme yoluna vardığında kaynak MAC'i bu kutunun kendisininkidir, yani bir aygıtın indirmesi diye gösterilen her şey uydurma olurdu. Aygıt listesi zaman aşımına da uğrar — bir gün önce görülen bir adres, aygıt yeniden bir şey gönderene kadar listeden düşer."
+
+msgid "Packets"
+msgstr "Paket"
+
+msgid "Nothing counted yet."
+msgstr "Henüz sayılan bir şey yok."
+
+msgid "Nothing counted yet — no traffic has been forwarded since the last apply."
+msgstr "Henüz sayılan bir şey yok — son uygulamadan beri hiç trafik yönlendirilmedi."
+
+msgid "Names come from the DHCP leases and the static hosts on the <a href=\"/dhcp\">DHCP page</a>; a device that took its address itself has no name to show."
+msgstr "Adlar DHCP kiralamalarından ve <a href=\"/dhcp\">DHCP sayfasındaki</a> sabit kayıtlardan gelir; adresini kendisi alan bir aygıtın gösterilecek adı yoktur."
+
+# mcp_tokens.html: scope names (status, config, traffic) are values and stay.
+msgid "MCP · swirlgate"
+msgstr "MCP · swirlgate"
+
+msgid "MCP clients"
+msgstr "MCP istemcileri"
+
+msgid "A model or an agent (any MCP client) can read this box through <code>%(endpoint)s</code> with a token made here. Everything it can do is read: no tool changes the box. Each token has a scope — <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also DHCP leases with the names devices chose). Give a client the narrowest one it needs, and prefer models on your own network for <strong>traffic</strong>."
+msgstr "Bir model ya da ajan (herhangi bir MCP istemcisi), burada üretilen bir anahtarla bu kutuyu <code>%(endpoint)s</code> üzerinden okuyabilir. Yapabildiği her şey okumaktır: hiçbir araç kutuyu değiştirmez. Her anahtarın bir kapsamı vardır — <strong>status</strong> (sağlık, bağlantılar, hızlar, doctor, IPv6), <strong>config</strong> (ayrıca çalışan yapılandırma ve geçmişi), <strong>traffic</strong> (ayrıca aygıtların seçtiği adlarla DHCP kiralamaları). Bir istemciye ihtiyacı olan en dar kapsamı verin; <strong>traffic</strong> için kendi ağınızdaki modelleri tercih edin."
+
+msgid "<strong>Token for %(name)s</strong> — copy it now, it is not shown again:"
+msgstr "<strong>%(name)s için anahtar</strong> — şimdi kopyalayın, bir daha gösterilmeyecek:"
+
+msgid "Client setting: URL <code>%(endpoint)s</code>, header <code>%(header)s</code>."
+msgstr "İstemci ayarı: URL <code>%(endpoint)s</code>, başlık <code>%(header)s</code>."
+
+msgid "Client"
+msgstr "İstemci"
+
+msgid "Scope"
+msgstr "Kapsam"
+
+msgid "Made"
+msgstr "Oluşturulma"
+
+msgid "By"
+msgstr "Oluşturan"
+
+msgid "Last used"
+msgstr "Son kullanım"
+
+msgid "Revoke"
+msgstr "İptal et"
+
+msgid "No tokens yet."
+msgstr "Henüz anahtar yok."
+
+msgid "New token"
+msgstr "Yeni anahtar"
+
+msgid "client name"
+msgstr "istemci adı"
+
+msgid "data scope"
+msgstr "veri kapsamı"
+
+msgid "Make token"
+msgstr "Anahtar üret"
+
+# export.html: addresses, URLs, unit states and the exporters' own lines stay.
+msgid "Export · swirlgate"
+msgstr "Dışa aktarma · swirlgate"
+
+msgid "Two feeds go out to collectors on another machine: the flows a flow collector counts and the log lines a log collector reads. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Başka bir makinedeki toplayıcılara iki akış gider: bir akış toplayıcısının saydığı akışlar ve bir log toplayıcısının okuduğu log satırları. Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanana kadar hazırlanmış olarak bekler."
+
+msgid "Off: no [netflow] section, nothing is exported."
+msgstr "Kapalı: [netflow] bölümü yok, hiçbir şey dışa aktarılmıyor."
+
+msgid "Staged, but not applied yet: nothing is running."
+msgstr "Hazırlandı ama henüz uygulanmadı: çalışan bir şey yok."
+
+msgid "<span class=\"ok\">Running</span>, exporting to <code>%(collector)s</code>."
+msgstr "<span class=\"ok\">Çalışıyor</span>, <code>%(collector)s</code> adresine aktarıyor."
+
+msgid "Configured, but swirlgate-netflow is not running."
+msgstr "Yapılandırıldı ama swirlgate-netflow çalışmıyor."
+
+msgid "Packets received"
+msgstr "Alınan paket"
+
+msgid "Dropped by kernel"
+msgstr "Çekirdeğin düşürdüğü"
+
+msgid "Flows exported"
+msgstr "Aktarılan akış"
+
+msgid "not reported"
+msgstr "bildirilmiyor"
+
+msgid "Export flows (off = nothing leaves the box)"
+msgstr "Akışları dışa aktar (kapalıysa kutudan hiçbir şey çıkmaz)"
+
+msgid "Collector (IPv4 address or name, and port)"
+msgstr "Toplayıcı (IPv4 adresi ya da ad, ve port)"
+
+msgid "Format"
+msgstr "Biçim"
+
+msgid "Flows tracked at once, per network (1024-1048576)"
+msgstr "Ağ başına aynı anda izlenen akış (1024-1048576)"
+
+msgid "Longest a flow waits before it is exported, seconds (60-86400)"
+msgstr "Bir akışın aktarılmadan önce en çok bekleyeceği süre, saniye (60-86400)"
+
+msgid "IPv4 only, no sampling, and flows between swirlgate's own networks are not exported. A name is looked up when the exporter starts; an address keeps working when DNS does not. pmacctd counts the packets it sees and the ones the kernel dropped; it does not count the flows it sent."
+msgstr "Yalnız IPv4, örnekleme yok; swirlgate'in kendi ağları arasındaki akışlar aktarılmaz. Ad, aktarıcı başlarken çözülür; adres ise DNS çalışmadığında da çalışır. pmacctd gördüğü paketleri ve çekirdeğin düşürdüklerini sayar; gönderdiği akışları saymaz."
+
+msgid "To <code>%(collector)s</code> (%(format)s): %(networks)s."
+msgstr "<code>%(collector)s</code> adresine (%(format)s): %(networks)s."
+
+msgid "Journal"
+msgstr "Günlük"
+
+msgid "Off: no [journal_export] section, no log lines leave the box."
+msgstr "Kapalı: [journal_export] bölümü yok, kutudan hiç log satırı çıkmıyor."
+
+msgid "<span class=\"ok\">Uploading</span> to <code>%(url)s</code>"
+msgstr "<code>%(url)s</code> adresine <span class=\"ok\">yükleniyor</span>"
+
+msgid "%(n)s restarts since boot"
+msgstr "açılıştan beri %(n)s yeniden başlatma"
+
+msgid "Configured, but the uploader is %(state)s (%(substate)s)."
+msgstr "Yapılandırıldı ama yükleyici %(state)s (%(substate)s) durumunda."
+
+msgid "Configured, but the uploader is not installed."
+msgstr "Yapılandırıldı ama yükleyici kurulu değil."
+
+msgid "Upload this box's journal (off = nothing leaves the box)"
+msgstr "Bu kutunun günlüğünü yükle (kapalıysa kutudan hiçbir şey çıkmaz)"
+
+msgid "Collector URL (http:// or https://, an IPv4 address or a name, and a port; an address keeps working when DNS does not)"
+msgstr "Toplayıcı URL'si (http:// ya da https://, IPv4 adresi ya da ad, ve port; adres DNS çalışmadığında da çalışır)"
+
+msgid "Every log line swirlgate writes, and the box's own. If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines."
+msgstr "swirlgate'in yazdığı her log satırı ve kutunun kendi satırları. Toplayıcı kapalıysa yükleyici bekler ve kaldığı yerden devam eder; satır kaybetmez."
+
+msgid "To <code>%(url)s</code>."
+msgstr "<code>%(url)s</code> adresine."
+
+# general.html, the box's own three settings. A zone name, a keymap code and the refused save's sentence
+# (config.validate's, built around a config path) are the box's own words.
+msgid "General · swirlgate"
+msgstr "Genel · swirlgate"
+
+msgid "Three settings about this machine itself: the name it answers to, the clock its time rules and logs run on, and the keyboard at its own screen. Each one is optional — leave it as installed and swirlgate changes nothing on the box."
+msgstr "Bu makinenin kendisiyle ilgili üç ayar: hangi adla cevap verdiği, saat kurallarının ve günlüklerinin işlediği saat ve kendi ekranındaki klavye. Her biri isteğe bağlıdır — kurulduğu gibi bırakırsanız swirlgate kutuda hiçbir şeyi değiştirmez."
+
+msgid "Setting"
+msgstr "Ayar"
+
+msgid "In the config"
+msgstr "Yapılandırmada"
+
+msgid "What it does"
+msgstr "Ne yapar"
+
+msgid "not set — the box keeps its own"
+msgstr "ayarlanmadı — kutu kendi değerinde kalır"
+
+msgid "The name on the network and in the console header. Set, it becomes the OS host name."
+msgstr "Ağdaki ve konsol başlığındaki ad. Ayarladığınızda işletim sisteminin makine adı olur."
+
+msgid "Every time rule (<em>after 22:00</em>) and every log line runs on this clock. The firewall rules are loaded again after it changes."
+msgstr "Her saat kuralı (<em>22:00'dan sonra</em>) ve her günlük satırı bu saate göre işler. Değiştiğinde güvenlik duvarı kuralları yeniden yüklenir."
+
+msgid "The layout at the box's own screen and its login prompt."
+msgstr "Kutunun kendi ekranındaki ve oturum açma istemindeki düzen."
+
+msgid "Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has; setting one never takes a name away again."
+msgstr "Küçük harfler, rakamlar ve <code>-</code>, en çok 63 karakter. Boş bırakırsanız kutunun mevcut adı kalır; verdiğiniz ad bir daha geri alınmaz."
+
+msgid "The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule \"after 22:00\" and every log line follow this clock."
+msgstr "Bu kutuya kurulmuş saat dilimleri — <code>timedatectl list-timezones</code>'ın bastığı listeyle aynı. \"22:00'dan sonra\" gibi bir kural ve her günlük satırı bu saate uyar."
+
+msgid "Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Başka düzenler de çalışır; yapılandırma dosyasına <code>layout:variant</code> olarak yazılır. Değişiklikler hazırlanır: <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar kutuda hiçbir şey olmaz."
+
+msgid "Run the setup wizard again"
+msgstr "Kurulum sihirbazını tekrar çalıştır"
+
+msgid "The first-login wizard: this box's name, clock and keyboard, an SSH key, the internet link and the first LAN. It stages its answers — nothing moves until you apply them."
+msgstr "İlk oturum sihirbazı: bu kutunun adı, saati ve klavyesi, bir SSH anahtarı, internet bağlantısı ve ilk yerel ağ. Cevaplarını hazırlar — siz uygulayana kadar hiçbir şey olmaz."
+
+# updates.html, what the box still needs and the two buttons. The count sentence is one msgid in two
+# English forms and Turkish says the same thing either way. Package names, versions, dates, an upgrade
+# outcome and apt's own reasons (the busy reasons, an auto run's error, the helper's refusal) are the box's
+# words. The lists' age is the route's own three short phrases, each one a whole sentence here with the
+# number as a placeholder.
+msgid "Updates · swirlgate"
+msgstr "Güncellemeler · swirlgate"
+
+msgid "%(count)s update pending (%(sec)s security)"
+msgid_plural "%(count)s updates pending (%(sec)s security)"
+msgstr[0] "%(count)s güncelleme bekliyor (%(sec)s güvenlik)"
+
+msgid "package lists unknown."
+msgstr "paket listeleri bilinmiyor."
+
+msgid "package lists fresh."
+msgstr "paket listeleri taze."
+
+msgid "package lists %(days)s days old."
+msgstr "paket listeleri %(days)s günlük."
+
+msgid "An upgrade is running right now (started %(when)s). This page follows it and shows the result when it ends."
+msgstr "Şu anda bir yükseltme çalışıyor (başlangıç %(when)s). Bu sayfa yükseltmeyi izler ve bittiğinde sonucu gösterir."
+
+msgid "An upgrade is running right now. This page follows it and shows the result when it ends."
+msgstr "Şu anda bir yükseltme çalışıyor. Bu sayfa yükseltmeyi izler ve bittiğinde sonucu gösterir."
+
+msgid "An upgrade is running right now (started %(when)s). This page is not following it: reload it to see the result."
+msgstr "Şu anda bir yükseltme çalışıyor (başlangıç %(when)s). Bu sayfa onu izlemiyor: sonucu görmek için sayfayı yenileyin."
+
+msgid "An upgrade is running right now. This page is not following it: reload it to see the result."
+msgstr "Şu anda bir yükseltme çalışıyor. Bu sayfa onu izlemiyor: sonucu görmek için sayfayı yenileyin."
+
+msgid "The package lists are of unknown age."
+msgstr "Paket listelerinin yaşı bilinmiyor."
+
+msgid "The package lists are fresh."
+msgstr "Paket listeleri taze."
+
+msgid "The package lists are %(days)s days old."
+msgstr "Paket listeleri %(days)s günlük."
+
+msgid "Pending updates are not listed while an upgrade runs."
+msgstr "Bir yükseltme çalışırken bekleyen güncellemeler listelenmez."
+
+msgid "stop following"
+msgstr "izlemeyi bırak"
+
+msgid "The console is restarting for the upgrade. This page comes back by itself."
+msgstr "Konsol yükseltme için yeniden başlıyor. Bu sayfa kendiliğinden geri gelir."
+
+msgid "An upgrade ended without writing a record, and its start time is not known — it was interrupted (killed, or the box went down during it). Check <code>journalctl -u swirlgate-upgrade</code> and the pending list below."
+msgstr "Bir yükseltme hiçbir kayıt bırakmadan bitti ve başlangıç zamanı bilinmiyor — yarıda kesilmiş (öldürülmüş ya da kutu o sırada kapanmış). <code>journalctl -u swirlgate-upgrade</code> komutuna ve aşağıdaki bekleyenler listesine bakın."
+
+msgid "An upgrade started at %(when)s ended without writing a record — it was interrupted (killed, or the box went down during it). Check <code>journalctl -u swirlgate-upgrade</code> and the pending list below."
+msgstr "%(when)s tarihinde başlayan bir yükseltme hiçbir kayıt bırakmadan bitti — yarıda kesilmiş (öldürülmüş ya da kutu o sırada kapanmış). <code>journalctl -u swirlgate-upgrade</code> komutuna ve aşağıdaki bekleyenler listesine bakın."
+
+msgid "apt is busy: %(why)s. Nothing can be checked or installed until it finishes."
+msgstr "apt meşgul: %(why)s. Bitene kadar ne kontrol ne kurulum yapılabilir."
+
+msgid "Check now"
+msgstr "Şimdi kontrol et"
+
+msgid "Install now"
+msgstr "Şimdi kur"
+
+msgid "an upgrade is already running"
+msgstr "zaten bir yükseltme çalışıyor"
+
+msgid "Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded. It never removes a package and never reboots the box."
+msgstr "Şimdi kur, tamamını kendi hizmetiyle (<code>swirlgate-upgrade</code>) çalıştırır — konsol asla paket seçmez — ve konsolun kendisi yükseltilirken bile çalışmaya devam eder. Asla paket kaldırmaz ve kutuyu asla yeniden başlatmaz."
+
+msgid "Package"
+msgstr "Paket"
+
+msgid "To"
+msgstr "Yeni sürüm"
+
+msgid "security"
+msgstr "güvenlik"
+
+msgid "Kept back (apt would have to remove something to touch them): %(names)s"
+msgstr "Geri bırakılanlar (apt bunlara dokunmak için bir şey kaldırmak zorunda kalırdı): %(names)s"
+
+msgid "New packages the upgrade would install: %(names)s"
+msgstr "Yükseltmenin kuracağı yeni paketler: %(names)s"
+
+msgid "dpkg has not finished this package: %(names)s. Every update run fails until it is finished. Run <code>sudo dpkg --configure -a</code> on the box."
+msgid_plural "dpkg has not finished these packages: %(names)s. Every update run fails until they are finished. Run <code>sudo dpkg --configure -a</code> on the box."
+msgstr[0] "dpkg şu paketlerin kurulumunu bitirmedi: %(names)s. Bunlar bitene kadar her güncelleme çalıştırması başarısız olur. Kutuda <code>sudo dpkg --configure -a</code> komutunu çalıştırın."
+
+msgid "Nothing is pending."
+msgstr "Bekleyen bir şey yok."
+
+msgid "Held back by you (<code>apt-mark hold</code>): %(names)s"
+msgstr "Sizin beklettiğiniz (<code>apt-mark hold</code>): %(names)s"
+
+msgid "Last automatic run"
+msgstr "Son otomatik çalışma"
+
+msgid "installed %(names)s"
+msgstr "%(names)s kuruldu"
+
+msgid "upgrades"
+msgstr "yükseltmeler"
+
+msgid "nothing to do"
+msgstr "yapılacak bir şey yok"
+
+msgid "it failed"
+msgstr "başarısız oldu"
+
+msgid "its end is not a word this page knows"
+msgstr "nasıl bittiği, bu sayfanın tanımadığı bir söz"
+
+msgid "No run found in <code>/var/log/unattended-upgrades/unattended-upgrades.log</code>."
+msgstr "<code>/var/log/unattended-upgrades/unattended-upgrades.log</code> içinde bir çalışma bulunamadı."
+
+msgid "Last manual run"
+msgstr "Son elle yapılan çalışma"
+
+msgid "(started by %(who)s)"
+msgstr "(başlatan: %(who)s)"
+
+msgid "%(when)s — %(count)s package upgraded"
+msgid_plural "%(when)s — %(count)s packages upgraded"
+msgstr[0] "%(when)s — %(count)s paket yükseltildi"
+
+msgid "%(when)s — nothing to do: everything was up to date"
+msgstr "%(when)s — yapılacak bir şey yok: her şey güncel"
+
+msgid "%(when)s — held back: nothing was upgraded"
+msgstr "%(when)s — tutuldu: hiçbir şey yükseltilmedi"
+
+msgid "%(when)s — nothing was upgraded: the package lists could not be refreshed"
+msgstr "%(when)s — hiçbir şey yükseltilmedi: paket listeleri yenilenemedi"
+
+msgid "%(when)s — %(outcome)s"
+msgstr "%(when)s — %(outcome)s"
+
+msgid "%(when)s — finished; no package was set up"
+msgstr "%(when)s — bitti; hiçbir paket kurulmadı"
+
+msgid "This record was written by an older version: it names the packages that were set up but not their versions, and does not say whether the package lists were refreshed or something was held back."
+msgstr "Bu kaydı eski bir sürüm yazdı: kurulan paketlerin adlarını verir, sürümlerini vermez; paket listelerinin yenilenip yenilenmediğini ya da bir şeyin tutulup tutulmadığını da söylemez."
+
+msgid "%(when)s — failed: %(what)s"
+msgstr "%(when)s — başarısız: %(what)s"
+
+msgid "dpkg's package lists could not be compared, so these are the packages apt set up; their versions are not known."
+msgstr "dpkg'nin paket listeleri karşılaştırılamadı; bunlar apt'in kurduğu paketlerdir, sürümleri bilinmiyor."
+
+msgid "The package lists could not be refreshed: %(why)s"
+msgstr "Paket listeleri yenilenemedi: %(why)s"
+
+msgid "No manual upgrade has run from this console yet."
+msgstr "Bu konsoldan henüz elle bir yükseltme çalıştırılmadı."
+
+msgid "Reboot"
+msgstr "Yeniden başlat"
+
+msgid "A reboot is needed — these packages asked for it: %(names)s."
+msgstr "Yeniden başlatma gerekiyor — bu paketler bunu istedi: %(names)s."
+
+msgid "A reboot is needed."
+msgstr "Yeniden başlatma gerekiyor."
+
+msgid "Reboot this box now?"
+msgstr "Kutu şimdi yeniden başlatılsın mı?"
+
+msgid "Its network will be down for about a minute: everything behind it loses its connections, and the console is unreachable until it comes back. It will not be postponed: this is the reboot."
+msgstr "Ağı yaklaşık bir dakika kapalı kalacak: arkasındaki her şey bağlantılarını kaybeder ve kutu geri gelene kadar konsola ulaşılamaz. Ertelenmez: yapılan yeniden başlatmanın kendisidir."
+
+msgid "Reboot now"
+msgstr "Şimdi yeniden başlat"
+
+msgid "Cancel"
+msgstr "Vazgeç"
+
+msgid "Reboot…"
+msgstr "Yeniden başlat…"
+
+msgid "No reboot pending."
+msgstr "Bekleyen bir yeniden başlatma yok."
+
+# snapshots.html, the snapshot list and the OS rollback. A snapshot number, its date, its type (pre, post,
+# single), its description, an old root's name and its size are the box's words, and so is everything in
+# <code>. The helper's own lines (s_error, a status error, rb.reason) and the route's own refusals, built
+# around a snapshot number or a root name, stay English.
+msgid "Snapshots · swirlgate"
+msgstr "Anlık kopyalar · swirlgate"
+
+msgid "OS rollback"
+msgstr "işletim sistemi geri yükleme"
+
+msgid "No OS rollback on this box: %(reason)s."
+msgstr "Bu kutuda işletim sistemi geri yükleme yok: %(reason)s."
+
+msgid "An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href=\"/security\">System → Security</a>."
+msgstr "swirlgate'in ISO'sundan yapılan bir kurulum <code>/</code> dizinini btrfs üzerine, anlık kopyalarını kendi alt birimlerinde tutarak yazar; Debian'ın snapper kancası her apt çalışmasının öncesinde ve sonrasında bir çift kopya alır. Bu kutu ondan önce kurulmuş ya da düzeni o değil — yolu yeniden kurmaktır. doctor'ın gördükleri: <a href=\"/security\">Sistem → Güvenlik</a>."
+
+msgid "A rollback to snapshot %(number)s is staged."
+msgstr "Anlık kopya %(number)s için geri yükleme hazırlandı."
+
+msgid "The next boot comes up in it; until then it can be cancelled."
+msgstr "Bir sonraki açılış onunla olur; o zamana kadar vazgeçilebilir."
+
+msgid "Cancel it"
+msgstr "Vazgeç"
+
+msgid "The reboot is the console's one reboot: its confirmation page says what goes down for about a minute. Cancel puts this box's own root back under the name <code>@rootfs</code> and deletes the copy — nothing else changes, and no reboot is needed after it."
+msgstr "Yeniden başlatma, konsolun tek yeniden başlatmasıdır: onay sayfası yaklaşık bir dakika boyunca neyin duracağını söyler. Vazgeçmek, bu kutunun kendi root dizinini <code>@rootfs</code> adı altına geri koyar ve kopyayı siler — başka hiçbir şey değişmez ve sonrasında yeniden başlatma gerekmez."
+
+msgid "This box rolled back to snapshot %(number)s (%(when)s) and is running on it."
+msgstr "Bu kutu anlık kopya %(number)s (%(when)s) sürümüne geri yüklendi ve şu anda onu çalıştırıyor."
+
+msgid "Roll the system back to snapshot %(number)s?"
+msgstr "Sistem anlık kopya %(number)s sürümüne geri yüklensin mi?"
+
+msgid "no description"
+msgstr "açıklama yok"
+
+msgid "before an apt run"
+msgstr "bir apt çalışmasından önce"
+
+msgid "a single snapshot"
+msgstr "tek bir anlık kopya"
+
+msgid "What goes back:"
+msgstr "Geri dönen:"
+
+msgid "the operating system — every package — and <code>/etc</code> with it, including swirlgate's own config: the box boots the config it had at that moment."
+msgstr "işletim sistemi — tüm paketler — ve <code>/etc</code> de onunla birlikte; swirlgate'in kendi yapılandırması dahil: kutu, o andaki yapılandırmasıyla açılır."
+
+msgid "What does not:"
+msgstr "Dönmeyen:"
+
+msgid "the logs (<code>/var/log</code>), the config history and the console's accounts and audit (<code>/var/lib/swirlgate</code>) are separate subvolumes; they stay as they are. Newer confirmed configs are still in <a href=\"/history\">History</a>."
+msgstr "günlükler (<code>/var/log</code>), yapılandırma geçmişi ile konsolun hesapları ve denetim kaydı (<code>/var/lib/swirlgate</code>) ayrı alt birimlerdir; oldukları gibi kalırlar. Onaylanmış daha yeni yapılandırmalar <a href=\"/history\">Geçmiş</a> içinde duruyor."
+
+msgid "A reboot is needed"
+msgstr "Yeniden başlatma gerekiyor"
+
+msgid "to finish it. Until the box reboots it runs the system it is running now, and the rollback can be cancelled."
+msgstr "bunu bitirmek için. Kutu yeniden başlayana kadar şu an çalıştırdığı sistemi çalıştırır ve geri yüklemeden vazgeçilebilir."
+
+msgid "A rollback to snapshot %(number)s is already staged — reboot into it or cancel it first; this question is only a question."
+msgstr "Anlık kopya %(number)s için bir geri yükleme zaten hazırlandı — önce ona yeniden başlayın ya da vazgeçin; bu soru yalnızca bir sorudur."
+
+msgid "Stage it"
+msgstr "Hazırla"
+
+msgid "Delete the old root %(name)s?"
+msgstr "Eski root %(name)s silinsin mi?"
+
+msgid "This is the system the last rollback replaced. Deleting it frees the space it holds; after that there is no going back to it from here — the only way is another snapshot."
+msgstr "Bu, son geri yüklemin değiştirdiği sistemdir. Silmek, tuttuğu alanı boşaltır; ondan sonra buradan ona geri dönüş yoktur — tek yolu başka bir anlık kopyadır."
+
+msgid "Delete it"
+msgstr "Sil"
+
+msgid "Snapshot list"
+msgstr "Anlık kopya listesi"
+
+msgid "Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included. The newest %(limit)s pairs are kept; snapper's own cleanup prunes them. Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem."
+msgstr "Debian'ın apt kancası her apt çalışmasından önce ve sonra bir çift kopya alır — gece yapılan unattended-upgrades ve <code>swirlgate upgrade</code> dahil. En yeni %(limit)s çift saklanır; snapper'ın kendi temizliği bunları budar. Bir çiftin yalnızca <em>pre</em>'i geri dönülecek bir yerdir — post, soruna yol açmış hâldir."
+
+msgid "Date"
+msgstr "Tarih"
+
+msgid "Description"
+msgstr "Açıklama"
+
+msgid "(important)"
+msgstr "(önemli)"
+
+msgid "Roll back to here…"
+msgstr "Buraya geri yükle…"
+
+msgid "No snapshots yet. They start with the next apt run."
+msgstr "Henüz anlık kopya yok. Bir sonraki apt çalışmasıyla başlarlar."
+
+msgid "The old roots"
+msgstr "Eski root dizinleri"
+
+msgid "Each rollback keeps the system it replaced, under its own name, until you delete it. It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href=\"/docs/guides/snapshots/\">Snapshots</a> in the documentation)."
+msgstr "Her geri yükleme, değiştirdiği sistemi, siz silene kadar kendi adı altında saklar. Geri yüktüğünüz anlık kopya yanlış çıkar ise dönüş yolu odur: sonrasına alınmış bir anlık kopyaya geri yükleyin ya da bir kurtarma sistemiyle üst düzeyi bağlayıp bu adı <code>@rootfs</code> altına taşıyın (belgelerde <a href=\"/docs/guides/snapshots/\">Anlık kopyalar</a>)."
+
+msgid "Alone it holds"
+msgstr "Yalnız tuttuğu alan"
+
+msgid "(quotas are off)"
+msgstr "(kontenjanlar kapalı)"
+
+msgid "Delete old root…"
+msgstr "Eski root'u sil…"
+
+msgid "Nothing left behind — the old root was already deleted."
+msgstr "Geriye bir şey kalmadı — eski root zaten silinmişti."
+
+msgid "Nothing left behind by a rollback."
+msgstr "Bir geri yükleme geride bir şey bırakmadı."
+
+msgid "From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>."
+msgstr "Kabuktan: <code>swirlgate snapshots</code> (aynı görünüm), <code>sudo swirlgate rollback N</code> ve <code>sudo swirlgate rollback --cancel</code>. Hazırlanmış bir geri yükleme, konsolun yeniden başlatmasıyla ya da <code>sudo systemctl reboot</code> ile tamamlanır."
+
+msgid "Power"
+msgstr "Güç"
+
+msgid "Shut down"
+msgstr "Kapat"
+
+msgid "Shut down…"
+msgstr "Kapat…"
+
+msgid "Shut down now"
+msgstr "Şimdi kapat"
+
+msgid "Shut this box down now?"
+msgstr "Kutu şimdi kapatılsın mı?"
+
+msgid "Its network goes down and stays down: everything behind it loses the internet, and the box only comes back when someone presses its power button."
+msgstr "Ağı kapanır ve kapalı kalır: arkasındaki her şey internetsiz kalır, kutu da ancak biri güç düğmesine bastığında geri gelir."
+
+msgid "Both ask on the Updates page before anything happens. A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button."
+msgstr "İkisi de bir şey yapmadan önce Güncellemeler sayfasında onay ister. Yeniden başlatma ağı yaklaşık bir dakika keser; kapatma ise biri kutunun güç düğmesine basana kadar kapalı tutar."
+
+msgid "A zone's Forward is the answer for everything from it that no forwarding or rule covers, to every other zone — including zones added later. Unlike OpenWrt, where it only covers traffic within the zone: accept here opens the zone to all of them. Leave it at reject and open the way with a forwarding."
+msgstr "Bir bölgenin Forward ayarı, ondan çıkıp hiçbir forwarding'in ya da kuralın kapsamadığı her trafiğin cevabıdır — sonradan eklenenler dahil bütün diğer bölgelere. OpenWrt'de yalnız bölge içindeki trafiği kapsar; burada accept, bölgeyi hepsine açar. reject'te bırakın, yolu bir forwarding ile açın."
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Disk writes"
+msgstr "Disk yazımı"
+
+msgid "%(rate)s/min"
+msgstr "%(rate)s/dk"
+
+msgid "%(total)s since boot"
+msgstr "açılıştan beri %(total)s"
+
+msgid "logs in RAM"
+msgstr "loglar RAM'de"
+
+msgid "logs on disk"
+msgstr "loglar diskte"
+
+msgid "Block countries · swirlgate"
+msgstr "Ülke engelleme · swirlgate"
+
+msgid "Blocked countries"
+msgstr "Engellenen ülkeler"
+
+msgid "Country"
+msgstr "Ülke"
+
+msgid "No countries are blocked."
+msgstr "Engellenen ülke yok."
+
+msgid "Applying"
+msgstr "Uygulanıyor"
+
+msgid "Applying…"
+msgstr "Uygulanıyor…"
+
+msgid "Suricata is loading its rules to check the new config."
+msgstr "Suricata yeni ayarı denetlemek için kurallarını yüklüyor."
+
+msgid "Suricata is rebuilding its rules, testing them and loading them. With ET Open this takes about a minute."
+msgstr "Suricata kurallarını yeniden kuruyor, deniyor ve yüklüyor. ET Open ile bu yaklaşık bir dakika sürer."
+
+msgid "Installing the new config."
+msgstr "Yeni ayar kuruluyor."
+
+msgid "Restarting %(unit)s."
+msgstr "%(unit)s yeniden başlatılıyor."
+
+msgid "Checking the new config."
+msgstr "Yeni ayar denetleniyor."
+
+msgid "Starting Suricata or Zeek can take half a minute. The countdown to confirm starts when this is done."
+msgstr "Suricata ya da Zeek'in başlaması yarım dakika sürebilir. Onay için geri sayım bu iş bitince başlar."
+
+msgid "Reloading the services."
+msgstr "Servisler yeniden yükleniyor."
+
+msgid "Inspection"
+msgstr "İnceleme"
+
+msgid "%(n)s alerts / 24 h"
+msgstr "%(n)s uyarı / 24 sa"
+
+msgid "%(high)s high · %(medium)s medium · %(low)s low"
+msgstr "%(high)s yüksek · %(medium)s orta · %(low)s düşük"
+
+msgid "latest %(at)s"
+msgstr "en son %(at)s"
+
+msgid "%(n)s rules"
+msgstr "%(n)s kural"
+
+msgid "%(pct)s%% of packets missed"
+msgstr "kaçırılan paket %%%(pct)s"
+
+msgid "no figures yet: they come every minute"
+msgstr "henüz veri yok: dakikada bir gelir"
+
+msgid "%(n)s connections / 1 h"
+msgstr "%(n)s bağlantı / 1 sa"
+
+msgid "%(n)s devices in 24 h"
+msgstr "24 saatte %(n)s cihaz"
+
+msgid "logs %(size)s"
+msgstr "loglar %(size)s"
+
+msgid "%(n)s banned"
+msgstr "%(n)s yasaklı"
+
+msgid "bans are not enforced: the bouncer is not running"
+msgstr "yasaklar uygulanmıyor: bouncer çalışmıyor"
+
+msgid "%(m)s by this box · %(k)s alerts / 24 h"
+msgstr "%(m)s bu kutudan · %(k)s uyarı / 24 sa"
+
+msgid "top: %(name)s (%(n)s)"
+msgstr "en sık: %(name)s (%(n)s)"
+
+msgid "%(n)s from the community, %(lists)s lists"
+msgstr "%(n)s topluluktan, %(lists)s liste"
+
+msgid "Block DoH"
+msgstr "DoH'u engelle"
+
+msgid "the big public encrypted-DNS servers are refused, so a device's own DNS-over-HTTPS falls back to swirlgate"
+msgstr "büyük genel şifreli DNS sunucuları reddedilir; cihazın kendi DNS-over-HTTPS'i swirlgate'e geri döner"
+
+msgid "Block DoH: a device with its own encrypted DNS (a browser's secure DNS, Android's private DNS) never asks swirlgate, so the blocklists do not apply to it. With this on, the big public DoH and DoT servers are refused — by name, by address and on port 853 — and the device falls back to swirlgate's DNS. A private DoH server is not on the list."
+msgstr "DoH'u engelle: kendi şifreli DNS'ini kullanan bir cihaz (tarayıcının güvenli DNS'i, Android'in özel DNS'i) swirlgate'e hiç sormaz, bu yüzden engelleme listeleri ona işlemez. Bu açıkken büyük genel DoH ve DoT sunucuları adla, adresle ve 853 portunda reddedilir; cihaz swirlgate'in DNS'ine geri döner. Kişisel bir DoH sunucusu listede yoktur."
+
+msgid "a device uses its own encrypted DNS: <a href=\"/firewall\">Block DoH</a>"
+msgstr "bir cihaz kendi şifreli DNS'ini kullanıyor: <a href=\"/firewall\">DoH'u engelle</a>"
+
+msgid "Alerts by rule, last 24 hours"
+msgstr "Kurallara göre uyarılar, son 24 saat"
+
+msgid "Most alerts on a home network come from a few rules that are not about attacks: Suricata's own protocol checks, and ET's INFO and HUNTING rules, which say what a device does (it uses Telegram, it checks its own address). Turn off the ones you have looked at and do not need; the change is staged like any other and the rules are rebuilt without them, with no restart. Turned-off rules can be turned back on below."
+msgstr "Ev ağındaki uyarıların çoğu saldırıyla ilgisi olmayan birkaç kuraldan gelir: Suricata'nın kendi protokol denetimleri ve ET'nin bir cihazın ne yaptığını söyleyen INFO ve HUNTING kuralları (Telegram kullanıyor, kendi adresini soruyor gibi). Baktığınız ve gerek duymadığınız kuralları kapatın; değişiklik diğerleri gibi hazırlanır ve kurallar yeniden başlatma olmadan onlarsız yeniden kurulur. Kapatılan kurallar aşağıdan geri açılabilir."
+
+
+
+msgid "Alerts"
+msgstr "Uyarı"
+
+msgid "Latest"
+msgstr "En son"
+
+msgid "No alerts in the last 24 hours."
+msgstr "Son 24 saatte uyarı yok."
+
+msgid "Turned-off rules"
+msgstr "Kapatılan kurallar"
+
+msgid "Only the alerts of rule %(sid)s."
+msgstr "Yalnız %(sid)s numaralı kuralın uyarıları."
+
+msgid "Show all alerts"
+msgstr "Tüm uyarıları göster"
+
+msgid "Suricata's own protocol check: on a home network usually noise"
+msgstr "Suricata'nın kendi protokol denetimi: ev ağında genelde gürültü"
+
+msgid "Information: not a threat by itself"
+msgstr "Bilgi: tek başına tehdit değil"
+
+msgid "Hunting: worth a look only if you did not expect it"
+msgstr "Avlama: yalnız beklemiyorsanız bakmaya değer"
+
+msgid "Policy: something a network's owner may or may not allow"
+msgstr "Politika: ağ sahibinin izin verip vermeyeceği bir şey"
+
+msgid "Scan: something probing for open services"
+msgstr "Tarama: açık servis arayan bir şey"
+
+msgid "Look at it: the rule is written for real attacks or malware"
+msgstr "Bakın: kural gerçek saldırılar ya da zararlı yazılım için yazılmış"
+
+msgid "pick a rule"
+msgstr "bir kural seçin"
+
+msgid "that rule is not turned off"
+msgstr "o kural kapalı değil"
+
+# notify.html, System → Notifications. "telegram", "webhook", the event classes (system, actions, brain),
+# the severities (info, warn, urgent), a channel name, a chat id, a URL and the secret file's path are the
+# box's own words and stay.
+msgid "Notifications"
+msgstr "Bildirimler"
+
+msgid "Notifications · swirlgate"
+msgstr "Bildirimler · swirlgate"
+
+msgid "These are the channels swirlgate tells its owner things through: a Telegram chat, or a webhook of your own. A message waits in a spool until a channel takes it, and the sender runs on its own, without an apply. A channel's secret — a Telegram bot token, or a webhook's optional bearer token — is not in the config: it is stored on this box, is never in a backup listing, and this page never shows it back. The channels themselves are staged; they start with the next apply."
+msgstr "Swirlgate, sahibine bir şey söylemek için bu kanalları kullanır: bir Telegram sohbeti ya da kendi webhook'unuz. Bir ileti, bir kanal alana kadar kuyrukta bekler; gönderici uygulama beklemeden kendi başına çalışır. Bir kanalın gizli anahtarı — Telegram bot belirteci ya da webhook'un isteğe bağlı taşıyıcı belirteci — yapılandırmada değildir: bu kutuda saklanır, hiçbir yedek listesinde yer almaz ve bu sayfa onu asla geri göstermez. Kanalların kendisi hazırlanır; sonraki uygulamayla başlarlar."
+
+msgid "The spool holds %(waiting)s message(s) now."
+msgstr "Kuyrukta şu an %(waiting)s ileti var."
+
+msgid "%(dropped)s message(s) were dropped because the spool was full."
+msgstr "Kuyruk dolu olduğu için %(dropped)s ileti atıldı."
+
+msgid "The root helper did not answer: the status below may be out of date."
+msgstr "Yetkili yardımcı yanıt vermedi: aşağıdaki durum eski olabilir."
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Wants"
+msgstr "İstediği"
+
+msgid "Counts"
+msgstr "Sayılar"
+
+msgid "Secret"
+msgstr "Gizli anahtar"
+
+msgid "not set"
+msgstr "tanımsız"
+
+msgid "sent %(sent)s · dropped %(dropped)s · suppressed %(suppressed)s"
+msgstr "gönderilen %(sent)s · atılan %(dropped)s · bastırılan %(suppressed)s"
+
+msgid "Send test"
+msgstr "Test gönder"
+
+msgid "Turned off: nothing is sent through it."
+msgstr "Kapalı: bundan hiçbir şey gönderilmez."
+
+msgid "chat id (telegram only)"
+msgstr "sohbet kimliği (yalnız telegram)"
+
+msgid "URL (webhook only)"
+msgstr "URL (yalnız webhook)"
+
+msgid "Lowest severity"
+msgstr "En düşük önem"
+
+msgid "secret"
+msgstr "gizli anahtar"
+
+msgid "Replace secret"
+msgstr "Anahtarı değiştir"
+
+msgid "Remove secret"
+msgstr "Anahtarı kaldır"
+
+msgid "Set secret"
+msgstr "Anahtarı tanımla"
+
+msgid "The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/%(name)s.secret</code>), never in the config, its history or a page, and never shown back. A channel that is only staged has nowhere to store it yet: apply it first."
+msgstr "Gizli anahtar hemen bu kutuda saklanır (yalnız root, <code>/etc/swirlgate/notify/%(name)s.secret</code>); yapılandırmaya, geçmişine ya da bir sayfaya asla girmez ve geri gösterilmez. Yalnız hazırlanmış bir kanalın henüz saklanacak yeri yoktur: önce uygulayın."
+
+msgid "No channels yet. Add one below."
+msgstr "Henüz kanal yok. Aşağıdan ekleyin."
+
+msgid "Add a channel"
+msgstr "Kanal ekle"
+
+msgid "Chat id (telegram only)"
+msgstr "Sohbet kimliği (yalnız telegram)"
+
+msgid "Messages can contain device names and addresses, and they are delivered by Telegram's servers."
+msgstr "İletiler cihaz adları ve adresler içerebilir ve Telegram'ın sunucuları üzerinden teslim edilir."
+
+msgid "Message classes:"
+msgstr "İleti sınıfları:"
+
+# actions.html, Firewall → Actions. Addresses, MACs, a person's reason and a device's name are printed as they are.
+msgid "Actions"
+msgstr "Eylemler"
+
+msgid "Actions · swirlgate"
+msgstr "Eylemler · swirlgate"
+
+msgid "A timed action blocks an address, or isolates a device (it keeps its DHCP lease and nothing else), for a while: 1 minute to 24 hours. It takes effect at once, with no apply and without touching the configuration; it survives an apply and a reboot until its time is up, and then it ends by itself. The box's own addresses and ports and the protected list are never touched. For something that should last, use a quarantine or a block feed."
+msgstr "Süreli bir eylem, bir adresi engeller ya da bir cihazı yalıtır (yalnız DHCP kirasını korur, başka hiçbir şeyi) ve bunu bir süre için yapar: 1 dakikadan 24 saate. Uygulama gerektirmeden ve yapılandırmaya dokunmadan hemen etkili olur; süresi bitene kadar bir uygulamadan ve yeniden başlatmadan sağ çıkar, sonra kendiliğinden biter. Kutunun kendi adresleri ve portları ile korunan liste asla etkilenmez. Kalıcı olması gereken bir şey için karantinayı ya da engelleme listesini kullanın."
+
+msgid "An isolation cuts what passes through this box: the internet, DNS and the console, other networks and VLANs, and the box's other bridged ports. Two devices on the same switch or access point behind one port of the box talk without it: that traffic is neither seen nor cut. To put the box between devices, use its own ports or separate networks and VLANs."
+msgstr "Yalıtım, bu kutudan geçeni keser: internet, DNS ve konsol, diğer ağlar ve VLAN'lar, kutunun köprülenmiş diğer portları. Kutunun tek bir portunun arkasındaki aynı switch'e ya da erişim noktasına bağlı iki cihaz kutuya uğramadan konuşur: o trafik ne görülür ne kesilir. Kutuyu cihazların arasına koymak için kutunun kendi portlarını ya da ayrı ağları ve VLAN'ları kullanın."
+
+msgid "The root helper did not answer: the tables below may be out of date."
+msgstr "Kök yardımcı yanıt vermedi: aşağıdaki tablolar güncel olmayabilir."
+
+msgid "Running"
+msgstr "Çalışıyor"
+
+msgid "Address or device"
+msgstr "Adres ya da cihaz"
+
+msgid "Time left"
+msgstr "Kalan süre"
+
+msgid "Reason"
+msgstr "Neden"
+
+msgid "Nothing is running."
+msgstr "Çalışan bir şey yok."
+
+msgid "Block address"
+msgstr "Adresi engelle"
+
+msgid "Isolate device"
+msgstr "Cihazı yalıt"
+
+msgid "%(h)s h %(m)s min"
+msgstr "%(h)s sa %(m)s dk"
+
+msgid "%(m)s min"
+msgstr "%(m)s dk"
+
+msgid "under a minute"
+msgstr "bir dakikadan az"
+
+msgid "chosen by the device itself"
+msgstr "cihazın kendi seçtiği ad"
+
+msgid "named by the device"
+msgstr "adı cihazdan"
+
+msgid "For"
+msgstr "Süre"
+
+msgid "%(n)s minutes"
+msgstr "%(n)s dakika"
+
+msgid "1 hour"
+msgstr "1 saat"
+
+msgid "24 hours"
+msgstr "24 saat"
+
+msgid "%(n)s hours"
+msgstr "%(n)s saat"
+
+msgid "An address or a prefix of at most /16 (IPv6: /32) to block; a MAC address to isolate. A target on the protected list is refused here; an administrator who needs one anyway uses <code>swirlgate action --force</code> on the box."
+msgstr "Engellemek için bir adres ya da en çok /16 uzunluğunda bir önek (IPv6: /32); yalıtmak için bir MAC adresi. Korunan listedeki bir hedef burada reddedilir; yine de gereken bir yönetici kutuda <code>swirlgate action --force</code> kullanır."
+
+msgid "Ended"
+msgstr "Bitti"
+
+msgid "Started by"
+msgstr "Başlatan"
+
+msgid "How it ended"
+msgstr "Nasıl bitti"
+
+msgid "released by %(who)s"
+msgstr "%(who)s bıraktı"
+
+msgid "expired"
+msgstr "süresi doldu"
+
+msgid "Nothing has ended yet."
+msgstr "Henüz biten bir şey yok."
+
+# the shortcuts on dhcp.html (a lease row) and suricata.html (an alert row)
+msgid "Isolate 30 min"
+msgstr "30 dk yalıt"
+
+msgid "Block 30 min"
+msgstr "30 dk engelle"
+
+# the protected list on actions.html and the Overview's line
+msgid "Protected"
+msgstr "Korunanlar"
+
+msgid "Addresses, prefixes and MAC addresses that a timed action never touches, whoever asks: a person here, the command line without <code>--force</code>, or anything automatic. One per line. This is configuration: it is staged until you apply it on the <a href=\"/changes\">Changes</a> page."
+msgstr "Süreli bir eylemin, kim isterse istesin, asla dokunmadığı adresler, önekler ve MAC adresleri: burada bir kişi, <code>--force</code> olmadan komut satırı ya da kendiliğinden çalışan her şey. Satır başına bir tane. Bu bir yapılandırmadır: <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "Protected targets"
+msgstr "Korunan hedefler"
+
+# the testers list on actions.html, beside the protected list
+msgid "Testers"
+msgstr "Test edenler"
+
+msgid "Hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them. Nothing else tells the brain that a test is authorised: a host's name is not enough. One per line; staged until you apply it on the <a href=\"/changes\">Changes</a> page."
+msgstr "Bu ağı test etmesine izin verdiğiniz makineler (bir tarayıcı, bir sızma testi makinesi): adresler, MAC adresleri ya da en fazla /24 (IPv6: /120) önekler. Beyin onların uyarılarını yine raporlar, ama onları hiçbir zaman engellemez ya da yalıtmaz. Bir testin izinli olduğunu beyne başka hiçbir şey söylemez: bir makinenin adı yetmez. Satır başına bir tane; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+# Turkish says the same thing either way, so the one plural form carries it.
+msgid "%(count)s timed action running"
+msgid_plural "%(count)s timed actions running"
+msgstr[0] "%(count)s süreli eylem çalışıyor"
+# brain.html, Add-ons → Brain, and the Overview's Brain card. "direct", "lan", the modes (management,
+# monitoring, defense), the network, zone and port names, addresses, the certificate's fingerprint,
+# "brain-link" and the TOML keys are the box's own words and stay.
+msgid "Brain"
+msgstr "Beyin"
+msgid "Brain · swirlgate"
+msgstr "Beyin · swirlgate"
+
+msgid "<strong>Pairing code</strong> — type it into the agent now. It is shown once, works once, and dies in 10 minutes or after 5 wrong tries:"
+msgstr "<strong>Eşleştirme kodu</strong> — şimdi ajana yazın. Bir kez gösterilir, bir kez çalışır; 10 dakika sonra ya da 5 yanlış denemeden sonra ölür:"
+
+msgid "Valid until %(until)s."
+msgstr "%(until)s zamanına kadar geçerli."
+
+msgid "A brain is paired: a second box whose agent reads this firewall through its own credential, from one address, and reports back. The firewall works the same without it."
+msgstr "Bir beyin eşleştirilmiş: ajanı bu güvenlik duvarını kendi kimlik bilgisiyle, tek bir adresten okuyan ve rapor veren ikinci bir kutu. Güvenlik duvarı onsuz da aynı çalışır."
+
+msgid "Paired, but the link is gone from the config: the brain's credential is refused until a [brain] section is applied again. You can unpair it."
+msgstr "Eşleştirilmiş, ama bağlantı yapılandırmadan kalkmış: bir [brain] bölümü yeniden uygulanana kadar beynin kimlik bilgisi reddedilir. Eşleştirmeyi kaldırabilirsiniz."
+
+msgid "Agent version"
+msgstr "Ajan sürümü"
+
+msgid "Paired"
+msgstr "Eşleştirildi"
+
+msgid "%(when)s by %(by)s"
+msgstr "%(when)s, %(by)s tarafından"
+
+msgid "Heartbeat"
+msgstr "Kalp atışı"
+
+msgid "alive"
+msgstr "canlı"
+
+msgid "silent"
+msgstr "sessiz"
+
+msgid "silent since %(since)s"
+msgstr "%(since)s zamanından beri sessiz"
+
+msgid "Mode"
+msgstr "Kip"
+
+msgid "Unpair"
+msgstr "Eşleştirmeyi kaldır"
+
+msgid "No brain is paired yet. The link below is in the running configuration; a person makes a pairing code here and types it into the agent on the brain box."
+msgstr "Henüz eşleştirilmiş bir beyin yok. Aşağıdaki bağlantı çalışan yapılandırmada; bir kişi burada eşleştirme kodu üretir ve beyin kutusundaki ajana yazar."
+
+msgid "The link"
+msgstr "Bağlantı"
+
+msgid "Direct: network <code>%(network)s</code>, a port of its own; the brain is <code>%(address)s</code>."
+msgstr "Doğrudan: <code>%(network)s</code> ağı, kendi portu var; beyin <code>%(address)s</code>."
+
+msgid "On the LAN: network <code>%(network)s</code>; the brain is <code>%(address)s</code>."
+msgstr "LAN üzerinde: <code>%(network)s</code> ağı; beyin <code>%(address)s</code>."
+
+msgid "The agent connects to:"
+msgstr "Ajanın bağlanacağı adres:"
+
+msgid "Console key (SHA-256 of its public key) — the agent shows this when it pairs; compare them:"
+msgstr "Konsol anahtarı (açık anahtarının SHA-256 değeri) — ajan eşleşirken bunu gösterir; ikisini karşılaştırın:"
+
+msgid "A pairing code is waiting (valid until %(until)s); it is not shown again. Make a new one to replace it."
+msgstr "Bekleyen bir eşleştirme kodu var (%(until)s zamanına kadar geçerli); yeniden gösterilmez. Değiştirmek için yenisini üretin."
+
+msgid "Pair a brain"
+msgstr "Beyin eşleştir"
+
+msgid "A brain link is staged but not applied yet. Review it under Changes and apply it; then this page offers the pairing code."
+msgstr "Bir beyin bağlantısı hazırlandı ama henüz uygulanmadı. Değişiklikler altında inceleyip uygulayın; bu sayfa ondan sonra eşleştirme kodunu sunar."
+
+msgid "A brain is a second box that runs swirlgate's agent. It reads this firewall through a credential of its own kind, made here by a person, bound to one address and revocable with one click, and it tells you what it sees. It is optional: nothing in the firewall needs it."
+msgstr "Beyin, swirlgate'in ajanını çalıştıran ikinci bir kutudur. Bu güvenlik duvarını kendine özgü bir kimlik bilgisiyle okur; bu bilgiyi burada bir kişi üretir, tek bir adrese bağlıdır ve tek tıkla iptal edilir. Gördüklerini size bildirir. İsteğe bağlıdır: güvenlik duvarında hiçbir şey ona muhtaç değildir."
+
+msgid "The recommended link is direct: a spare port (a USB network adapter is enough) wired to the brain, a network of two addresses that carries nothing else, and rules that let the brain reach the console and nothing more. The other choice is to put the brain on an inside network you already have, under that network's own rules."
+msgstr "Önerilen bağlantı doğrudandır: beyne kablolanmış boş bir port (bir USB ağ adaptörü yeter), başka hiçbir şey taşımayan iki adresli bir ağ ve beynin konsola erişmesine izin veren, fazlasına vermeyen kurallar. Diğer seçenek, beyni var olan bir iç ağa o ağın kendi kuralları altında koymaktır."
+
+msgid "Set up the link"
+msgstr "Bağlantıyı kur"
+
+msgid "This stages a network, a zone and a [brain] section together; they take effect with Changes → Apply."
+msgstr "Bir ağı, bir bölgeyi ve bir [brain] bölümünü birlikte hazırlar; Değişiklikler → Uygula ile geçerli olurlar."
+
+msgid "Direct link (recommended)"
+msgstr "Doğrudan bağlantı (önerilir)"
+
+msgid "This box's address on the link"
+msgstr "Bu kutunun bağlantıdaki adresi"
+
+msgid "The brain's address"
+msgstr "Beynin adresi"
+
+msgid "Stage the direct link"
+msgstr "Doğrudan bağlantıyı hazırla"
+
+msgid "No free port: every port of the config belongs to a network. Add the adapter under Ports first, or use the LAN link below."
+msgstr "Boş port yok: yapılandırmadaki her port bir ağa ait. Önce adaptörü Portlar altında ekleyin ya da aşağıdaki LAN bağlantısını kullanın."
+
+msgid "On the LAN"
+msgstr "LAN üzerinde"
+
+msgid "Stage the LAN link"
+msgstr "LAN bağlantısını hazırla"
+
+msgid "No inside network with a static address."
+msgstr "Statik adresli iç ağ yok."
+
+msgid "mode %(mode)s"
+msgstr "kip %(mode)s"
+
+msgid "no [brain] link in the running configuration: set it up and apply it first"
+msgstr "çalışan yapılandırmada [brain] bağlantısı yok: önce kurup uygulayın"
+
+msgid "a brain is already paired: unpair it first"
+msgstr "bir beyin zaten eşleştirilmiş: önce eşleştirmesini kaldırın"
+
+msgid "no brain is paired"
+msgstr "eşleştirilmiş beyin yok"
+
+msgid "a [brain] link is already in the staged configuration"
+msgstr "hazırlanan yapılandırmada zaten bir [brain] bağlantısı var"
+
+msgid "the brain's address must be an IPv4 address, e.g. 198.51.100.2"
+msgstr "beynin adresi bir IPv4 adresi olmalı, örn. 198.51.100.2"
+
+msgid "pick an inside network with a static address and no gateway"
+msgstr "statik adresli ve ağ geçidi olmayan bir iç ağ seçin"
+
+msgid "pick a link: direct or lan"
+msgstr "bir bağlantı seçin: direct ya da lan"
+
+msgid "pick a port that no network uses"
+msgstr "hiçbir ağın kullanmadığı bir port seçin"
+
+msgid "this box's address on the link must look like 198.18.0.1/30"
+msgstr "bu kutunun bağlantıdaki adresi 198.18.0.1/30 gibi olmalı"
+msgid "Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Suricata aşağıda seçtiğiniz ağların yönlendirilen trafiğinin yolunda durur: Engelle olarak işaretlenen kurallar o trafiği durdurur. Değişiklikler, onları <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler."
+
+msgid "IPS is on, but no rule is marked Drop: nothing is blocked yet."
+msgstr "IPS açık, ama Engelle olarak işaretlenmiş kural yok: henüz hiçbir şey engellenmiyor."
+
+msgid "The rules marked Drop only alert while the mode is IDS; they block once it is IPS."
+msgstr "Engelle olarak işaretlenen kurallar kip IDS iken yalnızca uyarı verir; kip IPS olunca engeller."
+
+msgid "IDS: watch a copy, alert only"
+msgstr "IDS: bir kopyayı izle, yalnızca uyar"
+
+msgid "Never in the way: if Suricata stops, you lose alerts, not the internet."
+msgstr "Trafiğin önüne hiç geçmez: Suricata durursa internet değil, yalnızca uyarılar gider."
+
+msgid "IPS: in the path, can block"
+msgstr "IPS: yolun üstünde, engelleyebilir"
+
+msgid "The forwarded traffic of the watched networks goes through Suricata, and the rules marked Drop below block it. If Suricata stops, traffic passes uninspected (fail-open). It costs more CPU than IDS."
+msgstr "İzlenen ağların yönlendirilen trafiği Suricata'dan geçer ve aşağıda Engelle olarak işaretlenen kurallar onu durdurur. Suricata durursa trafik denetlenmeden geçer (fail-open). IDS'ten daha çok CPU harcar."
+
+msgid "Start in IDS and leave it there for a week or two: look at the rules below, turn off the noisy ones and mark the few you want blocked with Drop. Switch to IPS once that list is short and you are sure of it."
+msgstr "IDS ile başlayın ve bir iki hafta öyle bırakın: aşağıdaki kurallara bakın, gürültülü olanları kapatın, engellenmesini istediğiniz birkaçını Engelle ile işaretleyin. O liste kısa olduğunda ve ondan emin olduğunuzda IPS'e geçin."
+
+msgid "Mode: IPS, in the path."
+msgstr "Kip: IPS, yolun üstünde."
+
+msgid "Mode: IDS, alert only."
+msgstr "Kip: IDS, yalnızca uyarı."
+
+msgid "drops"
+msgstr "engelliyor"
+
+msgid "drops in IPS"
+msgstr "IPS'te engeller"
+
+msgid "Drop"
+msgstr "Engelle"
+
+msgid "Rules marked Drop"
+msgstr "Engelle olarak işaretlenen kurallar"
+
+msgid "In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert. Back to alert only takes a rule off this list."
+msgstr "IPS kipinde bunlardan birine uyan paket düşürülür; IDS kipinde yalnızca uyarıdır. Yalnızca uyarıya döndür, kuralı bu listeden çıkarır."
+
+msgid "Back to alert only"
+msgstr "Yalnızca uyarıya döndür"
+
+msgid "blocked"
+msgstr "engellendi"
+
+msgid "pick ids or ips"
+msgstr "ids ya da ips seçin"
+
+msgid "that rule is turned off: turn it back on before it can drop"
+msgstr "o kural kapalı: engelleyebilmesi için önce geri açın"
+
+msgid "that rule drops: set it back to alert only before turning it off"
+msgstr "o kural engelliyor: kapatmadan önce yalnızca uyarıya döndürün"
+
+msgid "that rule does not drop"
+msgstr "o kural engellemiyor"
+
+msgid "IPS needs at least 4 GB of memory, and this box has less"
+msgstr "IPS en az 4 GB bellek ister, bu kutuda daha azı var"
+
+msgid "IPS needs at least 4 GB of memory, and this box has less: inline Suricata and its nightly rules update would not both fit."
+msgstr "IPS en az 4 GB bellek ister, bu kutuda daha azı var: yoldaki Suricata ile gecelik kural güncellemesi birlikte sığmaz."
+
+msgid "In IDS since today (%(date)s)."
+msgstr "Bugünden beri IDS'te (%(date)s)."
+
+msgid "In IDS for 1 day, since %(date)s."
+msgstr "1 gündür IDS'te, %(date)s tarihinden beri."
+
+msgid "In IDS for %(days)s days, since %(date)s."
+msgstr "%(days)s gündür IDS'te, %(date)s tarihinden beri."
+
+msgid "At least: the apply history does not go further back."
+msgstr "En az: uygulama geçmişi daha geriye gitmiyor."
+
+msgid "Give it a week or two before switching to IPS."
+msgstr "IPS'e geçmeden önce bir iki hafta bekleyin."
+
+# brain.html, the mode controls and the Permissions matrix. The group names (health, config, alerts,
+# devices, dns, traffic, notify, maintain, block, isolate) and the three modes are the box's own words and
+# stay.
+msgid "since %(since)s by %(by)s"
+msgstr "%(since)s zamanından beri, %(by)s"
+
+msgid "Defense falls back to monitoring at %(until)s unless the brain renews it."
+msgstr "Beyin yenilemezse savunma %(until)s zamanında izleme kipine döner."
+
+msgid "Actions in the last hour: %(used)s of %(limit)s"
+msgstr "Son bir saatteki eylemler: %(used)s / %(limit)s"
+
+msgid "An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are below."
+msgstr "Bir yönetici sınırsız olarak her kipi seçebilir. Kip, beynin hangi araçlara sahip olacağını belirler; her kipin izin grupları aşağıdadır."
+
+msgid "Permissions"
+msgstr "İzinler"
+
+msgid "A mode is the set of groups ticked for it. The firewall shows the brain only the tools of the groups ticked for its current mode and refuses any other call, whatever the brain was told to do. The brain always has its own few tools (heartbeat and the mode). Groups marked household data show what your devices and people do on the network: prefer a model on your own network for them."
+msgstr "Bir kip, kendisi için işaretlenen grupların kümesidir. Güvenlik duvarı beyne yalnız o anki kipin işaretli gruplarındaki araçları gösterir ve beyne ne söylenmiş olursa olsun başka her çağrıyı reddeder. Beynin kendi birkaç aracı (nabız ve kip) her zaman vardır. Ev verisi işaretli gruplar cihazlarınızın ve ailenizin ağda ne yaptığını gösterir: bunlar için kendi ağınızdaki bir modeli tercih edin."
+
+msgid "Shown with the proposed defaults. Set up the link first: the permissions are part of the [brain] section."
+msgstr "Önerilen varsayılanlarla gösteriliyor. Önce bağlantıyı kurun: izinler [brain] bölümünün parçasıdır."
+
+msgid "Group"
+msgstr "Grup"
+
+msgid "Lets the brain"
+msgstr "Beyne izin verir"
+
+msgid "household data"
+msgstr "ev verisi"
+
+msgid "read"
+msgstr "okuma"
+
+msgid "say"
+msgstr "bildirme"
+
+msgid "act"
+msgstr "eylem"
+
+msgid "see the box: status, doctor checks, IPv6"
+msgstr "kutuyu görmek: durum, doctor denetimleri, IPv6"
+
+msgid "read the running configuration and its history (it holds no secrets)"
+msgstr "çalışan yapılandırmayı ve geçmişini okumak (içinde sır yoktur)"
+
+msgid "read detections and the audit trail"
+msgstr "tespitleri ve denetim kaydını okumak"
+
+msgid "see who is on the network: DHCP leases and the names devices chose"
+msgstr "ağda kimin olduğunu görmek: DHCP kiraları ve cihazların seçtiği adlar"
+
+msgid "see which names the devices looked up"
+msgstr "cihazların hangi adları sorguladığını görmek"
+
+msgid "see counters of what flows through the box"
+msgstr "kutudan ne aktığının sayaçlarını görmek"
+
+msgid "send you a message through your notification channels"
+msgstr "bildirim kanallarınızdan size mesaj göndermek"
+
+msgid "refresh block lists, feeds and update lists"
+msgstr "engel listelerini, akışları ve güncelleme listelerini yenilemek"
+
+msgid "block an address for a limited time"
+msgstr "bir adresi sınırlı süre engellemek"
+
+msgid "cut a device off the network for a limited time"
+msgstr "bir cihazı sınırlı süre ağdan koparmak"
+
+msgid "The brain may enter up to"
+msgstr "Beyin en çok şu kipe girebilir:"
+
+msgid "Defense lasts"
+msgstr "Savunma süresi"
+
+msgid "minutes unless the brain renews it"
+msgstr "dakika, beyin yenilemezse"
+
+msgid "This stages the change like any other setting; it takes effect with Changes → Apply. Going down is always allowed to the brain; going up works only as far as set above."
+msgstr "Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer. Beyin her zaman aşağı inebilir; yukarı çıkma yalnızca yukarıda belirlenen kipe kadar çalışır."
+
+msgid "Stage the permissions"
+msgstr "İzinleri hazırla"
+
+msgid "set up the link first: the permissions are part of the [brain] section"
+msgstr "önce bağlantıyı kurun: izinler [brain] bölümünün parçasıdır"
+
+msgid "defense minutes: a whole number, 10-1440"
+msgstr "savunma dakikası: 10-1440 arası bir tam sayı"
+
+msgid "reason: 1-200 characters, say why"
+msgstr "neden: 1-200 karakter, nedenini yazın"
+
+msgid "mode: one of management, monitoring, defense"
+msgstr "kip: management, monitoring, defense'ten biri"
+
+# the brain's reports on Add-ons → Brain (model output, shown as plain text).
+msgid "Reports"
+msgstr "Raporlar"
+
+msgid "What the brain wrote down, newest first. A report is the model's text, and the model reads what devices on your network send: it is shown as plain text, never as a page, and nothing in it is a link or an instruction."
+msgstr "Beynin not ettikleri, en yenisi başta. Bir rapor modelin yazdığı metindir ve model ağınızdaki cihazların gönderdiklerini okur: düz metin olarak gösterilir, hiçbir zaman sayfa olarak değil; içindeki hiçbir şey bağlantı ya da talimat değildir."
+msgid "device names and addresses"
+msgstr "cihaz adları ve adresleri"
+
+msgid "the names your devices look up"
+msgstr "cihazlarınızın sorguladığı adlar"
+
+msgid "traffic totals"
+msgstr "trafik toplamları"
+
+msgid "the box's health and settings checks"
+msgstr "kutunun sağlığı ve ayar denetimleri"
+
+msgid "your firewall configuration"
+msgstr "güvenlik duvarı yapılandırmanız"
+
+msgid "detections and the audit trail"
+msgstr "tespitler ve denetim kaydı"
+
+msgid "This model is outside your network"
+msgstr "Bu model ağınızın dışında"
+
+msgid "<code>%(host)s</code> is not on your network. What the brain asks the model is sent to that provider, and what the model answers comes back from there too. In each mode the brain would be shown, and so the provider would receive:"
+msgstr "<code>%(host)s</code> ağınızda değil. Beynin modele sorduğu şey o sağlayıcıya gider, modelin cevabı da oradan gelir. Her kipte beyne gösterilecek, yani sağlayıcının alacağı şeyler:"
+
+msgid "No group that reads anything is granted in any mode: the model would be shown only what the brain itself asks for."
+msgstr "Hiçbir kipte bir şey okuyan bir grup verilmemiş: modele yalnızca beynin kendisinin sorduğu şey gösterilir."
+
+msgid "Device names, the names your devices look up and traffic totals say what the people in your home do. Prefer a model on your own network for them."
+msgstr "Cihaz adları, cihazlarınızın sorguladığı adlar ve trafik toplamları evinizdekilerin ne yaptığını anlatır. Bunlar için kendi ağınızdaki bir modeli tercih edin."
+
+msgid "On a shared network the firewall cannot limit where this brain connects."
+msgstr "Ortak bir ağda güvenlik duvarı bu beynin nereye bağlanacağını sınırlayamaz."
+
+msgid "I understand: allow this endpoint and stage it"
+msgstr "Anladım: bu uç noktaya izin ver ve hazırla"
+
+msgid "I understand: stage these permissions"
+msgstr "Anladım: bu izinleri hazırla"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "The brain thinks with a model you choose: one on the brain itself (the strongest choice: nothing leaves the brain), one on your own network, or a hosted one. The model is set here, not on the brain; the brain fetches it from this box. Anything the brain is shown goes to the model, so where it is matters."
+msgstr "Beyin, sizin seçtiğiniz bir modelle düşünür: beynin kendisindeki bir model (en güçlü seçim: hiçbir şey beyinden çıkmaz), kendi ağınızdaki bir model ya da barındırılan bir model. Model burada ayarlanır, beyinde değil; beyin onu bu kutudan alır. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede olduğu önemlidir."
+
+msgid "Set up the link first: the model is part of the [brain] section."
+msgstr "Önce bağlantıyı kurun: model [brain] bölümünün parçasıdır."
+
+msgid "%(n)s tokens of context"
+msgstr "%(n)s belirteç bağlam"
+
+msgid "Where it is"
+msgstr "Nerede"
+
+msgid "outside your network"
+msgstr "ağınızın dışında"
+
+msgid "on your network"
+msgstr "ağınızda"
+
+msgid "on the brain"
+msgstr "beynin üzerinde"
+
+msgid "What the brain sees stays on the brain."
+msgstr "Beynin gördüğü şey beynin üzerinde kalır."
+
+msgid "What the brain sees stays on your network."
+msgstr "Beynin gördüğü şey ağınızda kalır."
+
+msgid "What the brain sees goes to that provider."
+msgstr "Beynin gördüğü şey o sağlayıcıya gider."
+
+msgid "On a shared network the firewall cannot limit where this brain connects; it renders no rule for the model."
+msgstr "Ortak bir ağda güvenlik duvarı bu beynin nereye bağlanacağını sınırlayamaz; model için hiçbir kural yazmaz."
+
+msgid "The brain has no way out of its link at all."
+msgstr "Beynin kendi bağlantısından dışarı hiçbir çıkışı yok."
+
+msgid "The firewall lets the brain reach this endpoint and nothing else."
+msgstr "Güvenlik duvarı beynin yalnızca bu uç noktaya ulaşmasına izin verir, başka hiçbir yere değil."
+
+msgid "API key"
+msgstr "API anahtarı"
+
+msgid "not set (required for anthropic)"
+msgstr "ayarlanmamış (anthropic için gerekli)"
+
+msgid "not set (optional for openai)"
+msgstr "ayarlanmamış (openai için isteğe bağlı)"
+
+msgid "This is staged, not applied yet: review it under Changes and apply it."
+msgstr "Bu hazırlandı ama henüz uygulanmadı: Değişiklikler'de gözden geçirip uygulayın."
+
+msgid "No model is set: the brain works without one (it checks and reports; it does not explain)."
+msgstr "Model ayarlanmamış: beyin onsuz da çalışır (denetler ve bildirir; açıklama yapmaz)."
+
+msgid "Base URL"
+msgstr "Taban URL"
+
+msgid "Model name"
+msgstr "Model adı"
+
+msgid "Context tokens"
+msgstr "Bağlam belirteci"
+
+msgid "openai is any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata and the like); anthropic is the Anthropic API. Use the address of a model on your network, not its name: a name could lead anywhere, so a name is treated as outside your network. An endpoint outside your network asks you to confirm first."
+msgstr "openai, OpenAI uyumlu herhangi bir uç noktadır (Ollama, llama.cpp, vLLM, Strata ve benzerleri); anthropic, Anthropic API'sidir. Ağınızdaki bir model için adını değil adresini yazın: bir ad her yere çıkabilir, bu yüzden ad ağınızın dışında sayılır. Ağınızın dışındaki bir uç nokta önce onayınızı ister."
+
+msgid "Stage the model"
+msgstr "Modeli hazırla"
+
+msgid "Remove the model"
+msgstr "Modeli kaldır"
+
+msgid "Remove the key"
+msgstr "Anahtarı kaldır"
+
+msgid "The key stays on this box, in a file only the console can read. It is given to the paired brain over the encrypted channel and shown nowhere else, not here, not in a backup listing and not in the audit log."
+msgstr "Anahtar bu kutuda, yalnızca konsolun okuyabildiği bir dosyada durur. Eşleşmiş beyne şifreli kanaldan verilir; başka hiçbir yerde gösterilmez: ne burada, ne bir yedek listesinde, ne de denetim kaydında."
+
+msgid "Apply the model first: the key belongs to the model in the running configuration."
+msgstr "Önce modeli uygulayın: anahtar, çalışan yapılandırmadaki modele aittir."
+
+msgid "context tokens: a whole number, 4096-2000000"
+msgstr "bağlam belirteci: 4096-2000000 arası bir tam sayı"
+
+msgid "set up the link first: the model is part of the [brain] section"
+msgstr "önce bağlantıyı kurun: model [brain] bölümünün parçasıdır"
+
+msgid "no model is staged"
+msgstr "hazırlanmış bir model yok"
+
+msgid "apply the model first: the key belongs to the model in the running configuration"
+msgstr "önce modeli uygulayın: anahtar, çalışan yapılandırmadaki modele aittir"
+
+msgid "type the key"
+msgstr "anahtarı yazın"
+
+msgid "the key was removed from this box"
+msgstr "anahtar bu kutudan kaldırıldı"
+
+msgid "the key is stored on this box; it is shown nowhere"
+msgstr "anahtar bu kutuda saklandı; hiçbir yerde gösterilmez"
+
+# Status → Logs
+msgid "Logs"
+msgstr "Günlükler"
+
+msgid "Logs · swirlgate"
+msgstr "Günlükler · swirlgate"
+
+msgid "The box's journal, newest first — what to read after a power cut or a reboot without logging in over SSH. Choose the boot, how much detail and where the lines come from."
+msgstr "Kutunun günlüğü, en yeniler başta: elektrik kesintisinden ya da yeniden başlatmadan sonra SSH ile girmeden okumak için. Hangi açılışı, ne kadar ayrıntıyı ve satırların nereden geleceğini seçin."
+
+msgid "That selection is not one of the offered choices."
+msgstr "Bu seçim sunulan seçeneklerden biri değil."
+
+msgid "Boot"
+msgstr "Açılış"
+
+msgid "This boot"
+msgstr "Bu açılış"
+
+msgid "Previous boot"
+msgstr "Önceki açılış"
+
+msgid "Level"
+msgstr "Düzey"
+
+msgid "Warnings and worse"
+msgstr "Uyarılar ve daha ciddileri"
+
+msgid "Info and worse"
+msgstr "Bilgi ve daha ciddileri"
+
+msgid "Everything"
+msgstr "Hepsi"
+
+msgid "Swirlgate services"
+msgstr "Swirlgate servisleri"
+
+msgid "Uplink"
+msgstr "Yukarı bağlantı"
+
+msgid "Kernel"
+msgstr "Çekirdek"
+
+msgid "Show"
+msgstr "Göster"
+
+msgid "Download"
+msgstr "İndir"
+
+msgid "Uplink shows the PPPoE session's service (swirlgate-pppoe, including pppd's own lines). systemd-networkd's lines for the uplink are not included: networkd is one service for every link and its lines cannot be told apart by service. Choose Everything to see them."
+msgstr "Yukarı bağlantı, PPPoE oturumunun servisini (swirlgate-pppoe, pppd'nin kendi satırları dahil) gösterir. Yukarı bağlantıya ait systemd-networkd satırları dahil değildir: networkd her bağlantı için tek bir servistir ve satırları servise göre ayrılamaz. Onları görmek için Hepsi'ni seçin."
+
+msgid "The journal has no previous boot. That is expected when the logs live in RAM (<code>[system] logs = ram</code>, or auto on flash storage): they are lost at every reboot. With logs on disk, a previous boot appears from the second boot on."
+msgstr "Günlükte önceki bir açılış yok. Günlükler RAM'de tutuluyorsa (<code>[system] logs = ram</code> ya da flash depolamada auto) bu beklenen bir durumdur: her yeniden başlatmada kaybolurlar. Günlükler diskteyse önceki açılış ikinci açılıştan itibaren görünür."
+
+msgid "%(count)s entries, cut at %(limit)s"
+msgstr "%(count)s kayıt, %(limit)s'de kesildi"
+
+msgid "%(count)s entries"
+msgstr "%(count)s kayıt"
+
+msgid "Unit"
+msgstr "Birim"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "Message"
+msgstr "İleti"
+
+msgid "Nothing logged for this selection."
+msgstr "Bu seçim için kayıt yok."
+
+msgid "Messages can contain text that devices or peers chose (host names, for one), so they are shown as plain text. Lines that could carry a secret are blanked, and a message is cut at 2000 characters."
+msgstr "İletiler cihazların ya da eşlerin seçtiği metinler içerebilir (örneğin ana makine adları), bu yüzden düz metin olarak gösterilir. Bir sır taşıyabilecek satırlar silinir ve bir ileti 2000 karakterde kesilir."
+
+# certificate.html, System → Certificate. The mode names (self-signed, acme, file), a provider's name, a
+# host name, an issuer, a path and what certbot or the helper say are the box's own words and stay.
+msgid "Certificate · swirlgate"
+msgstr "Sertifika · swirlgate"
+
+msgid "The certificate the console presents on port 8443. By default it is a self-signed one made when swirlgate was installed, which browsers warn about. Here it can be a trusted one from Let's Encrypt, proved through your DNS provider (nothing is opened on the internet side), or a certificate and key of your own from any CA. The settings are staged until you apply them on the <a href=\"/changes\">Changes</a> page; the token and Renew now act at once on what is applied. The console keeps its own private key through every renewal and between the first two ways."
+msgstr "Konsolun 8443 numaralı bağlantı noktasında sunduğu sertifika. Varsayılan olarak swirlgate kurulurken üretilen, tarayıcıların uyardığı kendinden imzalı bir sertifikadır. Buradan Let's Encrypt'ten alınan güvenilir bir sertifika (DNS sağlayıcınız üzerinden doğrulanır; internet tarafında hiçbir şey açılmaz) ya da herhangi bir CA'dan kendi sertifikanız ve anahtarınız olabilir. Ayarlar, <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar hazırlanmış olarak bekler; belirteç ve Şimdi yenile, uygulanmış olana hemen etki eder. Konsol, her yenilemede ve ilk iki yol arasında kendi özel anahtarını korur."
+
+# only with the AI add-on installed
+msgid "The MCP endpoint is on the same port and uses it too, and because the key stays, a paired brain stays paired."
+msgstr "MCP uç noktası aynı bağlantı noktasındadır ve onu da kullanır; anahtar değişmediği için eşleşmiş bir beyin eşleşmiş kalır."
+
+msgid "The root helper did not answer: what is shown below may be out of date."
+msgstr "Yetkili yardımcı yanıt vermedi: aşağıda gösterilenler eski olabilir."
+
+msgid "In use now"
+msgstr "Şu an kullanılan"
+
+msgid "A certificate from Let's Encrypt"
+msgstr "Let's Encrypt'ten bir sertifika"
+
+msgid "staging: browsers do not trust it"
+msgstr "deneme ortamı: tarayıcılar buna güvenmez"
+
+msgid "A certificate file of your own"
+msgstr "Kendi sertifika dosyanız"
+
+msgid "The self-signed certificate made at install"
+msgstr "Kurulumda üretilen kendinden imzalı sertifika"
+
+msgid "Issued by"
+msgstr "Veren"
+
+msgid "Valid for"
+msgstr "Geçerli olduğu adlar"
+
+msgid "Valid until"
+msgstr "Geçerlilik sonu"
+
+msgid "%(days)s day(s) left"
+msgstr "%(days)s gün kaldı"
+
+msgid "The console's certificate could not be read."
+msgstr "Konsolun sertifikası okunamadı."
+
+msgid "Last attempt"
+msgstr "Son deneme"
+
+msgid "none yet"
+msgstr "henüz yok"
+
+msgid "A certificate was issued — %(when)s"
+msgstr "Bir sertifika alındı — %(when)s"
+
+msgid "The certificate was renewed — %(when)s"
+msgstr "Sertifika yenilendi — %(when)s"
+
+msgid "A renewed certificate was put in use — %(when)s"
+msgstr "Yenilenmiş bir sertifika kullanıma alındı — %(when)s"
+
+msgid "Checked, nothing was due — %(when)s"
+msgstr "Bakıldı, yenilenecek bir şey yoktu — %(when)s"
+
+msgid "Failed — %(when)s"
+msgstr "Başarısız oldu — %(when)s"
+
+msgid "The last good one: %(when)s"
+msgstr "Son başarılı olan: %(when)s"
+
+msgid "The console keeps serving the certificate it had."
+msgstr "Konsol elindeki sertifikayı sunmaya devam eder."
+
+msgid "DNS API token"
+msgstr "DNS API belirteci"
+
+msgid "set (for %(provider)s)"
+msgstr "tanımlı (%(provider)s için)"
+
+msgid "Missing packages"
+msgstr "Eksik paketler"
+
+msgid "Install them first:"
+msgstr "Önce bunları kurun:"
+
+msgid "The console's certificate comes from"
+msgstr "Konsolun sertifikası şuradan gelir"
+
+msgid "the self-signed one made at install"
+msgstr "kurulumda üretilen kendinden imzalı olan"
+
+msgid "Let's Encrypt (ACME, DNS challenge)"
+msgstr "Let's Encrypt (ACME, DNS doğrulaması)"
+
+msgid "a certificate file of my own"
+msgstr "kendi sertifika dosyam"
+
+msgid "Name of the console"
+msgstr "Konsolun adı"
+
+msgid "A fully qualified name that leads to this box: a certificate is issued for it. Required for Let's Encrypt; for a file of your own it is checked against what the certificate says. Add a DNS record for it on the DNS page, so devices on your network reach the box under it."
+msgstr "Bu kutuya çıkan tam nitelikli bir ad: sertifika bu ad için alınır. Let's Encrypt için zorunludur; kendi dosyanızda sertifikanın söylediğiyle karşılaştırılır. Ağınızdaki cihazların kutuya bu adla ulaşması için DNS sayfasında ona bir DNS kaydı ekleyin."
+
+msgid "Let's Encrypt"
+msgstr "Let's Encrypt"
+
+msgid "DNS provider"
+msgstr "DNS sağlayıcısı"
+
+msgid "Contact e-mail (optional)"
+msgstr "İletişim e-postası (isteğe bağlı)"
+
+msgid "Use Let's Encrypt's staging service (its certificates are not trusted by browsers; for trying the setup without rate limits)"
+msgstr "Let's Encrypt'in deneme hizmetini kullan (sertifikalarına tarayıcılar güvenmez; kurulumu sınır olmadan denemek içindir)"
+
+msgid "swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet. certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored."
+msgstr "swirlgate adın kendisine ait olduğunu, DNS sağlayıcınıza yayımlattığı bir kayıtla kanıtlar; bu yüzden konsol için internete açık bir bağlantı noktası gerekmez. certbot ve sağlayıcının eklentisi kurulu (apt install certbot python3-certbot-dns-cloudflare) ve aşağıdaki belirteç kayıtlı olmalıdır."
+
+msgid "A certificate file of my own"
+msgstr "Kendi sertifika dosyam"
+
+msgid "Certificate (PEM, with its chain)"
+msgstr "Sertifika (PEM, zinciriyle birlikte)"
+
+msgid "Private key (PEM)"
+msgstr "Özel anahtar (PEM)"
+
+msgid "Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up."
+msgstr "Herhangi bir CA olur, kurum içi olan da dâhil. Dosyalar uygularken denetlenir ve her gün yeniden okunur; böylece kendi yenilediğiniz sertifika devralınır."
+
+msgid "Token for %(provider)s"
+msgstr "%(provider)s belirteci"
+
+msgid "Replace token"
+msgstr "Belirteci değiştir"
+
+msgid "Set token"
+msgstr "Belirteci tanımla"
+
+msgid "Remove token"
+msgstr "Belirteci kaldır"
+
+msgid "The token needs permission to edit DNS records of the zone and nothing else. It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back."
+msgstr "Belirtecin yalnızca bölgenin DNS kayıtlarını düzenleme izni olmalı, başka bir yetkisi olmamalı. Hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/acme.secret); yapılandırmaya, geçmişine, bir denetim satırına ya da bir sayfaya asla girmez ve geri gösterilmez."
+
+msgid "Renew now"
+msgstr "Şimdi yenile"
+
+msgid "Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use. It also tries again after a failure. This takes up to a minute or two; it is done every day by itself."
+msgstr "Uygulanmış ayarlardaki sertifikayı yoksa alır, zamanı geldiyse yeniler ve kullanıma alır. Bir başarısızlıktan sonra yeniden de dener. Bir iki dakika sürebilir; zaten her gün kendiliğinden yapılır."
+
+# the sentences the Certificate page's routes put on it
+msgid "A certificate was issued and is in use; the console restarts in a few seconds to load it (you stay signed in)."
+msgstr "Bir sertifika alındı ve kullanımda; konsol onu yüklemek için birkaç saniye içinde yeniden başlar (oturumunuz açık kalır)."
+
+msgid "The certificate was renewed and is in use; the console restarts in a few seconds to load it (you stay signed in)."
+msgstr "Sertifika yenilendi ve kullanımda; konsol onu yüklemek için birkaç saniye içinde yeniden başlar (oturumunuz açık kalır)."
+
+msgid "A renewed certificate is now in use; the console restarts in a few seconds to load it (you stay signed in)."
+msgstr "Yenilenmiş bir sertifika artık kullanımda; konsol onu yüklemek için birkaç saniye içinde yeniden başlar (oturumunuz açık kalır)."
+
+msgid "Nothing was due: the certificate in use is current."
+msgstr "Yenilenecek bir şey yoktu: kullanımdaki sertifika güncel."
+
+msgid "The console uses its self-signed certificate: there is nothing to renew."
+msgstr "Konsol kendinden imzalı sertifikasını kullanıyor: yenilenecek bir şey yok."
+
+msgid "the token is stored on this box"
+msgstr "belirteç bu kutuda saklandı"
+
+msgid "the token is removed from this box"
+msgstr "belirteç bu kutudan kaldırıldı"
+
+msgid "type the token"
+msgstr "belirteci yazın"
+
+msgid "the root helper did not store the token"
+msgstr "kök yardımcı belirteci saklamadı"
+
+msgid "the root helper did not remove the token"
+msgstr "kök yardımcı belirteci kaldırmadı"
+
+msgid "the certificate could not be renewed"
+msgstr "sertifika yenilenemedi"
+
+msgid "choose how the console gets its certificate"
+msgstr "konsolun sertifikasını nasıl alacağını seçin"
+
+msgid "The key of this file is not the console's own, so a brain that was paired before must pair again."
+msgstr "Bu dosyanın anahtarı konsolun kendi anahtarı değil; bu yüzden daha önce eşleşmiş bir beyin yeniden eşleşmelidir."
+
+msgid "A paired brain pins the console's public key. Your key is a different one from the console's own, so a brain that is already paired has to pair again (swirlagent unpair, then pair). The other two ways keep the console's own key."
+msgstr "Eşleşmiş bir beyin konsolun açık anahtarını sabitler. Sizin anahtarınız konsolun kendisinden farklıdır; bu yüzden zaten eşleşmiş bir beynin yeniden eşleşmesi gerekir (swirlagent unpair, sonra pair). Diğer iki yol konsolun kendi anahtarını korur."
+
+# the brain online and offline: the state badge, the switch, the Schedule form, the Overview card.
+msgid "Online"
+msgstr "Çevrimiçi"
+
+msgid "Starting…"
+msgstr "Başlıyor…"
+
+msgid "Silent"
+msgstr "Sessiz"
+
+msgid "Offline"
+msgstr "Çevrimdışı"
+
+msgid "starting…"
+msgstr "başlıyor…"
+
+msgid "offline"
+msgstr "çevrimdışı"
+
+msgid "The firewall is working without the brain."
+msgstr "Güvenlik duvarı beyin olmadan çalışıyor."
+
+msgid "Its box is on: it still sends heartbeats."
+msgstr "Kutusu açık: kalp atışı göndermeyi sürdürüyor."
+
+msgid "Switched online; waiting for its first heartbeat."
+msgstr "Çevrimiçi yapıldı; ilk kalp atışı bekleniyor."
+
+msgid "Switch offline"
+msgstr "Çevrimdışı yap"
+
+msgid "Switch online"
+msgstr "Çevrimiçi yap"
+
+msgid "Offline, the firewall treats the brain as absent: no tools, no mode above management, no alarm when its box is off. Running timed actions keep their time. Online starts it fresh: its health check first."
+msgstr "Çevrimdışıyken güvenlik duvarı beyni yokmuş gibi sayar: araç yok, yönetim kipinin üstünde kip yok, kutusu kapalıyken alarm yok. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapmak onu baştan başlatır: önce sağlık denetimi."
+
+msgid "The mode can be set only while the brain is online."
+msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
+
+msgid "Schedule"
+msgstr "Zamanlama"
+
+msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; at the end a running defense is let finish first. A switch by hand holds until the next edge. With a MAC, the firewall sends the brain's box a Wake-on-LAN packet when it switches the brain online; it never powers the box off."
+msgstr "Günlük bir pencere, bu kutunun yerel saatiyle, başında beyni çevrimiçi, sonunda çevrimdışı yapar; sonda çalışan bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş bir sonraki sınıra kadar geçerli kalır. Bir MAC verilirse güvenlik duvarı beyni çevrimiçi yaparken beynin kutusuna bir Wake-on-LAN paketi gönderir; kutuyu asla kapatmaz."
+
+msgid "Next: online at %(at)s."
+msgstr "Sıradaki: %(at)s zamanında çevrimiçi."
+
+msgid "Next: offline at %(at)s."
+msgstr "Sıradaki: %(at)s zamanında çevrimdışı."
+
+msgid "No window: the brain is switched by hand only."
+msgstr "Pencere yok: beyin yalnızca elle açılıp kapatılır."
+
+msgid "Set up the link first: the schedule is part of the [brain] section."
+msgstr "Önce bağlantıyı kurun: zamanlama [brain] bölümünün parçasıdır."
+
+msgid "set up the link first: the schedule is part of the [brain] section"
+msgstr "önce bağlantıyı kurun: zamanlama [brain] bölümünün parçasıdır"
+
+msgid "Daily window"
+msgstr "Günlük pencere"
+
+msgid "Wake-on-LAN MAC"
+msgstr "Wake-on-LAN MAC adresi"
+
+msgid "Stage the schedule"
+msgstr "Zamanlamayı hazırla"
+
+msgid "Leave a field empty for no window or no packet. This stages the change like any other setting; it takes effect with Changes → Apply."
+msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
+
+msgid "pick online or offline"
+msgstr "çevrimiçi ya da çevrimdışı seçin"
+
+msgid "the brain is offline: switch it online first"
+msgstr "beyin çevrimdışı: önce çevrimiçi yapın"

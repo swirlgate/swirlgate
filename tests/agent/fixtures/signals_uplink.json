@@ -1,0 +1,2 @@
+{"uplinks": [{"network": "wan", "proto": "dhcp", "device": "wan0", "link_present": true, "link_up": true,
+              "carrier": true, "address_present": true, "default_route": true}]}

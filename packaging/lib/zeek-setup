@@ -1,0 +1,27 @@
+#!/bin/sh
+# swirlgate: wire the OBS Zeek packages to swirlgate's rendered config (run once by `addon-install zeek`).
+set -e
+Z=/opt/zeek
+install -d -m 755 /run/swirlgate/zeek
+for f in node.cfg networks.cfg; do
+    [ -e $Z/etc/$f ] && [ ! -L $Z/etc/$f ] && mv $Z/etc/$f $Z/etc/$f.dist
+    ln -sfn /run/swirlgate/zeek/$f $Z/etc/$f
+done
+S=$Z/share/zeek/site/local.zeek
+[ -e $S ] && [ ! -L $S ] && mv $S $S.dist
+ln -sfn /run/swirlgate/zeek/local.zeek $S
+# zeekctl.cfg: hourly rotation, two weeks of logs, no mail, metrics on loopback only.
+C=$Z/etc/zeekctl.cfg
+sed -i -E '/^(LogRotationInterval|LogExpireInterval|MailTo|SendMail|MailConnectionSummary|MetricsAddress)\s*=/d' $C
+cat >> $C <<CFG
+# swirlgate
+LogRotationInterval = 3600
+LogExpireInterval = 14 day
+MailTo =
+SendMail =
+MailConnectionSummary = 0
+MetricsAddress = 127.0.0.1
+CFG
+# zeekctl creates logs/current as a symlink on deploy; a plain directory left by the package breaks it.
+[ -d $Z/logs/current ] && [ ! -L $Z/logs/current ] && rmdir $Z/logs/current 2>/dev/null || true
+exit 0

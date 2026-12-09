@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Confirm{% endtrans %} · swirlgate{% endblock %}
+{% block head %}{% if st.state == "pending" %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block main %}
+{% if st.error %}<p class="error">{{ gettext(st.error) }}</p>{% endif %}
+{% if st.state == "pending" %}
+<h1>{% trans %}Keep this change?{% endtrans %}</h1>
+{% set left = st.deadline - now %}
+<p class="countdown">{{ left if left > 0 else 0 }} s</p>
+<p>{% trans %}You can still see this page, so the console is reachable. Confirm to keep the change; otherwise it is rolled back when the countdown ends.{% endtrans %}</p>
+{% if me.is_admin %}
+<div class="actions">
+<form method="post" action="/changes/confirm" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button>{% trans %}Confirm{% endtrans %}</button>
+</form>
+<form method="post" action="/changes/rollback" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">{% trans %}Roll back now{% endtrans %}</button>
+</form>
+</div>
+{% endif %}
+{% elif st.confirmed and (not st.rolled_back or st.confirmed > st.rolled_back) %}
+<h1>{% trans %}Applied{% endtrans %}</h1>
+<p class="ok">{% trans %}The change is kept and is now the running config.{% endtrans %}</p>
+{% elif st.rolled_back %}
+<h1>{% trans %}Rolled back{% endtrans %}</h1>
+<p>{% trans at=(st.rolled_back | ts) %}The previous config was put back {{ at }}. Your staged change is still there on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% else %}
+<h1>{% trans %}Nothing pending{% endtrans %}</h1>
+<p><a href="/changes">{% trans %}Back to Changes{% endtrans %}</a></p>
+{% endif %}
+{% endblock %}

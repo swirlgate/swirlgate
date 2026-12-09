@@ -1,0 +1,24 @@
+# Early boot: render /etc/swirlgate/swirlgate.toml into /run before udev's coldplug names the ports and before
+# networkd, nftables or dnsmasq read their config. A change that was never confirmed is not in /etc, so
+# a reboot during an apply boots the previous config.
+#
+# Ordering: after the root fs is writable (systemd-remount-fs), before systemd-udev-trigger (coldplug,
+# when .link files rename the NICs). NOT After=local-fs.target: local-fs waits for devices that udev's
+# coldplug announces, so "after local-fs, before udev-trigger" is a cycle — systemd breaks it by
+# dropping a job, /boot/efi then times out and the box lands in emergency mode. Consequence: /etc/swirlgate must
+# be on the root filesystem, and this unit must not touch /var/lib/swirlgate — the installer mounts it from its
+# own subvolume later. What needs it (the unconfirmed change's state) is swirlgate-boot-state.service, after the
+# mount.
+[Unit]
+Description=swirlgate: render the network config into /run
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=systemd-udev-trigger.service systemd-networkd.service swirlgate-firewall.service swirlgate-dnsmasq.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/swirlgate-priv boot
+
+[Install]
+WantedBy=sysinit.target

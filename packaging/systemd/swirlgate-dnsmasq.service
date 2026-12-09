@@ -1,0 +1,21 @@
+# Our own dnsmasq instance (dnsmasq-base, not the dnsmasq package and its /etc/dnsmasq.d).
+[Unit]
+Description=swirlgate: DNS forwarder and DHCP server
+After=network.target swirlgate-render.service swirlgate-uplink-dns.path
+Wants=swirlgate-uplink-dns.path
+ConditionPathExists=/run/swirlgate/dnsmasq.conf
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/install -d -m 755 /var/lib/swirlgate/dns-block.d
+# The uplink's servers file exists before dnsmasq reads it (resolv-file= with no [dns] upstream)
+ExecStartPre=-/usr/bin/python3 -m swirlgate.uplink_dns
+ExecStartPre=/usr/sbin/dnsmasq --test --conf-file=/run/swirlgate/dnsmasq.conf
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/run/swirlgate/dnsmasq.conf --user=dnsmasq --pid-file
+Restart=on-failure
+# The [[dns.policy]] instances are template units nobody enables; at boot (no reloads then) the
+# main instance brings up every one that has a rendered config
+ExecStartPost=/bin/sh -c 'for f in /run/swirlgate/dnsmasq-policy-*.conf; do [ -f "$$f" ] || continue; n=$$(echo "$$f" | sed "s|.*/dnsmasq-policy-||; s|[.]conf$$||"); systemctl --no-block start "swirlgate-dnsmasq-policy@$$n.service"; done'
+
+[Install]
+WantedBy=multi-user.target

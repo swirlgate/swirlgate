@@ -1,0 +1,5 @@
+# Suricata, inline (NFQUEUE, fail-open), ET Open, watching the inference segment.
+[suricata]
+enabled = true
+mode = "ips"
+networks = ["inference"]

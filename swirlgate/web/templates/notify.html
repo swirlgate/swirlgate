@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{# Stays English: the kinds (telegram, webhook), event classes (system, actions, brain), severities (info, warn,
+   urgent), channel names, chat ids, URLs and the paths and commands the page quotes. #}
+{% block title %}{% trans %}Notifications · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Notifications{% endtrans %}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ notice }}</p>{% endif %}
+<p class="muted">{% trans %}These are the channels swirlgate tells its owner things through: a Telegram chat, or a webhook of your own. A message waits in a spool until a channel takes it, and the sender runs on its own, without an apply. A channel's secret — a Telegram bot token, or a webhook's optional bearer token — is not in the config: it is stored on this box, is never in a backup listing, and this page never shows it back. The channels themselves are staged; they start with the next apply.{% endtrans %}</p>
+{% if state %}
+<p>{% trans waiting=state.spool %}The spool holds {{ waiting }} message(s) now.{% endtrans %}
+{% if state.spool_dropped %}{% trans dropped=state.spool_dropped %}{{ dropped }} message(s) were dropped because the spool was full.{% endtrans %}{% endif %}</p>
+{% else %}
+<p class="error">{% trans %}The root helper did not answer: the status below may be out of date.{% endtrans %}</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Channel{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th><th>{% trans %}Wants{% endtrans %}</th><th>{% trans %}Last success{% endtrans %}</th><th>{% trans %}Last error{% endtrans %}</th><th>{% trans %}Counts{% endtrans %}</th><th>{% trans %}Secret{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for ch in channels %}{% set c = ch.c %}{% set st = ch.st %}
+  <tr>
+    <td>{{ c.name }}<br><span class="muted"><code>{{ c.chat or c.url }}</code></span></td>
+    <td>{{ c.kind }}</td>
+    <td>{{ c.min_severity }}+<br><span class="muted">{{ c.events | join(", ") }}</span></td>
+    <td>{{ st.ok | ts }}</td>
+    <td>{% if st.err %}<span class="error">{{ st.err }}</span><br><span class="muted">{{ st.err_at | ts }}</span>{% else %}—{% endif %}</td>
+    <td>{% trans sent=st.sent or 0, dropped=st.dropped or 0, suppressed=st.suppressed or 0 %}sent {{ sent }} · dropped {{ dropped }} · suppressed {{ suppressed }}{% endtrans %}</td>
+    <td>{% if st.secret %}{% trans %}set{% endtrans %}{% else %}<span class="muted">{% trans %}not set{% endtrans %}</span>{% endif %}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/notifications/{{ c.name }}/test" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small">{% trans %}Send test{% endtrans %}</button></form>
+      <form method="post" action="/notifications/{{ c.name }}/delete" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Delete{% endtrans %}</button></form>
+    </td>
+    {% endif %}
+  </tr>
+  {% if not c.enabled %}<tr><td colspan="8" class="muted">{% trans %}Turned off: nothing is sent through it.{% endtrans %}</td></tr>{% endif %}
+  {% if me.is_admin %}
+  <tr class="edit">
+    <td colspan="8">
+      <form method="post" action="/notifications/{{ c.name }}/edit" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="kind" title="{% trans %}Kind{% endtrans %}">
+          <option value="telegram"{% if c.kind == "telegram" %} selected{% endif %}>telegram</option>
+          <option value="webhook"{% if c.kind == "webhook" %} selected{% endif %}>webhook</option>
+        </select>
+        <input name="chat" value="{{ c.chat or "" }}" placeholder="-100200300" size="13" title="{% trans %}chat id (telegram only){% endtrans %}">
+        <input name="url" value="{{ c.url or "" }}" placeholder="https://example.net/hook" title="{% trans %}URL (webhook only){% endtrans %}">
+        <select name="min_severity" title="{% trans %}Lowest severity{% endtrans %}">
+          {% for s in severities %}<option value="{{ s }}"{% if s == c.min_severity %} selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+        <label class="check"><input type="checkbox" name="enabled" value="on"{% if c.enabled %} checked{% endif %}> {% trans %}on{% endtrans %}</label>
+        <span class="row">{% for e in events %}<label class="check"><input type="checkbox" name="events" value="{{ e }}"{% if e in c.events %} checked{% endif %}> {{ e }}</label>{% endfor %}
+        <button class="small">{% trans %}Save{% endtrans %}</button></span>
+      </form>
+      <form method="post" action="/notifications/{{ c.name }}/secret" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="password" name="secret" autocomplete="off" placeholder="{% trans %}secret{% endtrans %}" required>
+        <button class="small">{% if st.secret %}{% trans %}Replace secret{% endtrans %}{% else %}{% trans %}Set secret{% endtrans %}{% endif %}</button>
+      </form>
+      {% if st.secret %}<form method="post" action="/notifications/{{ c.name }}/secret/remove" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small">{% trans %}Remove secret{% endtrans %}</button>
+      </form>{% endif %}
+      <p class="help">{% trans name=c.name %}The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/{{ name }}.secret</code>), never in the config, its history or a page, and never shown back. A channel that is only staged has nowhere to store it yet: apply it first.{% endtrans %}</p>
+    </td>
+  </tr>
+  {% endif %}
+  {% else %}<tr><td colspan="8" class="muted">{% trans %}No channels yet. Add one below.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Add a channel{% endtrans %}</summary>
+<form method="post" action="/notifications/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[a-z0-9-]{1,32}" placeholder="phone"></label>
+  <label>{% trans %}Kind{% endtrans %} <select name="kind"><option value="telegram">telegram</option><option value="webhook">webhook</option></select></label>
+  <label>{% trans %}Chat id (telegram only){% endtrans %} <input name="chat" placeholder="-100200300"></label>
+  <label>{% trans %}URL (webhook only){% endtrans %} <input name="url" placeholder="https://example.net/hook"></label>
+  <label>{% trans %}Lowest severity{% endtrans %} <select name="min_severity">{% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>
+  <p class="help">{% trans %}Messages can contain device names and addresses, and they are delivered by Telegram's servers.{% endtrans %}</p>
+  <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
+  <p>{% trans %}Message classes:{% endtrans %}
+    <span class="row">{% for e in events %}<label class="check"><input type="checkbox" name="events" value="{{ e }}"{% if loop.first %} checked{% endif %}> {{ e }}</label>{% endfor %}</span></p>
+  <label class="check"><input type="checkbox" name="enabled" value="on" checked> {% trans %}on{% endtrans %}</label>
+  <button>{% trans %}Add{% endtrans %}</button>
+</form>
+</details>
+{% endif %}
+{% endblock %}

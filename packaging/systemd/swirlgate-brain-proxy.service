@@ -1,0 +1,63 @@
+# A direct-link brain's update proxy. swirlgate/modules/brain_proxy.py renders
+# /run/swirlgate/brain-proxy.conf only for [brain] link = "direct" with updates = true; it lets the brain's
+# address reach the [brain] update_hosts names (GET/HEAD on 80) and the
+# update_https_hosts names (CONNECT to 443; none by default) and nothing else, listening
+# on the link's own address only. squid is not a dependency of swirlgate: `swirlgate brain proxy-install`
+# installs Debian's package with its own squid.service masked first, so it never runs with /etc/squid.
+# Enabled by postinst and inert by the two conditions below. Conflicts= keeps Debian's instance down
+# should it ever be unmasked. No cache, no pid file, logs to the journal: nothing to write but sockets.
+# The sandbox below is what confines squid: Debian's AppArmor profile for it ships disabled and names
+# /usr/sbin/squid, while the program is squid-gnutls behind the alternatives link (measured unconfined).
+[Unit]
+Description=swirlgate: update proxy for a direct-link brain (apt only)
+Documentation=man:squid(8)
+After=swirlgate-render.service swirlgate-firewall.service systemd-networkd.service network-online.target nss-lookup.target squid.service
+Wants=network-online.target
+Conflicts=squid.service
+ConditionPathExists=/run/swirlgate/brain-proxy.conf
+ConditionPathExists=/usr/sbin/squid
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=proxy
+Group=proxy
+# Debian's own unit gives squid /run/squid (its kids' IPC); ours too, owned by proxy. The parse first: a file
+# squid refuses never starts half a proxy.
+RuntimeDirectory=squid
+RuntimeDirectoryMode=0755
+# -d 0: only squid's errors reach the journal. At -d 1 (and in a bare -k parse) every start
+# echoes the whole config and "HTTP requires the use of Via" three times (from `via off`, kept on purpose: a Via
+# header would tell every mirror a squid named swirlgate-brain-proxy fetches for this box). A refused file still
+# says why at -d 0 (checked with squid 6.13: "unrecognized", "Bungled"). The access log goes to syslog regardless.
+ExecStartPre=/usr/sbin/squid -d 0 -k parse -f /run/swirlgate/brain-proxy.conf
+ExecStart=/usr/sbin/squid --foreground -d 0 -f /run/swirlgate/brain-proxy.conf
+# An apply that changes the file reloads (squid's reconfigure: its master passes SIGHUP to the
+# worker, which closes and reopens its listening port, so a changed http_port is taken, and clears its DNS cache;
+# open client connections are not cut). The parse first: a file squid would refuse never reaches a running proxy
+# (a reconfigure that fails to parse kills squid).
+ExecReload=/usr/sbin/squid -d 0 -k parse -f /run/swirlgate/brain-proxy.conf
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+# the link's address is absent while the brain's cable is out: squid cannot bind it and exits; try again
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# No AF_INET6: squid then turns IPv6 off itself (6.13 ip/tools.cc), so no AAAA answer is used and every
+# destination is IPv4, where the inside refusal is complete (a delegated IPv6 prefix could never be listed)
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

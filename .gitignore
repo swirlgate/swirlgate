@@ -1,0 +1,17 @@
+.venv/
+.dev/
+.dev-shots/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+# The console's compiled catalogs (tools/msgfmt.py's output) — built by packaging/build-deb.sh
+# and by the tests, never committed. The .po next to them is the file in the repo.
+*.mo
+# make docs: the built site, its venv and Zensical's build cache
+site/
+.venv-docs/
+.cache/
+tools/sizing/rig.toml
+# tools/build-website.sh: swirlgate.org (landing page + docs)
+public/

@@ -1,0 +1,19 @@
+{ "nftables": [
+  { "metainfo": { "version": "1.1.6", "release_name": "Commodore Bullmoose", "json_schema_version": 1 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_home_in", "handle": 7,
+                 "packets": 1204, "bytes": 1542213376 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_home_out", "handle": 8,
+                 "packets": 903, "bytes": 51214902 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_iot_in", "handle": 9,
+                 "packets": 12, "bytes": 940 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_iot_out", "handle": 10,
+                 "packets": 41, "bytes": 6120 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_wan_in", "handle": 11,
+                 "packets": 4821, "bytes": 2048576000 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_wan_out", "handle": 12,
+                 "packets": 3310, "bytes": 128849018 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_srv_in", "handle": 13,
+                 "packets": 0, "bytes": 0 }},
+  { "counter": { "family": "inet", "table": "swirlgate", "name": "net_srv_out", "handle": 14,
+                 "packets": 0, "bytes": 0 }}
+]}

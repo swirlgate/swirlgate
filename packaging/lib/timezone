@@ -1,0 +1,20 @@
+#!/bin/sh
+# Make /etc/swirlgate/timezone (rendered by swirlgate from [system] timezone) the box's zone:
+# timedatectl points /etc/localtime at the zone and systemd re-reads the clock. Debian 13's
+# timedatectl no longer writes /etc/timezone (tzdata only rewrites one that exists): a box upgraded
+# from Debian 12 may keep a stale one, so this keeps an existing one in step. Run by
+# apply when the marker changed; apply loads the firewall table again right after, because nft
+# turns `meta hour` into UTC when the table is loaded.
+set -eu
+ROOT=${SWIRLGATE_ROOT:-}
+zone=$(tr -d ' \t\r\n' < "$ROOT/etc/swirlgate/timezone")
+# The name came from a config config.validate checked against /usr/share/zoneinfo; refuse anything
+# else rather than hand it to a command (the shape also rules out a path escape).
+case "$zone" in ''|*[!A-Za-z0-9/_+-]*) echo "timezone: refusing '$zone'" >&2; exit 1 ;; esac
+if [ -z "$ROOT" ]; then
+    timedatectl set-timezone "$zone"
+    if [ -f /etc/timezone ]; then echo "$zone" > /etc/timezone; fi
+    # The root is mounted with commit=120; a power cut soon after could leave the old zone on disk
+    # while the marker survived. Make the change durable now (the filesystem holding /etc/localtime).
+    sync -f /etc/localtime 2>/dev/null || sync
+fi

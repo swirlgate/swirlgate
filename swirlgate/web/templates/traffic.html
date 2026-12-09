@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{# MACs, device names and byte figures stay. #}
+{% block title %}{% trans %}Traffic · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Traffic{% endtrans %}</h1>
+<p class="muted">{% trans %}What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one. They are the firewall's own counters, not a sample: every packet that was forwarded is in them.{% endtrans %}</p>
+{% if counters_error %}<p class="error">{{ gettext(counters_error) }}</p>{% endif %}
+
+<h2>{% trans %}Per network{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Into the network{% endtrans %}</th><th>{% trans %}Out of it{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for n in networks %}
+  <tr><td>{{ n.name }}</td><td><code>{{ n.device }}</code></td>
+    <td>{{ n["in"] | bytes }}</td><td>{{ n.out | bytes }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}No networks.{% endtrans %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}“Into the network” is what its devices downloaded, “out of it” what they sent. The uplink's own figures count the traffic of every network behind it, so they are not added to the others: the totals would be counted twice.{% endtrans %}</p>
+
+<h2>{% trans %}Per device{% endtrans %}</h2>
+<p class="muted">{% trans %}Uploads only, keyed by the MAC in the packet's source address. A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Sent{% endtrans %}</th><th>{% trans %}Packets{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for d in devices %}
+  <tr><td><code>{{ d.mac }}</code></td><td>{{ d.name or "—" }}</td>
+    <td>{{ d.bytes | bytes }}</td><td>{{ d.packets }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{% if counters_error %}{% trans %}Nothing counted yet.{% endtrans %}{% else %}{% trans %}Nothing counted yet — no traffic has been forwarded since the last apply.{% endtrans %}{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}Names come from the DHCP leases and the static hosts on the <a href="/dhcp">DHCP page</a>; a device that took its address itself has no name to show.{% endtrans %}</p>
+{% endblock %}

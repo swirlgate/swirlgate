@@ -1,0 +1,358 @@
+# What each key of swirlgate.toml means, for docs/reference/configuration.md (tools/gen_docs.py).
+# The key names, types and defaults come from the code; only the words are here. `_` is the section's
+# own description. An add-on key (no dataclass to read) is a table: {text, type, default}.
+# tests/test_docs_reference.py fails when a key is missing here or a key here no longer exists.
+
+[_page]
+intro = """Everything swirlgate does comes from one file, `/etc/swirlgate/swirlgate.toml`. The console
+edits it; `swirlgate validate` checks it; `swirlgate apply` makes it real, with a confirm window. This page
+lists every section and key the file accepts. Names (of ports, networks, zones) are lower case letters,
+digits and `_`, starting with a letter, at most 10 characters, unless a key says otherwise. A key with
+the default **required** must be there; **—** means unset."""
+
+[system]
+_ = "The box itself. Every key is optional: unset, swirlgate leaves that part of the OS as it is."
+hostname = "The OS host name, also the name the console shows. Lower case letters, digits and `-`, at most 63."
+timezone = "The box's clock, a zone name such as `Europe/Berlin`: time rules and every log line use it, and the console's and the MCP tools' local times follow an apply at once (no restart)."
+keymap = "The keyboard of the box's own screen, such as `us`, `de` or `tr:f`."
+logs = """Where the logs live: `auto` (the default) keeps them in RAM when the root disk is flash (SD card,
+eMMC, USB stick) and on disk otherwise; `disk` or `ram` pins it. On disk the journal is flushed every
+15 minutes and capped; in RAM it is lost at a reboot. Add-on logs (Suricata, Zeek) are capped by the
+box's RAM either way."""
+
+[port]
+_ = """A physical network port, found by its NIC's MAC address, so the name stays with the socket
+whatever order the kernel finds the NICs in. `swirlgate ports` lists the NICs a box has."""
+name = "What the rest of the config calls the port (`lan1`, `wan`)."
+mac = "The NIC's own permanent MAC address, lower case: how swirlgate finds the port. Never a multicast MAC."
+clone_mac = """The MAC the port uses on the wire instead of its own, for a provider that only answers the
+router it knows: copy the old router's WAN MAC here. Unicast, not all zeros, not another port's MAC."""
+
+[vlan]
+_ = """A tagged 802.1Q VLAN on a port: a virtual port that a network uses like any other. The parent port is
+a trunk; it may carry an untagged network as well, but it cannot also be in a bridge."""
+name = "The VLAN's port name, used in a network's `ports`."
+port = "The physical port the VLAN is tagged on."
+id = "The VLAN id, 1 to 4094."
+
+[network]
+_ = """A layer-3 network on one or more ports. One port: the address is on the port. Several ports: they
+are bridged (`br-<name>`) and the address is on the bridge."""
+name = "The network's name."
+ports = "The ports (or VLAN ports) in it. More than one makes a bridge."
+zone = "The firewall zone the network belongs to."
+proto = "How it gets its IPv4 address: `static`, `dhcp`, `pppoe` or `none` (layer 2 only)."
+address = "The box's address and prefix on this network, such as `192.168.10.1/24` (`static`)."
+gateway = "The IPv4 default route's next hop (`static` uplink only)."
+username = """The PPPoE login (`pppoe`). The password is not in the config: `sudo swirlgate pppoe-password`
+stores it."""
+mtu = "The PPP MTU (`pppoe`); unset is 1492."
+ipv6 = "IPv6 on this network: `off`, `dhcpv6` (uplink, with prefix delegation), `static` or `delegated` (a /64 of the uplink's prefix)."
+address6 = "The box's IPv6 address and prefix (`ipv6 = \"static\"`)."
+gateway6 = "The IPv6 default route's next hop (`static` uplink only)."
+pd_length = "The size of the prefix to ask the provider for (`dhcpv6`); unset is 56."
+subnet_id = "Which /64 of the delegated prefix this network takes (`delegated`); unset lets the box pick."
+antispoof = """Drop packets whose source address would not be routed back out of this network (strict reverse
+path, both families). `false` only for asymmetric routing you know about."""
+
+[route]
+_ = "A static IPv4 route."
+target = "The destination prefix, such as `10.20.0.0/16`."
+via = "The next hop: an address on one of the box's networks."
+
+[dhcp]
+_ = """DHCP for one `static` network, keyed by the network's name: `[dhcp.home]`. Without a section the
+network hands out no addresses."""
+start = "The first address handed out, as an offset from the network address (`100` is `.100` in a /24)."
+limit = "How many addresses the pool has."
+lease = "How long a lease lasts: minutes, hours or days (`45m`, `12h`, `7d`) or `infinite`."
+
+[host]
+_ = "A device that always gets the same address from DHCP, and a name in DNS."
+name = "The device's DNS name."
+mac = "The device's MAC address: a device's own (not multicast or broadcast, not all zeros)."
+ip = "The address it always gets: inside a DHCP network, outside nothing else."
+
+[zone]
+_ = """A firewall zone: a set of networks (and VPN interfaces) that share a policy. Policies are `accept`,
+`reject` (answer with a refusal) or `drop` (say nothing)."""
+name = "The zone's name, used by networks, forwardings and rules."
+input = "What happens to traffic from the zone to the box itself, unless a rule says otherwise."
+output = "What happens to traffic from the box into the zone."
+forward = "What happens to traffic from the zone to other zones that no forwarding or rule allows — every other zone, including ones added later. Unlike OpenWrt, where it only covers traffic within the zone: `accept` here opens the zone to all of them."
+masquerade = "Rewrite the source address of traffic leaving through this zone to the box's own (NAT). On for the uplink's zone."
+force_dns = """Plain DNS (port 53) from this zone goes to the box's own resolver whatever address the device
+asked, and DNS over TLS (853) out of the zone is rejected."""
+block_doh = """The big public DNS-over-HTTPS and DNS-over-TLS resolvers are refused for this zone: their names
+answer NXDOMAIN, and 443 and 853 to their addresses is rejected, so a device's own encrypted DNS falls
+back to the box's."""
+
+[forwarding]
+_ = "Allows connections from one zone to another (and their replies). Without one, nothing crosses."
+src = "The zone the connections start in."
+dest = "The zone they may go to."
+
+[rule]
+_ = "An exception to a zone's policy, checked in the order the rules are written."
+name = "A label for the rule (letters, digits, `_ . -`, at most 32); it shows up in logs."
+src = "The zone the traffic comes from."
+target = "What to do: `accept`, `reject` or `drop`."
+dest = "The zone the traffic goes to; unset means the box itself."
+proto = "`tcp`, `udp`, `icmp` or `any`."
+src_ip = "Only traffic from this address or prefix."
+dest_ip = "Only traffic to this address or prefix."
+dest_port = "Only these destination ports: `443`, `8000-8100` or `80,443` (`tcp`/`udp`); a range goes up."
+start_time = "The rule only matches from this time of day (`22:00`, the box's clock)."
+stop_time = "… until this time. A start later than the stop crosses midnight."
+weekdays = "Only on these days: `mon` `tue` `wed` `thu` `fri` `sat` `sun`; unset is every day."
+
+[redirect]
+_ = "Port forwarding: connections arriving for a port of the box go to a machine inside."
+name = "A label for the redirect."
+proto = "`tcp` or `udp`."
+src_dport = "The port (or range `8000-8100`, going up) the connections arrive on."
+dest_ip = "The inside machine they go to."
+src = "The zone they arrive from."
+dest_port = "The port on the inside machine; unset is the same as `src_dport`."
+
+[quarantine]
+_ = "A device cut off by MAC address: nothing it sends is forwarded, and only DHCP reaches the box — also between the box's own bridged LAN ports (a device behind a separate switch still reaches its neighbours on that switch)."
+mac = "The device's MAC address: a device's own. `ff:ff:ff:ff:ff:ff`, all zeros and multicast MACs are refused (the broadcast one would cut ARP between the box's bridged ports)."
+name = "A label for it."
+note = "Why it is there."
+
+[block_feed]
+_ = """A list of addresses fetched from a URL and enforced without an apply. `ip` feeds are dropped in both
+directions; `mac` feeds join the quarantine."""
+name = "The feed's name (lower case letters, digits, `-`)."
+url = "Where the list comes from (`https://`)."
+kind = "`ip` (IPv4/IPv6 addresses and prefixes) or `mac`."
+every = "How often it is fetched, from `1m` to `7d`."
+enabled = "`false` keeps the feed in the config but stops using it."
+
+[notify]
+_ = """A channel the box sends its messages through: Telegram or a webhook. The secret (the bot token, or
+the webhook's bearer token) is not here: set it with `swirlgate-priv notify-secret NAME` or on the
+System → Notifications page."""
+name = "The channel's name (lower case letters, digits, `-`; not starting with `-`)."
+kind = "`telegram` or `webhook`."
+chat = "Telegram only: the chat id, digits with an optional leading `-`, as a string."
+url = "Webhook only: where the JSON is posted (`https://`, or `http://` to a private address)."
+min_severity = "The lowest severity it gets: `info`, `warn` (default) or `urgent`."
+events = "Which messages it gets: `system`, `actions`, `brain` (default: all three)."
+enabled = "`false` keeps the channel but sends nothing through it."
+
+[geoip]
+_ = "Block whole countries, from the free DB-IP Lite country database."
+countries = "ISO 3166-1 two-letter codes, upper case (`[\"RU\", \"CN\"]`)."
+direction = "`in` drops traffic from those countries; `both` also traffic to them."
+every = "How often the database is downloaded; at least `1d` (the file changes monthly)."
+
+[actions]
+_ = """Timed actions: a block or a device isolation that lasts minutes to hours and ends by itself, started from
+the console (**Firewall → Actions**) or the command line (`swirlgate action`) with no apply."""
+protected = "Addresses, prefixes and MACs (a device's own: not multicast, broadcast or zero) no timed action may ever target (at most 64). An address inside a protected prefix is protected too. Edited on **Firewall → Actions** (one value per line) or in the file."
+testers = "The hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MACs, or prefixes of at most /24 (IPv6: /120), at most 64. The brain still reports their alerts and never blocks or isolates them; nothing else, a host's name least of all, tells the brain that a test is authorised (the brain guide, *Testers and attacks on protected hosts*). Edited on **Firewall → Actions** beside the protected list."
+
+[dns]
+_ = "The box's DNS resolver (dnsmasq), which every inside network uses."
+upstream = "The resolvers the box asks, IPv4 or IPv6 addresses. Empty (and no `[[dns.doh]]`): the box asks the servers its uplink learnt by DHCP or PPPoE, and a fixed-address uplink learns none, so set them there."
+rebind_domains = "Domains whose answers may be private addresses despite rebind protection (your own split-horizon names)."
+allow = "Names never blocked by a feed, with everything below them."
+doh_fallback = "With `[[dns.doh]]`: `none` (no DNS when every DoH server fails) or `plain` (fall back to `upstream`)."
+log_queries = "Log every query (name, type, asking device) to the journal. Off by default: it is per-device browsing history."
+nxdomain = """Names the box answers \"does not exist\" for, with everything below them. `resolver.arpa`
+here stops devices from finding an encrypted resolver behind the box's back."""
+
+["dns.feed"]
+_ = "A block list the resolver uses: hosts, domain or `||adblock^` format. The last good copy is kept when a fetch fails."
+name = "The feed's name (lower case letters, digits, `-`)."
+url = "Where the list comes from (`https://`)."
+enabled = "`false` keeps the feed but stops using it."
+
+["dns.doh"]
+_ = "A DNS-over-HTTPS server the box sends its own queries to (dnscrypt-proxy) instead of plain upstream DNS."
+name = "The server's name."
+url = "`https://<host>[:port]/<path>`; the certificate is checked against the host."
+ip = "The server's IPv4 address, so reaching it needs no DNS first."
+
+["dns.policy"]
+_ = "Networks whose DNS uses other block lists than the default: a second resolver for them."
+name = "The policy's name."
+networks = "The networks it applies to."
+feeds = "The `[[dns.feed]]` names it blocks with; `[]` blocks nothing."
+
+[dns_record]
+_ = "A name the box answers itself, never asking upstream."
+name = "The name, such as `nas.lan`."
+ip = "The address it answers with."
+subdomains = "`true`: the name and everything below it. `false`: that one name, with its reverse lookup."
+
+[ipv6]
+_ = "Box-wide IPv6 settings."
+ula_prefix = """A ULA /48 (`fd…::/48`). Every `delegated` network also gets an address from it, which stays
+the same when the provider's prefix changes or there is none."""
+
+[ntp]
+_ = "Time. Without the section the box uses Debian's default pool and serves nobody."
+servers = "Upstream time servers (addresses or names), preferred over the pool."
+serve = "The networks whose devices may ask the box for the time. On the brain's direct link this opens NTP to the brain's address only, on the link's own address."
+
+[sqm]
+_ = """Smart queue management (cake) on the uplink: keeps latency low when the line is full. Set the rates
+a little under the line's real speed."""
+network = "The uplink network to shape."
+download = "Download rate, Mbit/s."
+upload = "Upload rate, Mbit/s."
+overhead = "Bytes per packet the line adds; unset is cake's `conservative`."
+
+[wireguard]
+_ = """A WireGuard interface. Its private key is made on the first apply and lives in
+`/etc/swirlgate/wireguard/`, never in the config."""
+name = "The interface, `wg0` to `wg9999`."
+address = "The box's address and prefix on the tunnel, such as `10.8.0.1/24`."
+zone = "The firewall zone the interface is in."
+listen_port = "The UDP port it listens on; unset means it only dials out."
+address6 = "An optional IPv6 address on the tunnel."
+
+[wireguard_peer]
+_ = "A peer of a WireGuard interface: a phone, a laptop, another site."
+interface = "The `[[wireguard]]` interface the peer belongs to."
+name = "A label for the peer."
+public_key = "The peer's public key."
+allowed_ips = "The addresses the peer may use inside the tunnel (and that are routed to it)."
+endpoint = "`host:port` the box dials; unset waits for the peer to connect."
+keepalive = "Seconds between keepalives, for a peer behind NAT."
+preshared_key = "`true` adds a preshared key (made on apply; `sudo swirlgate wg-psk` prints it for the peer)."
+
+[ipsec]
+_ = """A route-based IPsec site-to-site tunnel (strongSwan) on the interface `xfrm-<name>`, in a zone like
+any network. The key is not in the config: `sudo swirlgate ipsec-psk NAME` stores it."""
+name = "The tunnel's name (lower case letters, digits, `-`, at most 10)."
+zone = "The firewall zone the tunnel is in."
+remote = "The peer: an address or a DNS name."
+local_subnets = "This side's networks the tunnel carries."
+remote_subnets = "The other side's networks."
+initiate = "`true`: this box dials. `false`: it waits for the peer."
+proposals = "`modern` (AES-256-GCM, ECP-384) or `compatible` (also AES-256-SHA256, MODP-2048, for older gear)."
+local_id = "This box's IKE identity; unset is its address."
+remote_id = "The peer's IKE identity; unset is `remote`."
+
+[ssh_key]
+_ = "An SSH public key that may log in as a Linux account of the box."
+user = "The account, normally `swirlgateadmin`."
+key = "The public key line (`ssh-ed25519 AAAA… comment`). RSA from 3072 bits; no options."
+
+[mdns]
+_ = "Carry mDNS/DNS-SD between networks, so a device on one finds a printer or a cast target on another."
+networks = "At least two networks; never one in the uplink's zone."
+
+[netflow]
+_ = "Export NetFlow v9 or IPFIX records of the traffic to a flow collector."
+collector = "`host:port` of the collector."
+networks = "The static networks to watch; at least one."
+version = "`9` (NetFlow v9) or `10` (IPFIX)."
+max_flows = "Flows tracked at once, per network."
+maxlife = "Seconds: a long flow is exported at least this often."
+
+[journal_export]
+_ = "Push every log line to a log collector (systemd-journal-upload)."
+url = "`http(s)://<IPv4>:<port>`, no path, no credentials."
+
+[backup]
+_ = """A nightly backup of the box's state (the config, its history, the secrets, the console accounts)
+as one archive into a directory you provide. swirlgate never mounts anything."""
+dir = "Where the archives go: a mounted disk or share."
+keep = "How many archives to keep."
+
+[console]
+_ = """The certificate the console presents on port 8443, and the MCP endpoint with it. By default (no section) it
+is the self-signed certificate made at install time. `acme` gets a trusted one from Let's Encrypt for `name`,
+proved through your DNS provider's API (the console stays LAN-only: nothing is opened on the WAN); `file` uses a
+certificate and key you supply from any CA, your own included. The DNS provider's API token is not here: set it
+on System → Certificate (it is kept in `/etc/swirlgate/acme.secret`, root only)."""
+tls = "`self-signed` (the install-time certificate), `acme` (Let's Encrypt, DNS-01) or `file` (your own certificate and key)."
+name = "The console's fully qualified name, such as `swirlgate.example.net`. Required for `acme`; for `file` it is checked against what the certificate says (a warning, not a refusal)."
+provider = "`acme` only: the DNS provider that answers the challenge. `cloudflare` today."
+staging = "`acme` only: use Let's Encrypt's staging CA (its certificates are not trusted by browsers; for trying a setup without hitting rate limits)."
+email = "`acme` only: a contact address Let's Encrypt may write to about problems with the certificate. Optional."
+cert = "`file` only: the certificate chain, PEM, as an absolute path. Read at apply and again every day, so a certificate you renew yourself is picked up."
+key = "`file` only: its private key, PEM, as an absolute path. Must belong to `cert`."
+
+[brain]
+_ = """Where the brain is: the second box that runs the agent. `direct` is the recommended way: a port of this
+box reserved for the brain, one cable, nobody else on the wire, and the firewall answers it nothing but the
+console's port on the link's own address (and ping; NTP with `[ntp] serve`; the update proxy with `updates`). `lan` puts the brain on an existing inside network, under that zone's own rules.
+The section needs the AI add-on (install it on Add-ons → Install): without it, a config with `[brain]` is refused."""
+link = "`direct` (a port of its own; the network is reserved: one port, no VLAN, a /30 or /31, a zone of its own that neither accepts nor forwards, no DHCP, no IPv6) or `lan` (a host on an existing inside network; `swirlgate doctor` calls it the weaker choice)."
+network = "The `[[network]]` the brain is on. It needs a static address and must not be an uplink."
+address = "The brain's IPv4 address inside that network (not this box's own address there)."
+may_enter = "The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time."
+defense_minutes = "How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set."
+fallback = "`act` (default) or `notify`: what the brain does when the model does not answer in time. `act` lets it isolate the one clearest case by rule, with no model, for 30 minutes (and raise the mode to `defense` for it if `may_enter` allows); `notify` only tells you."
+poll_management = "Seconds between the brain's polls of this box while the mode is `management` (default 30, 5-3600). A change takes effect at the brain's next heartbeat after the apply: the next poll then comes this long after the last one, not after the interval it was waiting for."
+poll_monitoring = "Seconds between the brain's polls while the mode is `monitoring` (default 30, 5-3600)."
+poll_defense = "Seconds between the brain's polls while the mode is `defense` (default 10, 5-3600)."
+actions_per_hour = "The most timed actions (`block_ip` plus `isolate_device`) the brain may start in any rolling hour, 1-200 (default 20). Past it the firewall refuses, tells you once with an urgent notification, and says when the next is possible. A person's own actions do not count."
+max_action_minutes = "The longest the brain may ask an action to last, 1-1440 minutes (default 240). A request for more is refused, not shortened, and the brain asks once more at the ceiling; below 30 its rules and default ask for the ceiling, so every isolation is that short (validate and doctor `brain-limits` warn). A person in the console is not held to it (their ceiling is 24 hours)."
+digest_hour = "The hour of the day, 0-23 in the brain box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering."
+start_minutes = "How long a brain just switched online may take to send its first heartbeat, 1-60 minutes (default 15). Past it the brain counts as silent and you get one warning, \"The brain did not come up\"."
+window = "A daily window, `\"HH:MM-HH:MM\"` in this box's local time (it may cross midnight, at least 15 minutes long), in which the brain is switched online; at the end it is switched offline (after a running `defense` ends). Leave it out to switch only by hand. A switch made by hand holds until the next edge."
+wake_mac = "The brain box's network card, a unicast MAC like `02:00:00:00:00:01`: when the brain is switched online, the firewall sends it a Wake-on-LAN packet on `[brain] network`. Wake-on-LAN must be on in the box's BIOS and network card. Leave it out for no packet. The firewall never powers the box off."
+updates = "`true` (default): on a `direct` link the brain gets its OS's security updates and new `swirlagent` versions by apt, through an update proxy on this box that lets through only `update_hosts` (plain HTTP GET/HEAD on port 80) and `update_https_hosts` (an HTTPS `CONNECT` to 443, none by default), from the brain's address only. The proxy is Debian's squid, installed on Add-ons → Brain or with `sudo swirlgate brain proxy-install`; a new configuration with a direct link and `updates = true` is refused until it is. `false`: no proxy, and the brain gets no updates over the link. On a `lan` link nothing is rendered: the brain has its own way out."
+update_hosts = "The host names the update proxy lets the brain's apt reach by plain HTTP (GET and HEAD on port 80), exactly as the brain's package sources write them: 1-32 full names in lower case, no addresses, no wildcards (default: `deb.debian.org`, `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`, `ports.ubuntu.com`, `apt.swirlgate.org`, `archive.raspberrypi.com`): the distributions' mirrors and the project's own repository, which need nothing more: their packages are signed. Add any mirror your brain's sources name, e.g. a country mirror. Every other name is refused."
+update_https_hosts = "The host names the update proxy lets the brain reach by HTTPS (a CONNECT tunnel to port 443): up to 32 full names in lower case, no addresses, no wildcards; empty by default, so a default brain has no tunnel anywhere. A tunnel is opaque to the firewall, and a name behind a CDN admits that CDN's other tenants, so list only a package registry you trust that serves `https://` (your swirlagent source, for instance). A name may be in both lists."
+update_inside_hosts = "The names from `update_hosts` and `update_https_hosts` that may resolve **inside** your networks: up to 32, each also in one of the other two lists (they say how: plain HTTP or a tunnel; this one says where), same rules; empty by default. The proxy refuses a destination inside your networks — every private and special-purpose IPv4 range (10/8, 172.16/12, 192.168/16, 100.64/10, 198.18/15, …), every network of this configuration that is not an uplink, and this box's own addresses — unless its name is here, and then for that name only; this box itself, loopback and link-local stay refused. For a package registry of your own on your LAN. Never a name behind a reverse proxy shared with other services: the brain could ask that proxy for any of its sites, arriving from this box's address, inside any allow-list for your LAN."
+
+["brain.model"]
+_ = """The model the brain uses, chosen by you and set here, not on the brain. The brain fetches it from this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: `localhost` and loopback addresses are on the brain itself; a literal private address (10/8, 172.16/12, 192.168/16, link-local, fc00::/7) or the brain's own address is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave."""
+api = "`openai` (any OpenAI-compatible `/chat/completions` endpoint: Ollama, llama.cpp, vLLM, Strata and the like) or `anthropic`."
+url = "The endpoint's base URL as the brain sees it, e.g. `http://127.0.0.1:8081/v1`. `http://` is for the brain itself and your own network; anything else needs `https://`."
+model = "The model's name as the endpoint knows it: 1-128 printable characters, no spaces."
+context_tokens = "How much the brain may put in one request, 4096-2000000 tokens (default 32768)."
+allow_external = "`false` (default). `true` says you know the endpoint is outside your network and that what the brain sends it leaves with it."
+
+["brain.grants"]
+_ = """The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are household data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you."""
+management = "The groups in management mode, the normal day."
+monitoring = "The groups in monitoring mode, for a suspicion."
+defense = "The groups in defense mode, for an attack."
+
+[openvpn]
+_ = "The OpenVPN server for remote devices (add-on). Its tunnel interface is always `ovpn0`."
+zone = { text = "An existing zone the tunnel is in.", type = "string", default = "required" }
+network = { text = "The client pool, `/16` to `/29`; the box takes `.1`.", type = "string", default = "required" }
+port = { text = "The port it listens on.", type = "integer", default = "`1194`" }
+proto = { text = "`udp`, or `tcp` for networks that only let 443 through.", type = "string", default = "`\"udp\"`" }
+dns = { text = "Clients use the box for DNS.", type = "boolean", default = "`true`" }
+routes = { text = "Networks the clients get a route to; `[]` is the box only.", type = "list of strings", default = "`[]`" }
+full_tunnel = { text = "All client traffic goes through the box.", type = "boolean", default = "`false`" }
+host = { text = "What the client profiles dial: a name or an address. Unset is the uplink's address.", type = "string" }
+clients = { text = "The client names; each gets a certificate. A name taken out is shut out at once and revoked when the change is confirmed.", type = "list of strings", default = "`[]`" }
+
+[crowdsec]
+_ = "CrowdSec (add-on): bans addresses that attack the box, and the community blocklist."
+community = { text = "`share` (send this box's signals, get the full community list), `receive` (a smaller list) or `off`.", type = "string", default = "`\"share\"`" }
+ban = { text = "How long a ban this box decides on lasts, at least `1m` (`4h`, `1h30m`).", type = "string", default = "`\"4h\"`" }
+sources = { text = "Which logs are read: `sshd`, `console`, `suricata`.", type = "list of strings", default = "`[\"sshd\", \"console\"]`" }
+portscan = { text = "Zones whose dropped input is logged for the port-scan scenario.", type = "list of strings", default = "`[]`" }
+allow = { text = "Addresses and prefixes never banned and never dropped.", type = "list of strings", default = "`[]`" }
+outbound = { text = "Also drop inside connections to a banned address.", type = "boolean", default = "`false`" }
+remote = { text = "Networks whose machines may reach the local API.", type = "list of strings", default = "`[]`" }
+blocklists = { text = "Apply the blocklists you subscribed to in the CrowdSec Console.", type = "boolean", default = "`true`" }
+console_management = { text = "Apply the bans the CrowdSec Console sends (needs a plan that includes it).", type = "boolean", default = "`false`" }
+
+[suricata]
+_ = "Suricata (add-on): inspects the traffic of the networks you name."
+enabled = { text = "Run Suricata.", type = "boolean", default = "`false`" }
+networks = { text = "The networks whose traffic it inspects.", type = "list of strings", default = "`[]`" }
+mode = { text = "`ids` (a copy of the traffic: alerts only) or `ips` (in the path: can drop; fail-open). The Suricata page sets it (Mode).", type = "string", default = "`\"ids\"`" }
+sources = { text = "Rule sources as `suricata-update list-sources` names them; unset is ET Open alone.", type = "list of strings" }
+drop = { text = "Rules turned from alert into drop (ips mode): SIDs, `group:<file>` or `re:<text>`. The Suricata page adds a SID with Drop.", type = "list", default = "`[]`" }
+disable = { text = "Rules left out, same matchers.", type = "list", default = "`[]`" }
+enable = { text = "Rules a source ships off that are turned on, same matchers.", type = "list", default = "`[]`" }
+
+[zeek]
+_ = "Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on the networks you name."
+enabled = { text = "Run Zeek.", type = "boolean", default = "`false`" }
+networks = { text = "The networks it watches.", type = "list of strings", default = "`[]`" }

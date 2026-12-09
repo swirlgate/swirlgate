@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Suricata · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Suricata{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}Suricata is an add-on, and it is not on this box yet. <a href="/addons">Install the Suricata add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
+{% else %}
+{% if suricata_mode == "ips" %}
+<p class="muted">{% trans %}Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}Suricata only watches a copy of the traffic on the networks you pick below. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endif %}
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if enabled and ids_days is not none %}
+<p>{% if ids_days == 0 %}{% trans date=ids_since %}In IDS since today ({{ date }}).{% endtrans %}{% elif ids_days == 1 %}{% trans date=ids_since %}In IDS for 1 day, since {{ date }}.{% endtrans %}{% else %}{% trans days=ids_days, date=ids_since %}In IDS for {{ days }} days, since {{ date }}.{% endtrans %}{% endif %}
+  {% if ids_at_least %}<span class="muted">{% trans %}At least: the apply history does not go further back.{% endtrans %}</span>{% endif %}
+  {% if ids_days < 7 %}<span class="muted">{% trans %}Give it a week or two before switching to IPS.{% endtrans %}</span>{% endif %}</p>
+{% endif %}
+{% if enabled and suricata_mode == "ips" and not dropping %}
+<p class="warn">{% trans %}IPS is on, but no rule is marked Drop: nothing is blocked yet.{% endtrans %}</p>
+{% elif suricata_mode == "ids" and dropping %}
+<p class="help">{% trans %}The rules marked Drop only alert while the mode is IDS; they block once it is IPS.{% endtrans %}</p>
+{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/suricata" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled"{% if enabled %} checked{% endif %}>
+    {% trans %}Watch traffic (enabled){% endtrans %}</label>
+  <fieldset>
+    <legend>{% trans %}Networks to watch{% endtrans %}</legend>
+    {% for r in networks %}
+    <label class="check">
+      <input type="checkbox" name="networks" value="{{ r.net.name }}"{% if r.watched %} checked{% endif %}>
+      {{ r.net.name }} <span class="muted">({{ r.net.device }})</span>
+    </label>
+    {% else %}
+    <p class="muted">{% trans %}No networks in the config yet.{% endtrans %}</p>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}Mode{% endtrans %}</legend>
+    <label class="check"><input type="radio" name="mode" value="ids"{% if suricata_mode == "ids" %} checked{% endif %}>
+      {% trans %}IDS: watch a copy, alert only{% endtrans %}</label>
+    <p class="help">{% trans %}Never in the way: if Suricata stops, you lose alerts, not the internet.{% endtrans %}</p>
+    <label class="check"><input type="radio" name="mode" value="ips"{% if suricata_mode == "ips" %} checked{% elif ram_short %} disabled{% endif %}>
+      {% trans %}IPS: in the path, can block{% endtrans %}</label>
+    {% if ram_short and suricata_mode != "ips" %}<p class="warn">{% trans %}IPS needs at least 4 GB of memory, and this box has less: inline Suricata and its nightly rules update would not both fit.{% endtrans %}</p>{% endif %}
+    <p class="help">{% trans %}The forwarded traffic of the watched networks goes through Suricata, and the rules marked Drop below block it. If Suricata stops, traffic passes uninspected (fail-open). It costs more CPU than IDS.{% endtrans %}</p>
+    <p class="help">{% trans %}Start in IDS and leave it there for a week or two: look at the rules below, turn off the noisy ones and mark the few you want blocked with Drop. Switch to IPS once that list is short and you are sure of it.{% endtrans %}</p>
+  </fieldset>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if enabled %}{% trans %}Watching:{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}
+  {% if networks %}{{ networks | selectattr("watched") | map(attribute="net.name") | join(", ") or gettext("nothing") }}{% endif %}</p>
+<p>{% if suricata_mode == "ips" %}{% trans %}Mode: IPS, in the path.{% endtrans %}{% else %}{% trans %}Mode: IDS, alert only.{% endtrans %}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Where it looks{% endtrans %}</h2>
+<p class="help">{% trans %}A capture point is a network, not a cable: swirlgate listens on the device of each network you pick (a bridge device when the network spans several ports). In ids mode traffic between two of the box's own ports on one bridge is seen on the bridge device; in ips mode only routed traffic is inspected. Traffic between two devices behind the same external switch never reaches the box and is not seen. Watch the networks: a flow between two watched networks is seen on both. Pick the internal networks, not the upstream one: then each internet-bound flow is seen once, with the client's real address.{% endtrans %}</p>
+
+<h2>{% trans %}Alerts by rule, last 24 hours{% endtrans %}</h2>
+<p class="help">{% trans %}Most alerts on a home network come from a few rules that are not about attacks: Suricata's own protocol checks, and ET's INFO and HUNTING rules, which say what a device does (it uses Telegram, it checks its own address). Turn off the ones you have looked at and do not need; the change is staged like any other and the rules are rebuilt without them, with no restart. Turned-off rules can be turned back on below.{% endtrans %}</p>
+{% macro rule_table(rows, turn_on) %}
+<div class="table-wrap"><table class="rules">
+  <colgroup><col class="sid"><col><col class="kind"><col class="sev"><col class="count"><col class="last">{% if me.is_admin %}<col class="act">{% endif %}</colgroup>
+  <thead><tr><th>SID</th><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}What it is{% endtrans %}</th><th>{% trans %}Sev{% endtrans %}</th><th>{% trans %}Alerts{% endtrans %}</th><th>{% trans %}Latest{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{% if r.sid is not none %}<a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a>{% else %}—{% endif %}</td>
+    <td>{{ r.signature or (r.matcher if r.sid is none else "—") }}</td>
+    <td>{{ gettext(r.kind) if r.kind else "—" }}</td>
+    <td>{{ r.severity if r.severity is defined else "—" }}</td>
+    <td>{{ r.count if r.count is defined else 0 }}</td>
+    <td>{{ r.last | int | ts if r.last is defined else "—" }}</td>
+    {% if me.is_admin %}<td>{% if turn_on %}
+      <form method="post" action="/suricata/rules/on"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="matcher" value="{{ r.matcher }}"><button class="small">{% trans %}Turn on{% endtrans %}</button></form>{% elif r.drops %}<span class="warn">{% if suricata_mode == "ips" %}{% trans %}drops{% endtrans %}{% else %}{% trans %}drops in IPS{% endtrans %}{% endif %}</span>{% else %}<div class="actions">
+      <form method="post" action="/suricata/rules/off" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="sid" value="{{ r.sid }}"><button class="small">{% trans %}Turn off{% endtrans %}</button></form>
+      <form method="post" action="/suricata/rules/drop" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="sid" value="{{ r.sid }}"><button class="small danger">{% trans %}Drop{% endtrans %}</button></form></div>{% endif %}</td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}7{% else %}6{% endif %}" class="muted">{% trans %}No alerts in the last 24 hours.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+{{ rule_table(rules, false) }}
+
+{% if disabled %}
+<details>
+  <summary>{% trans %}Turned-off rules{% endtrans %} <span class="muted">{{ disabled | length }}</span></summary>
+  {{ rule_table(disabled, true) }}
+</details>
+{% endif %}
+
+{% if dropping %}
+<details open>
+  <summary>{% trans %}Rules marked Drop{% endtrans %} <span class="muted">{{ dropping | length }}</span></summary>
+  <p class="help">{% trans %}In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert. Back to alert only takes a rule off this list.{% endtrans %}</p>
+  <ul>
+    {% for m in dropping %}
+    <li>{{ names.get(m, m) }}{% if names.get(m) %} <span class="muted">({{ m }})</span>{% endif %}
+      {% if me.is_admin %}<form method="post" action="/suricata/rules/alert" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="matcher" value="{{ m }}"><button class="small">{% trans %}Back to alert only{% endtrans %}</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+<details id="recent"{% if alerts.open %} open{% endif %}>
+  <summary>{% trans %}Recent alerts{% endtrans %} <span class="muted">{{ alerts.total }}</span></summary>
+{% if alerts.sid is not none %}<p>{% trans sid=alerts.sid %}Only the alerts of rule {{ sid }}.{% endtrans %} <a href="/suricata?alerts=1#recent">{% trans %}Show all alerts{% endtrans %}</a></p>{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Time{% endtrans %}</th><th>{% trans %}Interface{% endtrans %}</th><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Destination{% endtrans %}</th><th>{% trans %}Proto{% endtrans %}</th>
+    <th>ID</th><th>{% trans %}Sev{% endtrans %}</th><th>{% trans %}Signature{% endtrans %}</th><th>{% trans %}Category{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for a in alerts.rows %}
+  <tr>
+    <td>{{ a.timestamp or "—" }}</td>
+    <td>{{ a.in_iface or "—" }}</td>
+    <td>{{ a.src_ip }}{% if a.src_port is not none %}:{{ a.src_port }}{% endif %}</td>
+    <td>{{ a.dest_ip }}{% if a.dest_port is not none %}:{{ a.dest_port }}{% endif %}</td>
+    <td>{{ a.proto or "—" }}</td>
+    <td>{{ a.signature_id if a.signature_id is not none else "—" }}</td>
+    <td>{{ a.severity if a.severity is not none else "—" }}</td>
+    <td>{{ a.signature or "—" }}{% if suricata_mode == "ips" and a.action == "blocked" %} <span class="warn">{% trans %}blocked{% endtrans %}</span>{% endif %}</td>
+    <td>{{ a.category or "—" }}</td>
+    {% if me.is_admin %}<td>{% if a.block %}
+      <form method="post" action="/firewall/actions/add"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="kind" value="block_ip"><input type="hidden" name="target" value="{{ a.block }}">
+        <input type="hidden" name="minutes" value="30"><input type="hidden" name="reason" value="from the Suricata page">
+        <input type="hidden" name="back" value="/suricata">
+        <button class="small danger" title="{{ a.block }}">{% trans %}Block 30 min{% endtrans %}</button></form>{% endif %}</td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}10{% else %}9{% endif %}" class="muted">{% trans %}No alerts.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if alerts.links %}
+<nav class="pager">
+  {% if alerts.page > 1 %}<a href="/suricata?{{ alerts.query }}alerts={{ alerts.page - 1 }}#recent" rel="prev">‹</a>{% endif %}
+  {% for n in alerts.links %}{% if n is none %}<span class="muted">…</span>{% elif n == alerts.page %}<span class="current" aria-current="page">{{ n }}</span>{% else %}<a href="/suricata?{{ alerts.query }}alerts={{ n }}#recent">{{ n }}</a>{% endif %}
+  {% endfor %}
+  {% if alerts.page < alerts.pages %}<a href="/suricata?{{ alerts.query }}alerts={{ alerts.page + 1 }}#recent" rel="next">›</a>{% endif %}
+</nav>
+{% endif %}
+</details>
+{% endif %}
+{% endblock %}

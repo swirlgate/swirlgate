@@ -1,0 +1,4 @@
+# HaGeZi dns-blocklists, wildcard/multi-onlydomains.txt — trimmed fixture: plain domain per line
+ads.hagezi.example
+tracker.hagezi.example
+sub.tracker.hagezi.example

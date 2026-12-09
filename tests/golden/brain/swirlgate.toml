@@ -1,0 +1,167 @@
+# The reference layout: an upstream router on lan1, then three segments.
+# MACs are made up (locally administered 02:…); replace them with the box's own.
+
+[system]
+hostname = "gw-test"
+
+[[port]]
+name = "lan1"
+mac = "02:00:00:00:00:01"
+
+[[port]]
+name = "lan2"
+mac = "02:00:00:00:00:02"
+
+[[port]]
+name = "lan3"
+mac = "02:00:00:00:00:03"
+
+[[port]]
+name = "lan4"
+mac = "02:00:00:00:00:04"
+
+[[port]]
+name = "lan5"
+mac = "02:00:00:00:00:05"
+
+[[port]]
+name = "lan6"
+mac = "02:00:00:00:00:06"
+
+[[network]]
+name = "wan"
+ports = ["lan1"]
+address = "100.64.0.2/30"
+gateway = "100.64.0.1"
+zone = "wan"
+
+[[network]]
+name = "iot"
+ports = ["lan2"]
+address = "192.168.30.1/24"
+zone = "iot"
+
+[[network]]
+name = "home"
+ports = ["lan3"]
+address = "192.168.40.1/24"
+zone = "home"
+
+[[network]]
+name = "srv"
+ports = ["lan4", "lan5"]
+address = "192.168.50.1/24"
+zone = "srv"
+
+[[route]]
+target = "10.9.0.0/24"
+via = "100.64.0.1"
+
+[[zone]]
+name = "wan"
+input = "drop"
+forward = "drop"
+
+[[zone]]
+name = "iot"
+input = "reject"
+
+[[zone]]
+name = "home"
+input = "reject"
+
+[[zone]]
+name = "srv"
+input = "accept"
+
+[[forwarding]]
+src = "iot"
+dest = "wan"
+
+[[forwarding]]
+src = "home"
+dest = "wan"
+
+[[forwarding]]
+src = "srv"
+dest = "wan"
+
+[[forwarding]]
+src = "srv"
+dest = "home"
+
+[[forwarding]]
+src = "srv"
+dest = "iot"
+
+[[rule]]
+name = "dns-dhcp-iot"
+src = "iot"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+[[rule]]
+name = "dns-dhcp-home"
+src = "home"
+proto = "udp"
+dest_port = "53,67"
+target = "accept"
+
+[[rule]]
+name = "home-to-web"
+src = "home"
+dest = "srv"
+proto = "tcp"
+dest_ip = "192.168.50.6"
+dest_port = "80,443"
+target = "accept"
+
+[[rule]]
+name = "vpn-to-srv"
+src = "wan"
+src_ip = "10.9.0.0/24"
+dest = "srv"
+target = "accept"
+
+[[zone]]
+name = "lab"
+
+[dhcp.iot]
+start = 100
+limit = 150
+lease = "12h"
+
+[dhcp.home]
+start = 100
+limit = 150
+lease = "12h"
+
+[dhcp.srv]
+start = 100
+limit = 150
+lease = "12h"
+
+[[host]]
+name = "web"
+mac = "02:00:00:00:10:06"
+ip = "192.168.50.6"
+
+[dns]
+upstream = ["100.64.0.1"]
+rebind_domains = ["example.org"]
+
+# The brain on a port of its own (lan6, a /30) in a zone nothing else is in
+[[network]]
+name = "brain"
+ports = ["lan6"]
+address = "198.51.100.1/30"
+zone = "brain"
+
+[[zone]]
+name = "brain"
+
+[brain]
+link = "direct"
+network = "brain"
+address = "198.51.100.2"

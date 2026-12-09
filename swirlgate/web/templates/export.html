@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{# Stays as it is: collector addresses, URLs, device names, unit states and the exporters' own lines; [netflow] /
+   [journal_export] are config words. #}
+{% block title %}{% trans %}Export · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Export{% endtrans %}</h1>
+<p class="muted">{% trans %}Two feeds go out to collectors on another machine: the flows a flow collector counts and the log lines a log collector reads. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+<h2>NetFlow</h2>
+<p>{% if not netflow %}<span class="muted">{% trans %}Off: no [netflow] section, nothing is exported.{% endtrans %}</span>
+  {% elif flows.error %}<span class="error">{{ flows.error }}</span>
+  {% elif not flows.configured %}<span class="muted">{% trans %}Staged, but not applied yet: nothing is running.{% endtrans %}</span>
+  {% elif flows.active %}{% trans collector=netflow.collector %}<span class="ok">Running</span>, exporting to <code>{{ collector }}</code>.{% endtrans %}
+  {% else %}<span class="error">{% trans %}Configured, but swirlgate-netflow is not running.{% endtrans %}</span>{% endif %}</p>
+{% if flows.lines %}<pre>{{ flows.lines | join("\n") }}</pre>{% endif %}
+{% if flows.instances %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Packets received{% endtrans %}</th><th>{% trans %}Dropped by kernel{% endtrans %}</th>
+    <th>{% trans %}Flows exported{% endtrans %}</th></tr></thead>
+  <tbody>{% for i in flows.instances %}
+  <tr><td>{{ i.network }}</td><td><code>{{ i.interface }}</code></td>
+    <td>{% if i.stats %}{{ i.stats.received_by_interface if i.stats.received_by_interface is not none else "—" }}
+      {% else %}{{ i.error or "—" }}{% endif %}</td>
+    <td>{% if i.stats %}{% if i.stats.dropped_by_interface %}<span class="error">{{ i.stats.dropped_by_interface }}</span>
+      {% else %}{{ i.stats.dropped_by_interface if i.stats.dropped_by_interface is not none else "—" }}{% endif %}
+      {% else %}—{% endif %}</td>
+    <td class="muted">{% if i.stats %}{{ i.stats.flows_exported if i.stats.flows_exported is not none else gettext("not reported") }}{% else %}—{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/export/netflow" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="managed" value="on"{% if netflow %} checked{% endif %}>
+    {% trans %}Export flows (off = nothing leaves the box){% endtrans %}</label>
+  <label>{% trans %}Collector (IPv4 address or name, and port){% endtrans %}
+    <input name="collector" value="{{ netflow.collector if netflow else '' }}" placeholder="192.0.2.10:2055"></label>
+  <label>{% trans %}Format{% endtrans %}
+    <select name="version">
+      <option value="9"{% if not netflow or netflow.version == 9 %} selected{% endif %}>NetFlow v9</option>
+      <option value="10"{% if netflow and netflow.version == 10 %} selected{% endif %}>IPFIX</option>
+    </select></label>
+  <label>{% trans %}Flows tracked at once, per network (1024-1048576){% endtrans %}
+    <input name="max_flows" value="{{ netflow.max_flows if netflow else 16384 }}" inputmode="numeric"></label>
+  <label>{% trans %}Longest a flow waits before it is exported, seconds (60-86400){% endtrans %}
+    <input name="maxlife" value="{{ netflow.maxlife if netflow else 300 }}" inputmode="numeric"></label>
+  <fieldset>
+    <legend>{% trans %}Networks to watch{% endtrans %}</legend>
+    {% for n in static_nets %}
+    <label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"
+      {% if netflow and n.name in netflow.networks %} checked{% endif %}>
+      {{ n.name }} <span class="muted">({{ n.device }})</span></label>
+    {% else %}<p class="muted">{% trans %}No network with a static address.{% endtrans %}</p>{% endfor %}
+  </fieldset>
+  <p class="help">{% trans %}IPv4 only, no sampling, and flows between swirlgate's own networks are not exported. A name is looked up when the exporter starts; an address keeps working when DNS does not. pmacctd counts the packets it sees and the ones the kernel dropped; it does not count the flows it sent.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if netflow %}{% trans collector=netflow.collector, format=("IPFIX" if netflow.version == 10 else "NetFlow v9"), networks=netflow.networks | join(", ") %}To <code>{{ collector }}</code> ({{ format }}): {{ networks }}.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Journal{% endtrans %}</h2>
+<p>{% if not journal %}<span class="muted">{% trans %}Off: no [journal_export] section, no log lines leave the box.{% endtrans %}</span>
+  {% elif upload.active %}{% trans url=journal.url %}<span class="ok">Uploading</span> to <code>{{ url }}</code>{% endtrans %}{% if upload.restarts is not none %}
+    &middot; {% trans n=upload.restarts %}{{ n }} restarts since boot{% endtrans %}{% endif %}.
+  {% elif upload.error %}<span class="error">{{ upload.error }}</span>
+  {% elif not upload.configured %}<span class="muted">{% trans %}Staged, but not applied yet: nothing is running.{% endtrans %}</span>
+  {% elif upload.state %}<span class="error">{% trans state=upload.state, substate=upload.substate %}Configured, but the uploader is {{ state }} ({{ substate }}).{% endtrans %}</span>{% else %}<span class="error">{% trans %}Configured, but the uploader is not installed.{% endtrans %}</span>{% endif %}</p>
+{% if upload.lines %}<pre>{{ upload.lines | join("\n") }}</pre>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/export/journal" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="managed" value="on"{% if journal %} checked{% endif %}>
+    {% trans %}Upload this box's journal (off = nothing leaves the box){% endtrans %}</label>
+  <label>{% trans %}Collector URL (http:// or https://, an IPv4 address or a name, and a port; an address keeps working when DNS does not){% endtrans %}
+    <input name="url" value="{{ journal.url if journal else '' }}" placeholder="http://192.0.2.10:19532"></label>
+  <p class="help">{% trans %}Every log line swirlgate writes, and the box's own. If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if journal %}{% trans url=journal.url %}To <code>{{ url }}</code>.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+{% endif %}
+{% endblock %}

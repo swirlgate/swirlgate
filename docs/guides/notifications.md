@@ -1,0 +1,166 @@
+# Notifications
+
+The box can tell you when something needs you: a change that rolled back because nobody confirmed
+it, or a health check that started failing. Messages go to **channels** you configure — a Telegram
+chat or a webhook — and the credential for a channel never leaves the firewall.
+
+![System → Notifications](../images/console/notifications.png#gh-light-mode-only)
+![System → Notifications](../images/console/notifications-dark.png#gh-dark-mode-only)
+
+## What it sends
+
+Every message has an **event class** and a **severity**.
+
+| Event class | What |
+|---|---|
+| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day) |
+| `actions` | a [timed action](firewall.md#timed-actions) that was started (`warn`: "Blocked 203.0.113.9 for 30 min", with who started it and why; `urgent` when the [brain](brain.md) started it, with its reason, and then also sent to a channel that wants only `brain`) or that a person released (`info`). One that ran out says nothing |
+| `brain` | the paired [brain](brain.md): paired (`warn`), unpaired (`warn`), silent (`urgent`), back (`info`); its mode changes (`urgent` into defense, `warn` to monitoring, `info` to management); and the brain's own messages, whose titles start with `[brain]` |
+
+Severities are `info`, `warn` and `urgent`. A channel gets a message when its `events` list holds the
+class and the message is at least its `min_severity` (default `warn`, so recoveries, which are `info`,
+only reach a channel set to `info`).
+
+`swirlgate-watch.timer` runs doctor hourly (the first run 10 minutes after boot) and compares each
+check with the last look. A check that turns to `fail` sends a `system` warn; when it recovers, an
+info. **The first run sends nothing**: a box that already has a failing check is not news at install
+time. Before doctor it compares the timed actions' nft sets with their ledger; when they differ and the
+ledger can be read, it loads the ledger into them and sends one `system` warn, *Timed actions put back
+into their sets*, naming what differed ([Firewall](firewall.md)).
+
+## Add a channel
+
+![System → Notifications](../images/console/notifications.png#gh-light-mode-only)
+![System → Notifications](../images/console/notifications-dark.png#gh-dark-mode-only)
+
+In the console: **System → Notifications**. Admins add, edit and delete channels (staged like every
+other change: Apply, then Confirm) and see the status of each one: last success, last error and how
+many messages were suppressed. Viewers see the list without the forms.
+
+<div class="admonition note" markdown>
+<p class="admonition-title"><strong>Two steps: the channel, then its secret</strong></p>
+
+The form that adds a channel has no field for the secret. Add the channel, **Apply** and **Confirm**, and
+then press **Set secret** on the same page: a Telegram channel cannot send until its bot token is set.
+The secret is kept out of the configuration on purpose ([The secret](#the-secret)).
+
+</div>
+
+```toml
+[[notify]]
+name = "phone"                  # 1-32 characters: a-z, 0-9, -; starting with a letter or digit
+kind = "telegram"               # telegram | webhook
+chat = "100200300"              # telegram only: the chat id (digits, optional leading -)
+min_severity = "warn"           # info | warn | urgent
+events = ["system", "actions", "brain"]
+enabled = true
+
+[[notify]]
+name = "hook"
+kind = "webhook"
+url = "https://example.net/hook"   # https, or http only to a private address
+```
+
+At most 8 channels, names unique; `chat` only with `telegram`, `url` only with `webhook`. A name may not start
+with `-` (the console hands it to the root helper, which refuses such an argument; a running config that already
+has one still boots, but its secret and test buttons never worked). Every key is
+in the [configuration reference](../reference/configuration.md#notify).
+
+### The secret
+
+The secret is not in `swirlgate.toml`. It lives in `/etc/swirlgate/notify/<name>.secret` (one line,
+readable by root and the `swirlgate` group):
+
+- **Telegram:** the bot token (from BotFather). Required: without it the channel cannot send, and
+  [doctor](../reference/doctor.md#notify) fails.
+- **Webhook:** an optional bearer token, sent as `Authorization: Bearer ...`.
+
+Set it with **Set secret** on the Notifications page (for a channel that is already applied: a channel you only just added has no state on the box yet) (a password field; the console never shows it
+again) or on the box, with the secret on standard input:
+
+```
+sudo swirlgate-priv notify-secret phone
+```
+
+then paste the token and press Enter. (Not `echo TOKEN | …`: that leaves the token in your shell
+history.)
+
+Printable ASCII without spaces, up to 256 characters; an empty line removes it. The page sets, replaces or removes a secret (**Remove secret**); on the box, send the empty line to the command. Deleting the channel
+from the config removes its secret file when you **confirm** the change (an audit row `notify.secret`
+says so): a change on trial, and the rollback that undoes it, leave every secret where it was. [Backups](backup.md) carry the secrets, so a
+restore keeps the channels working.
+
+## Try it
+
+**Send test** on the page, or `sudo swirlgate-priv notify-test phone`, queues one info message to
+that channel only. It ignores the channel's filters. Status of every channel:
+`sudo swirlgate-priv notify-status`.
+
+## How delivery works
+
+`swirlgate-notify.timer` starts the sender every minute, so a message can take **up to about a
+minute**, an `urgent` one too: the brain's *NOT isolated …* or an action's message waits for the next run like
+any other. It reads the spool (`/var/lib/swirlgate/notify/spool/`, at most 200 messages; a message
+that finds it full is dropped and counted) and posts to each channel that wants the message, with a
+10 second timeout.
+
+- A failed send is **retried every minute**; a message nobody took is **dropped after 24 hours**.
+- At most **30 messages per channel and clock hour** that are not `urgent`. Past that a message is suppressed;
+  when the hour turns, one message, *swirlgate: messages held back*, names the first five suppressed titles and
+  how many more there were (at `warn` when one of them was a warning).
+- **An `urgent` message is never suppressed.** Urgent messages do not count towards the 30; they have a ceiling of
+  their own, 80 per channel and clock hour, of which the [brain](brain.md)'s own urgent messages may take 45, so
+  the box's own (an action the brain took, a refusal, a silent brain) always have the other 35.
+
+    The brain's own
+  budgets (below the channel: 20 + 10 about actions + 10 about hosts to isolate + 1 *kept busy*) add up to **41**
+  an hour, so its share of 45 is a backstop the brain's tools cannot reach on their own.
+
+    One past that ceiling is
+  **held**, not dropped: it goes first when the hour turns, and the hour's summary says how many were held.
+
+    The
+  same holds for the few messages whose number the firewall bounds itself, whatever their severity: *Brain
+  notifications are being held back*, the brain's *being kept busy* (once an hour each), and the brain's messages
+  about an action it took or a host a person should isolate (their own budgets, see [the brain](brain.md#what-it-says-back)). (The
+  box's own urgent messages are bounded long before that: one per action, `actions_per_hour`, and once-an-hour
+  notices.)
+
+    Held means held for as long as any message: up to 24 hours, in the spool of 200, whose last 40 places
+  are kept for the box's own messages (the brain's cannot fill them).
+
+- A message that waited in the spool for more than ten minutes (the channel was down) begins *(Sent late: queued at
+  …)*, so an old state is not read as now. A brain's *The brain is silent since …* and its *The brain is back* that
+  both waited, neither delivered, go as **one** `info` message, *The brain was silent from … to …*, not an urgent
+  about something that ended hours ago beside its all-clear.
+- The last error shown per channel never contains the token or the URL's query string.
+
+## Webhook body
+
+A `POST` with a JSON body:
+
+```json
+{"title": "Configuration rolled back", "text": "The config was rolled back because the change was not confirmed in time.",
+ "severity": "warn", "event": "system", "source": "swirlgate",
+ "at": "2026-01-15T10:20:30Z", "host": "gateway"}
+```
+
+Keys: `title`, `text`, `severity`, `event`, `source`, `at` (UTC), `host`.
+
+## What leaves the box
+
+- **Telegram:** messages are plain text and pass through **Telegram's servers**. They can contain
+  device names and addresses (for example `192.0.2.10`). Use a chat only you can read, or a webhook
+  to a service you run.
+- **Webhook:** the message goes to the URL you set. Prefer `https`; plain `http` is accepted only to
+  a private address.
+- The bot token or bearer token stays in the secret file and the sender's memory: it is not in the
+  config, the history, the logs or the console.
+
+## When it does not work
+
+The doctor check `notify` is `fail` for an enabled Telegram channel with no secret and `warn` when a
+channel's last error is more than an hour old with no success since. Then: `swirlgate-priv
+notify-status` (the error), `journalctl -u swirlgate-notify`, and **Send test**. The units are
+`swirlgate-notify.timer` / `.service` (the sender) and `swirlgate-watch.timer` / `.service` (the
+doctor watch).

@@ -1,0 +1,28 @@
+name: apt-repo
+# The published repository (apt.swirlgate.org), checked from outside every day: InRelease fetched over http
+# and https, verified against the committed packaging/apt/swirlgate.gpg, every index and package matching,
+# Valid-Until at least 10 days away (the re-sign reminder: tools/apt-repo.sh refresh + upload), no redirect
+# or HSTS on http; then swirlagent installed from it on Debian 12/13 and Ubuntu 22.04/24.04.
+#
+# Until the repository is live this does nothing on its own: the scheduled run is skipped unless the
+# repository variable SWIRLGATE_APT_LIVE is "true" (Settings → Secrets and variables → Actions →
+# Variables), which the maintainer sets at go-live (dev/APT-REPOSITORY.md). A manual run before then fails
+# with "no public key file" or an unreachable host, which is the truth. No secret is used.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  published:
+    if: vars.SWIRLGATE_APT_LIVE == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: verify over http
+        run: bash tools/apt-repo.sh verify http --min-days 10
+      - name: verify over https
+        run: bash tools/apt-repo.sh verify https --min-days 10
+      - name: install from it (Debian 12/13, Ubuntu 22.04/24.04)
+        run: bash tools/apt-repo-matrix.sh http://apt.swirlgate.org

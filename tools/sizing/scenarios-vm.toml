@@ -1,0 +1,61 @@
+# Scenarios for a firewall VM on a hypervisor (docs/guides/proxmox.md): the generator is a VM in one
+# segment, the sink a VM in another, and the box routes between them. Run with
+#   run.py rig.toml --scenarios tools/sizing/scenarios-vm.toml
+# `nat` and `cake` are the project's own scenarios (scenarios.toml) on the same two segments, for
+# comparison: the sink's segment is the "wan" of those.  The routed_* scenarios are the segmentation
+# case: no NAT between the segments, three zones, forwardings and rules (scenarios/segments.toml).
+# `ports`: a scenario that puts the segments on VLANs names the VLAN devices.
+
+[[scenario]]
+id = "nat"
+desc = "plain NAT between two segments"
+fragments = ["base.toml", "wan_static.toml"]
+target = "sink"
+
+[[scenario]]
+id = "cake"
+desc = "NAT + cake between two segments"
+fragments = ["base.toml", "wan_static.toml", "cake.toml"]
+target = "sink"
+
+[[scenario]]
+id = "routed"
+desc = "routed, no NAT, three zones with forwardings and rules"
+fragments = ["segments.toml"]
+target = "sink"
+
+[[scenario]]
+id = "routed_ids"
+desc = "routed + Suricata ids, ET Open, watching the inference segment"
+fragments = ["segments.toml", "segments_ids.toml"]
+target = "sink"
+requires = ["suricata"]
+
+[[scenario]]
+id = "routed_ips"
+desc = "routed + Suricata inline (NFQUEUE), ET Open"
+fragments = ["segments.toml", "segments_ips.toml"]
+target = "sink"
+requires = ["suricata"]
+
+[[scenario]]
+id = "routed_zeek"
+desc = "routed + Zeek, one worker"
+fragments = ["segments.toml", "segments_zeek.toml"]
+target = "sink"
+requires = ["zeek"]
+
+[[scenario]]
+id = "routed_trunk"
+desc = "routed, the three segments as VLANs on one trunk port"
+fragments = ["vlans.toml", "segments.toml"]
+target = "sink"
+ports = { lan = "vlan10", wan = "vlan20", mgmt = "vlan30" }
+
+[[scenario]]
+id = "routed_trunk_ips"
+desc = "routed on one trunk port + Suricata inline"
+fragments = ["vlans.toml", "segments.toml", "segments_ips.toml"]
+target = "sink"
+requires = ["suricata"]
+ports = { lan = "vlan10", wan = "vlan20", mgmt = "vlan30" }

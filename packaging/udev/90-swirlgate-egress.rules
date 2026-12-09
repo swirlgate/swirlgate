@@ -1,0 +1,8 @@
+# A network device that appears or is renamed gets its egress chain, when the rendered
+# ruleset has one for it (a single-port network: the drop towards an isolated or quarantined device). udev finishes
+# this before the device's event is done, and systemd-networkd brings a link up only after that, so the link never
+# forwards without its chain. A device the rendered file does not name, or no ruleset yet: nothing happens. No device
+# argument: every device of the file that exists is looked at, whatever name udev hands a RUN key: a chain bound to its
+# device is left alone, a missing one is added, one left without a device (its device went away and came back) is
+# made again. swirlgate/egress.py runs nft by its path: udev gives a RUN program no PATH.
+ACTION=="add|move", SUBSYSTEM=="net", RUN+="/usr/bin/python3 -m swirlgate.egress attach"

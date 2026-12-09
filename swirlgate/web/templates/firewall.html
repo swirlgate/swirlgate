@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{# Stays English: zone and network names, policy values (accept, reject, drop) and placeholder examples. The heading
+   reuses the menu label's msgid. #}
+{% block title %}{% trans %}Firewall · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Zones & forwarding{% endtrans %}</h1>
+<p class="muted">{% trans %}A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out. A forwarding opens one zone to another; everything else is forwarded only if a <a href="/firewall/rules">rule</a> allows it. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="help">{% trans %}A zone's Forward is the answer for everything from it that no forwarding or rule covers, to every other zone — including zones added later. Unlike OpenWrt, where it only covers traffic within the zone: accept here opens the zone to all of them. Leave it at reject and open the way with a forwarding.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<h2>{% trans %}Zones{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Zone{% endtrans %}</th><th>{% trans %}Networks{% endtrans %}</th><th>{% trans %}Input{% endtrans %}</th><th>{% trans %}Output{% endtrans %}</th><th>{% trans %}Forward{% endtrans %}</th><th>{% trans %}Masquerade{% endtrans %}</th><th>{% trans %}Force DNS{% endtrans %}</th><th>{% trans %}Block DoH{% endtrans %}</th>
+    {% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for z in zones %}
+  <tr>
+    <td>{{ z.name }}</td>
+    <td>{% set nets = networks | selectattr("zone", "equalto", z.name) | list %}
+      {% if nets %}{{ nets | map(attribute="name") | join(", ") }}{% else %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endif %}</td>
+    {% if me.is_admin %}
+    <td colspan="6">
+      <form method="post" action="/firewall/zones/{{ z.name }}/edit" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>{% trans %}Input{% endtrans %} <select name="input">
+          {% for p in policies %}<option value="{{ p }}"{% if p == z.input %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select></label>
+        <label>{% trans %}Output{% endtrans %} <select name="output">
+          {% for p in policies %}<option value="{{ p }}"{% if p == z.output %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select></label>
+        <label>{% trans %}Forward{% endtrans %} <select name="forward">
+          {% for p in policies %}<option value="{{ p }}"{% if p == z.forward %} selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select></label>
+        <label>{% trans %}Masquerade{% endtrans %} <input type="checkbox" name="masquerade" value="on"{% if z.masquerade %} checked{% endif %}></label>
+        <label title="{% trans %}plain DNS from this zone goes to swirlgate whatever server the device asked; DNS-over-TLS is refused{% endtrans %}">{% trans %}Force DNS{% endtrans %}
+          <input type="checkbox" name="force_dns" value="on"{% if z.force_dns %} checked{% endif %}></label>
+        <label title="{% trans %}the big public encrypted-DNS servers are refused, so a device's own DNS-over-HTTPS falls back to swirlgate{% endtrans %}">{% trans %}Block DoH{% endtrans %}
+          <input type="checkbox" name="block_doh" value="on"{% if z.block_doh %} checked{% endif %}></label>
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form>
+    </td>
+    {% else %}
+    <td>{{ z.input }}</td><td>{{ z.output }}</td><td>{{ z.forward }}</td>
+    <td>{% if z.masquerade %}{% trans %}yes{% endtrans %}{% else %}{% trans %}no{% endtrans %}{% endif %}</td>
+    <td>{% if z.force_dns %}{% trans %}yes{% endtrans %}{% else %}{% trans %}no{% endtrans %}{% endif %}</td>
+    <td>{% if z.block_doh %}{% trans %}yes{% endtrans %}{% else %}{% trans %}no{% endtrans %}{% endif %}</td>
+    {% endif %}
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/firewall/zones/{{ z.name }}/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Delete{% endtrans %}</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}9{% else %}8{% endif %}" class="muted">{% trans %}No zones yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if me.is_admin %}
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Add a zone{% endtrans %}</summary>
+<form method="post" action="/firewall/zones/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="dmz"></label>
+  <label>{% trans %}Input{% endtrans %} <select name="input">
+    {% for p in policies %}<option value="{{ p }}"{% if p == "reject" %} selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select></label>
+  <label>{% trans %}Output{% endtrans %} <select name="output">
+    {% for p in policies %}<option value="{{ p }}"{% if p == "accept" %} selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select></label>
+  <label>{% trans %}Forward{% endtrans %} <select name="forward">
+    {% for p in policies %}<option value="{{ p }}"{% if p == "reject" %} selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select></label>
+  <label>{% trans %}Masquerade{% endtrans %} <input type="checkbox" name="masquerade" value="on"></label>
+  <label>{% trans %}Force DNS{% endtrans %} <input type="checkbox" name="force_dns" value="on"></label>
+  <label>{% trans %}Block DoH{% endtrans %} <input type="checkbox" name="block_doh" value="on"></label>
+  <button>{% trans %}Add zone{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}Force DNS: plain DNS (port 53) from the zone is answered by swirlgate whatever server a device asked, so the blocklist and the per-device query log cannot be skipped; DNS-over-TLS (853) is refused. DNS-over-HTTPS looks like any other HTTPS and is not stopped by it. Every network in the zone needs DHCP on.{% endtrans %}</p>
+<p class="help">{% trans %}Block DoH: a device with its own encrypted DNS (a browser's secure DNS, Android's private DNS) never asks swirlgate, so the blocklists do not apply to it. With this on, the big public DoH and DoT servers are refused — by name, by address and on port 853 — and the device falls back to swirlgate's DNS. A private DoH server is not on the list.{% endtrans %}</p>
+</details>
+
+<h2>{% trans %}Forwarding{% endtrans %}</h2>
+<p class="muted">{% trans %}Tick a box to let one zone reach another through this box (read the row, tick the column). Saving this table replaces every forwarding at once; untick to close a path. Traffic inside one zone is not shown here — that is the zone's own forward policy.{% endtrans %}</p>
+<form method="post" action="/firewall/forwardings">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="table-wrap"><table class="matrix">
+    <thead><tr><th>{% trans %}From \ To{% endtrans %}</th>{% for d in zones %}<th>{{ d.name }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for s in zones %}
+    <tr>
+      <th>{{ s.name }}</th>
+      {% for d in zones %}
+      <td>{% if s.name == d.name %}<span class="muted">—</span>{% else %}
+        <input type="checkbox" name="fw" value="{{ s.name + ">" + d.name }}"{% if (s.name, d.name) in forwarded %} checked{% endif %}>
+      {% endif %}</td>
+      {% endfor %}
+    </tr>
+    {% else %}<tr><td class="muted">{% trans %}No zones yet.{% endtrans %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if zones %}<button>{% trans %}Save forwardings{% endtrans %}</button>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

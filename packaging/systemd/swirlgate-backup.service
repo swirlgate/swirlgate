@@ -1,0 +1,9 @@
+[Unit]
+Description=swirlgate: nightly backup of the box's state ([backup] in swirlgate.toml)
+ConditionPathExists=/run/swirlgate/backup.json
+After=local-fs.target remote-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/swirlgate backup --scheduled
+UMask=0077

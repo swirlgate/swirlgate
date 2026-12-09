@@ -1,0 +1,21 @@
+{# Step 5: where the console is answered from. Unticked leaves the factory management network exactly as the
+   installer wrote it. The network names (mgmt, the LAN's name), the port list and the LAN address arrive as named
+   placeholders, so the sentence keeps its shape around them; the "taking its address from your network" clause is
+   the same sentence's tail and travels as a placeholder too, translated on its own. #}
+{% if mgmt %}
+<p>{% trans ports=mgmt.ports | join(", "), name=mgmt.name, tail=gettext(", taking its address from your network") if mgmt.proto == "dhcp" else "" %}Right now this console answers on <strong>{{ ports }}</strong> — the port the installer was run through — in its own network <code>{{ name }}</code> and zone <code>{{ name }}</code>{{ tail }}. The LAN you just made is separate from it.{% endtrans %}</p>
+{% else %}
+<p>{% trans name=lan.name if lan else "—" %}The management port is already part of <code>{{ name }}</code>: nothing here needs changing.{% endtrans %}</p>
+{% endif %}
+
+<label class="check"><input type="checkbox" name="move" value="on"{% if not lan %} disabled{% endif %}{% if vals.move %} checked{% endif %}>
+  {% trans %}Move management onto the LAN{% endtrans %}</label>
+{% if lan %}
+<p class="help">{% trans name=lan.name, ports=lan.ports | join(", ") %}Ticked, the management port joins <code>{{ name }}</code> ({{ ports }}) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them. The LAN's own zone decides what may reach the console from there.{% endtrans %}</p>
+<div class="panel" role="alert">
+  <h2>{% trans %}After you apply this{% endtrans %}</h2>
+  <p class="help">{% trans addr=lan_address or gettext("the address of %(name)s") % {"name": lan.name} %}The console answers on the LAN address — <code>{{ addr }}</code> — and no longer on a separate management port. Leave this unticked if you want to keep the two apart.{% endtrans %}</p>
+</div>
+{% else %}
+<p class="help">{% trans %}There is no staged LAN to move onto yet: go back to the <a href="/welcome/4">First LAN</a> step first. This box keeps its management port exactly as it is.{% endtrans %}</p>
+{% endif %}

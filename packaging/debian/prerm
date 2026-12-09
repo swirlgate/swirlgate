@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-brain-wake.path swirlgate-issue.path >/dev/null 2>&1 || true
+fi
+exit 0

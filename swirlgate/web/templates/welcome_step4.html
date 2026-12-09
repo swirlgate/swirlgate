@@ -1,0 +1,27 @@
+{# Step 4: the first LAN. Tick one port or several; several become one bridged network, the same shape the Networks
+   page makes. The address is always static: this box is the gateway and the resolver of its own segment. A port's
+   note is pages_welcome.py's English, translated where the row prints it; the address placeholder, `br-lan`, RFC
+   1918 and the lease stay. #}
+<fieldset>
+  <legend>{% trans %}Ports{% endtrans %}</legend>
+  {% for p in ports %}
+  <label class="check"><input type="checkbox" name="ports" value="{{ p.name }}"{% if p.name in vals.ports %} checked{% endif %}{% if not p.free %} disabled{% endif %}>
+    {{ p.name }}{% if p.note %} <span class="muted">— {{ gettext(p.note) }}</span>{% endif %}</label>
+  {% endfor %}
+  <p class="help">{% trans %}The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either. Tick two or more and they become one switch (<code>br-lan</code>).{% endtrans %}</p>
+</fieldset>
+
+<label>{% trans %}Address this box takes, with its prefix{% endtrans %}
+  <input name="address" value="{{ vals.address }}" placeholder="{{ lan_address }}"></label>
+<p class="help">{% trans %}Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you. This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there.{% endtrans %}</p>
+
+<label class="check"><input type="checkbox" name="dhcp" value="on"{% if vals.dhcp %} checked{% endif %}>
+  {% trans %}Hand out addresses on this LAN (DHCP){% endtrans %}</label>
+<label>{% trans %}First address in the pool (number inside the segment){% endtrans %}
+  <input name="start" value="{{ vals.start }}" size="5" inputmode="numeric"></label>
+<label>{% trans %}Last address in the pool (number inside the segment){% endtrans %}
+  <input name="end" value="{{ vals.end }}" size="5" inputmode="numeric"></label>
+<p class="help">{% trans lease=pool.lease %}With DHCP off nothing hands out addresses, so every device sets its own. The pool and the lease are the <a href="/dhcp">DHCP</a> page's own settings; the lease stays at its default here ({{ lease }}) until you change it there.{% endtrans %}</p>
+{% if not has_wan %}
+<p class="help">{% trans %}No internet link yet: this LAN gets its <em>lan → wan</em> forwarding as soon as step <em>Internet link</em> is done — run that step and this one again, or finish the wizard and tick the box on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
+{% endif %}

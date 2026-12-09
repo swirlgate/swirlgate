@@ -1,0 +1,8 @@
+# A static WAN on its own subnet; no gateway: the sink is on the link, and the management port
+# keeps the box's default route.
+[[network]]
+name = "wan"
+ports = ["{wan_port}"]
+zone = "wan"
+proto = "static"
+address = "{wan_address}"

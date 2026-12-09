@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in · swirlgate{% endblock %}
+{% block main %}
+<section class="narrow">
+  <p class="mark"><img src="/static/brand/swirlgate-mark.svg" alt="{% trans %}Swirlgate{% endtrans %}" width="64" height="75"></p>
+  <h1>Sign in</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <label>Username <input name="username" value="{{ username }}" autocomplete="username" autofocus required></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+  </form>
+  <p class="muted">Locked out? On the box's console: <code>sudo swirlgate reset-password &lt;username&gt;</code></p>
+</section>
+{% endblock %}

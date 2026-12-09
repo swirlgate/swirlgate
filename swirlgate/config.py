@@ -1,0 +1,2199 @@
+"""swirlgate.toml: load, validate, save.
+
+The config is parsed into plain dataclasses. Parsing never raises on bad content: every problem
+becomes a `ConfigError` with a dotted path (`network[2].address`), so the console can show all of
+them at once next to the field they belong to. Only a file that is not TOML at all raises.
+"""
+from __future__ import annotations
+
+import ipaddress
+import re
+import tomllib
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import tomli_w
+
+from swirlgate import netparse, sshkeys
+
+DEFAULT_PATH = Path("/etc/swirlgate/swirlgate.toml")
+
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,9}$")       # fits IFNAMSIZ with a "br-" prefix
+MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+PORTSPEC_RE = re.compile(r"^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$")
+RULE_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")   # lands in nft comments: no quotes
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+PORTRANGE_RE = re.compile(r"^\d{1,5}(-\d{1,5})?$")
+
+
+def unicast_mac(mac) -> bool:
+    """A MAC that can be a device's own: not all zeros and without the group bit (multicast, broadcast).
+    A `[[quarantine]]` of ff:ff:ff:ff:ff:ff would drop every ARP broadcast between the box's bridged ports."""
+    m = str(mac).lower()
+    return bool(MAC_RE.match(m)) and m != "00:00:00:00:00:00" and not int(m[:2], 16) & 1
+
+
+NOT_UNICAST = "a device's own MAC: not multicast or broadcast (the first byte's lowest bit set), not all zeros"
+
+
+def _ranges_ascend(spec: str) -> bool:
+    """Every range of a port spec must go up ("90-80" would pass validate and be refused only by nft)."""
+    for part in spec.split(","):
+        lo, _, hi = part.partition("-")
+        if hi and int(lo) > int(hi):
+            return False
+    return True
+WG_NAME_RE = re.compile(r"^wg\d{1,4}$")
+# An IPsec tunnel is an interface too: "xfrm-<name>". It must fit IFNAMSIZ (15), so the name is at
+# most 10 characters, like NAME_RE but with '-' instead of '_'.
+IPSEC_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,9}$")
+IPSEC_PROPOSALS = ("modern", "compatible")
+# An IKE identity: an address or a name. swanctl writes it into a quoted conf.d value, so nothing
+# outside these shapes is accepted.
+ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,253}$")
+WG_KEY_RE = re.compile(r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$")
+NOTIFY_EVENTS = ("system", "actions", "brain")
+NOTIFY_SEVERITIES = ("info", "warn", "urgent")    # lowest first
+NOTIFY_MAX = 8
+FEED_NAME_RE = re.compile(r"^[a-z0-9-]{1,32}$")   # also keys the cache file name: keep it path-safe
+# An IANA zone name as under /usr/share/zoneinfo: Area/Location, sometimes three levels. The shape is
+# only a guard; whether it is a zone is decided by the file on this box (ZONE_DIR below).
+# `+` is allowed because tzdata has Etc/GMT+3 (which is UTC-3: POSIX signs are inverted) and GMT+0.
+ZONE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z][A-Za-z0-9_+-]*){0,2}$")
+ZONE_DIR = "usr/share/zoneinfo"
+# An XKB layout with an optional variant (us, tr:f). Config only refuses shapes setupcon could not write.
+KEYMAP_RE = re.compile(r"^[a-z]{2,8}(:[a-z0-9_-]{1,20})?$")
+DOH_NAME_RE = re.compile(r"^[a-z0-9-]{1,32}$")    # the name lands in dnscrypt-proxy.toml as a server name
+# https://<name>[:port]/<path>, a dotted lower-case name and never an IP literal: the TLS certificate
+# is checked against the host in the URL, and dnscrypt-proxy sends it as Host/SNI. The bounds matter:
+# the stamp writes host and path with a one-byte length prefix, so a longer one cannot be encoded
+# (and a config that validates must never crash a render).
+DOH_URL_RE = re.compile(
+    r"^https://(?P<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})"
+    r"(?::(?P<port>[1-9]\d{0,4}))?(?P<path>/[A-Za-z0-9._~%/?=&+-]*)\Z")
+DOH_HOST_MAX = 248                 # 253 for a name, minus ":port" — fits the stamp's length byte
+DOH_PATH_MAX = 250
+# Names answered NXDOMAIN for every device when DoH is on, so that other DoH clients (Firefox,
+# iCloud Private Relay) step aside. A local record for one of them would undo that.
+DOH_CANARIES = ("use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com")
+DOMAIN_RE = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
+ENDPOINT_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}:\d{1,5}$")
+LEASE_RE = re.compile(r"^\d+[mhd]$|^infinite$")
+# The export feeds' collector: an IPv4 address or a DNS name, and a port. An address keeps working
+# when DNS does not; a name follows the collector when its address changes. pmacctd resolves a name
+# when it starts, systemd-journal-upload at each connect.
+HOST_PORT_RE = re.compile(r"^(?P<host>[A-Za-z0-9.-]+):(?P<port>\d{1,5})\Z")
+EXPORT_URL_RE = re.compile(r"^https?://(?P<host>[A-Za-z0-9.-]+):(?P<port>\d{1,5})/?\Z")
+
+POLICIES = ("accept", "reject", "drop")
+PROTOS = ("static", "dhcp", "none", "pppoe")
+PPPOE_USER_RE = re.compile(r"^[A-Za-z0-9@._+-]{1,64}$")
+RULE_PROTOS = ("tcp", "udp", "icmp", "any")
+# IPv6 per network: off | dhcpv6 (the uplink: RA + DHCPv6 with prefix delegation) |
+# static (address6; with gateway6 the uplink, without it an inside /64 announced by RA) |
+# delegated (an inside network: one /64 of the uplink's delegated prefix, plus the ULA /64)
+IPV6_MODES = ("off", "dhcpv6", "static", "delegated")
+# A backup inside what it backs up, or on a filesystem that vanishes at boot, is no backup.
+BACKUP_NOT_UNDER = ("/etc", "/run", "/proc", "/sys", "/dev", "/tmp", "/var/lib/swirlgate", "/usr", "/boot")
+
+
+@dataclass
+class ConfigError:
+    path: str
+    message: str
+
+    def __str__(self) -> str:
+        return f"{self.path}: {self.message}"
+
+
+@dataclass
+class System:
+    # None: swirlgate leaves the OS host name alone. Set, it becomes the OS host name on apply
+    # (modules/hostname.py) and the name the console shows.
+    hostname: str | None = None
+    # None means "leave the OS alone": a box that got swirlgate through apt keeps whatever its owner set.
+    # Set, they become the box's clock (modules/timezone.py: time rules and log lines run on it) and its
+    # console keyboard (modules/keymap.py).
+    timezone: str | None = None
+    keymap: str | None = None
+    # Where logs live. None = "auto": in RAM when the root disk is flash (SD, eMMC, USB), on disk
+    # otherwise (swirlgate/storage.py). "disk" / "ram" pin it.
+    logs: str | None = None
+
+
+@dataclass
+class Port:
+    name: str
+    mac: str
+    # The MAC the port puts on the wire (for an ISP that only answers the old router's MAC). Absent: the
+    # NIC's own. `mac` stays the permanent address, so the .link match keeps working after a clone.
+    clone_mac: str | None = None
+
+
+@dataclass
+class Vlan:
+    """A tagged VLAN on a port (802.1Q): a virtual port named `name` that a network can use like any
+    other. The parent port is a trunk; it may also carry an untagged network of its own, but it
+    cannot be bridged with other ports (a bridge port hands every frame to the bridge first)."""
+    name: str
+    port: str
+    id: int
+
+
+@dataclass
+class Network:
+    name: str
+    ports: list[str]
+    zone: str
+    proto: str = "static"
+    address: str | None = None          # "192.168.10.1/24" (interface address + prefix)
+    gateway: str | None = None
+    # proto = "pppoe": the ISP login (the password is not here: /etc/swirlgate/pppoe.secret) and the
+    # PPP MTU (default 1492). The address and the default route come from the ISP.
+    username: str | None = None
+    mtu: int | None = None
+    # IPv6. Absent = "off": the network has no IPv6 at all.
+    ipv6: str = "off"
+    address6: str | None = None         # "2001:db8:0:10::1/64" (ipv6 = "static")
+    gateway6: str | None = None         # the v6 default route (static uplink only)
+    pd_length: int | None = None        # ipv6 = "dhcpv6": delegated prefix size to ask for (default 56)
+    subnet_id: int | None = None        # ipv6 = "delegated": which /64 (absent: networkd picks)
+    # Drop packets whose source address would not be routed back out of this network (strict reverse
+    # path, both families). false only for asymmetric routing the admin knows about.
+    antispoof: bool = True
+
+    @property
+    def link(self) -> str:
+        """The layer-2 device: the bridge, or the single port."""
+        return f"br-{self.name}" if len(self.ports) > 1 else self.ports[0]
+
+    @property
+    def device(self) -> str:
+        """The kernel interface this network's address lives on (the ppp device for PPPoE)."""
+        return f"ppp-{self.name}" if self.proto == "pppoe" else self.link
+
+    @property
+    def interface(self) -> ipaddress.IPv4Interface | None:
+        return ipaddress.IPv4Interface(self.address) if self.address else None
+
+    @property
+    def interface6(self) -> ipaddress.IPv6Interface | None:
+        return ipaddress.IPv6Interface(self.address6) if self.address6 else None
+
+    @property
+    def v6_uplink(self) -> bool:
+        """The network IPv6's default route leaves by: dhcpv6, or static with a gateway6."""
+        return self.ipv6 == "dhcpv6" or (self.ipv6 == "static" and self.gateway6 is not None)
+
+    @property
+    def v6_inside(self) -> bool:
+        """An inside network swirlgate announces a prefix on (router advertisements)."""
+        return self.ipv6 == "delegated" or (self.ipv6 == "static" and self.gateway6 is None)
+
+
+@dataclass
+class Route:
+    target: str
+    via: str
+
+
+@dataclass
+class Zone:
+    name: str
+    input: str = "reject"
+    output: str = "accept"
+    forward: str = "reject"
+    masquerade: bool = False
+    # DNS forcing: plain DNS (53) from this zone goes to swirlgate's own resolver whatever address the
+    # device asked; DNS-over-TLS (853) out of the zone is rejected. (DoH on 443 cannot be told apart.)
+    force_dns: bool = False
+    # The big public DoH/DoT resolvers, by name (NXDOMAIN) and by address (443/853 rejected on the way
+    # out): a device's own encrypted DNS falls back to swirlgate's (swirlgate/doh_block.py).
+    block_doh: bool = False
+
+
+@dataclass
+class Forwarding:
+    src: str
+    dest: str
+
+
+@dataclass
+class Rule:
+    name: str
+    src: str
+    target: str
+    dest: str | None = None             # None: traffic to the box itself
+    proto: str = "any"
+    src_ip: str | None = None
+    dest_ip: str | None = None
+    dest_port: str | None = None
+    # Time rules: the rule only matches inside this window (local time of the box). start > stop
+    # crosses midnight ("22:00" → "07:00"). weekdays: mon tue wed thu fri sat sun (absent = every day).
+    start_time: str | None = None
+    stop_time: str | None = None
+    weekdays: list[str] | None = None
+
+
+@dataclass
+class Quarantine:
+    """A device cut off by MAC: nothing it sends is forwarded, and only DHCP reaches the box (between the
+    box's own bridged ports too, through `table bridge swirlgate`)."""
+    mac: str
+    name: str
+    note: str = ""
+
+
+@dataclass
+class SshKey:
+    """An SSH public key that may log in as `user` (rendered to /run/swirlgate/ssh/<user>.keys, which
+    sshd reads next to ~/.ssh/authorized_keys). Checked by swirlgate/sshkeys.py: no options, no DSA,
+    RSA only from 3072 bits."""
+    user: str
+    key: str
+
+
+@dataclass
+class Redirect:
+    """Port forwarding (DNAT): traffic arriving in zone `src` for `src_dport` goes to dest_ip[:dest_port]."""
+    name: str
+    proto: str                          # tcp | udp
+    src_dport: str                      # one port or a range "8000-8100"
+    dest_ip: str
+    src: str = "wan"
+    dest_port: str | None = None        # default: same as src_dport
+
+
+@dataclass
+class Wireguard:
+    """A WireGuard interface (systemd-networkd). The private key lives in
+    /etc/swirlgate/wireguard/<name>.key (root, 0600), created on first apply; never in this file."""
+    name: str
+    address: str                        # "10.8.0.1/24"
+    zone: str
+    listen_port: int | None = None
+    address6: str | None = None         # optional second address, "fd00:8::1/64"
+
+
+@dataclass
+class WireguardPeer:
+    interface: str
+    name: str
+    public_key: str
+    allowed_ips: list[str]
+    endpoint: str | None = None         # "host:port" for peers swirlgate dials
+    keepalive: int | None = None
+    # A second secret, and like the private key it is not in this file: the key itself lives in
+    # /etc/swirlgate/wireguard/<interface>.<peer>.psk (modules/wireguard_keys.py). This only says the
+    # peer has one.
+    preshared_key: bool = False
+
+
+@dataclass
+class Ipsec:
+    """An IPsec site-to-site tunnel. Route-based: the tunnel is an XFRM interface
+    "xfrm-<name>" in a zone, like a WireGuard interface, so the firewall and DNS forcing work with
+    no IPsec-specific rule. The pre-shared key is not here: /etc/swirlgate/ipsec/<name>.psk
+    (modules/ipsec.py), written by `swirlgate ipsec-psk NAME`.
+
+    local_subnets / remote_subnets are the tunnel's two ends: they become the child SA's traffic
+    selectors, the routes on the interface and the netdev's [Route] lines. `initiate = true` means
+    this box dials (start_action = start); false waits for the peer."""
+    name: str                           # "office" → interface xfrm-office, ≤ 15 chars
+    zone: str
+    remote: str                         # the peer: an address or a DNS name
+    local_subnets: list[str] = field(default_factory=list)
+    remote_subnets: list[str] = field(default_factory=list)
+    initiate: bool = True
+    proposals: str = "modern"           # "modern" | "compatible" (see modules/ipsec.py)
+    local_id: str | None = None         # default: this box's address
+    remote_id: str | None = None        # default: remote
+
+
+@dataclass
+class Dhcp:
+    start: int = 100
+    limit: int = 150
+    lease: str = "12h"
+
+
+@dataclass
+class Host:
+    name: str
+    mac: str
+    ip: str
+
+
+@dataclass
+class Feed:
+    """One blocklist source: a named https URL, can be switched off without deleting it."""
+    name: str
+    url: str
+    enabled: bool = True
+
+
+@dataclass
+class DohServer:
+    """One DNS over HTTPS server. `url`'s host is a name (TLS checks the certificate against it),
+    `ip` is how we reach it without asking DNS first — no bootstrap resolver anywhere."""
+    name: str
+    url: str                          # https://<host>[:port]/<path>
+    ip: str                           # IPv4, required
+
+
+@dataclass
+class DnsPolicy:
+    """Networks whose DNS uses these feeds' block lists instead of the default (enabled) ones: a second
+    dnsmasq on its own port, which nft sends those networks' queries to."""
+    name: str
+    networks: list[str]
+    feeds: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Dns:
+    upstream: list[str] = field(default_factory=list)
+    rebind_domains: list[str] = field(default_factory=list)
+    blocklists: list[str] = field(default_factory=list)   # legacy; migrated to feed on load, never written
+    feed: list[Feed] = field(default_factory=list)        # [[dns.feed]]: hosts, domain or ||adblock^ lists
+    allow: list[str] = field(default_factory=list)        # never blocked, subdomains included
+    doh: list[DohServer] = field(default_factory=list)    # [[dns.doh]]: DoH servers (dnscrypt-proxy)
+    doh_fallback: str = "none"                            # "none" | "plain"; means something only with DoH
+    # dnsmasq logs every query (name, type, asking device) to the journal, where the console's DNS tool
+    # and [journal_export] pick it up. Off by default: it is per-device browsing history.
+    log_queries: bool = False
+    policy: list[DnsPolicy] = field(default_factory=list)  # [[dns.policy]]
+    # Names this box answers NXDOMAIN for, itself: the name and everything below it. A short
+    # hand-written list, unlike the blocklists, which are feeds. The one that matters on a real
+    # network is resolver.arpa (RFC 9462): without it a device discovers an encrypted resolver and
+    # starts asking it directly, behind the box's back.
+    nxdomain: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Ntp:
+    """Time. Absent section = swirlgate leaves chrony on Debian's defaults (the Debian pool)."""
+    servers: list[str] = field(default_factory=list)    # upstream: IPv4 or host names; preferred over the pool
+    serve: list[str] = field(default_factory=list)      # networks whose devices may ask swirlgate for the time
+
+
+@dataclass
+class Sqm:
+    """Smart queue management (cake) on the uplink: egress shaped on the network's port, ingress
+    through ifb-<network>. Rates a little under the line's real speed."""
+    network: str
+    download: int                       # Mbit/s
+    upload: int                         # Mbit/s
+    overhead: int | None = None         # bytes per packet the line adds; None = cake's own
+                                        # `conservative` (packaging/lib/sqm), not someone's line
+
+
+@dataclass
+class Netflow:
+    """NetFlow v9 or IPFIX export to a flow collector. Defaults: v9, at most 16384 flows, maxlife 300.
+    IPv4 only (IPv6 flows come with IPv6 support). No sampling, not as an option either: a sampled
+    feed breaks a collector that counts flows silently."""
+    collector: str                                # "192.0.2.10:2055" or "flows.example:2055"
+    networks: list[str] = field(default_factory=list)    # static networks to watch; at least one
+    version: int = 9                              # 9 = NetFlow v9, 10 = IPFIX (pmacct nfprobe_version)
+    max_flows: int = 16384                        # flows tracked at once, per watched network
+    maxlife: int = 300                            # seconds: a long flow is exported at least this often
+
+
+@dataclass
+class Mdns:
+    """The mDNS reflector: avahi-daemon carries mDNS/DNS-SD between these networks, so a Chromecast on one
+    finds a sender on another. At least two networks; never a network in the zone the IPv4 default route
+    leaves by (that would reflect onto the uplink)."""
+    networks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class JournalExport:
+    """Every log line swirlgate writes, pushed to a log collector (systemd-journal-upload)."""
+    url: str                                      # http(s)://<IPv4>:<port> — no path, no credentials
+
+
+@dataclass
+class DnsRecord:
+    """A name swirlgate's DNS answers itself, never asking upstream. subdomains = true: the name and
+    everything below it (dnsmasq address=/name/ip); false: that one name, with its reverse lookup
+    (host-record=name,ip)."""
+    name: str                           # "printer.lan", "nas.example"
+    ip: str
+    subdomains: bool = False
+
+
+@dataclass
+class BlockFeed:
+    """A named URL returning addresses, loaded into an nft set without an apply.
+    kind "ip": IPv4/IPv6 addresses and prefixes, dropped both ways; kind "mac": MAC addresses that join
+    the quarantine (DHCP only). `every`: how often it is fetched, "1m" to "7d"."""
+    name: str
+    url: str
+    kind: str = "ip"
+    every: str = "1d"
+    enabled: bool = True
+
+
+@dataclass
+class Notify:
+    """A channel the box tells its owner things through. The secret (a Telegram bot token, or a webhook's
+    optional bearer token) is not in this file: it lives in /etc/swirlgate/notify/<name>.secret, set with
+    `swirlgate-priv notify-secret NAME`. `events`: which classes of message it wants (NOTIFY_EVENTS);
+    `min_severity`: the lowest severity it wants."""
+    name: str
+    kind: str                                     # telegram | webhook
+    chat: str | None = None                       # telegram only: the chat id
+    url: str | None = None                        # webhook only
+    min_severity: str = "warn"
+    events: list[str] = field(default_factory=lambda: list(NOTIFY_EVENTS))
+    enabled: bool = True
+
+
+@dataclass
+class Geoip:
+    """Block whole countries. `countries`: ISO 3166-1 alpha-2 codes, upper case, checked against the fixed
+    list in swirlgate/geoip.py. `direction` "in" drops traffic *from* those countries, "both" also
+    traffic *to* them. `every`: how often the DB-IP Lite country file is downloaded; same shape as a
+    [[block_feed]]'s, but at least a day (the file is monthly). The parser takes m/h/d only: a week is "7d"."""
+    countries: list[str] = field(default_factory=list)
+    direction: str = "in"
+    every: str = "7d"
+
+
+@dataclass
+class Actions:
+    """Timed actions (swirlgate/actions.py). `protected`: addresses, prefixes and MACs no timed action may
+    ever target (an address inside a protected prefix is protected too). `testers`: the hosts the owner
+    declares as authorised testers (addresses, MACs, prefixes no wider than /24, IPv6 /120); the brain
+    reports their alerts and never acts against them (it learns both from brain_config)."""
+    protected: list[str] = field(default_factory=list)
+    testers: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Backup:
+    """Nightly backup of the box's own state (swirlgate.toml, its history, the secrets in /etc/swirlgate,
+    the console's accounts) as one tar.gz into `dir`, a directory the admin provides (a mounted USB
+    disk or network share: swirlgate never mounts anything). The newest `keep` archives stay."""
+    dir: str
+    keep: int = 14
+
+
+BRAIN_LINKS = ("direct", "lan")
+BRAIN_MODES = ("management", "monitoring", "defense")   # low to high
+# The permission groups an owner may tick for a mode; `brain` (what every paired brain has) is not
+# among them. swirlgate/mcp_tokens.py builds a token's scopes from the same names.
+GROUPS_READ = ("health", "config", "alerts", "devices", "dns", "traffic")
+GROUPS_SAY = ("notify",)
+GROUPS_ACT = ("maintain", "block", "isolate")
+GRANTABLE = GROUPS_READ + GROUPS_SAY + GROUPS_ACT
+CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirlgate-web.service)
+BRAIN_PROXY_PORT = 3128     # the update proxy a direct-link brain's apt uses (swirlgate/modules/brain_proxy.py)
+# The host names a direct-link brain's apt may reach through the proxy by default: the distributions'
+# own archives, the project's repository apt.swirlgate.org (plain HTTP like them; its packages are
+# signed, so no tunnel) and Raspberry Pi OS's archive.raspberrypi.com, the one extra host a stock
+# Raspberry Pi OS 13 names (raspi.sources). Any other registry is the deployer's to add
+# (docs/guides/brain.md).
+DEFAULT_UPDATE_HOSTS = ("deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com",
+                        "ports.ubuntu.com", "apt.swirlgate.org", "archive.raspberrypi.com")
+UPDATE_HOSTS_MAX = 32
+
+
+@dataclass
+class BrainGrants:
+    """The permission groups of each mode (`[brain.grants]`). A mode left out grants nothing."""
+    management: list[str] = field(default_factory=list)
+    monitoring: list[str] = field(default_factory=list)
+    defense: list[str] = field(default_factory=list)
+
+
+BRAIN_APIS = ("openai", "anthropic")
+BRAIN_FALLBACKS = ("act", "notify")
+BRAIN_POLL_KEYS = ("poll_management", "poll_monitoring", "poll_defense")   # seconds between polls, per mode
+BRAIN_WINDOW_MIN = 15                 # the shortest daily window, minutes
+_WINDOW_RE = re.compile(r"^(\d\d:\d\d)-(\d\d:\d\d)$")
+
+
+def brain_window(window) -> tuple[int, int] | None:
+    """`[brain] window` as (start, end) in minutes after midnight, or None when it is not a valid one: two
+    times "HH:MM-HH:MM" that differ, at least BRAIN_WINDOW_MIN apart going forward (the end may be on the next day)."""
+    m = _WINDOW_RE.match(window) if isinstance(window, str) else None
+    if m is None or not all(TIME_RE.match(t) for t in m.groups()):
+        return None
+    start, end = (int(t[:2]) * 60 + int(t[3:]) for t in m.groups())
+    if start == end or (end - start) % 1440 < BRAIN_WINDOW_MIN:
+        return None
+    return start, end
+MODEL_LOCATIONS = ("on-brain", "private", "external")   # where the model's endpoint is, from its URL
+MODEL_NAME_RE = re.compile(r"^[!-~]{1,128}$")
+_PRIVATE_NETS = tuple(ipaddress.ip_network(n) for n in
+                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"))
+_MODEL_URL_RE = re.compile(r"^(?P<scheme>https?)://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::(?P<port>\d{1,5}))?"
+                           r"(?P<path>/[A-Za-z0-9._~%/+-]*)?$")
+
+
+@dataclass
+class BrainModel:
+    """The owner's model (`[brain.model]`). `url` is the base URL as the brain sees it. The API key is not
+    here: /etc/swirlgate/brain-model.secret (`swirlgate-priv brain-model-key`). An endpoint outside the
+    owner's network (`external`) needs `allow_external`, which the console stages only after showing what
+    would leave the network."""
+    api: str
+    url: str
+    model: str
+    context_tokens: int = 32768
+    allow_external: bool = False
+
+
+def model_endpoint(url) -> tuple[str, int, str] | None:
+    """(host, port, scheme) of a model URL, or None when it has not the shape. The host is lower case, an
+    IPv6 literal without its brackets; the port defaults to the scheme's."""
+    m = _MODEL_URL_RE.match(url) if isinstance(url, str) else None
+    if m is None or (m["port"] is not None and not 1 <= int(m["port"]) <= 65535):
+        return None
+    host = m["host"].strip("[]").lower()
+    if m["host"].startswith("[") and _ip(host, (6,)) is None:
+        return None
+    return host, int(m["port"] or (443 if m["scheme"] == "https" else 80)), m["scheme"]
+
+
+def model_location(url, brain_address: str | None = None) -> str | None:
+    """Where the endpoint is, decided from the URL's host only (a name can resolve anywhere, so every name
+    but `localhost` is `external`): `on-brain` (loopback or localhost), `private` (a literal RFC 1918 /
+    ULA / link-local address, or the brain's own address), `external` (anything else). None: no valid URL."""
+    ep = model_endpoint(url)
+    if ep is None:
+        return None
+    host = ep[0]
+    if host == "localhost":
+        return "on-brain"
+    a = _ip(host, BOTH)
+    if a is None:
+        return "external"
+    if a.is_loopback:
+        return "on-brain"
+    if host == brain_address or any(a in n for n in _PRIVATE_NETS if n.version == a.version):
+        return "private"
+    return "external"
+
+
+@dataclass
+class Brain:
+    """Where the brain (the second box with the agent) is. `direct`: `network` is reserved for it (one
+    port, a /30 or /31, nothing else on the wire) and the firewall answers it nothing but the console's
+    port. `lan`: the brain is a host on an existing inside network, under that zone's own rules (doctor
+    says it is the weaker choice). `address`: the brain's IPv4 address in `network`."""
+    link: str
+    network: str
+    address: str
+    may_enter: str = "defense"        # the highest mode the brain may set itself
+    defense_minutes: int = 60         # defense falls back to monitoring after this unless renewed
+    grants: BrainGrants | None = None # absent: no mode grants anything
+    fallback: str = "act"             # the model does not answer in time: act | notify (the agent reads it)
+    model: BrainModel | None = None   # the owner's model; absent: the brain runs with no model
+    digest_hour: int = 7              # the hour (0-23, the brain box's local time) of the brain's daily digest
+    poll_management: int = 30         # seconds between the brain's polls in each mode (5-3600)
+    poll_monitoring: int = 30
+    poll_defense: int = 10
+    actions_per_hour: int = 20        # the most block_ip + isolate_device the brain may start in any rolling hour (1-200)
+    max_action_minutes: int = 240     # the longest lifetime the brain may ask for (1-1440); above it is refused, not clamped
+    start_minutes: int = 15           # how long "starting" may last after a switch online (1-60) before it is "silent"
+    window: str | None = None         # "HH:MM-HH:MM", the firewall's local time, may cross midnight: online inside
+    wake_mac: str | None = None       # a unicast MAC sent a Wake-on-LAN packet when the brain goes online
+    updates: bool = True              # on a direct link, OS security updates and swirlagent through this box's proxy
+    update_hosts: list[str] = field(default_factory=lambda: list(DEFAULT_UPDATE_HOSTS))   # plain HTTP (GET/HEAD, port 80) through that proxy
+    update_https_hosts: list[str] = field(default_factory=list)   # CONNECT to 443, empty by default
+    update_inside_hosts: list[str] = field(default_factory=list)  # may resolve inside, empty by default
+
+
+
+RULE_MINUTES = 30        # what the brain's rules and the model's default ask for (swirlagent backstop/defense)
+
+
+def brain_limit_warnings(cfg: "Config") -> list[str]:
+    """Settings that are valid but quietly weaken defense, in words an owner understands.
+    `swirlgate validate` prints them, the doctor's `brain-limits` check warns with them."""
+    b = cfg.brain
+    if b is None or b.max_action_minutes >= RULE_MINUTES:
+        return []
+    granted = sorted({g for mode in BRAIN_MODES for g in (getattr(b.grants, mode, []) if b.grants else [])
+                      if g in ("block", "isolate")})
+    if not granted:
+        return []
+    return [f"brain.max_action_minutes: {b.max_action_minutes} is below the {RULE_MINUTES} minutes the brain's rules and "
+            f"the model ask for by default ({', '.join(granted)} granted): the brain then asks for "
+            f"{b.max_action_minutes} minutes, so every isolation it makes ends after {b.max_action_minutes} minutes "
+            f"and an attacker that keeps going is cut off again only when it is noticed again"]
+
+CONSOLE_TLS = ("self-signed", "acme", "file")
+FQDN_RE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}$")
+CERT_PATH_RE = re.compile(r"^/[A-Za-z0-9._/+-]{1,200}$")
+
+
+@dataclass(frozen=True)
+class AcmeProvider:
+    """One DNS provider certbot can answer a DNS-01 challenge through. A provider is one row of
+    ACME_PROVIDERS: `package` is Debian's certbot plugin for it, `flag` the prefix of its certbot options
+    (`--<flag>`, `--<flag>-credentials`), `secret_key` the line in /etc/swirlgate/acme.secret that holds
+    the API token, `propagation` how many seconds certbot waits for the TXT record to spread."""
+    title: str
+    package: str
+    flag: str
+    secret_key: str
+    propagation: int = 30
+
+
+ACME_PROVIDERS = {
+    "cloudflare": AcmeProvider("Cloudflare", "python3-certbot-dns-cloudflare", "dns-cloudflare",
+                               "dns_cloudflare_api_token", 30),
+}
+
+
+@dataclass
+class Console:
+    """The certificate the console (and the MCP endpoint on the same port) presents. `self-signed`
+    (the default, and what a box without this section does): the certificate made at install time.
+    `acme`: a certificate from Let's Encrypt for `name`, proved by a DNS-01 challenge through
+    `provider`'s API (the console is LAN-only: port 80 is never opened); the API token is not here but in
+    /etc/swirlgate/acme.secret. `file`: a certificate and key the admin supplies (any CA, an internal
+    one); `name` is optional there and only checked against what the certificate says."""
+    tls: str = "self-signed"
+    name: str | None = None
+    provider: str = "cloudflare"          # acme only
+    staging: bool = False                 # acme only: Let's Encrypt's staging CA (untrusted, for trying)
+    email: str | None = None              # acme only: the contact address Let's Encrypt may write to
+    cert: str | None = None               # file only: the certificate chain (PEM)
+    key: str | None = None                # file only: its private key (PEM)
+
+
+@dataclass
+class Ipv6:
+    """Box-wide IPv6 settings. ula_prefix: a ULA /48 (fd00::/8); every ipv6 = "delegated" network
+    also gets <ula>:<subnet>::1/64, stable when the ISP's prefix changes or there is none."""
+    ula_prefix: str | None = None
+
+
+@dataclass
+class Config:
+    system: System = field(default_factory=System)
+    ipv6: Ipv6 | None = None
+    ports: list[Port] = field(default_factory=list)
+    vlans: list[Vlan] = field(default_factory=list)
+    networks: list[Network] = field(default_factory=list)
+    routes: list[Route] = field(default_factory=list)
+    zones: list[Zone] = field(default_factory=list)
+    forwardings: list[Forwarding] = field(default_factory=list)
+    rules: list[Rule] = field(default_factory=list)
+    dhcp: dict[str, Dhcp] = field(default_factory=dict)     # keyed by network name
+    hosts: list[Host] = field(default_factory=list)
+    dns: Dns = field(default_factory=Dns)
+    dns_records: list[DnsRecord] = field(default_factory=list)
+    ntp: Ntp | None = None
+    sqm: Sqm | None = None
+    netflow: Netflow | None = None
+    mdns: Mdns | None = None
+    journal_export: JournalExport | None = None
+    geoip: Geoip | None = None
+    actions: Actions | None = None
+    backup: Backup | None = None
+    console: Console | None = None
+    brain: Brain | None = None
+    quarantine: list[Quarantine] = field(default_factory=list)
+    redirects: list[Redirect] = field(default_factory=list)
+    wireguard: list[Wireguard] = field(default_factory=list)
+    wireguard_peers: list[WireguardPeer] = field(default_factory=list)
+    ipsec: list[Ipsec] = field(default_factory=list)
+    ssh_keys: list[SshKey] = field(default_factory=list)
+    block_feeds: list[BlockFeed] = field(default_factory=list)
+    notify: list[Notify] = field(default_factory=list)
+    # Sections owned by add-on modules ([suricata], [zeek], ...): kept as plain tables here and
+    # validated by the module that owns them (swirlgate.addons.SECTIONS lists which names are allowed).
+    extra: dict[str, dict] = field(default_factory=dict)
+
+    def network(self, name: str) -> Network | None:
+        return next((n for n in self.networks if n.name == name), None)
+
+    def zone(self, name: str) -> Zone | None:
+        return next((z for z in self.zones if z.name == name), None)
+
+    def networks_in(self, zone: str) -> list[Network]:
+        return [n for n in self.networks if n.zone == zone]
+
+    def v6_uplink(self) -> Network | None:
+        return next((n for n in self.networks if n.v6_uplink), None)
+
+    def devices_in(self, zone: str) -> list[str]:
+        """Every kernel interface in a zone: the networks' devices, the WireGuard interfaces, the
+        IPsec tunnels' XFRM interfaces and the OpenVPN server's ovpn0."""
+        out = ([n.device for n in self.networks_in(zone)]
+               + [w.name for w in self.wireguard if w.zone == zone]
+               + [ipsec_device(t.name) for t in self.ipsec if t.zone == zone])
+        # [openvpn] is an add-on section (cfg.extra); its tun device is always ovpn0
+        ovpn = self.extra.get("openvpn")
+        if isinstance(ovpn, dict) and ovpn.get("zone") == zone:
+            out.append("ovpn0")
+        return out
+
+
+def _check_fetch_url(url, path: str, err) -> None:
+    """A URL the box itself connects to: https://, or http:// only to a private address."""
+    m = re.match(r"^(?P<scheme>https?)://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:\d{1,5})?(/\S*)?$",
+                 url if isinstance(url, str) else "")
+    if m is None:
+        err(path, "an https:// URL (http:// only to a private address)")
+    elif m["scheme"] == "http":
+        a = _ip(m["host"].strip("[]"), BOTH)
+        if a is None or not a.is_private or a.is_loopback:
+            err(path, "http:// only to a private address (a box on your own network); otherwise https://")
+
+
+def argument_name_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:
+    """A name the console hands the root helper as an argument must not start with `-`: the helper's socket
+    refuses such an argument, so the channel's Test and secret buttons could never work. Only `[[notify]]`
+    names allow it (FEED_NAME_RE). Checked for a new config only, never in `validate`, which also runs at
+    boot: a running config that already has such a name keeps booting."""
+    had = {n.name for n in running.notify} if running is not None else set()
+    return [ConfigError(f"notify[{i}].name", "must start with a letter or a digit (the console hands it to the root "
+                                             "helper, which refuses an argument that starts with '-')")
+            for i, n in enumerate(cfg.notify) if isinstance(n.name, str) and n.name.startswith("-")
+            and n.name not in had]
+
+
+def new_mac_errors(cfg: "Config", root: Path = Path("/"), running: "Config | None" = None) -> list["ConfigError"]:
+    """MAC rules checked for a new config only (the console's edit, `swirlgate validate`, apply), never in
+    `validate`, which also runs at boot, rollback and reactivate: a config that an older release accepted
+    keeps booting, and an entry the running config already has is let through. Rules: a port's own MAC has
+    no group bit; a device's MAC (protected, testers, [[host]], [[quarantine]]) is not multicast, broadcast
+    or all zeros; the brain's own network card ([brain] wake_mac, the MAC the pairing recorded) is not
+    quarantined."""
+    out: list[ConfigError] = []
+    had = running
+
+    def err(path, msg):
+        out.append(ConfigError(path, msg))
+
+    def mac(x):
+        return isinstance(x, str) and bool(MAC_RE.match(x.lower()))
+    old_ports = {str(p.mac).lower() for p in had.ports} if had is not None else set()
+    for i, p in enumerate(cfg.ports):
+        if mac(p.mac) and int(p.mac[:2], 16) & 1 and p.mac.lower() not in old_ports:
+            # A port's own address never has the group bit (the kernel refuses to give one to a NIC).
+            # All zeros is left alone: some NICs report it before their firmware sets one.
+            err(f"port[{i}].mac", "a multicast MAC cannot be a port's address")
+    a, old_a = cfg.actions, (had.actions if had is not None else None)
+    for key in ("protected", "testers"):
+        old = {str(x).lower() for x in (getattr(old_a, key, None) or [])} if old_a is not None else set()
+        items = getattr(a, key, None) if a is not None else None
+        for item in items if isinstance(items, list) else []:
+            if mac(item) and not unicast_mac(item) and item.lower() not in old:
+                err(f"actions.{key}", f"'{item}': {NOT_UNICAST}")
+    old_hosts = {str(h.mac).lower() for h in had.hosts} if had is not None else set()
+    for i, h in enumerate(cfg.hosts):
+        if mac(h.mac) and not unicast_mac(h.mac) and h.mac.lower() not in old_hosts:
+            err(f"host[{i}].mac", NOT_UNICAST)
+    old_q = {str(q.mac).lower() for q in had.quarantine} if had is not None else set()
+    for i, q in enumerate(cfg.quarantine):
+        if mac(q.mac) and not unicast_mac(q.mac) and q.mac.lower() not in old_q:
+            # ff:ff:ff:ff:ff:ff quarantined would drop ARP between the bridged ports.
+            err(f"quarantine[{i}].mac", NOT_UNICAST)
+    # The brain's network card, as the owner gives it (wake_mac) and as the pairing recorded it (the
+    # console's database, read-only; none on a box without a paired brain).
+    wake = str(cfg.brain.wake_mac).lower() if cfg.brain is not None and isinstance(cfg.brain.wake_mac, str) else None
+    paired = None
+    if cfg.brain is not None and cfg.quarantine:
+        from swirlgate import brain_host, db
+        paired = brain_host.stored_mac(db.state_dir() if Path(root) == Path("/") else Path(root) / "var/lib/swirlgate/console")
+    for i, q in enumerate(cfg.quarantine):
+        if str(q.mac).lower() in {m for m in (wake, paired) if m} and str(q.mac).lower() not in old_q:
+            what = "[brain] wake_mac" if str(q.mac).lower() == wake else "the MAC the paired brain paired from"
+            err(f"quarantine[{i}].mac", f"is {what}, the brain's own network card: quarantining it would cut "
+                                        "the brain off in both directions (to take the brain out, switch it offline "
+                                        "or unpair it)")
+    return out
+
+
+def _validate_notify(cfg: "Config", err) -> None:
+    for name in _dupes(cfg.notify, lambda n: n.name):
+        err("notify", f"name '{name}' used twice")
+    if len(cfg.notify) > NOTIFY_MAX:
+        err("notify", f"at most {NOTIFY_MAX} channels")
+    for i, n in enumerate(cfg.notify):
+        p = f"notify[{i}]"
+        if not isinstance(n.name, str) or not FEED_NAME_RE.match(n.name):
+            err(f"{p}.name", "lowercase letters, digits and dashes, up to 32")
+        if n.kind not in ("telegram", "webhook"):
+            err(f"{p}.kind", '"telegram" or "webhook"')
+        if n.kind == "telegram":
+            if not isinstance(n.chat, str) or not re.fullmatch(r"-?[0-9]{1,20}", n.chat):
+                err(f"{p}.chat", 'the Telegram chat id: digits, an optional leading "-", as a string')
+            if n.url is not None:
+                err(f"{p}.url", "only for a webhook channel")
+        elif n.kind == "webhook":
+            _check_fetch_url(n.url, f"{p}.url", err)
+            if n.chat is not None:
+                err(f"{p}.chat", "only for a telegram channel")
+        if n.min_severity not in NOTIFY_SEVERITIES:
+            err(f"{p}.min_severity", " | ".join(NOTIFY_SEVERITIES))
+        if (not isinstance(n.events, list) or not n.events
+                or any(e not in NOTIFY_EVENTS for e in n.events) or len(set(n.events)) != len(n.events)):
+            err(f"{p}.events", f"a non-empty list of {', '.join(NOTIFY_EVENTS)}, each once")
+        if not isinstance(n.enabled, bool):
+            err(f"{p}.enabled", "true or false")
+
+
+
+_TABLES = {"port": Port, "vlan": Vlan, "network": Network, "route": Route, "zone": Zone,
+           "forwarding": Forwarding, "rule": Rule, "host": Host, "quarantine": Quarantine,
+           "redirect": Redirect, "wireguard": Wireguard, "wireguard_peer": WireguardPeer,
+           "ipsec": Ipsec,
+           "dns_record": DnsRecord, "ssh_key": SshKey, "block_feed": BlockFeed,
+           "notify": Notify}
+_LISTS = {"port": "ports", "vlan": "vlans", "network": "networks", "route": "routes", "zone": "zones",
+          "forwarding": "forwardings", "rule": "rules", "host": "hosts", "quarantine": "quarantine",
+          "redirect": "redirects", "wireguard": "wireguard", "wireguard_peer": "wireguard_peers",
+          "ipsec": "ipsec",
+          "dns_record": "dns_records", "ssh_key": "ssh_keys", "block_feed": "block_feeds",
+          "notify": "notify"}
+_KNOWN = set(_TABLES) | {"system", "ipv6", "dhcp", "dns", "ntp", "sqm", "netflow", "mdns",
+                         "journal_export", "geoip", "actions", "backup", "brain", "console"}
+
+
+def _build(cls, raw, path: str, errors: list[ConfigError]):
+    if not isinstance(raw, dict):
+        errors.append(ConfigError(path, "must be a table"))
+        return None
+    fields = cls.__dataclass_fields__
+    unknown = sorted(set(raw) - set(fields))
+    for key in unknown:
+        errors.append(ConfigError(f"{path}.{key}", "unknown key"))
+    kwargs = {k: v for k, v in raw.items() if k in fields}
+    try:
+        return cls(**kwargs)
+    except TypeError as e:
+        missing = re.findall(r"'(\w+)'", str(e))
+        for key in missing or ["?"]:
+            errors.append(ConfigError(f"{path}.{key}", "required"))
+        return None
+
+
+def parse(data: dict) -> tuple[Config, list[ConfigError]]:
+    """Turn a TOML document (already decoded) into a Config plus every problem found."""
+    errors: list[ConfigError] = []
+    cfg = Config()
+    from swirlgate.addons import SECTIONS     # late: addons imports config
+    for key in sorted(set(data) - _KNOWN):
+        if key in SECTIONS:
+            if isinstance(data[key], dict):
+                cfg.extra[key] = dict(data[key])
+            else:
+                errors.append(ConfigError(key, "must be a table"))
+            continue
+        errors.append(ConfigError(key, "unknown section"))
+    if "system" in data:
+        cfg.system = _build(System, data["system"], "system", errors) or System()
+    if "dns" in data:
+        cfg.dns = _build(Dns, data["dns"], "dns", errors) or Dns()
+        if not isinstance(cfg.dns.feed, list):
+            errors.append(ConfigError("dns.feed", "must be an array of tables ([[dns.feed]])"))
+            cfg.dns.feed = []
+        cfg.dns.feed = [f for f in (_build(Feed, raw, f"dns.feed[{i}]", errors)
+                                    for i, raw in enumerate(cfg.dns.feed)) if f is not None]
+        if not isinstance(cfg.dns.doh, list):
+            errors.append(ConfigError("dns.doh", "must be an array of tables ([[dns.doh]])"))
+            cfg.dns.doh = []
+        cfg.dns.doh = [d for d in (_build(DohServer, raw, f"dns.doh[{i}]", errors)
+                                   for i, raw in enumerate(cfg.dns.doh)) if d is not None]
+        if not isinstance(cfg.dns.policy, list):
+            errors.append(ConfigError("dns.policy", "must be an array of tables ([[dns.policy]])"))
+            cfg.dns.policy = []
+        cfg.dns.policy = [d for d in (_build(DnsPolicy, raw, f"dns.policy[{i}]", errors)
+                                      for i, raw in enumerate(cfg.dns.policy)) if d is not None]
+        if not isinstance(cfg.dns.blocklists, list):
+            errors.append(ConfigError("dns.blocklists", "a list of https:// URLs"))
+            cfg.dns.blocklists = []
+        if cfg.dns.blocklists and cfg.dns.feed:
+            errors.append(ConfigError("dns", "use either blocklists or [[dns.feed]], not both"))
+        elif cfg.dns.blocklists:
+            cfg.dns.feed = [Feed(name=f"block-{i}", url=u) for i, u in enumerate(cfg.dns.blocklists, 1)]
+            cfg.dns.blocklists = []
+    if "ipv6" in data:
+        cfg.ipv6 = _build(Ipv6, data["ipv6"], "ipv6", errors) or Ipv6()
+    if "ntp" in data:
+        cfg.ntp = _build(Ntp, data["ntp"], "ntp", errors) or Ntp()
+    if "sqm" in data:
+        cfg.sqm = _build(Sqm, data["sqm"], "sqm", errors)
+    if "netflow" in data:
+        cfg.netflow = _build(Netflow, data["netflow"], "netflow", errors)
+    if "mdns" in data:
+        cfg.mdns = _build(Mdns, data["mdns"], "mdns", errors)
+    if "journal_export" in data:
+        cfg.journal_export = _build(JournalExport, data["journal_export"], "journal_export", errors)
+    if "geoip" in data:
+        cfg.geoip = _build(Geoip, data["geoip"], "geoip", errors)
+    if "actions" in data:
+        cfg.actions = _build(Actions, data["actions"], "actions", errors)
+    if "backup" in data:
+        cfg.backup = _build(Backup, data["backup"], "backup", errors)
+    if "console" in data:
+        cfg.console = _build(Console, data["console"], "console", errors)
+    if "brain" in data:
+        cfg.brain = _build(Brain, data["brain"], "brain", errors)
+        if cfg.brain is not None and cfg.brain.grants is not None:
+            cfg.brain.grants = _build(BrainGrants, cfg.brain.grants, "brain.grants", errors)
+        if cfg.brain is not None and cfg.brain.model is not None:
+            cfg.brain.model = _build(BrainModel, cfg.brain.model, "brain.model", errors)
+    for key, cls in _TABLES.items():
+        items = data.get(key, [])
+        if not isinstance(items, list):
+            errors.append(ConfigError(key, f"must be an array of tables ([[{key}]])"))
+            continue
+        for i, raw in enumerate(items):
+            obj = _build(cls, raw, f"{key}[{i}]", errors)
+            if obj is not None:
+                getattr(cfg, _LISTS[key]).append(obj)
+    dhcp = data.get("dhcp", {})
+    if isinstance(dhcp, dict):
+        for net, raw in dhcp.items():
+            obj = _build(Dhcp, raw, f"dhcp.{net}", errors)
+            if obj is not None:
+                cfg.dhcp[net] = obj
+    else:
+        errors.append(ConfigError("dhcp", "must be a table of [dhcp.<network>]"))
+    errors.extend(validate(cfg))
+    return cfg, errors
+
+
+def loads(text: str) -> tuple[Config, list[ConfigError]]:
+    return parse(tomllib.loads(text))
+
+
+_AT_RE = re.compile(r"\s*\(at line (\d+), column (\d+)\)\s*$")
+
+
+def syntax_error(e: tomllib.TOMLDecodeError, path=None) -> str:
+    """One line for a file that is not TOML: the file, the line and column, what is wrong, and that nothing
+    was applied."""
+    text = str(e)
+    m = _AT_RE.search(text)
+    line, col = getattr(e, "lineno", None), getattr(e, "colno", None)       # Python 3.14 names them
+    if m is not None:
+        line, col, text = line or int(m[1]), col or int(m[2]), text[:m.start()]
+    text = getattr(e, "msg", None) or text
+    where = (f"line {line}, column {col}: " if line and col else "")
+    return f"{path + ': ' if path else ''}{where}{text} (a TOML syntax error; nothing was applied)"
+
+
+def load(path: Path = DEFAULT_PATH) -> tuple[Config, list[ConfigError]]:
+    return loads(path.read_text())
+
+
+
+def _collector_problem(value) -> str | None:
+    """`host:port` for an export collector: an IPv4 address or a DNS name, a port 1-65535, and not
+    this machine (no loopback, no localhost). None when it is fine, else what is wrong."""
+    m = HOST_PORT_RE.match(value if isinstance(value, str) else "")
+    if m is None or not 1 <= int(m["port"]) <= 65535:
+        return "an IPv4 address or a name, and a port 1-65535"
+    host = m["host"].lower()
+    if re.fullmatch(r"[0-9.]+", host):
+        a = _ip(host)
+        if a is None:
+            return "not an IPv4 address"
+        if a.is_loopback or a.is_unspecified:
+            return "the collector is another machine: not 127.0.0.0/8, not 0.0.0.0"
+        return None
+    if not DOMAIN_RE.match(host):
+        return "not a valid host name"
+    if host == "localhost" or host.endswith(".localhost"):
+        return "the collector is another machine: not localhost"
+    return None
+
+
+def _ip(value, version_ok=(4,)) -> ipaddress.IPv4Address | None:
+    """An address, or None. Plain text only: an IPv6 scope id (`fe80::1%eth0`, or worse) is refused, so no
+    configured address can carry text into a rendered file (swirlgate/netparse.py)."""
+    try:
+        if not netparse.is_plain(value):
+            return None
+        a = ipaddress.ip_address(value)
+    except (ValueError, TypeError):
+        return None
+    return a if a.version in version_ok else None
+
+
+def _net(value, version_ok=(4,)) -> ipaddress.IPv4Network | None:
+    try:
+        if not netparse.is_plain(value):
+            return None
+        n = ipaddress.ip_network(value, strict=True)
+    except (ValueError, TypeError):
+        return None
+    return n if n.version in version_ok else None
+
+
+BOTH = (4, 6)
+TESTER_PREFIX = {4: 24, 6: 120}         # [actions] testers: hosts, never a network
+
+
+def _family(value) -> int | None:
+    """4 or 6 for an address or a network of either family, None for anything else."""
+    x = _ip(value, BOTH) or _net(value, BOTH)
+    return x.version if x is not None else None
+
+
+def every_seconds(text) -> int | None:
+    """"1m".."7d" → seconds; None when outside 60..604800 or not of that shape."""
+    m = re.fullmatch(r"(\d{1,4})([mhd])", text) if isinstance(text, str) else None
+    if m is None:
+        return None
+    n = int(m[1]) * {"m": 60, "h": 3600, "d": 86400}[m[2]]
+    return n if 60 <= n <= 604800 else None
+
+
+def _dupes(items, key) -> set:
+    seen, dup = set(), set()
+    for it in items:
+        k = key(it)
+        (dup if k in seen else seen).add(k)
+    return dup
+
+
+def zone_ok(name, root: Path = Path("/")) -> bool:
+    """Is `name` a time zone this box actually has? The answer is the tzdata file:
+    `<root>/usr/share/zoneinfo/<name>` is exactly what `timedatectl list-timezones` walks. The shape
+    comes first so a name with `..` or a leading `/` never reaches the path."""
+    if not isinstance(name, str) or not ZONE_RE.match(name):
+        return False
+    return (Path(root) / ZONE_DIR / name).is_file()
+
+
+def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
+    e: list[ConfigError] = []
+
+    def err(path, msg):
+        e.append(ConfigError(path, msg))
+
+    if cfg.system.hostname is not None and (not isinstance(cfg.system.hostname, str)
+                                            or not HOSTNAME_RE.match(cfg.system.hostname)):
+        err("system.hostname", "lowercase letters, digits and '-', at most 63 characters")
+    if cfg.system.timezone is not None and not zone_ok(cfg.system.timezone, root):
+        err("system.timezone", "an IANA time zone such as Europe/Berlin "
+                               "(see timedatectl list-timezones)")
+    if cfg.system.keymap is not None and (not isinstance(cfg.system.keymap, str)
+                                          or not KEYMAP_RE.match(cfg.system.keymap)):
+        err("system.keymap", "an XKB layout such as us or de, with an optional variant (tr:f)")
+    if cfg.system.logs is not None and cfg.system.logs not in ("auto", "disk", "ram"):
+        err("system.logs", "auto, disk or ram")
+
+    for name in _dupes(cfg.ports, lambda p: p.name):
+        err("port", f"name '{name}' used twice")
+    for mac in _dupes(cfg.ports, lambda p: str(p.mac).lower()):
+        err("port", f"MAC {mac} used twice")
+    for i, p in enumerate(cfg.ports):
+        if not isinstance(p.name, str) or not NAME_RE.match(p.name):
+            err(f"port[{i}].name", "1-10 chars: a-z, 0-9, '_', starting with a letter")
+        if not isinstance(p.mac, str) or not MAC_RE.match(p.mac.lower()):
+            err(f"port[{i}].mac", "must look like aa:bb:cc:dd:ee:ff")
+        if p.clone_mac is not None:
+            cm = str(p.clone_mac).lower()
+            if not isinstance(p.clone_mac, str) or not MAC_RE.match(cm):
+                err(f"port[{i}].clone_mac", "must look like aa:bb:cc:dd:ee:ff")
+            elif int(cm[:2], 16) & 1:
+                # the group bit set: switches never learn such an address, so the port would go quiet
+                err(f"port[{i}].clone_mac", "a multicast MAC cannot be a port's address")
+            elif cm == "00:00:00:00:00:00":
+                err(f"port[{i}].clone_mac", "not 00:00:00:00:00:00")
+            else:
+                for q in cfg.ports:
+                    if q is p:
+                        continue
+                    if cm == str(q.mac).lower():
+                        err(f"port[{i}].clone_mac", f"'{cm}' is the MAC of port '{q.name}'")
+                # one MAC on two ports: say it once, on the port that came second
+                for q, other in ((q, cfg.ports[j]) for j, q in enumerate(cfg.ports) if j < i):
+                    if q.clone_mac is not None and cm == str(q.clone_mac).lower():
+                        err(f"port[{i}].clone_mac", f"'{cm}' is already {other.name}'s MAC on the wire")
+    port_names = {p.name for p in cfg.ports}
+    for name in _dupes(cfg.vlans, lambda v: v.name):
+        err("vlan", f"name '{name}' used twice")
+    for pair in _dupes(cfg.vlans, lambda v: (v.port, v.id)):
+        err("vlan", f"VLAN {pair[1]} is on port '{pair[0]}' twice")
+    vlan_names = set()
+    for i, v in enumerate(cfg.vlans):
+        p = f"vlan[{i}]"
+        if not isinstance(v.name, str) or not NAME_RE.match(v.name):
+            err(f"{p}.name", "1-10 chars: a-z, 0-9, '_', starting with a letter")
+        elif v.name in port_names:
+            err(f"{p}.name", "already a port")
+        else:
+            vlan_names.add(v.name)
+        if v.port not in port_names:
+            err(f"{p}.port", f"no port named '{v.port}'")
+        if isinstance(v.id, bool) or not isinstance(v.id, int) or not 1 <= v.id <= 4094:
+            err(f"{p}.id", "1-4094")
+    trunks = {v.port for v in cfg.vlans}
+    for i, n in enumerate(cfg.networks):
+        if isinstance(n.ports, list) and len(n.ports) > 1:
+            for port in sorted(trunks & set(n.ports)):
+                err(f"network[{i}].ports", f"port '{port}' carries VLANs and cannot be bridged; "
+                                           "bridge its VLAN instead")
+    port_names = port_names | vlan_names
+    zone_names = {z.name for z in cfg.zones}
+
+    for name in _dupes(cfg.zones, lambda z: z.name):
+        err("zone", f"name '{name}' used twice")
+    for i, z in enumerate(cfg.zones):
+        if not isinstance(z.name, str) or not NAME_RE.match(z.name):
+            err(f"zone[{i}].name", "1-10 chars: a-z, 0-9, '_', starting with a letter")
+        for attr in ("input", "output", "forward"):
+            if getattr(z, attr) not in POLICIES:
+                err(f"zone[{i}].{attr}", f"one of {', '.join(POLICIES)}")
+        if not isinstance(z.masquerade, bool):
+            err(f"zone[{i}].masquerade", "true or false")
+
+    for name in _dupes(cfg.networks, lambda n: n.name):
+        err("network", f"name '{name}' used twice")
+    used_ports: dict[str, str] = {}
+    subnets: list[tuple[int, ipaddress.IPv4Network]] = []
+    for i, n in enumerate(cfg.networks):
+        p = f"network[{i}]"
+        if not isinstance(n.name, str) or not NAME_RE.match(n.name):
+            err(f"{p}.name", "1-10 chars: a-z, 0-9, '_', starting with a letter")
+        if not isinstance(n.ports, list) or not n.ports:
+            err(f"{p}.ports", "at least one port")
+        else:
+            for port in n.ports:
+                if port not in port_names:
+                    err(f"{p}.ports", f"no port named '{port}'")
+                elif port in used_ports:
+                    err(f"{p}.ports", f"port '{port}' is already in network '{used_ports[port]}'")
+                else:
+                    used_ports[port] = n.name
+        if n.zone not in zone_names:
+            err(f"{p}.zone", f"no zone named '{n.zone}'")
+        if n.proto not in PROTOS:
+            err(f"{p}.proto", f"one of {', '.join(PROTOS)}")
+        if n.proto == "static":
+            try:
+                iface = ipaddress.IPv4Interface(n.address)
+            except (ValueError, TypeError):
+                err(f"{p}.address", "an IPv4 address with prefix, e.g. 192.168.10.1/24")
+            else:
+                if iface.ip in (iface.network.network_address, iface.network.broadcast_address) \
+                        and iface.network.prefixlen < 31:
+                    err(f"{p}.address", "is the network or broadcast address")
+                subnets.append((i, iface.network))
+                if n.gateway is not None:
+                    gw = _ip(n.gateway)
+                    if gw is None:
+                        err(f"{p}.gateway", "an IPv4 address")
+                    elif gw not in iface.network or gw == iface.ip:
+                        err(f"{p}.gateway", f"must be another address inside {iface.network}")
+        elif n.address is not None:
+            err(f"{p}.address", f"only for proto = \"static\"")
+        if n.proto != "static" and n.gateway is not None:
+            err(f"{p}.gateway", f"only for proto = \"static\"")
+        if n.proto == "pppoe":
+            if isinstance(n.ports, list) and len(n.ports) != 1:
+                err(f"{p}.ports", "a PPPoE network runs on exactly one port (or VLAN)")
+            if not isinstance(n.username, str) or not PPPOE_USER_RE.match(n.username):
+                err(f"{p}.username", "the ISP login: 1-64 chars, letters, digits, '@', '.', '_', '+', '-'")
+            if n.mtu is not None and (isinstance(n.mtu, bool) or not isinstance(n.mtu, int)
+                                      or not 1280 <= n.mtu <= 1492):
+                err(f"{p}.mtu", "1280-1492")
+        else:
+            if n.username is not None:
+                err(f"{p}.username", "only for proto = \"pppoe\"")
+            if n.mtu is not None:
+                err(f"{p}.mtu", "only for proto = \"pppoe\"")
+    for a in range(len(subnets)):
+        for b in range(a + 1, len(subnets)):
+            (ia, na), (ib, nb) = subnets[a], subnets[b]
+            if na.overlaps(nb):
+                err(f"network[{ib}].address", f"overlaps network[{ia}] ({na})")
+    subnets6 = _validate_ipv6(cfg, err)
+    for name in _dupes(cfg.block_feeds, lambda f: f.name):
+        err("block_feed", f"name '{name}' used twice")
+    if len(cfg.block_feeds) > 16:
+        err("block_feed", "at most 16 feeds")
+    for i, f in enumerate(cfg.block_feeds):
+        p = f"block_feed[{i}]"
+        if not isinstance(f.name, str) or not FEED_NAME_RE.match(f.name):
+            err(f"{p}.name", "lowercase letters, digits and dashes, up to 32")
+        if f.kind not in ("ip", "mac"):
+            err(f"{p}.kind", '"ip" or "mac"')
+        if every_seconds(f.every) is None:
+            err(f"{p}.every", 'from "1m" to "7d", e.g. "15m", "1h", "1d"')
+        if not isinstance(f.enabled, bool):
+            err(f"{p}.enabled", "true or false")
+        _check_fetch_url(f.url, f"{p}.url", err)
+    _validate_notify(cfg, err)
+    if cfg.geoip is not None:
+        from swirlgate.geoip import COUNTRIES
+        g = cfg.geoip
+        if not isinstance(g.countries, list):
+            err("geoip.countries", 'a list of two-letter country codes, e.g. ["RU", "CN"]')
+            g.countries = []
+        for code in g.countries:
+            if not isinstance(code, str) or code not in COUNTRIES:
+                err("geoip.countries", f"'{code}' is not a two-letter ISO 3166-1 code (upper case)")
+        if _dupes(g.countries, lambda c: c):
+            err("geoip.countries", "a country is listed twice")
+        if not g.countries:
+            err("geoip.countries", "at least one country; remove the [geoip] section to turn country blocking off")
+        if g.direction not in ("in", "both"):
+            err("geoip.direction", '"in" (traffic from those countries) or "both" (also traffic to them)')
+        s = every_seconds(g.every)
+        if s is None or s < 86400:
+            err("geoip.every", 'from "1d" to "7d" (the DB-IP Lite file is updated monthly)')
+    if cfg.actions is not None:
+        a = cfg.actions
+        if not isinstance(a.protected, list) or len(a.protected) > 64:
+            err("actions.protected", "a list of at most 64 addresses, prefixes or MACs")
+            a.protected = []
+        for item in a.protected:
+            if not isinstance(item, str) or not (MAC_RE.match(item.lower()) or _net(item, BOTH) is not None):
+                err("actions.protected", f"'{item}' is not an address, a prefix or a MAC (aa:bb:cc:dd:ee:ff)")
+        if _dupes(a.protected, lambda x: str(x).lower()):
+            err("actions.protected", "an entry is listed twice")
+        if not isinstance(a.testers, list) or len(a.testers) > 64:
+            err("actions.testers", "a list of at most 64 addresses, MACs or prefixes of at most /24 (IPv6: /120)")
+            a.testers = []
+        for item in a.testers:
+            n = _net(item, BOTH) if isinstance(item, str) else None
+            if not isinstance(item, str) or not (MAC_RE.match(item.lower()) or n is not None):
+                err("actions.testers", f"'{item}' is not an address, a prefix or a MAC (aa:bb:cc:dd:ee:ff)")
+            elif n is not None and n.prefixlen < TESTER_PREFIX[n.version]:
+                err("actions.testers", f"'{item}' is wider than /{TESTER_PREFIX[n.version]}: a tester list "
+                                       "names hosts, not a network")
+        if _dupes(a.testers, lambda x: str(x).lower()):
+            err("actions.testers", "an entry is listed twice")
+    if cfg.backup is not None:
+        d = cfg.backup.dir
+        if not isinstance(d, str) or not re.fullmatch(r"/[A-Za-z0-9._/-]{1,200}", d) or "/.." in d \
+                or any(d == x or d.startswith(x + "/") for x in BACKUP_NOT_UNDER):
+            err("backup.dir", "an absolute path outside the system's own directories, e.g. /srv/backup/swirlgate")
+        if isinstance(cfg.backup.keep, bool) or not isinstance(cfg.backup.keep, int) or not 1 <= cfg.backup.keep <= 365:
+            err("backup.keep", "1-365")
+    if cfg.console is not None:
+        _validate_console(cfg.console, err)
+    if cfg.brain is not None:
+        _validate_brain(cfg, vlan_names, trunks, err)
+    gateways = [n.name for n in cfg.networks if n.gateway or n.proto == "pppoe"]
+    if len(gateways) > 1:
+        err("network", f"only one network may have a gateway (default route; a PPPoE network has one): "
+                       f"{', '.join(gateways)}")
+
+    for i, r in enumerate(cfg.routes):
+        target, via = _net(r.target, BOTH), _ip(r.via, BOTH)
+        if target is None:
+            err(f"route[{i}].target", "a network, e.g. 10.8.0.0/24 or 2001:db8:5::/48")
+        if via is None:
+            err(f"route[{i}].via", "an address")
+        elif target is not None and via.version != target.version:
+            err(f"route[{i}].via", f"an IPv{target.version} address, like the target")
+        elif not any(via in n for _, n in (subnets if via.version == 4 else subnets6)):
+            err(f"route[{i}].via", "is not inside any network" if via.version == 4
+                else "is not inside any network's address6")
+
+    for i, f in enumerate(cfg.forwardings):
+        for attr in ("src", "dest"):
+            if getattr(f, attr) not in zone_names:
+                err(f"forwarding[{i}].{attr}", f"no zone named '{getattr(f, attr)}'")
+        if f.src == f.dest:
+            err(f"forwarding[{i}]", "src and dest are the same zone (use the zone's forward policy)")
+    for pair in _dupes(cfg.forwardings, lambda f: (f.src, f.dest)):
+        err("forwarding", f"{pair[0]} → {pair[1]} listed twice")
+
+    for name in _dupes(cfg.rules, lambda r: r.name):
+        err("rule", f"name '{name}' used twice")
+    for i, r in enumerate(cfg.rules):
+        p = f"rule[{i}]"
+        if not isinstance(r.name, str) or not RULE_NAME_RE.match(r.name):
+            err(f"{p}.name", "1-32 chars: letters, digits, '_', '.', '-'")
+        if r.src not in zone_names:
+            err(f"{p}.src", f"no zone named '{r.src}'")
+        if r.dest is not None and r.dest not in zone_names:
+            err(f"{p}.dest", f"no zone named '{r.dest}'")
+        if r.target not in POLICIES:
+            err(f"{p}.target", f"one of {', '.join(POLICIES)}")
+        if r.proto not in RULE_PROTOS:
+            err(f"{p}.proto", f"one of {', '.join(RULE_PROTOS)}")
+        fams = set()
+        for attr in ("src_ip", "dest_ip"):
+            v = getattr(r, attr)
+            if v is not None:
+                fam = _family(v)
+                if fam is None:
+                    err(f"{p}.{attr}", "an IPv4 or IPv6 address or network")
+                fams.add(fam)
+        if len(fams - {None}) > 1:
+            err(f"{p}.dest_ip", "src_ip and dest_ip are of different families (IPv4 and IPv6)")
+        if r.dest_port is not None:
+            if r.proto not in ("tcp", "udp"):
+                err(f"{p}.dest_port", "needs proto tcp or udp")
+            elif not isinstance(r.dest_port, str) or not PORTSPEC_RE.match(r.dest_port) \
+                    or any(not 1 <= int(x) <= 65535 for x in re.split(r"[,-]", r.dest_port)):
+                err(f"{p}.dest_port", "ports 1-65535 like \"443\", \"80,443\" or \"8000-8100\"")
+            elif not _ranges_ascend(r.dest_port):
+                err(f"{p}.dest_port", "a range goes up: \"80-90\", not \"90-80\"")
+
+    for net, d in cfg.dhcp.items():
+        p = f"dhcp.{net}"
+        n = cfg.network(net)
+        if n is None:
+            err(p, f"no network named '{net}'")
+            continue
+        if n.proto != "static" or n.interface is None:
+            err(p, "DHCP needs a network with proto = \"static\"")
+            continue
+        size = n.interface.network.num_addresses
+        if not isinstance(d.start, int) or not isinstance(d.limit, int) or d.start < 1 or d.limit < 1:
+            err(p, "start and limit must be positive integers")
+        elif d.start + d.limit > size - 1:
+            err(p, f"start + limit runs past the end of {n.interface.network}")
+        if not isinstance(d.lease, str) or not LEASE_RE.match(d.lease):
+            err(f"{p}.lease", "like \"12h\", \"30m\", \"1d\" or \"infinite\"")
+
+    for name in _dupes(cfg.hosts, lambda h: h.name):
+        err("host", f"name '{name}' used twice")
+    for mac in _dupes(cfg.hosts, lambda h: str(h.mac).lower()):
+        err("host", f"MAC {mac} used twice")
+    for ip in _dupes(cfg.hosts, lambda h: h.ip):
+        err("host", f"IP {ip} used twice")
+    for i, h in enumerate(cfg.hosts):
+        p = f"host[{i}]"
+        if not isinstance(h.name, str) or not HOSTNAME_RE.match(h.name):
+            err(f"{p}.name", "a hostname (lowercase letters, digits, '-')")
+        if not isinstance(h.mac, str) or not MAC_RE.match(h.mac.lower()):
+            err(f"{p}.mac", "must look like aa:bb:cc:dd:ee:ff")
+        ip = _ip(h.ip)
+        if ip is None:
+            err(f"{p}.ip", "an IPv4 address")
+        elif not any(ip in cfg.network(net).interface.network for net in cfg.dhcp
+                     if cfg.network(net) and cfg.network(net).interface):
+            err(f"{p}.ip", "is not inside a network that has DHCP")
+
+    if not isinstance(cfg.dns.upstream, list) or any(_ip(u, BOTH) is None for u in cfg.dns.upstream):
+        err("dns.upstream", "a list of IPv4 or IPv6 addresses")
+    if not isinstance(cfg.dns.rebind_domains, list) or any(
+            not isinstance(d, str) or not re.match(r"^[a-z0-9.-]+$", d) for d in cfg.dns.rebind_domains):
+        err("dns.rebind_domains", "a list of domain names")
+    if not isinstance(cfg.dns.blocklists, list) or any(
+            not isinstance(u, str) or not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?/\S*$", u) for u in cfg.dns.blocklists):
+        err("dns.blocklists", "a list of https:// URLs")
+    if not isinstance(cfg.dns.allow, list) or any(
+            not isinstance(d, str) or not re.match(r"^[a-z0-9.-]+$", d) for d in cfg.dns.allow):
+        err("dns.allow", "a list of domain names")
+    for i, f in enumerate(cfg.dns.feed):
+        p = f"dns.feed[{i}]"
+        if not isinstance(f.name, str) or not FEED_NAME_RE.match(f.name):
+            err(f"{p}.name", "lowercase letters, digits and dashes, up to 32")
+        if not isinstance(f.url, str) or not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?/\S*$", f.url):
+            err(f"{p}.url", "an https:// URL")
+        if not isinstance(f.enabled, bool):
+            err(f"{p}.enabled", "true or false")
+    for name in _dupes(cfg.dns.feed, lambda f: f.name):
+        err("dns.feed", f"name '{name}' used twice")
+    for i, d in enumerate(cfg.dns.doh):
+        p = f"dns.doh[{i}]"
+        if not isinstance(d.name, str) or not DOH_NAME_RE.match(d.name):
+            err(f"{p}.name", "lowercase letters, digits and dashes, up to 32")
+        if not isinstance(d.url, str) or not (m := DOH_URL_RE.match(d.url)):
+            err(f"{p}.url", "an https://<name>[:port]/<path> URL; the host must be a name, not an address")
+        elif len(m["host"]) > DOH_HOST_MAX or len(m["path"]) > DOH_PATH_MAX:
+            err(f"{p}.url", "the name and path must stay under 250 characters: the stamp cannot hold more")
+        elif m["port"] and not 1 <= int(m["port"]) <= 65535:
+            err(f"{p}.url", "ports 1-65535")
+        if _ip(d.ip) is None:
+            err(f"{p}.ip", "an IPv4 address")
+    for name in _dupes(cfg.dns.doh, lambda d: d.name):
+        err("dns.doh", f"name '{name}' used twice")
+    for name in _dupes(cfg.dns.policy, lambda d: d.name):
+        err("dns.policy", f"name '{name}' used twice")
+    if len(cfg.dns.policy) > 8:
+        err("dns.policy", "at most 8 policies")
+    feed_names = {f.name for f in cfg.dns.feed}
+    in_policy: dict[str, str] = {}
+    for i, d in enumerate(cfg.dns.policy):
+        p = f"dns.policy[{i}]"
+        if not isinstance(d.name, str) or not re.fullmatch(r"[a-z0-9-]{1,16}", d.name):
+            err(f"{p}.name", "1-16 lowercase letters, digits and dashes")
+        if not isinstance(d.networks, list) or not d.networks:
+            err(f"{p}.networks", "at least one network")
+        else:
+            for x in d.networks:
+                if cfg.network(x) is None:
+                    err(f"{p}.networks", f"no network named '{x}'")
+                elif x not in cfg.dhcp:
+                    err(f"{p}.networks", f"network '{x}' has no DHCP: swirlgate answers DNS only where it runs DHCP")
+                elif x in in_policy:
+                    err(f"{p}.networks", f"network '{x}' is already in policy '{in_policy[x]}'")
+                else:
+                    in_policy[x] = d.name
+        if not isinstance(d.feeds, list) or any(f not in feed_names for f in d.feeds):
+            err(f"{p}.feeds", f"names of [[dns.feed]]: {', '.join(sorted(feed_names)) or 'none defined'}")
+    if not isinstance(cfg.dns.log_queries, bool):
+        err("dns.log_queries", "true or false")
+    if cfg.dns.doh and cfg.dns.doh_fallback not in ("none", "plain"):
+        err("dns.doh_fallback", '"none" (fail when DoH is down) or "plain" (fall back to upstream)')
+    if cfg.dns.doh and cfg.dns.doh_fallback == "plain" and not cfg.dns.upstream:
+        err("dns.doh_fallback", '"plain" needs dns.upstream servers to fall back to')
+    for i, rec in enumerate(cfg.dns_records):
+        p = f"dns_record[{i}]"
+        if not isinstance(rec.name, str) or not DOMAIN_RE.match(rec.name):
+            err(f"{p}.name", "a lower-case name like printer.lan or nas.example")
+        elif cfg.dns.doh and (rec.name in DOH_CANARIES
+                              or rec.subdomains and any(c.endswith(f".{rec.name}") for c in DOH_CANARIES)):
+            err(f"{p}.name", f"'{rec.name}' is answered NXDOMAIN for every device when DoH is on")
+        if _ip(rec.ip, BOTH) is None:
+            err(f"{p}.ip", "an IPv4 or IPv6 address")
+        if not isinstance(rec.subdomains, bool):
+            err(f"{p}.subdomains", "true or false")
+    for name in _dupes(cfg.dns_records, lambda r: r.name):
+        err("dns_record", f"name '{name}' has two records")
+    # [dns] nxdomain: names answered NXDOMAIN here, the name and everything below it.
+    if not isinstance(cfg.dns.nxdomain, list):
+        err("dns.nxdomain", "a list of names")
+    else:
+        if len(cfg.dns.nxdomain) > 64:
+            err("dns.nxdomain", "at most 64 names")
+        for i, name in enumerate(cfg.dns.nxdomain):
+            p = f"dns.nxdomain[{i}]"
+            if not isinstance(name, str) or not DOMAIN_RE.match(name):
+                err(p, "a lower-case name like resolver.arpa")
+                continue
+            # The same name as a record says two things at once: refused. A record *below* an
+            # NXDOMAIN name is allowed and answers (dnsmasq answers a host-record under local=/name/):
+            # a carve-out, e.g. one name kept alive under a domain that is otherwise cut off.
+            for rec in cfg.dns_records:
+                if rec.name == name:
+                    err(p, f"'{name}' is also a local record: a name either answers or is NXDOMAIN, not both")
+        for name in _dupes(cfg.dns.nxdomain, lambda n: n):
+            err("dns.nxdomain", f"'{name}' listed twice")
+    if cfg.ntp is not None:
+        servers, serve = cfg.ntp.servers, cfg.ntp.serve
+        if not isinstance(servers, list) or len(servers) > 8 or any(
+                not isinstance(x, str) or (_ip(x) is None and not DOMAIN_RE.match(x)) for x in servers):
+            err("ntp.servers", "up to 8 IPv4 addresses or host names")
+        elif len(set(servers)) != len(servers):
+            err("ntp.servers", "a server is listed twice")
+        if not isinstance(serve, list) or any(not isinstance(x, str) for x in serve):
+            err("ntp.serve", "a list of network names")
+        else:
+            for x in serve:
+                n = cfg.network(x)
+                if n is None:
+                    err("ntp.serve", f"no network named '{x}'")
+                elif n.proto != "static":
+                    err("ntp.serve", f"network '{x}' has no static address to answer on")
+            if len(set(serve)) != len(serve):
+                err("ntp.serve", "a network is listed twice")
+    if cfg.sqm is not None:
+        q = cfg.sqm
+        if cfg.network(q.network) is None:
+            err("sqm.network", f"no network named '{q.network}'")
+        for attr in ("download", "upload"):
+            v = getattr(q, attr)
+            if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 10000:
+                err(f"sqm.{attr}", "Mbit/s, 1-10000")
+        if q.overhead is not None:
+            if isinstance(q.overhead, bool) or not isinstance(q.overhead, int) or not 0 <= q.overhead <= 256:
+                err("sqm.overhead", "whole bytes 0-256, or leave the key out for cake's conservative")
+    if cfg.netflow is not None:
+        nf = cfg.netflow
+        problem = _collector_problem(nf.collector)
+        if problem:
+            err("netflow.collector", problem + ', e.g. "192.0.2.10:2055"')
+        if nf.version not in (9, 10) or isinstance(nf.version, bool):
+            err("netflow.version", "9 (NetFlow v9) or 10 (IPFIX)")
+        if isinstance(nf.max_flows, bool) or not isinstance(nf.max_flows, int) or not 1024 <= nf.max_flows <= 1048576:
+            err("netflow.max_flows", "a number of flows, 1024-1048576")
+        if isinstance(nf.maxlife, bool) or not isinstance(nf.maxlife, int) or not 60 <= nf.maxlife <= 86400:
+            err("netflow.maxlife", "seconds, 60-86400")
+        if not isinstance(nf.networks, list) or not nf.networks or any(
+                not isinstance(x, str) for x in nf.networks):
+            err("netflow.networks", "a non-empty list of network names")
+        else:
+            for name in nf.networks:
+                net = cfg.network(name)
+                if net is None:
+                    err("netflow.networks", f"no network named '{name}'")
+                elif net.proto in ("dhcp", "pppoe"):
+                    err("netflow.networks", f"network '{name}' is an uplink: every flow behind it carries "
+                                            "swirlgate's own address, so the export would say nothing")
+                elif net.proto != "static" or net.interface is None:
+                    err("netflow.networks", f"network '{name}' has no static address: pmacctd builds "
+                                            "its filter from a subnet")
+            if len(set(nf.networks)) != len(nf.networks):
+                err("netflow.networks", "a network is listed twice")
+    if cfg.mdns is not None:
+        nets = cfg.mdns.networks
+        if not isinstance(nets, list) or any(not isinstance(x, str) for x in nets):
+            err("mdns.networks", "a list of network names")
+        else:
+            if len(nets) < 2:
+                err("mdns.networks", "at least two networks: reflecting onto the network it came from "
+                                     "is not reflection")
+            for name in nets:
+                net = cfg.network(name)
+                if net is None:
+                    err("mdns.networks", f"no network named '{name}'")
+                elif net.proto not in ("static", "dhcp"):
+                    # avahi binds to the interface and answers from its address: a network with no
+                    # address of its own (none, or pppoe's, which no mDNS client can reach) is out.
+                    err("mdns.networks", f"network '{name}' has no IPv4 address of its own: avahi "
+                                         "reflects between interfaces that have one")
+            if len(set(nets)) != len(nets):
+                err("mdns.networks", "a network is listed twice")
+            # The zone the IPv4 default route leaves by is out. Network validation names it the same
+            # way (one network may have a gateway; a PPPoE network has one by definition). A dhcp
+            # network brings a default route too (networkd takes the server's routes), so when nothing
+            # else claims the default route, a dhcp network's zone is out as well. A dhcp network that
+            # is not the way out (a management port behind another router) keeps its place, which is
+            # why the section allows proto = "dhcp" at all. Reflecting onto the uplink puts every
+            # .local query on the ISP.
+            wan_zones = {n.zone for n in cfg.networks if n.gateway or n.proto == "pppoe"}
+            if not wan_zones:
+                wan_zones = {n.zone for n in cfg.networks if n.proto == "dhcp"}
+            for name in nets:
+                net = cfg.network(name)
+                if net is not None and net.zone in wan_zones:
+                    err("mdns.networks", f"network '{name}' is in zone '{net.zone}', which the default "
+                                         "route leaves by: the reflector would carry mDNS onto the uplink")
+    if cfg.journal_export is not None:
+        m = EXPORT_URL_RE.match(cfg.journal_export.url if isinstance(cfg.journal_export.url, str) else "")
+        if m is None:
+            err("journal_export.url", "http(s)://<IPv4 or name>:<port>, no path, no password")
+        elif problem := _collector_problem(f"{m['host']}:{m['port']}"):
+            err("journal_export.url", problem)
+    if cfg.dns_records and not cfg.dhcp:
+        err("dns_record", "swirlgate answers DNS only where it runs DHCP: turn DHCP on for a network first")
+    if cfg.dns.nxdomain and not cfg.dhcp:
+        err("dns.nxdomain", "swirlgate answers DNS only where it runs DHCP: turn DHCP on for a network first")
+
+    for i, z in enumerate(cfg.zones):
+        if not isinstance(z.block_doh, bool):
+            err(f"zone[{i}].block_doh", "true or false")
+        if not isinstance(z.force_dns, bool):
+            err(f"zone[{i}].force_dns", "true or false")
+        elif z.force_dns:
+            # swirlgate's dnsmasq answers only on networks with DHCP: forcing DNS anywhere else would
+            # redirect every query into a closed port.
+            for n in cfg.networks_in(z.name):
+                if n.name not in cfg.dhcp:
+                    err(f"zone[{i}].force_dns", f"network '{n.name}' has no DHCP/DNS service on swirlgate")
+
+    for i, r in enumerate(cfg.rules):
+        p = f"rule[{i}]"
+        for attr in ("start_time", "stop_time"):
+            v = getattr(r, attr)
+            if v is not None and (not isinstance(v, str) or not TIME_RE.match(v)):
+                err(f"{p}.{attr}", "a time like \"22:00\"")
+        if (r.start_time is None) != (r.stop_time is None):
+            err(p, "start_time and stop_time go together")
+        elif r.start_time is not None and r.start_time == r.stop_time:
+            err(p, "start_time and stop_time are the same")
+        if r.weekdays is not None:
+            if not isinstance(r.weekdays, list) or not r.weekdays or any(d not in WEEKDAYS for d in r.weekdays):
+                err(f"{p}.weekdays", f"a non-empty list of {', '.join(WEEKDAYS)}")
+            elif len(set(r.weekdays)) != len(r.weekdays):
+                err(f"{p}.weekdays", "a day is listed twice")
+
+    seen_keys: set[tuple[str, str]] = set()
+    for i, k in enumerate(cfg.ssh_keys):
+        p = f"ssh_key[{i}]"
+        if not isinstance(k.user, str) or not sshkeys.USER_RE.match(k.user):
+            err(f"{p}.user", "a login name: lower-case letters, digits, '_' and '-', at most 32")
+        elif k.user == "root":
+            err(f"{p}.user", "not root: log in as an admin user (SSH refuses root logins on swirlgate)")
+        try:
+            norm = sshkeys.normalize(k.key)
+        except sshkeys.SshKeyError as x:
+            err(f"{p}.key", str(x))
+            continue
+        except Exception:                               # a non-string from a hand-edited file
+            err(f"{p}.key", "must be a key line: '<type> <key> [comment]'")
+            continue
+        if (k.user, norm.split()[1]) in seen_keys:
+            err(f"{p}.key", f"this key is listed twice for {k.user}")
+        seen_keys.add((k.user, norm.split()[1]))
+
+    for mac in _dupes(cfg.quarantine, lambda q: str(q.mac).lower()):
+        err("quarantine", f"MAC {mac} listed twice")
+    for i, q in enumerate(cfg.quarantine):
+        if not isinstance(q.mac, str) or not MAC_RE.match(q.mac.lower()):
+            err(f"quarantine[{i}].mac", "must look like aa:bb:cc:dd:ee:ff")
+        if not isinstance(q.name, str) or not RULE_NAME_RE.match(q.name):
+            err(f"quarantine[{i}].name", "1-32 chars: letters, digits, '_', '.', '-'")
+        if not isinstance(q.note, str) or len(q.note) > 200 or any(c in q.note for c in '"\n\\'):
+            err(f"quarantine[{i}].note", "at most 200 characters, no quotes or line breaks")
+    for i, p_ in enumerate(cfg.ports):
+        if any(str(q.mac).lower() == str(p_.mac).lower() for q in cfg.quarantine):
+            err(f"port[{i}].mac", "is quarantined: that would cut off one of swirlgate's own ports")
+
+    for name in _dupes(cfg.redirects, lambda r: r.name):
+        err("redirect", f"name '{name}' used twice")
+    for i, r in enumerate(cfg.redirects):
+        p = f"redirect[{i}]"
+        if not isinstance(r.name, str) or not RULE_NAME_RE.match(r.name):
+            err(f"{p}.name", "1-32 chars: letters, digits, '_', '.', '-'")
+        if r.proto not in ("tcp", "udp"):
+            err(f"{p}.proto", "tcp or udp")
+        if r.src not in zone_names:
+            err(f"{p}.src", f"no zone named '{r.src}'")
+        for attr in ("src_dport", "dest_port"):
+            v = getattr(r, attr)
+            if v is None and attr == "dest_port":
+                continue
+            if not isinstance(v, str) or not PORTRANGE_RE.match(v) \
+                    or any(not 1 <= int(x) <= 65535 for x in v.split("-")):
+                err(f"{p}.{attr}", "a port or a range like \"8000-8100\"")
+            elif not _ranges_ascend(v):
+                err(f"{p}.{attr}", "a range goes up: \"8000-8100\", not \"8100-8000\"")
+        ip = _ip(r.dest_ip)
+        if ip is None:
+            err(f"{p}.dest_ip", "an IPv4 address")
+        elif not any(ip in n for _, n in subnets):
+            err(f"{p}.dest_ip", "is not inside any network")
+    pairs = [(r.src, r.proto, r.src_dport) for r in cfg.redirects]
+    for pair in _dupes(cfg.redirects, lambda r: (r.src, r.proto, r.src_dport)):
+        err("redirect", f"{pair[1]} {pair[2]} from '{pair[0]}' is forwarded twice")
+
+    taken = {p_.name for p_ in cfg.ports} | {v.name for v in cfg.vlans} | {n.device for n in cfg.networks if isinstance(n.ports, list) and n.ports}
+    for name in _dupes(cfg.wireguard, lambda w: w.name):
+        err("wireguard", f"name '{name}' used twice")
+    wg_names = set()
+    for i, w in enumerate(cfg.wireguard):
+        p = f"wireguard[{i}]"
+        if not isinstance(w.name, str) or not WG_NAME_RE.match(w.name):
+            err(f"{p}.name", "an interface name like wg0 (wg + up to 4 digits)")
+        elif w.name in taken:
+            err(f"{p}.name", "already a port or network device")
+        else:
+            wg_names.add(w.name)
+        if w.zone not in zone_names:
+            err(f"{p}.zone", f"no zone named '{w.zone}'")
+        try:
+            iface = ipaddress.IPv4Interface(w.address)
+        except (ValueError, TypeError):
+            err(f"{p}.address", "an IPv4 address with prefix, e.g. 10.8.0.1/24")
+        else:
+            for _, n in subnets:
+                if iface.network.overlaps(n):
+                    err(f"{p}.address", f"overlaps {n}")
+        if w.address6 is not None:
+            try:
+                if not netparse.is_plain(w.address6):
+                    raise ValueError("not plain")
+                iface6 = ipaddress.IPv6Interface(w.address6)
+            except (ValueError, TypeError):
+                err(f"{p}.address6", "an IPv6 address with prefix, e.g. fd00:8::1/64")
+            else:
+                if iface6.ip.is_link_local or iface6.ip.is_multicast:
+                    err(f"{p}.address6", "not a link-local or multicast address")
+                for _, n in subnets6:
+                    if iface6.network.overlaps(n):
+                        err(f"{p}.address6", f"overlaps {n}")
+        if w.listen_port is not None and (not isinstance(w.listen_port, int) or not 1 <= w.listen_port <= 65535):
+            err(f"{p}.listen_port", "1-65535")
+    for i, peer in enumerate(cfg.wireguard_peers):
+        p = f"wireguard_peer[{i}]"
+        if peer.interface not in wg_names:
+            err(f"{p}.interface", f"no wireguard interface named '{peer.interface}'")
+        if not isinstance(peer.name, str) or not RULE_NAME_RE.match(peer.name):
+            err(f"{p}.name", "1-32 chars: letters, digits, '_', '.', '-'")
+        elif peer.name in (".", ".."):
+            # The name goes into a file name (/etc/swirlgate/wireguard/<interface>.<peer>.psk).
+            # Everything RULE_NAME_RE allows is safe there (no slash, no space, no shell metacharacter,
+            # cannot start with '-' or be empty) except these two, which are paths, not names.
+            err(f"{p}.name", "'.' and '..' are not names")
+        if not isinstance(peer.public_key, str) or not WG_KEY_RE.match(peer.public_key):
+            err(f"{p}.public_key", "a WireGuard public key (44 base64 characters)")
+        if not isinstance(peer.allowed_ips, list) or not peer.allowed_ips or any(_net(a, BOTH) is None for a in peer.allowed_ips):
+            err(f"{p}.allowed_ips", "a non-empty list of networks, e.g. [\"10.8.0.2/32\", \"fd00:8::2/128\"]")
+        if peer.endpoint is not None and (not isinstance(peer.endpoint, str) or not ENDPOINT_RE.match(peer.endpoint)):
+            err(f"{p}.endpoint", "host:port")
+        if peer.keepalive is not None and (not isinstance(peer.keepalive, int) or not 1 <= peer.keepalive <= 3600):
+            err(f"{p}.keepalive", "seconds, 1-3600")
+        if not isinstance(peer.preshared_key, bool):
+            err(f"{p}.preshared_key", "true or false")
+    for key in _dupes(cfg.wireguard_peers, lambda q: q.public_key):
+        err("wireguard_peer", "a public key is used twice")
+
+    # ipsec: each [[ipsec]] is a tunnel whose XFRM interface lives in a zone
+    for name in _dupes(cfg.ipsec, lambda t: t.name):
+        err("ipsec", f"name '{name}' used twice")
+    for i, t in enumerate(cfg.ipsec):
+        p = f"ipsec[{i}]"
+        if not isinstance(t.name, str) or not IPSEC_NAME_RE.match(t.name):
+            err(f"{p}.name", "an interface name like office (a-z, 0-9, '-', at most 10: xfrm-<name> fits 15)")
+        if t.zone not in zone_names:
+            err(f"{p}.zone", f"no zone named '{t.zone}'")
+        if not isinstance(t.remote, str) or not _peer_ok(t.remote):
+            err(f"{p}.remote", "an IP address or a host name")
+        local = _subnets(t.local_subnets, p, "local_subnets", err)
+        remote = _subnets(t.remote_subnets, p, "remote_subnets", err)
+        for a in local:
+            for b in remote:
+                if a.overlaps(b):
+                    err(f"{p}.local_subnets", f"{a} overlaps remote_subnets {b}")
+                    break
+        if not isinstance(t.initiate, bool):
+            err(f"{p}.initiate", "true or false")
+        if t.proposals not in IPSEC_PROPOSALS:
+            err(f"{p}.proposals", f"one of {', '.join(IPSEC_PROPOSALS)}")
+        for attr in ("local_id", "remote_id"):
+            v = getattr(t, attr)
+            if v is not None and (not isinstance(v, str) or not ID_RE.match(v)):
+                err(f"{p}.{attr}", "an address or a name (as in an IKE id)")
+    return e
+
+
+def _validate_console(c: Console, err) -> None:
+    """[console]. Which keys belong to which mode is checked here; whether the files named by
+    `cert` and `key` exist and match is the module's to say at apply (modules/console_tls.py)."""
+    if c.tls not in CONSOLE_TLS:
+        err("console.tls", " | ".join(f'"{t}"' for t in CONSOLE_TLS))
+        return
+    if c.name is not None and (not isinstance(c.name, str) or len(c.name) > 253 or not FQDN_RE.match(c.name)):
+        err("console.name", "a lower-case fully qualified name such as swirlgate.example.net")
+    if c.tls == "acme":
+        if c.name is None:
+            err("console.name", 'required when tls = "acme": the name the certificate is issued for')
+        if c.provider not in ACME_PROVIDERS:
+            err("console.provider", " | ".join(f'"{p}"' for p in ACME_PROVIDERS))
+        if not isinstance(c.staging, bool):
+            err("console.staging", "true or false")
+        if c.email is not None and (not isinstance(c.email, str) or not EMAIL_RE.match(c.email)):
+            err("console.email", "an e-mail address, or leave it out")
+    else:
+        for key, default in (("staging", False), ("email", None)):
+            if getattr(c, key) != default:
+                err(f"console.{key}", 'only for tls = "acme"')
+        if c.provider != "cloudflare":
+            err("console.provider", 'only for tls = "acme"')
+    if c.tls == "file":
+        for key in ("cert", "key"):
+            v = getattr(c, key)
+            if not isinstance(v, str) or not CERT_PATH_RE.match(v) or "/.." in v:
+                err(f"console.{key}", 'required when tls = "file": an absolute path, e.g. /srv/certs/console.pem')
+        if c.cert is not None and c.cert == c.key:
+            err("console.key", "must be a different file from cert")
+    else:
+        for key in ("cert", "key"):
+            if getattr(c, key) is not None:
+                err(f"console.{key}", 'only for tls = "file"')
+
+
+def _validate_brain_modes(b: Brain, err) -> None:
+    """may_enter, defense_minutes and [brain.grants] (only the three modes, only grantable groups)."""
+    if b.may_enter not in BRAIN_MODES:
+        err("brain.may_enter", f"one of {', '.join(BRAIN_MODES)}")
+    if isinstance(b.defense_minutes, bool) or not isinstance(b.defense_minutes, int) \
+            or not 10 <= b.defense_minutes <= 1440:
+        err("brain.defense_minutes", "10-1440")
+    if b.fallback not in BRAIN_FALLBACKS:
+        err("brain.fallback", f"one of {', '.join(BRAIN_FALLBACKS)}")
+    if isinstance(b.digest_hour, bool) or not isinstance(b.digest_hour, int) or not 0 <= b.digest_hour <= 23:
+        err("brain.digest_hour", "0-23")
+    for key in BRAIN_POLL_KEYS:
+        v = getattr(b, key)
+        if isinstance(v, bool) or not isinstance(v, int) or not 5 <= v <= 3600:
+            err(f"brain.{key}", "5-3600 seconds")
+    for key, top in (("actions_per_hour", 200), ("max_action_minutes", 1440), ("start_minutes", 60)):
+        v = getattr(b, key)
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= top:
+            err(f"brain.{key}", f"1-{top}")
+    if b.window is not None and brain_window(b.window) is None:
+        err("brain.window", f'two times like "07:00-08:30" (the firewall\'s local time; the end may be after midnight), '
+                            f"different, at least {BRAIN_WINDOW_MIN} minutes apart")
+    if b.wake_mac is not None:
+        mac = str(b.wake_mac).lower()
+        if not isinstance(b.wake_mac, str) or not MAC_RE.match(mac):
+            err("brain.wake_mac", "must look like aa:bb:cc:dd:ee:ff")
+        elif int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
+            err("brain.wake_mac", "a unicast MAC: the brain's own network card (not multicast, not broadcast, not zero)")
+    _validate_brain_updates(b, err)
+    if b.grants is None:
+        return
+    for mode in BRAIN_MODES:
+        groups = getattr(b.grants, mode)
+        if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
+            err(f"brain.grants.{mode}", "a list of group names")
+            continue
+        for g in groups:
+            if g not in GRANTABLE:
+                err(f"brain.grants.{mode}", f"'{g}' is not a group one can grant (one of {', '.join(GRANTABLE)})")
+        if len(set(groups)) != len(groups):
+            err(f"brain.grants.{mode}", "a group is listed twice")
+
+
+def _validate_brain_updates(b: Brain, err) -> None:
+    """`updates`, `update_hosts` (plain HTTP), `update_https_hosts` (CONNECT to 443) and
+    `update_inside_hosts` (names that may resolve inside the owner's networks, each also in one of the
+    other two). Exact host names only: the proxy matches them literally (squid `dstdomain -n`), so a
+    wildcard, an address or a name in upper case would either widen it or never match. A name may be in
+    both lists (a registry that serves both). Accepted on a `lan` link too, where they render nothing."""
+    if not isinstance(b.updates, bool):
+        err("brain.updates", "true or false")
+    hosts = b.update_hosts
+    if _validate_host_list("brain.update_hosts", hosts, err) and not hosts and b.updates is True:
+        err("brain.update_hosts", "empty: with updates = true the brain needs at least its distribution's "
+                                  "archive (or set updates = false)")
+    _validate_host_list("brain.update_https_hosts", b.update_https_hosts, err)
+    # The proxy refuses a destination inside the owner's networks unless its name is here. The other
+    # two lists say how (plain HTTP, a tunnel to 443), this one says where (it may resolve inside), so
+    # each name must be in one of them too.
+    inside = b.update_inside_hosts
+    if _validate_host_list("brain.update_inside_hosts", inside, err):
+        # only the string items: a malformed list has its own error above, and must not crash this one
+        listed = {h for x in (hosts, b.update_https_hosts) if isinstance(x, list) for h in x if isinstance(h, str)}
+        for h in inside:
+            if h not in listed:
+                err("brain.update_inside_hosts", f"'{h}' is in neither update_hosts nor update_https_hosts: list it "
+                                                 "there too (that says how the brain reaches it)")
+
+
+def _validate_host_list(key: str, hosts, err) -> bool:
+    """One list of update host names; False when it is not a list of strings at all."""
+    if not isinstance(hosts, list) or not all(isinstance(h, str) for h in hosts):
+        err(key, "a list of host names")
+        return False
+    if len(hosts) > UPDATE_HOSTS_MAX:
+        err(key, f"at most {UPDATE_HOSTS_MAX} host names")
+    for h in hosts:
+        if _ip(h.strip("[]"), BOTH) is not None or h.replace(".", "").isdigit():
+            err(key, f"'{h}' is an address: the proxy lets through host names only")
+        elif "*" in h or h.startswith("."):
+            err(key, f"'{h}': no wildcards, each name exactly as the brain's sources write it")
+        elif h != h.lower():
+            err(key, f"'{h}': write it in lower case")
+        elif len(h) > 253 or not FQDN_RE.fullmatch(h):
+            err(key, f"'{h}' is not a full host name like deb.debian.org")
+    if len(set(hosts)) != len(hosts):
+        err(key, "a host name is listed twice")
+    return True
+
+
+def _validate_brain_model(cfg: Config, err) -> None:
+    """[brain.model]. The three-way class comes from the URL's host (model_location)."""
+    b = cfg.brain
+    m = b.model
+    if m.api not in BRAIN_APIS:
+        err("brain.model.api", f"one of {', '.join(BRAIN_APIS)}")
+    if not isinstance(m.model, str) or not MODEL_NAME_RE.match(m.model):
+        err("brain.model.model", "1-128 printable characters, no spaces")
+    if isinstance(m.context_tokens, bool) or not isinstance(m.context_tokens, int) \
+            or not 4096 <= m.context_tokens <= 2000000:
+        err("brain.model.context_tokens", "4096-2000000")
+    if not isinstance(m.allow_external, bool):
+        err("brain.model.allow_external", "true or false")
+        return
+    ep = model_endpoint(m.url)
+    if ep is None:
+        err("brain.model.url", "an http(s):// base URL: a host (or an address) with an optional port and path, "
+                               "e.g. http://127.0.0.1:8081/v1")
+        return
+    where = model_location(m.url, b.address if isinstance(b.address, str) else None)
+    if where == "external":
+        if ep[2] != "https":
+            err("brain.model.url", "an endpoint outside your network needs https://")
+        if not m.allow_external:
+            err("brain.model.allow_external", f"'{ep[0]}' is outside your network (a host name could resolve "
+                                              "anywhere): setting it needs allow_external = true, which the "
+                                              "console stages after a warning")
+    if b.link == "direct" and ":" in ep[0] and where != "on-brain":
+        err("brain.model.url", "a direct link carries no IPv6: use an IPv4 address")
+    elif b.link == "direct" and where == "external" and _ip(ep[0], BOTH) is None and not cfg.dhcp:
+        err("brain.model.url", "the brain finds a host name through this box's DNS, which needs a network "
+                               "with [dhcp.<name>]; or write the endpoint's address")
+
+
+def _validate_brain(cfg: Config, vlan_names: set[str], trunks: set[str], err) -> None:
+    """[brain] (the network exists, is static, is no uplink, holds the brain's address), and for
+    link = "direct" the reservations that let the firewall refuse everything but the console's port."""
+    b = cfg.brain
+    _validate_brain_modes(b, err)
+    if b.model is not None:
+        _validate_brain_model(cfg, err)
+    if b.link not in BRAIN_LINKS:
+        err("brain.link", f"one of {', '.join(BRAIN_LINKS)}")
+    if not isinstance(b.network, str) or not isinstance(b.address, str):
+        err("brain.network", "a network name and an IPv4 address (brain.address) are required")
+        return
+    idx = next((i for i, n in enumerate(cfg.networks) if n.name == b.network), None)
+    if idx is None:
+        err("brain.network", f"no network named '{b.network}'")
+        return
+    net = cfg.networks[idx]
+    ip = _ip(b.address)
+    if net.proto != "static" or net.interface is None:
+        err("brain.network", f"network '{b.network}' needs a static address of its own")
+    if ip is None:
+        err("brain.address", "an IPv4 address, e.g. 198.51.100.2")
+    elif net.interface is not None:
+        if ip not in net.interface.network:
+            err("brain.address", f"{ip} is not inside {b.network}'s subnet {net.interface.network}")
+        elif ip == net.interface.ip:
+            err("brain.address", f"{ip} is this box's own address on '{b.network}'; the brain needs another")
+        elif ip in (net.interface.network.network_address, net.interface.network.broadcast_address) \
+                and net.interface.network.prefixlen < 31:
+            err("brain.address", f"{ip} is the network or broadcast address of {net.interface.network}")
+    zone = cfg.zone(net.zone)
+    if net.gateway or (zone is not None and zone.masquerade):
+        err("brain.network", f"network '{b.network}' is an uplink (it has a gateway or its zone "
+                             "masquerades): the brain does not live there")
+    if b.link != "direct":
+        return
+    n_ports = net.ports if isinstance(net.ports, list) else []
+    if len(n_ports) != 1:
+        err("brain.network", f"a direct link takes exactly one port; '{b.network}' has {len(n_ports)}")
+    elif n_ports[0] in vlan_names or n_ports[0] in trunks:
+        err("brain.network", f"a direct link takes a port of its own: '{n_ports[0]}' is a VLAN or carries VLANs")
+    if net.interface is not None and net.interface.network.prefixlen not in (30, 31):
+        err("brain.network", f"a direct link is a /30 or /31; '{b.network}' is {net.interface.network}")
+    if net.ipv6 != "off":
+        err(f"network[{idx}].ipv6", "the brain's link carries no IPv6: it must be \"off\"")
+    if zone is None:
+        return
+    zi = cfg.zones.index(zone)
+    others = [d for d in cfg.devices_in(zone.name) if d != net.device]
+    if others:
+        err(f"zone[{zi}]", f"the brain's zone '{zone.name}' holds other interfaces ({', '.join(others)}): "
+                            "it is reserved for the brain")
+    for attr in ("input", "forward"):
+        if getattr(zone, attr) == "accept":
+            err(f"zone[{zi}].{attr}", "the brain's zone cannot accept: it is reserved, and the firewall "
+                                      "answers it the console's port only")
+    for i, f in enumerate(cfg.forwardings):
+        if zone.name in (f.src, f.dest):
+            err(f"forwarding[{i}]", "the brain's zone cannot be forwarded to or from")
+    for i, r in enumerate(cfg.rules):
+        if zone.name in (r.src, r.dest):
+            err(f"rule[{i}]", "the brain's zone cannot be a rule's src or dest")
+    if b.network in cfg.dhcp:
+        err(f"dhcp.{b.network}", "the brain's network has no DHCP: its address is the one in [brain]")
+    if cfg.mdns is not None and isinstance(cfg.mdns.networks, list) and b.network in cfg.mdns.networks:
+        err("mdns.networks", "the brain's network cannot be reflected")
+    if cfg.netflow is not None and isinstance(cfg.netflow.networks, list) and b.network in cfg.netflow.networks:
+        err("netflow.networks", "the brain's network cannot be exported")
+    for section in ("suricata", "zeek"):
+        sect = cfg.extra.get(section)
+        nets = sect.get("networks", []) if isinstance(sect, dict) else []
+        if isinstance(nets, list) and b.network in nets:
+            err(f"{section}.networks", "the brain's network cannot be watched")
+
+
+def ipsec_device(name: str) -> str:
+    """The XFRM interface of an ipsec tunnel: the tunnel is an interface, like a WireGuard one, so zones,
+    the firewall and DNS forcing work with no IPsec-specific rule."""
+    return f"xfrm-{name}"
+
+
+def _peer_ok(value: str) -> bool:
+    """The peer of an IPsec tunnel: an IPv4 address or a host name. IPv6 is refused for now — the
+    tunnel only carries IPv4, and an IPv6 peer would need v6 input rules that nothing renders yet."""
+    if re.fullmatch(r"[0-9.]+", value):        # looks like an address: it has to be one
+        return _ip(value, (4,)) is not None
+    return bool(DOMAIN_RE.match(value.lower()))
+
+
+def _subnets(value, path: str, key: str, err) -> list[ipaddress.IPv4Network]:
+    """One of an ipsec tunnel's subnet lists: a non-empty list of IPv4 networks (strict), no IPv6.
+    Returns the ones that parsed, so the overlap check has something real to compare."""
+    if not isinstance(value, list) or not value:
+        err(f"{path}.{key}", "a non-empty list of IPv4 networks, e.g. [\"192.168.40.0/24\"]")
+        return []
+    out, seen_bad = [], False
+    for item in value:
+        n = _net(item, (4,))
+        if n is None:
+            if not seen_bad and _net(item, (6,)) is not None:
+                err(f"{path}.{key}", "IPv4 only for now")
+            else:
+                err(f"{path}.{key}", f"'{item}' is not an IPv4 network")
+            seen_bad = True
+        else:
+            out.append(n)
+    return out
+
+
+def _validate_ipv6(cfg: Config, err) -> list[tuple[int, ipaddress.IPv6Network]]:
+    """[ipv6] and the networks' IPv6 keys. Returns the static address6 prefixes, for routes and WireGuard
+    to check against."""
+    ula = None
+    if cfg.ipv6 is not None and cfg.ipv6.ula_prefix is not None:
+        ula = _net(cfg.ipv6.ula_prefix, (6,))
+        if ula is None or ula.prefixlen != 48 or not ula.subnet_of(ipaddress.IPv6Network("fd00::/8")):
+            err("ipv6.ula_prefix", "a ULA /48 inside fd00::/8, e.g. fd12:3456:789a::/48")
+            ula = None
+    subnets6: list[tuple[int, ipaddress.IPv6Network]] = []
+    ids: dict[int, str] = {}
+    for i, n in enumerate(cfg.networks):
+        p = f"network[{i}]"
+        if n.ipv6 not in IPV6_MODES:
+            err(f"{p}.ipv6", f"one of {', '.join(IPV6_MODES)}")
+            continue
+        if not isinstance(n.antispoof, bool):
+            err(f"{p}.antispoof", "true or false")
+        if n.ipv6 != "off" and n.proto == "none":
+            err(f"{p}.ipv6", 'a network with proto = "none" has no addresses, IPv6 neither')
+        if n.ipv6 == "static":
+            try:
+                if not netparse.is_plain(n.address6):
+                    raise ValueError("not plain")
+                iface = ipaddress.IPv6Interface(n.address6)
+            except (ValueError, TypeError):
+                err(f"{p}.address6", "an IPv6 address with prefix, e.g. 2001:db8:0:10::1/64")
+            else:
+                if iface.ip.is_link_local or iface.ip.is_multicast or iface.ip.is_unspecified \
+                        or iface.ip == iface.network.network_address and iface.network.prefixlen < 127:
+                    err(f"{p}.address6", "a global or ULA host address (not link-local, multicast or the prefix itself)")
+                else:
+                    subnets6.append((i, iface.network))
+                if n.gateway6 is None and iface.network.prefixlen != 64:
+                    err(f"{p}.address6", "an inside network (no gateway6) is announced for SLAAC: a /64")
+                if n.gateway6 is not None:
+                    gw = _ip(n.gateway6, (6,))
+                    if gw is None:
+                        err(f"{p}.gateway6", "an IPv6 address")
+                    elif not gw.is_link_local and (gw not in iface.network or gw == iface.ip):
+                        err(f"{p}.gateway6", f"a link-local fe80:: address or another address inside {iface.network}")
+        else:
+            if n.address6 is not None:
+                err(f"{p}.address6", 'only for ipv6 = "static"')
+            if n.gateway6 is not None:
+                err(f"{p}.gateway6", 'only for ipv6 = "static"')
+        if n.pd_length is not None:
+            if n.ipv6 != "dhcpv6":
+                err(f"{p}.pd_length", 'only for ipv6 = "dhcpv6"')
+            elif isinstance(n.pd_length, bool) or not isinstance(n.pd_length, int) or not 48 <= n.pd_length <= 64:
+                err(f"{p}.pd_length", "48-64")
+        if n.subnet_id is not None:
+            if n.ipv6 != "delegated":
+                err(f"{p}.subnet_id", 'only for ipv6 = "delegated"')
+            elif isinstance(n.subnet_id, bool) or not isinstance(n.subnet_id, int) or not 0 <= n.subnet_id <= 0xffff:
+                err(f"{p}.subnet_id", "0-65535")
+            elif n.subnet_id in ids:
+                err(f"{p}.subnet_id", f"already used by network '{ids[n.subnet_id]}'")
+            else:
+                ids[n.subnet_id] = n.name
+    for a in range(len(subnets6)):
+        for b in range(a + 1, len(subnets6)):
+            (ia, na), (ib, nb) = subnets6[a], subnets6[b]
+            if na.overlaps(nb):
+                err(f"network[{ib}].address6", f"overlaps network[{ia}] ({na})")
+    uplinks = [n.name for n in cfg.networks if n.ipv6 in IPV6_MODES and n.v6_uplink]
+    if len(uplinks) > 1:
+        err("network", f"only one network may be the IPv6 uplink (dhcpv6, or static with gateway6): "
+                       f"{', '.join(uplinks)}")
+    delegated = [i for i, n in enumerate(cfg.networks) if n.ipv6 == "delegated"]
+    has_pd = any(n.ipv6 == "dhcpv6" for n in cfg.networks)
+    for i in delegated:
+        if not has_pd and ula is None:
+            err(f"network[{i}].ipv6", '"delegated" needs an ipv6 = "dhcpv6" uplink or [ipv6] ula_prefix')
+        if ula is not None and cfg.networks[i].subnet_id is None:
+            err(f"network[{i}].subnet_id", "required with [ipv6] ula_prefix: it picks this network's ULA /64")
+    return subnets6
+
+
+
+def _clean(obj) -> dict:
+    return {k: v for k, v in asdict(obj).items() if v is not None}
+
+
+def dumps(cfg: Config) -> str:
+    data: dict = {"system": _clean(cfg.system)}
+    if cfg.ipv6 is not None:
+        data["ipv6"] = _clean(cfg.ipv6)
+    for key, attr in _LISTS.items():
+        items = getattr(cfg, attr)
+        if items:
+            data[key] = [_clean(x) for x in items]
+    for z in data.get("zone", []):
+        if z.get("block_doh") is False:
+            del z["block_doh"]                # the default stays out of the file
+    for net in data.get("network", []):       # defaults stay out of the file
+        if net.get("ipv6") == "off":
+            del net["ipv6"]
+        if net.get("antispoof") is True:
+            del net["antispoof"]
+    for n in data.get("notify", []):
+        if n.get("min_severity") == "warn":
+            del n["min_severity"]
+        if n.get("events") == list(NOTIFY_EVENTS):
+            del n["events"]
+        if n.get("enabled") is True:
+            del n["enabled"]
+    for peer in data.get("wireguard_peer", []):
+        if peer.get("preshared_key") is False:
+            del peer["preshared_key"]         # the default: a peer without one says nothing about keys
+    if cfg.dhcp:
+        data["dhcp"] = {k: _clean(v) for k, v in cfg.dhcp.items()}
+    dns_data = _clean(cfg.dns)
+    dns_data.pop("blocklists", None)          # legacy: read once, never written again
+    feeds = dns_data.pop("feed", [])
+    doh = dns_data.pop("doh", [])
+    policies = dns_data.pop("policy", [])
+    if not doh:
+        dns_data.pop("doh_fallback", None)    # means nothing without DoH servers: keep it out of the file
+    if dns_data.get("log_queries") is False:
+        del dns_data["log_queries"]           # the default stays out of the file
+    data["dns"] = dns_data
+    if cfg.ntp is not None:
+        data["ntp"] = {"servers": list(cfg.ntp.servers), "serve": list(cfg.ntp.serve)}
+    if cfg.sqm is not None:
+        data["sqm"] = _clean(cfg.sqm)
+    if cfg.netflow is not None:
+        nf = _clean(cfg.netflow)
+        for key, default in (("version", 9), ("max_flows", 16384), ("maxlife", 300)):
+            if nf.get(key) == default:
+                del nf[key]
+        data["netflow"] = nf
+    if cfg.mdns is not None:
+        data["mdns"] = {"networks": list(cfg.mdns.networks)}
+    if cfg.journal_export is not None:
+        data["journal_export"] = _clean(cfg.journal_export)
+    if cfg.geoip is not None:
+        data["geoip"] = _clean(cfg.geoip)
+    if cfg.actions is not None:
+        data["actions"] = {k: v for k, v in _clean(cfg.actions).items() if k != "testers" or v}
+    if cfg.backup is not None:
+        data["backup"] = _clean(cfg.backup)
+    if cfg.console is not None:
+        data["console"] = _clean(cfg.console)
+        for key, default in (("provider", "cloudflare"), ("staging", False)):
+            if data["console"].get(key) == default:
+                del data["console"][key]
+    if cfg.brain is not None:
+        data["brain"] = _clean(cfg.brain)
+        for key, default in (("may_enter", "defense"), ("defense_minutes", 60), ("fallback", "act"), ("digest_hour", 7),
+                             ("poll_management", 30), ("poll_monitoring", 30), ("poll_defense", 10),
+                             ("actions_per_hour", 20), ("max_action_minutes", 240), ("start_minutes", 15),
+                             ("updates", True), ("update_hosts", list(DEFAULT_UPDATE_HOSTS)), ("update_https_hosts", []),
+                             ("update_inside_hosts", [])):
+            if data["brain"].get(key) == default:
+                del data["brain"][key]
+    for key, table in cfg.extra.items():
+        data[key] = table
+    text = tomli_w.dumps(data)
+    for f in feeds:                           # tomli_w writes inline arrays; this file uses tables
+        text += "\n[[dns.feed]]\n" + tomli_w.dumps(f)
+    for d in doh:
+        text += "\n[[dns.doh]]\n" + tomli_w.dumps(d)
+    for d in policies:
+        text += "\n[[dns.policy]]\n" + tomli_w.dumps(d)
+    return text
+
+
+def save(cfg: Config, path: Path) -> None:
+    """Write atomically: a half-written config is a box that boots without a network."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(dumps(cfg))
+    tmp.replace(path)

@@ -1,0 +1,146 @@
+# Bench — swirlgate on the bench host
+
+The bench is where a change meets real systemd-networkd, nftables, dnsmasq, chrony and pppd. Unit
+tests do not. A change's bench part is accepted only from a run here.
+
+## Access
+
+- `ssh $SWIRLGATE_BENCH` (Debian 13, full kernel). This host only.
+- The bench host is a VM on a hypervisor that may be on demand. **You do not start or stop it**, and you have no
+  access to the hypervisor. If the bench host does not answer, stop and say so; the maintainer starts it.
+- A base snapshot exists. Ask the maintainer for a new one only before the reboot/pin
+  suites or before installing a new swirlgate version on the bench; apply/rollback runs (`all` and the
+  feature suites) roll themselves back and do not need one. If you leave the bench host unreachable (lost SSH
+  after an apply that did not roll back), stop and report: do not try to repair it from another host.
+- Nothing from the bench goes anywhere else: not a development box, not a production router, not a
+  NAS. Production installs are done by the reviewer, after review.
+
+## Building the bench host
+
+Debian 13 genericcloud image (cloud-init: a sudo user,
+passwordless sudo, the developers' and the coding agent's keys), then `linux-image-amd64`
+(the cloud kernel has no PPP) with the cloud kernel purged, then the tools the suites call that the cloud
+image lacks: `busybox` (udhcpc), `bind9-dnsutils` (dig), `iperf3`, `pppoe` (pppoe-server), `ndisc6`
+(rdisc6), `kea-dhcp6-server` + `radvd` (the fake IPv6 ISP of `v6`; their own units disabled), `dpkg-dev`
+(`updates` builds a local repo), `rsync`, `jq`, `systemd-journal-remote`, and `python3-venv` + `python3-pip`
+(the .deb build runs `make docs`, which makes its own venvs; without them the venv has no pip and the
+build stops at `import tomli_w`). Without them `all` fails 17 of 27
+(no DHCP lease in the namespaces), `v6` 11 and `updates` skips. The suites install the rest themselves (tcpdump, dnscrypt-proxy, avahi, snapper).
+
+## One run
+
+With the commit you want to test checked out:
+
+```sh
+# 1. source to the bench host — always through the script, never a bare `rsync ./`
+<repo>/tools/bench-sync.sh
+
+# 2. on the bench host: build and install the .deb, and refresh the repo copy the bench reads
+ssh $SWIRLGATE_BENCH '
+  cd /tmp/swirlgate-src && rm -f dist/swirlgate_*_all.deb && packaging/build-deb.sh &&
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install --reinstall -y -q ./dist/swirlgate_*_all.deb &&
+  sudo rsync -a --delete /tmp/swirlgate-src/ /opt/swirlgate/'
+
+# 3. a suite
+ssh $SWIRLGATE_BENCH 'sudo bash /opt/swirlgate/tests/vm/bench.sh <suite>'
+```
+
+- **Both** the installed .deb and `/opt/swirlgate` must be current. The bench script imports from
+  `/opt/swirlgate`, but confirm, rollback, the systemd units and `swirlgate-priv` run the installed package.
+  A stale .deb gives you results for old code.
+- `bench.sh` exports `PYTHONPATH=/opt/swirlgate`. A package's maintainer scripts must run the package's own code:
+  inside the script `apt-get`, `apt` and `dpkg` drop the variable (a package's maintainer scripts must not see it); from a shell of your own that has
+  it (one that sourced `bench.sh`), run apt as `env -u PYTHONPATH apt-get …`.
+- `build-deb.sh` takes the version from `pyproject.toml`. Do not bump it for bench runs; reinstall the same
+  version with **`--reinstall`**: without it apt sees the version already installed and does nothing,
+  so units, `swirlgate-priv` and postinst stay those of the previous build (a bench run
+  can look current and still test the previous build). Clear `dist/` first so the glob matches one file.
+- `dist/` is not committed.
+- **Never rsync by hand.** `tools/bench-sync.sh` sends the repo it lives in, whatever the current
+  directory is, and refuses anything that is not the swirlgate repo. A bare `rsync ./` from the wrong
+  directory sends whatever that directory holds, credentials included, to the bench host.
+
+## Suites
+
+`bench.sh` with no argument prints the list (the header comment in `tests/vm/bench.sh`).
+
+- `all`: setup, apply, check, rollback test. Run it after anything that touches the firewall, network
+  or apply path.
+- The feature suites: `hostname`, `builtins`, `vlan`, `records`, `blocklist`, `doh`, `ntp`, `pppoe`, `sqm`,
+  `suricata`, `zeek` (the others, `openvpn`, `mac`, `wg`, `policy`, `mdns`, `counters`, …, are listed in the header of `tests/vm/bench.sh`).
+- `actions`, `brainlink` and `brain` (= `brainlink` then the pairing): see their lines in
+  the header of `tests/vm/bench.sh`. `brainlink` and `brain` need a spare port (`lan6`); `brain` needs
+  the .deb and the console running, and takes about eight minutes.
+- `acme`: the console's certificate from Let's Encrypt **staging** by DNS-01. Needs a zone and a DNS token of the
+  operator's (`SWIRLGATE_BENCH_ACME_ZONE`, `SWIRLGATE_BENCH_ACME_TOKEN_FILE`; neither is in the repository) and skips with one
+  line without them. A stub for now: written, `bash -n` checked, never run.
+- `notify`: a `[[notify]]` webhook channel against a POST-recording listener the suite
+  writes and starts itself (python3; `python3 -m http.server` does not take POST) on the box's own inside
+  address `192.168.40.1:18080` — **not** `127.0.0.1`: a webhook's `http://` is allowed only to a private
+  address that is not the loopback, so a loopback URL is refused by the apply. Needs the .deb installed
+  (`swirlgate-notify.service`, `swirlgate-priv` and its `notify-secret` / `notify-test` / `notify-status`
+  verbs). 23 checks: the secret file 0640 root:swirlgate, the delivered body's keys
+  (title, text, severity, event, source, at, host) with severity info / event system and the
+  `Authorization: Bearer …` header, the spool holding a message through a listener outage with a
+  `last_error` in the state (and no token in that error text), delivery within 120 s once the listener
+  is back (the minute timer retries), and the secret file gone with the channel. It clears only the
+  contents of `/var/lib/swirlgate/notify` and `/etc/swirlgate/notify`, never the directories: the sender
+  runs as `swirlgate` and needs the spool's `2770 root:swirlgate`, which it checks.
+- `crowdsec`: 52 checks by default, 61 with `SWIRLGATE_BENCH_CAPI=1`, 67 when a
+  Console key is set too (2 more on a box that lacks the add-on package, where its install is tested).
+  It turns the add-on on, attacks it
+  from the upstream netns, then checks the Console side: `pull.blocklists` rendered for
+  `community = "share"` / `blocklists = false` / `off` with no key, `crowdsec-status`'s `lists` array
+  and `capi.enrolled` (so `jq` is installed if the image lacks it), and the two enrollment refusals.
+  The last part runs only with `SWIRLGATE_BENCH_CS_KEY` set to a real CrowdSec Console enrollment key
+  (Machines → *Enroll a machine*): 6 more checks — the enrollment accepted, the secret file 0600 root,
+  the key absent from the verb's answer and the engine's journal, `console_management` still disabled.
+  Without the key it prints one skip line and counts nothing. The key is never echoed; the suite
+  deletes `/etc/swirlgate/sources/crowdsec/console.secret` it wrote (the owner's own secret, moved aside
+  for the run and put back at the end, is left where it was).
+- **Crowdsec and the Central API.** Everything that reaches CrowdSec's Central API — the
+  `community = "share"` applies, the status lists, a real enrollment — runs only with
+  `SWIRLGATE_BENCH_CAPI=1`; without it each part prints one skip line and the suite never applies
+  `share`, so no CAPI registration happens. A bench host registers **at most once, ever**: its CAPI
+  credentials live between runs in `/var/lib/swirlgate-bench/capi-credentials.yaml` (dir 0700, file 0600
+  root), go back into `/etc/crowdsec/online_api_credentials.yaml` before the first share apply (so
+  `crowdsec_sync` sees a registered box) and are restored at the end. **Never empty that file by hand** —
+  the next run would register a new machine. With CAPI on, one request first asks whether the API
+  answers this IP: `400` means it does, `403` means it refuses the IP and every CAPI part skips with
+  "CrowdSec's Central API refuses this IP (403)" (most likely after too many registrations from one address). The run prints
+  `CAPI registrations this run: 0|1` and checks "registered at most once".
+- `snapshots` / `snapshots-check`: the btrfs root and the rollback by rename. The first half
+  ends by staging a rollback and rebooting the bench host; the second half checks the box that came back.
+  Needs a host whose `/` is btrfs — the default bench host is ext4 and the suite skips there with one line.
+- `reboot-arm` / `reboot-check` and `pin-arm` / `pin-check` reboot the bench host. Run them only when asked; after `*-arm`, wait for SSH to come back, then run `*-check`.
+- `teardown` at the end of a session, so the next run starts clean. It also empties `/var/log/suricata/eve.json`
+  (replayed alerts of an interrupted run read as a live incident by the next pairing) and, with
+  `SWIRLGATE_BENCH_BRAIN` set, stops the brain host's `bench-model*` units.
+
+Each check prints `PASS  <what>` or `FAIL  <what> (…)`, and a total at the end.
+
+## Writing bench checks
+
+- Add a suite as a function in `tests/vm/bench.sh` and a line in the `case` at the bottom, using the
+  helpers there (`ok`, `no`, `eq`, `in_`).
+- Do not trust leftovers from an earlier run:
+  - start from fresh files (for Suricata, a fresh eve.json; wait for "Engine started")
+  - read sockets (`ss`), not the journal, to see what is listening.
+- The fake upstream netns routes only 192.168.0.0/16 back. Add routes for any other test subnet.
+- The bench host keeps its real default route on eth0 (internet through the host's own network). The fake upstream is
+  not a default route. A check that needs the real internet (DoH, add-on downloads) uses eth0.
+- Forwarders keep state, so DoH checks must not trust a warm one: dnsmasq marks a silent server dead
+  for a while (its first query after a restart eats a 10 s timeout), and dnscrypt-proxy remembers
+  servers it found unreachable until it is restarted. Restart the unit you just unblocked, and
+  restart dnsmasq when you change what it forwards to.
+- Leave the box as the suite found it (remove what the suite configured), or say in the suite's
+  header that `teardown` is needed after it.
+
+## Reporting
+
+Paste the suite's full PASS / FAIL output in your report, with the commit hash you tested. A FAIL you
+could not fix is reported as it is, not left out.
+
+## Open bench work
+
+- (none)

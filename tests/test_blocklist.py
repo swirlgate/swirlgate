@@ -1,0 +1,312 @@
+import json
+from pathlib import Path
+
+from swirlgate import blocklist, config
+from swirlgate.modules import dhcp
+from tests.conftest import EXAMPLE
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+LIST = """# a comment
+0.0.0.0 ads.example.com
+127.0.0.1 tracker.example.net   # trailing comment
+0.0.0.0 localhost
+ads2.example.com
+||metrics.example.org^
+||x.example.org^$third-party
+||example.org/path^
+! adblock comment
+[Adblock Plus 2.0]
+not a name!
+0.0.0.0 bad_.-name.
+evil.example.com.
+sub.ads.example.com
+1.2.3.4
+"""
+
+
+def test_parse_keeps_only_hostnames():
+    assert blocklist.parse(LIST) == {"ads.example.com", "tracker.example.net", "ads2.example.com",
+                                     "metrics.example.org", "evil.example.com", "sub.ads.example.com"}
+
+
+def test_build_dedupes_children_and_honours_allow():
+    text = blocklist.build([{"ads.example.com", "sub.ads.example.com", "cdn.example.net", "x.cdn.example.net"},
+                            {"tracker.example.net"}], allow=["cdn.example.net"])
+    assert text.splitlines()[1:] == ["local=/ads.example.com/", "local=/tracker.example.net/"]
+
+
+def cfg_with(lists, allow=()):
+    cfg, errors = config.loads(EXAMPLE.read_text())
+    assert errors == []
+    cfg.dns.feed = [config.Feed(name=f"f{i}", url=u) for i, u in enumerate(lists)]
+    cfg.dns.allow = list(allow)
+    return cfg
+
+
+def test_update_writes_and_reports_change(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert "local=/metrics.example.org/" in out.read_text()
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
+
+
+def test_failed_download_keeps_the_old_file(tmp_path):
+    out = tmp_path / "blocklist.conf"
+    out.write_text("old\n")
+
+    def boom(url):
+        raise OSError("timeout")
+    cfg = cfg_with(["https://lists.example/a"])
+    assert blocklist.update(cfg, out, get=boom, log=lambda m: None, cache=tmp_path / "cache", state=tmp_path / "state.json") is False
+    assert out.read_text() == "old\n"
+
+
+def test_no_lists_removes_the_file(tmp_path):
+    out = tmp_path / "blocklist.conf"
+    out.write_text("old\n")
+    assert blocklist.update(cfg_with([]), out, get=lambda u: "", log=lambda m: None,
+                            cache=tmp_path / "cache") is True
+    assert not out.exists()
+
+
+def test_disabled_feed_is_not_fetched(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    cfg.dns.feed[0].enabled = False
+
+    def boom(url):
+        raise AssertionError("disabled feed must not be fetched")
+    assert blocklist.update(cfg, out, get=boom, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
+    assert not out.exists()
+
+
+def test_feed_down_builds_from_its_cache(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a", "https://lists.example/b"])
+
+    def _boom(url):
+        raise OSError("timeout")
+    get_ok = lambda u: "ads.example.com\n" if u.endswith("/a") else "tracker.example.net\n"
+    get_a_down = lambda u: _boom(u) if u.endswith("/a") else "tracker.example.net\n"
+    assert blocklist.update(cfg, out, get=get_ok, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert blocklist.update(cfg, out, get=get_a_down, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False  # same output
+    text = out.read_text()
+    assert "local=/ads.example.com/" in text and "local=/tracker.example.net/" in text
+    get_a_down_grew = lambda u: _boom(u) if u.endswith("/a") else "tracker.example.net\nsub.example.net\n"
+    assert blocklist.update(cfg, out, get=get_a_down_grew, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert "local=/sub.example.net/" in out.read_text()      # a still joined from its cache
+
+
+def test_empty_or_tiny_response_fails_and_keeps_the_cache(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    cached = (cache / "f0.names").read_text()
+    assert len(cached.splitlines()) == 6
+    for body in ("<html>error</html>", "ads.example.com\nads2.example.com\n"):   # empty / under half
+        assert blocklist.update(cfg, out, get=lambda u: body, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
+        assert (cache / "f0.names").read_text() == cached
+    assert "local=/metrics.example.org/" in out.read_text()          # the file was never rewritten
+
+
+def test_removed_feed_cache_is_deleted_disabled_keeps_it(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a", "https://lists.example/z"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert (cache / "f0.names").exists() and (cache / "f1.names").exists()
+    cfg.dns.feed[1].enabled = False
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
+    assert (cache / "f0.names").exists() and (cache / "f1.names").exists()   # disabled: kept
+    assert set(json.loads((tmp_path / "state.json").read_text())["feeds"]) == {"f0", "f1"}   # record too
+    cfg.dns.feed = [f for f in cfg.dns.feed if not f.enabled]   # f0 gone, f1 stays (disabled)
+    assert blocklist.update(cfg, out, get=lambda u: "", log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert not out.exists()
+    assert not (cache / "f0.names").exists() and (cache / "f1.names").exists()
+
+
+def test_fetch_false_rebuilds_from_caches_only(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+
+    def boom(url):
+        raise AssertionError("no network with fetch=False")
+    cfg.dns.allow = ["metrics.example.org"]
+    assert blocklist.update(cfg, out, get=boom, log=lambda m: None, cache=cache, fetch=False, state=tmp_path / "state.json") is True
+    text = out.read_text()
+    assert "local=/ads.example.com/" in text and "metrics.example.org" not in text
+    cfg.dns.feed.append(config.Feed(name="new", url="https://lists.example/n"))   # added but never fetched
+    cfg.dns.allow = ["metrics.example.org", "ads.example.com"]
+    assert blocklist.update(cfg, out, get=boom, log=lambda m: None, cache=cache, fetch=False, state=tmp_path / "state.json") is True
+    text = out.read_text()      # the new feed is skipped, the cached one still builds, the allow list lands
+    assert "ads.example.com" not in text and "metrics.example.org" not in text and "local=/tracker.example.net/" in text
+    assert json.loads((tmp_path / "state.json").read_text())["feeds"]["new"]["error"] == "not fetched yet"
+
+
+def test_cache_lost_after_success_keeps_the_file(tmp_path):
+    # the "skip unblocks nothing" reasoning needs the feed to have never been in the file: a feed
+    # that worked before and lost its cache must abort instead of dropping its names
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    st = tmp_path / "state.json"
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=st) is True
+    (cache / "f0.names").unlink()
+
+    def dead(u):
+        raise OSError("down")
+    assert blocklist.update(cfg, out, get=dead, log=lambda m: None, cache=cache, state=st) is False
+    assert "local=/ads.example.com/" in out.read_text()
+
+
+def test_renamed_feed_that_is_down_keeps_the_file(tmp_path):
+    # a rename drops the old cache file; if the feed is also down its names must not vanish
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+    st = tmp_path / "state.json"
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=st) is True
+    cfg.dns.feed[0] = config.Feed(name="renamed", url="https://lists.example/a")
+
+    def dead(u):
+        raise OSError("down")
+    assert blocklist.update(cfg, out, get=dead, log=lambda m: None, cache=cache, state=st) is False
+    assert "local=/ads.example.com/" in out.read_text()
+
+
+def test_deleted_feed_record_is_pruned_so_its_url_can_return(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    st = tmp_path / "state.json"
+    cfg = cfg_with(["https://lists.example/a", "https://lists.example/b"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=st) is True
+    cfg.dns.feed = [config.Feed(name="keep", url="https://lists.example/b")]   # f0 deleted
+
+    def list_b(u):
+        return "b1.example.net\nb2.example.net\n"
+    assert blocklist.update(cfg, out, get=list_b, log=lambda m: None, cache=cache, state=st) is True
+    assert set(json.loads(st.read_text())["feeds"]) == {"keep"}                # the dead record is pruned
+
+    cfg.dns.feed.append(config.Feed(name="again", url="https://lists.example/a"))   # old url, down
+    cfg.dns.allow = ["b2.example.net"]
+
+    def half(u):
+        if u.endswith("/a"):
+            raise OSError("down")
+        return list_b(u)
+    assert blocklist.update(cfg, out, get=half, log=lambda m: None, cache=cache, state=st) is True
+    text = out.read_text()      # the pruned record no longer trips the abort rule: the build ran
+    assert "local=/b1.example.net/" in text and "local=/b2.example.net/" not in text
+    d = json.loads(st.read_text())
+    assert d["feeds"]["again"]["error"] == "down" and not d["feeds"]["again"]["from_cache"]
+    assert set(d["feeds"]) == {"keep", "again"}
+    assert d["feeds"]["keep"]["error"] is None and not d["feeds"]["keep"]["from_cache"]   # keep really fetched
+
+
+def test_uncached_dead_feed_is_skipped_except_on_upgrade(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    cfg = cfg_with(["https://lists.example/a"])
+
+    def dead(u):
+        raise OSError("down")
+    # a file written before state.json existed may hold this feed's names: abort
+    out.write_text("local=/old.example/\n")
+    assert blocklist.update(cfg, out, get=dead, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
+    assert out.read_text() == "local=/old.example/\n"
+    # once state.json exists the same feed only skips; the build runs and records why
+    assert blocklist.update(cfg, out, get=dead, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
+    assert out.read_text().startswith("# Generated") and "old.example" not in out.read_text()
+    d = json.loads((tmp_path / "state.json").read_text())
+    assert d["feeds"]["f0"]["error"] == "down" and d["feeds"]["f0"]["from_cache"] is False
+
+
+def test_presets_have_fixtures_that_parse():
+    for key, (title, url) in blocklist.PRESETS.items():
+        assert title and url.startswith("https://")
+        assert blocklist.parse((FIX / f"{key}.txt").read_text()), key
+
+
+def test_state_file_success_cache_and_failure(tmp_path):
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    st = tmp_path / "var/lib/swirlgate/dns-block/state.json"      # the path read_state() looks for
+    cfg = cfg_with(["https://lists.example/a", "https://lists.example/b"])
+    assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=st) is True
+    d = json.loads(st.read_text())
+    assert d["entries"] == 5 and d["built_at"]           # 6 names, one covered child deduped
+    assert d["feeds"]["f0"] == {"url": "https://lists.example/a", "fetched_at": d["feeds"]["f0"]["fetched_at"],
+                                "entries": 6, "error": None, "from_cache": False}
+
+    def half(u):                                        # under half of the cached size -> cache used
+        return "ads.example.com\nads2.example.com\n" if u.endswith("/a") else LIST
+    assert blocklist.update(cfg, out, get=half, log=lambda m: None, cache=cache, state=st) is False
+    d = json.loads(st.read_text())
+    assert d["feeds"]["f0"]["from_cache"] is True and "implausible" in d["feeds"]["f0"]["error"]
+    assert d["feeds"]["f0"]["entries"] == 6 and d["feeds"]["f0"]["fetched_at"]
+
+    prev = json.loads(st.read_text())
+    cfg.dns.feed.insert(0, config.Feed(name="dead", url="https://lists.example/dead"))
+
+    def dead(u):
+        raise OSError("down")
+    assert blocklist.update(cfg, out, get=dead, log=lambda m: None, cache=cache, state=st) is False
+    d = json.loads(st.read_text())
+    assert d["feeds"]["dead"]["error"] == "down" and d["feeds"]["dead"]["fetched_at"] is None
+    assert d["feeds"]["f0"]["from_cache"] is True and d["entries"] == prev["entries"]   # the others still work
+    assert out.read_text().count("\n") - 1 == 5
+    assert blocklist.read_state(tmp_path) == d                 # the console reads it through the root
+    assert blocklist.read_state(tmp_path / "nope") == {}
+
+
+def test_dnsmasq_includes_the_directory_only_with_lists():
+    path = dhcp.PATH
+    assert "conf-dir=" not in dhcp.MODULE.render(cfg_with([]))[path]
+    assert "conf-dir=/var/lib/swirlgate/dns-block.d,*.conf\n" in dhcp.MODULE.render(cfg_with(["https://l.example/x"]))[path]
+
+
+def test_presets_are_plain_formats_parse_reads():
+    """Preset URLs cannot be fetched in the tests (no network); here only that none is a `*.`
+    wildcard export, which parse() would read as nothing."""
+    from swirlgate import blocklist
+    for key, (_, url) in blocklist.PRESETS.items():
+        assert url.startswith("https://") and "domainswild2" in url or "domainswild" not in url, key
+    assert blocklist.parse("0-02.net\n*.0-02.net\n") == {"0-02.net"}
+
+
+def test_moved_known_urls():
+    assert blocklist.moved("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/multi.txt") \
+        == blocklist.PRESETS["hagezi-multi"]
+    assert blocklist.moved("https://adblock.oisd.nl/basic") == blocklist.PRESETS["oisd-small"]
+
+
+def test_moved_trailing_slash():
+    assert blocklist.moved("https://adblock.oisd.nl/basic/") == blocklist.PRESETS["oisd-small"]
+    assert blocklist.moved("  https://adblock.oisd.nl/basic  ") == blocklist.PRESETS["oisd-small"]
+
+
+def test_moved_unknown_is_none():
+    assert blocklist.moved("https://lists.example/a") is None
+    assert blocklist.moved("") is None
+
+
+def test_moved_targets_are_presets():
+    for old, preset in blocklist.MOVED.items():
+        assert preset in blocklist.PRESETS, old
+
+
+def test_failed_moved_feed_error_names_new_address(tmp_path):
+    """A box set up before the move keeps the old url; its 404 must say what to use."""
+    out, cache = tmp_path / "blocklist.conf", tmp_path / "cache"
+    st = tmp_path / "state.json"
+    old = "https://adblock.oisd.nl/basic"
+    cfg = cfg_with([old, "https://lists.example/plain"])
+
+    def get(url):
+        if url == old:
+            raise OSError("HTTP Error 404: Not Found")
+        return LIST
+
+    blocklist.update(cfg, out, get=get, log=lambda m: None, cache=cache, state=st)
+    d = json.loads(st.read_text())
+    label, new = blocklist.PRESETS["oisd-small"]
+    assert d["feeds"]["f0"]["error"] == (f"HTTP Error 404: Not Found; this address moved upstream — "
+                                         f"use {label}: {new}")
+    assert d["feeds"]["f1"]["error"] is None              # a working feed is left alone

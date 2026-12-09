@@ -1,0 +1,5 @@
+# badmojr/1Hosts Lite/hosts.txt — trimmed fixture: hosts format with adblock header
+[Adblock Plus 2.0]
+! comment
+||ads.1hosts.example^
+0.0.0.0 tracker.1hosts.example

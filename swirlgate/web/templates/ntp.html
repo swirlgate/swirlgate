@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{# Source names, chrony's state letters, network names and addresses come from the box and stay; the offset is
+   formatted before the sentence, since a literal % cannot sit inside a trans body. #}
+{% block title %}{% trans %}NTP · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Time (NTP){% endtrans %}</h1>
+<p class="muted">{% trans %}swirlgate keeps its own clock and can serve time to the networks you tick. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p>{% if time.running %}
+  {% if time.tracking.synced %}{% set offset = "%.3f" | format((time.tracking.offset or 0) * 1000) %}{% trans ref=time.tracking.reference or "?", stratum=time.tracking.stratum, offset=offset %}<span class="ok">Synchronised</span> to {{ ref }}, stratum {{ stratum }}, offset {{ offset }} ms.{% endtrans %}
+  {% else %}<span class="error">{% trans %}Not synchronised yet.{% endtrans %}</span>{% endif %}
+{% else %}<span class="muted">{% trans %}chrony is not answering.{% endtrans %}</span>{% endif %}</p>
+{% if time.sources %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}State{% endtrans %}</th><th>{% trans %}Stratum{% endtrans %}</th><th>{% trans %}Reach{% endtrans %}</th></tr></thead>
+  <tbody>{% for s in time.sources %}
+  <tr><td>{{ s.name }}</td><td>{{ s.state }}</td><td>{{ s.stratum if s.stratum is not none else "—" }}</td>
+    <td>{{ s.reach }}/255</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/ntp/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="managed" value="on"{% if ntp %} checked{% endif %}>
+    {% trans %}Managed by swirlgate (off = chrony on Debian's defaults: the Debian pool, serving nobody){% endtrans %}</label>
+  <label>{% trans %}Time servers (preferred over the Debian pool, which stays as a fallback){% endtrans %}
+    <input name="servers" value="{{ ntp.servers | join(', ') if ntp else '' }}" placeholder="192.0.2.123, pool.ntp.org"></label>
+  <fieldset>
+    <legend>{% trans %}Answer NTP on{% endtrans %}</legend>
+    {% for n in ntp_nets %}
+    <label class="check"><input type="checkbox" name="serve" value="{{ n.name }}"{% if ntp and n.name in ntp.serve %} checked{% endif %}>
+      {{ n.name }} <span class="muted">({{ n.address }})</span></label>
+    {% else %}<p class="muted">{% trans %}No network with a static address.{% endtrans %}</p>{% endfor %}
+  </fieldset>
+  <p class="help">{% trans %}On these networks the firewall lets UDP 123 in, and DHCP tells devices to use swirlgate as their time server.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if ntp %}{% trans servers=ntp.servers | join(", ") or gettext("Debian pool"), serve=ntp.serve | join(", ") or gettext("nothing") %}Servers: {{ servers }}. Answers on: {{ serve }}.{% endtrans %}
+{% else %}{% trans %}chrony runs on Debian's defaults.{% endtrans %}{% endif %}</p>
+{% endif %}
+{% endblock %}

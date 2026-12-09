@@ -1,0 +1,30 @@
+# The mDNS reflector (swirlgate/modules/mdns.py renders /run/swirlgate/avahi-daemon.conf, which lists the
+# networks to reflect between). Enabled by postinst but idle without a [mdns] section: the
+# ConditionPathExists below keeps it down, the way swirlgate-netflow.service's does. Debian's own
+# avahi-daemon.service and avahi-daemon.socket read /etc/avahi/ and would take the D-Bus name and
+# port 5353 first, so the mdns module masks them while the section is on and unmasks them when it
+# goes away (avahi is only a Suggests: a box with no [mdns] keeps its avahi). The module's mask is
+# --runtime, so it is gone at the next boot while Debian's own units stay enabled by their package:
+# the Conflicts= below is what keeps the D-Bus name and port 5353 for the unit swirlgate rendered, and it
+# works because ours is ordered After= them — starting ours stops theirs, and starting theirs (which
+# would happen if we went first) would stop ours. avahi-daemon drops root itself after it has bound
+# its sockets, so no User= here and no --no-drop-root.
+[Unit]
+Description=swirlgate: mDNS reflector between swirlgate's networks
+After=swirlgate-render.service systemd-networkd.service network-online.target avahi-daemon.service avahi-daemon.socket
+Wants=network-online.target
+Conflicts=avahi-daemon.service avahi-daemon.socket
+ConditionPathExists=/run/swirlgate/avahi-daemon.conf
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.Avahi
+NotifyAccess=main
+ExecStart=/usr/sbin/avahi-daemon -s -f /run/swirlgate/avahi-daemon.conf
+Restart=on-failure
+RestartSec=10
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

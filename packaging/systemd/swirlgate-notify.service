@@ -1,0 +1,40 @@
+[Unit]
+Description=swirlgate: send the queued notifications ([[notify]] channels)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=swirlgate
+Group=swirlgate
+ExecStart=/usr/bin/python3 -m swirlgate.notify send
+TimeoutStartSec=120
+Nice=10
+# The sender reads /etc/swirlgate (config, the channels' secrets) and writes its spool and state.json;
+# it speaks HTTPS to the channels and needs nothing else (no root, no devices, no other writes).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swirlgate/notify
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RemoveIPC=yes
+UMask=0027

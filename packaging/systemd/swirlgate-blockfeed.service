@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlgate: fetch the [[block_feed]] lists that are due and refill their nft sets
+After=network-online.target swirlgate-firewall.service
+Wants=network-online.target
+ConditionPathExists=/run/swirlgate/blockfeed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.blockfeed update
+TimeoutStartSec=300
+Nice=10

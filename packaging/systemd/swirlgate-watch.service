@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlgate: run doctor and tell the notification channels when a check starts or stops failing
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Root, like `swirlgate doctor` (it reads sshd's effective config, the listening sockets, snapper).
+ExecStart=/usr/bin/python3 -m swirlgate.watch
+TimeoutStartSec=300
+Nice=10
+UMask=0027

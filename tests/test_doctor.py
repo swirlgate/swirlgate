@@ -1,0 +1,1311 @@
+"""swirlgate doctor reads a fake root tree and a fake command runner; nothing here needs root."""
+import json
+import subprocess
+from pathlib import Path
+
+from swirlgate import doctor, snapshots
+
+REPO = Path(__file__).resolve().parent.parent
+SYSCTL_SRC = (REPO / "packaging/sysctl/90-swirlgate.conf").read_text()
+SECURE_BOOT_ON = b"\x06\x00\x00\x00\x01"
+
+
+def put(root: Path, rel: str, content: str | bytes):
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    (p.write_bytes if isinstance(content, bytes) else p.write_text)(content)
+
+
+def hardened_tree(root: Path):
+    put(root, doctor.SYSCTL_FILE, SYSCTL_SRC)
+    for key, value in doctor.parse_sysctl(SYSCTL_SRC).items():
+        put(root, "proc/sys/" + key.replace(".", "/"), value + "\n")
+    put(root, "usr/sbin/sshd", "")
+    put(root, doctor.SSHD_DROPIN, "")
+    put(root, "usr/bin/unattended-upgrade", "")
+    put(root, "sys/module/apparmor/parameters/enabled", "Y\n")
+    put(root, doctor.SECURE_BOOT_VAR, SECURE_BOOT_ON)
+    put(root, "etc/sudoers", "root ALL=(ALL:ALL) ALL\n")
+
+
+SSHD_T_GOOD = "\n".join(f"{k} {v}" for k, v in doctor.SSHD_WANT.items()) + "\nport 22\n"
+SS_GOOD = ('tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n'
+           'tcp LISTEN 0 2048 0.0.0.0:8443 0.0.0.0:* users:(("python3",pid=2,fd=6))\n'
+           'udp UNCONN 0 0 127.0.0.1:323 0.0.0.0:* users:(("chronyd",pid=3,fd=5))\n'
+           'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*\n')
+
+
+def runner(sshd=SSHD_T_GOOD, ss=SS_GOOD, periodic='APT::Periodic::Unattended-Upgrade "1";',
+           netflow_state="active", suricata_state="active", dpkg_status="ii  adduser 3.152\n", apt_state="inactive",
+           lock_rc=0):
+    def run(argv):
+        if argv[:2] == ["systemctl", "is-active"] and "apt-daily.service" in argv:      # updates.busy
+            return subprocess.CompletedProcess(argv, 0, "\n".join([apt_state] * 3) + "\n", "")
+        if argv[0] == "flock":
+            return subprocess.CompletedProcess(argv, lock_rc, "", "")
+        if "dpkg-query" in argv:                       # the packages check: `${db:Status-Abbrev} ${Package} ${Version}`
+            return subprocess.CompletedProcess(argv, 0, dpkg_status, "")
+        if argv[0] == "systemctl":                     # is-active --value <the unit it asks about>
+            state = netflow_state if argv[-1] == "swirlgate-netflow.service" else suricata_state
+            return subprocess.CompletedProcess(argv, 0 if state == "active" else 3, state + "\n", "")
+        if argv[:2] == ["findmnt", "-n"]:              # the plain ext4 box this suite describes
+            return subprocess.CompletedProcess(argv, 0, "ext4   /dev/sda2  rw,relatime\n", "")
+        if argv[0] in ("snapper", "btrfs"):            # ... with neither tool installed
+            return subprocess.CompletedProcess(argv, 127, "", "command not found")
+        if argv[0] == "nft":                           # no ruleset loaded (brain_check renders one)
+            return subprocess.CompletedProcess(argv, 1, "", "Error: No such file or directory")
+        out = {"sshd": sshd, "ss": ss, "apt-config": periodic}[argv[0]]
+        return subprocess.CompletedProcess(argv, 0 if out is not None else 255, out or "", "")
+    return run
+
+
+def by_name(checks):
+    return {c.name: c for c in checks}
+
+
+def test_shipped_sysctl_file_parses_and_never_touches_forwarding():
+    keys = doctor.parse_sysctl(SYSCTL_SRC)
+    assert keys["net.ipv4.conf.all.send_redirects"] == "0"
+    assert keys["net.ipv4.conf.all.rp_filter"] == "2"
+    assert not [k for k in keys if "forward" in k]       # networkd owns forwarding, per interface
+
+
+def test_a_hardened_box_is_all_ok(tmp_path):
+    hardened_tree(tmp_path)
+    checks = doctor.run_all(tmp_path, runner(), is_root=True)
+    assert {c.name: c.level for c in checks} == {
+        "sysctl": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "packages": "ok", "secure-boot": "ok", "boot-entries": "skip",
+        "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "suricata-ips": "skip",
+        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-updates": "skip",
+        # this fake box has no [suricata] section at all, so the sources check skips
+        "suricata-sources": "skip",
+        "actions-sync": "skip",                                 # no rendered bridge table
+        "ssh-failures": "skip",                                 # no brain configured
+        "crowdsec-console": "skip", "openvpn": "skip",          # no config at all on this fake box
+        "ipsec": "skip",                                        # same reason
+        "console-cert": "skip", "console-name": "skip",         # same reason
+        "ssh-keys": "ok",
+        # this fake box never set a zone and says so — a warning, not a failure
+        "timezone": "warn",
+        # an ext4 box skips the three snapshot checks
+        "btrfs-root": "skip", "snapshots": "skip", "snapshot-space": "skip"}
+    assert doctor.report(checks)[1] == 0
+
+
+def test_a_sysctl_drifted_back_fails_and_names_it(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "proc/sys/net/ipv4/conf/all/send_redirects", "1\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"]
+    assert c.level == "fail" and "send_redirects=1 (want 0)" in c.detail
+    assert doctor.report([c])[1] == 1
+
+
+def test_a_key_the_kernel_lacks_is_not_a_failure(tmp_path):
+    hardened_tree(tmp_path)
+    (tmp_path / "proc/sys/kernel/yama/ptrace_scope").unlink()
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"].level == "ok"
+
+
+def test_missing_sysctl_file_fails(tmp_path):
+    hardened_tree(tmp_path)
+    (tmp_path / doctor.SYSCTL_FILE).unlink()
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"].level == "fail"
+
+
+def test_password_login_without_the_dropin_says_how_to_get_it(tmp_path):
+    hardened_tree(tmp_path)
+    (tmp_path / doctor.SSHD_DROPIN).unlink()
+    sshd = SSHD_T_GOOD.replace("passwordauthentication no", "passwordauthentication yes")
+    c = by_name(doctor.run_all(tmp_path, runner(sshd=sshd), is_root=True))["ssh"]
+    assert c.level == "fail" and "not installed" in c.detail and "authorized_keys" in c.fix
+
+
+def test_dropin_overridden_by_an_earlier_file(tmp_path):
+    hardened_tree(tmp_path)
+    sshd = SSHD_T_GOOD.replace("permitrootlogin no", "permitrootlogin without-password")
+    c = by_name(doctor.run_all(tmp_path, runner(sshd=sshd), is_root=True))["ssh"]
+    assert c.level == "fail" and "overridden" in c.detail and "permitrootlogin without-password" in c.detail
+
+
+def test_without_root_the_root_checks_skip_instead_of_guessing(tmp_path):
+    hardened_tree(tmp_path)
+    checks = by_name(doctor.run_all(tmp_path, runner(), is_root=False))
+    assert checks["ssh"].level == "skip" and checks["listen"].level == "skip"
+    assert doctor.report(list(checks.values()))[1] == 0
+
+
+def test_no_ssh_server_is_fine(tmp_path):
+    hardened_tree(tmp_path)
+    (tmp_path / "usr/sbin/sshd").unlink()
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["ssh"].level == "ok"
+
+
+def test_updates_missing_or_turned_off(tmp_path):
+    hardened_tree(tmp_path)
+    off = by_name(doctor.run_all(tmp_path, runner(periodic='APT::Periodic::Unattended-Upgrade "0";'),
+                                 is_root=True))["updates"]
+    assert off.level == "fail" and "is 0" in off.detail
+    (tmp_path / "usr/bin/unattended-upgrade").unlink()
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["updates"].detail == \
+        "unattended-upgrades is not installed"
+
+
+def test_pending_reboot_warns_with_the_packages(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "run/reboot-required", "")
+    put(tmp_path, "run/reboot-required.pkgs", "linux-image-amd64\nlinux-image-amd64\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["reboot"]
+    assert c.level == "warn" and c.detail == "a reboot is needed (linux-image-amd64)"
+
+
+def test_secure_boot_off_and_legacy_bios(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.SECURE_BOOT_VAR, b"\x06\x00\x00\x00\x00")
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["secure-boot"].detail == "off"
+    import shutil
+    shutil.rmtree(tmp_path / "sys/firmware/efi")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["secure-boot"]
+    assert c.level == "warn" and "legacy BIOS" in c.detail
+
+
+def test_passwordless_sudo_other_than_swirlgates_warns(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "etc/sudoers.d/90-demo", "demo ALL=(ALL) NOPASSWD: ALL\n")
+    put(tmp_path, "etc/sudoers.d/README", "# NOPASSWD in a comment\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sudo"]
+    assert c.level == "warn" and c.detail == "passwordless sudo: 90-demo: demo"
+
+
+def test_a_sudoers_file_for_swirlgate_priv_is_a_leftover(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "etc/sudoers.d/swirlgate", "swirlgate ALL=(root) NOPASSWD: /usr/sbin/swirlgate-priv apply\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sudo"]
+    assert c.level == "warn" and "left over" in c.detail and "swirlgate-priv.sock" in c.fix
+    (tmp_path / "etc/sudoers.d/swirlgate").rename(tmp_path / "etc/sudoers.d/swirlgate.dpkg-bak")
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sudo"].level == "ok"
+
+
+def test_an_unexpected_listener_warns(tmp_path):
+    hardened_tree(tmp_path)
+    ss = SS_GOOD + 'tcp LISTEN 0 5 0.0.0.0:8000 0.0.0.0:* users:(("python3",pid=9,fd=3))\n' \
+                 + 'tcp LISTEN 0 5 [::]:22 [::]:* users:(("sshd",pid=1,fd=4))\n'
+    c = by_name(doctor.run_all(tmp_path, runner(ss=ss), is_root=True))["listen"]
+    assert c.level == "warn" and c.detail == "unexpected: tcp 0.0.0.0:8000 python3"
+
+
+def test_apparmor_off_fails(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "sys/module/apparmor/parameters/enabled", "N\n")
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["apparmor"].level == "fail"
+
+
+def test_json_report(tmp_path):
+    hardened_tree(tmp_path)
+    text, code = doctor.report(doctor.run_all(tmp_path, runner(), is_root=True), as_json=True)
+    rows = json.loads(text)
+    assert code == 0 and rows[0] == {"name": "sysctl", "level": "ok",
+                                     "detail": rows[0]["detail"], "fix": ""}
+
+
+def test_parse_ss_ipv6_and_no_process():
+    rows = doctor.parse_ss('tcp LISTEN 0 128 [::]:22 [::]:* users:(("sshd",pid=1,fd=4))\n'
+                           'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*\n')
+    assert rows == [("tcp", "[::]", 22, "sshd"), ("udp", "0.0.0.0", 51820, None)]
+
+
+MINIMAL = '''[[port]]
+name = "lan2"
+mac = "02:00:00:00:00:02"
+
+[[zone]]
+name = "home"
+
+[[network]]
+name = "home"
+ports = ["lan2"]
+proto = "static"
+address = "192.168.40.1/24"
+zone = "home"
+'''
+
+
+NETFLOW = '[netflow]\ncollector = "192.0.2.10:2055"\nnetworks = ["home"]\n'
+
+
+def test_a_netflow_section_without_pmacctd_fails(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + NETFLOW)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["netflow"]
+    assert c.level == "fail" and "pmacctd is not installed" in c.detail
+    assert "swirlgate-netflow.service" in c.fix
+
+
+def test_a_netflow_section_with_pmacctd_and_an_active_unit_is_ok(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + NETFLOW)
+    put(tmp_path, doctor.PMACCTD, "")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["netflow"]
+    assert c.level == "ok" and "exporting" in c.detail
+
+
+def test_a_unit_that_is_not_running_is_a_feed_that_is_not_flowing(tmp_path):
+    """`apply` cannot see this: restarting a Type=simple unit whose child then exits reports success."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + NETFLOW)
+    put(tmp_path, doctor.PMACCTD, "")
+    c = by_name(doctor.run_all(tmp_path, runner(netflow_state="failed"), is_root=True))["netflow"]
+    assert c.level == "fail" and "swirlgate-netflow.service is failed" in c.detail
+    assert "/run/swirlgate/netflow.json" in c.fix
+
+
+def test_a_set_that_is_restarting_itself_is_a_warning_not_a_failure(tmp_path):
+    """The unit restarts the whole pmacctd set when one child exits (RestartSec=10), so a doctor run
+    landing in that window sees `activating`. That is the feed healing itself; what it must not do is
+    report a healthy box as broken."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + NETFLOW)
+    put(tmp_path, doctor.PMACCTD, "")
+    c = by_name(doctor.run_all(tmp_path, runner(netflow_state="activating"), is_root=True))["netflow"]
+    assert c.level == "warn" and "is restarting" in c.detail
+    assert "comes back on its own" in c.fix
+
+
+def test_no_section_no_config_and_a_broken_config_are_not_a_netflow_problem(tmp_path):
+    hardened_tree(tmp_path)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["netflow"].detail == \
+        "no config on this box"
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["netflow"].detail == \
+        "no flow export configured"
+    put(tmp_path, doctor.CONFIG_FILE, "networks = [")
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["netflow"].level == "ok"
+
+
+# --- the country database ----------------------------------------------------------------------
+
+GEOIP = '[geoip]\ncountries = ["RU"]\n'
+
+
+def test_geoip_without_the_section_is_not_a_problem(tmp_path):
+    hardened_tree(tmp_path)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["geoip"].detail == \
+        "no config on this box"
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["geoip"].detail == \
+        "no country blocking configured"
+
+
+def test_geoip_configured_but_never_downloaded_warns(tmp_path):
+    """Nothing else notices: a country whose ranges never arrived matches nothing, so the traffic
+    the admin believes is blocked flows."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + GEOIP)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["geoip"]
+    assert c.level == "warn" and "never" in c.detail and "downloaded" in c.detail
+    assert "blockfeed-update" in c.fix
+
+
+def test_geoip_with_a_successful_download_is_ok(tmp_path):
+    import json as _json
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + GEOIP)
+    put(tmp_path, "var/lib/swirlgate/geoip/state.json",
+        _json.dumps({"geoip": {"tried": 1, "ok": 1, "entries": 41000, "error": None,
+                               "source": "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz"}}))
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["geoip"]
+    assert c.level == "ok" and "41000 ranges" in c.detail
+
+
+def test_geoip_a_failed_download_leaves_the_warning_up(tmp_path):
+    import json as _json
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + GEOIP)
+    put(tmp_path, "var/lib/swirlgate/geoip/state.json",
+        _json.dumps({"geoip": {"tried": 1, "error": "404"}}))
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["geoip"].level == "warn"
+
+
+# --- the btrfs root and its snapshots ---------------------------------------------------------
+
+FINDMNT_BTRFS = "btrfs  /dev/nvme0n1p2  rw,relatime,space_cache=v2,subvolid=256,subvol=/@\n"
+FINDMNT_BTRFS_TOP = "btrfs  /dev/nvme0n1p2  rw,relatime,subvolid=5,subvol=/\n"
+
+# snapper 0.10's answer, trimmed to what the checks read.
+SNAPPER_LIST = json.dumps({"root": [
+    {"number": 0, "type": "single", "date": "2026-11-22 12:00:00"},
+    {"number": 3, "type": "pre", "date": "2026-11-20 07:15:02", "cleanup": "number",
+     "userdata": {"important": "yes"}},
+]})
+
+USAGE_ROOMY = ("Overall:\n    Device size:\t\t 250000000000\n    Used:\t\t\t 9000000000\n"
+               "    Free (estimated):\t\t 238000000000\n")
+USAGE_TIGHT = ("Overall:\n    Device size:\t\t 250000000000\n    Used:\t\t\t 220000000000\n"
+               "    Free (estimated):\t\t 25000000000\n")
+QGROUPS = "Quota     Groupid      Group\nrfer      2/0          /@              4000000000   100000000\n"
+
+APT_LOG = """START-Time: 2026-11-20  07:14:55
+COMMAND-LINE /usr/bin/apt-get -y -q dist-upgrade
+END-Time: 2026-11-20  07:16:31
+
+START-Time: 2026-11-21  07:00:04
+Start-Date: 2026-11-21  07:00:04
+Commandline: apt-get upgrade
+End-Date: 2026-11-21  07:00:58
+"""
+
+
+def btrfs_runner(snapshots_json=SNAPPER_LIST, usage=USAGE_ROOMY, qgroups=(0, QGROUPS),
+                 findmnt=FINDMNT_BTRFS):
+    """A runner for a box whose / is btrfs, with snapper installed and configured. It keeps what it
+    was asked in .calls."""
+    def run(argv):
+        run.calls.append(argv)
+        if argv[:2] == ["findmnt", "-n"]:
+            return subprocess.CompletedProcess(argv, 0, findmnt, "")
+        if argv[0] == "snapper":
+            return subprocess.CompletedProcess(argv, 0, snapshots_json, "")
+        if argv[:3] == ["btrfs", "filesystem", "usage"]:
+            return subprocess.CompletedProcess(argv, 0, usage, "")
+        if argv[:2] == ["btrfs", "qgroup"]:
+            code, out = qgroups
+            return subprocess.CompletedProcess(argv, code, out, "" if code == 0 else "quota not enabled")
+        return runner()(argv)
+    run.calls = []
+    return run
+
+
+def btrfs_tree(tmp_path, timeline="no", number_limit="10"):
+    """The same hardened tree, on a box whose root is btrfs with snapper configured for it."""
+    hardened_tree(tmp_path)
+    p = tmp_path / snapshots.SNAPPER_CONFIG
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f'NUMBER_LIMIT="{number_limit}"\nNUMBER_LIMIT_IMPORTANT="4"\n'
+                 f'SPACE_LIMIT="0.1"\nFREE_LIMIT="0.2"\nTIMELINE_CREATE="{timeline}"\n')
+    return tmp_path
+
+
+def test_an_ext4_box_skips_the_three_snapshot_checks(tmp_path):
+    """An ext4 box is fine; it just has no OS rollback to offer."""
+    hardened_tree(tmp_path)
+    checks = by_name(doctor.run_all(tmp_path, runner(), is_root=True))
+    assert checks["btrfs-root"].level == checks["snapshots"].level == \
+        checks["snapshot-space"].level == "skip"
+    assert checks["btrfs-root"].detail == "root is ext4: no OS rollback"
+    assert doctor.report(list(checks.values()))[1] == 0          # skips never fail the run
+
+
+def test_a_btrfs_root_on_a_subvolume_is_ok(tmp_path):
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(), is_root=True))["btrfs-root"]
+    assert c.level == "ok" and c.detail == "btrfs on /dev/nvme0n1p2 subvolume /@"
+
+
+def test_btrfs_without_a_subvolume_still_has_no_rollback_to_check(tmp_path):
+    btrfs_tree(tmp_path)
+    checks = by_name(doctor.run_all(tmp_path, btrfs_runner(findmnt=FINDMNT_BTRFS_TOP), is_root=True))
+    assert checks["btrfs-root"].level == "skip" and "top-level subvolume" in checks["btrfs-root"].detail
+    # the other two skip only when / is not btrfs at all: this box does have snapshots and space to
+    # report, even though it cannot roll back
+    assert checks["snapshots"].level == "ok" and checks["snapshot-space"].level == "ok"
+
+
+def test_btrfs_without_a_snapper_config_warns_the_apt_hook_is_missing(tmp_path):
+    hardened_tree(tmp_path)
+    run = btrfs_runner()
+    c = by_name(doctor.run_all(tmp_path, run, is_root=True))["snapshots"]
+    assert c.level == "warn" and c.detail == "apt upgrades are not snapshotted"
+    assert "snapper" in c.fix
+    assert not any(a[0] == "snapper" for a in run.calls)          # no list asked of an unconfigured snapper
+
+
+def test_a_snapshot_covering_the_last_apt_run_is_ok(tmp_path):
+    btrfs_tree(tmp_path)
+    put(tmp_path, doctor.APT_HISTORY, APT_LOG.replace("2026-11-21", "2026-11-19"))
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(), is_root=True))["snapshots"]
+    assert c.level == "ok" and c.detail == "1 snapshot, newest 2026-11-20 07:15:02"
+
+
+def test_an_upgrade_that_ran_without_a_snapshot_warns(tmp_path):
+    """The newest snapshot predates apt's newest transaction: the hook did not run, or it failed."""
+    btrfs_tree(tmp_path)
+    put(tmp_path, doctor.APT_HISTORY, APT_LOG)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(), is_root=True))["snapshots"]
+    assert c.level == "warn" and "no snapshot after the last apt run" in c.detail
+    assert "newest 2026-11-20 07:15:02" in c.detail and "snapper" in c.fix
+
+
+def test_no_snapshots_yet_warns_even_with_no_apt_log(tmp_path):
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(snapshots_json='{"root": []}'),
+                               is_root=True))["snapshots"]
+    assert c.level == "warn" and c.detail == "no snapshots yet"
+    assert "TIMELINE_CREATE is off" in c.fix                     # nothing would make one on its own
+    btrfs_tree(tmp_path, timeline="yes")
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(snapshots_json='{"root": []}'),
+                               is_root=True))["snapshots"]
+    assert c.level == "warn" and "TIMELINE_CREATE" not in c.fix  # a timer would have made them
+
+
+def _snapper_refuses(base):
+    def run(argv):
+        if argv[0] == "snapper":
+            run.calls.append(argv)
+            return subprocess.CompletedProcess(argv, 1, "", "No permissions.\n")
+        return base(argv)
+    run.calls = base.calls
+    return run
+
+
+def test_a_snapper_list_refused_to_a_non_root_doctor_skips_instead_of_no_snapshots(tmp_path):
+    """A non-root doctor must not say "no snapshots yet" after apt took one: /.snapshots is root's, so snapper
+    cannot list them and the check skips."""
+    btrfs_tree(tmp_path)
+    put(tmp_path, doctor.APT_HISTORY, APT_LOG)
+    c = by_name(doctor.run_all(tmp_path, _snapper_refuses(btrfs_runner()), is_root=False))["snapshots"]
+    assert c.level == "skip" and c.detail == "snapper list needs root"
+    assert c.fix == "run: sudo swirlgate doctor"
+
+
+def test_a_snapper_list_failing_for_root_warns_with_its_error(tmp_path):
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, _snapper_refuses(btrfs_runner()), is_root=True))["snapshots"]
+    assert c.level == "warn" and c.detail == "the snapshots could not be listed (snapper: No permissions.)"
+
+
+def test_a_snapshot_date_we_cannot_read_warns_instead_of_guessing(tmp_path):
+    btrfs_tree(tmp_path)
+    put(tmp_path, doctor.APT_HISTORY, APT_LOG)
+    run = btrfs_runner(snapshots_json=json.dumps(
+        {"root": [{"number": 3, "type": "pre", "date": "sometime"}]}))
+    c = by_name(doctor.run_all(tmp_path, run, is_root=True))["snapshots"]
+    assert c.level == "warn" and "unreadable" in c.detail
+
+
+def test_the_apt_log_is_read_for_its_newest_start_date():
+    assert doctor.parse_apt_history(APT_LOG) == doctor.parse_apt_history(
+        "Start-Date: 2026-11-21  07:00:04\n")
+    assert doctor.parse_apt_history("") is None
+    assert doctor.parse_apt_history("Start-Date: whenever\n") is None
+    assert doctor.parse_apt_history("Start-Date: 2026-11-21  07:00:04\n"
+                                    "Start-Date: 2026-11-19  07:00:04\n") == \
+        doctor.parse_apt_history("Start-Date: 2026-11-21  07:00:04\n")
+
+
+def test_roomy_btrfs_is_ok_and_names_the_share(tmp_path):
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(), is_root=True))["snapshot-space"]
+    assert c.level == "ok" and c.detail.startswith("95% of the device free (221.7 GiB of 232.8 GiB)")
+    assert c.detail.endswith(", quotas on")
+
+
+def test_a_tight_device_warns_and_says_how_to_free_room(tmp_path):
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(usage=USAGE_TIGHT), is_root=True))["snapshot-space"]
+    assert c.level == "warn" and "10% of the device free, under 15%" in c.detail
+    assert "NUMBER_LIMIT" in c.fix
+
+
+def test_quotas_off_is_said_in_the_space_line(tmp_path):
+    """Without qgroups snapper's SPACE_LIMIT cannot do anything, which is worth knowing when the
+    device is filling up."""
+    btrfs_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, btrfs_runner(qgroups=(1, "")), is_root=True))["snapshot-space"]
+    assert c.level == "ok" and c.detail.endswith(", quotas off")
+    tight = by_name(doctor.run_all(tmp_path, btrfs_runner(usage=USAGE_TIGHT, qgroups=(1, "")),
+                                   is_root=True))["snapshot-space"]
+    assert tight.level == "warn" and "quotas are off" in tight.fix
+
+
+def test_a_btrfs_box_without_btrfs_progs_warns_about_the_missing_numbers(tmp_path):
+    """status() still reports a btrfs root when the btrfs command is missing, with no numbers: the
+    check must warn rather than divide by nothing."""
+    st = {"root_fs": {"fstype": "btrfs", "source": "/dev/sda2", "options": "rw,subvol=/@",
+                      "subvol": "/@"},
+          "snapper": {"present": True, "config": {}}, "snapshots": [],
+          "space": {"device_size": None, "used": None, "free": None, "quotas": False},
+          "errors": ["space: btrfs did not run (btrfs-progs is not installed?)"]}
+    c = doctor.check_snapshot_space(st)
+    assert c.level == "warn" and c.detail == "btrfs did not report its free space"
+    assert "btrfs-progs" in c.fix
+
+
+def test_the_snapshot_checks_come_from_one_snapshots_status(tmp_path):
+    """The three checks share one read of the box: doctor asks the four commands once, not thrice."""
+    btrfs_tree(tmp_path)
+    calls = []
+
+    def run(argv):
+        calls.append(" ".join(argv))
+        return btrfs_runner()(argv)
+    doctor.run_all(tmp_path, run, is_root=True)
+    assert calls.count("findmnt -n -o FSTYPE,SOURCE,OPTIONS /") == 1
+    assert calls.count("snapper --jsonout -c root list") == 1
+    assert calls.count("btrfs filesystem usage -b /") == 1
+
+
+def test_listen_knows_todays_services():
+    """The DHCPv6 client, the reflector and the policy instances are swirlgate's own listeners."""
+    assert doctor.EXPECTED_LISTEN[("udp", 546)] == {"systemd-network"}
+    assert doctor.EXPECTED_LISTEN[("udp", 5353)] == {"avahi-daemon"}
+    assert doctor.EXPECTED_LISTEN[("tcp", 5301)] == doctor.EXPECTED_LISTEN[("udp", 5308)] == {"dnsmasq"}
+    assert ("udp", 5309) not in doctor.EXPECTED_LISTEN
+
+
+# --- Zeek's own loopback listeners -------------------------------------------------------------
+
+# What the Zeek add-on listens on: zeekctl's control and broker ports, all on loopback.
+SS_ZEEK = "".join(f'tcp LISTEN 0 5 127.0.0.1:{p} 0.0.0.0:* users:(("zeek",pid={p},fd=7))\n'
+                  for p in (27759, 27760, 27761, 27764, 9991, 9992, 9993, 9994)) \
+    + 'tcp LISTEN 0 5 [::1]:47761 [::]:* users:(("zeek",pid=50,fd=8))\n'
+
+
+def _ss(out):
+    return lambda argv: subprocess.CompletedProcess(argv, 0, out, "")
+
+
+def _with_zeek(tmp_path):
+    put(tmp_path, doctor.ZEEKCTL, "")
+    return tmp_path
+
+
+def test_zeek_on_loopback_is_expected_with_the_add_on(tmp_path):
+    c = doctor.check_listen(_ss(SS_ZEEK), is_root=True, root=_with_zeek(tmp_path))
+    assert c.level == "ok", c.detail
+
+
+def test_zeek_on_a_network_address_still_warns(tmp_path):
+    ss = SS_ZEEK + 'tcp LISTEN 0 5 0.0.0.0:47760 0.0.0.0:* users:(("zeek",pid=9,fd=3))\n' \
+                 + 'tcp LISTEN 0 5 192.168.40.1:47762 0.0.0.0:* users:(("zeek",pid=9,fd=4))\n'
+    c = doctor.check_listen(_ss(ss), is_root=True, root=_with_zeek(tmp_path))
+    assert c.level == "warn"
+    assert c.detail == "unexpected: tcp 0.0.0.0:47760 zeek, tcp 192.168.40.1:47762 zeek"
+
+
+def test_other_loopback_unknowns_still_warn_with_zeek(tmp_path):
+    ss = SS_ZEEK + 'tcp LISTEN 0 5 127.0.0.1:27762 0.0.0.0:* users:(("python3",pid=9,fd=3))\n'
+    c = doctor.check_listen(_ss(ss), is_root=True, root=_with_zeek(tmp_path))
+    assert c.level == "warn" and c.detail == "unexpected: tcp 127.0.0.1:27762 python3"
+
+
+def test_zeek_listeners_without_the_add_on_warn(tmp_path):
+    c = doctor.check_listen(_ss(SS_ZEEK), is_root=True, root=tmp_path)
+    assert c.level == "warn" and "127.0.0.1:27759 zeek" in c.detail
+
+
+def test_run_all_passes_its_root_to_listen(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.ZEEKCTL, "")
+    assert by_name(doctor.run_all(tmp_path, runner(ss=SS_GOOD + SS_ZEEK), is_root=True))["listen"].level == "ok"
+
+
+# --- the box's clock --------------------------------------------------------------------------
+
+def test_a_utc_box_with_no_zone_in_the_config_warns(tmp_path):
+    """The installer pins Etc/UTC: the clock runs, but a rule "after 22:00" means 22:00 UTC and
+    every log line carries UTC hours. Only the owner knows the zone they mean."""
+    put(tmp_path, "etc/timezone", "Etc/UTC\n")
+    c = doctor.check_timezone(tmp_path)
+    assert (c.name, c.level) == ("timezone", "warn")
+    assert c.detail == "UTC — time rules and logs run on UTC"
+    assert "System → General" in c.fix
+
+
+def test_the_installed_utc_shows_through_the_localtime_link(tmp_path):
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc/localtime").symlink_to("/usr/share/zoneinfo/Etc/UTC")
+    assert doctor.os_timezone(tmp_path) == "Etc/UTC"
+    assert doctor.check_timezone(tmp_path).level == "warn"
+
+
+def test_a_zone_name_is_ok_and_says_which(tmp_path):
+    put(tmp_path, "etc/timezone", "Europe/Berlin\n")
+    c = doctor.check_timezone(tmp_path)
+    assert (c.level, c.detail) == ("ok", "Europe/Berlin")
+
+
+def test_the_config_and_the_box_agreeing_is_ok(tmp_path):
+    """The config is the promise; after apply the box runs on it. The check reads the box, so it is
+    ok when the two say the same name."""
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '[system]\ntimezone = "America/New_York"\n')
+    put(tmp_path, "etc/timezone", "America/New_York\n")
+    c = doctor.check_timezone(tmp_path)
+    assert (c.level, c.detail) == ("ok", "America/New_York")
+
+
+def test_a_zone_that_changed_behind_swirlgate_is_a_warning(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '[system]\ntimezone = "Europe/Berlin"\n')
+    put(tmp_path, "etc/timezone", "Etc/UTC\n")
+    c = doctor.check_timezone(tmp_path)
+    assert c.level == "warn" and "the config says Europe/Berlin" in c.detail and "Etc/UTC" in c.detail
+    assert "apply" in c.fix
+
+
+def test_a_box_that_says_nothing_about_its_zone_warns(tmp_path):
+    assert doctor.os_timezone(tmp_path) is None
+    assert doctor.check_timezone(tmp_path).level == "warn"
+
+
+def test_the_clock_check_is_part_of_the_report(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "etc/timezone", "Europe/Berlin\n")
+    checks = doctor.run_all(tmp_path, runner(), is_root=True)
+    assert by_name(checks)["timezone"].detail == "Europe/Berlin"
+
+
+# --- [suricata] mode = "ips" -----------------------------------------------------------------------
+
+IPS = '\n[suricata]\nenabled = true\nnetworks = ["home"]\nmode = "ips"\n'
+
+
+def test_ips_with_the_unit_up_is_ok(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + IPS)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-ips"]
+    assert c.level == "ok" and "queued to Suricata" in c.detail
+
+
+def test_ips_with_the_unit_down_warns_that_traffic_passes_uninspected(tmp_path):
+    """Not a failure: the queue carries `bypass`, so the house stays up. What has to be said out
+    loud is that nothing is looking at it."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + IPS)
+    c = by_name(doctor.run_all(tmp_path, runner(suricata_state="inactive"), is_root=True))["suricata-ips"]
+    assert c.level == "warn"
+    assert "IPS is configured but swirlgate-suricata.service is inactive" in c.detail
+    assert "traffic passes uninspected (fail-open)" in c.detail
+    assert doctor.report([c])[1] == 0                      # a fail-open box is not a broken box
+
+
+def test_ids_mode_and_no_section_are_skipped(tmp_path):
+    hardened_tree(tmp_path)
+    for extra in ("", '\n[suricata]\nenabled = true\nnetworks = ["home"]\n',
+                  '\n[suricata]\nenabled = false\nnetworks = ["home"]\nmode = "ips"\n'):
+        put(tmp_path, doctor.CONFIG_FILE, MINIMAL + extra)
+        c = by_name(doctor.run_all(tmp_path, runner(suricata_state="failed"), is_root=True))["suricata-ips"]
+        assert c.level == "skip"
+    assert "mode = ids" in c.detail
+
+
+# --- the rule sources and their secret codes -----------------------------------------------------
+
+SOURCES = '\n[suricata]\nenabled = true\nnetworks = ["home"]\nsources = ["et/open", "et/pro"]\n'
+
+
+def test_sources_with_their_codes_stored_are_ok_and_listed(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + SOURCES)
+    put(tmp_path, "etc/swirlgate/sources/suricata/et_pro.secret", "a-code\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "ok" and c.detail == "enabled sources: et/open, et/pro"
+
+
+def test_a_paid_source_with_no_code_warns_and_names_the_command(tmp_path):
+    """The apply skips it, the ruleset builds, and the paid rules are simply missing: the one place
+    that says so is doctor."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + SOURCES)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "warn"
+    assert "et/pro needs a secret code that is not stored" in c.detail
+    assert c.fix.startswith("swirlgate suricata-source-secret et/pro")
+    assert doctor.report([c])[1] == 0                       # a warn, not a broken box
+
+
+def test_several_missing_codes_are_named_one_command_each(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL
+        + '\n[suricata]\nenabled = true\nnetworks = ["home"]\nsources = ["et/pro", "scwx/ti"]\n')
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "warn" and "et/pro, scwx/ti" in c.detail
+    assert "swirlgate suricata-source-secret et/pro" in c.fix
+    assert "swirlgate suricata-source-secret scwx/ti" in c.fix
+
+
+def test_no_sources_key_is_ok_and_an_off_section_is_skipped(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '\n[suricata]\nenabled = true\nnetworks = ["home"]\n')
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "ok" and "names no rule sources" in c.detail
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL
+        + '\n[suricata]\nenabled = false\nnetworks = ["home"]\nsources = ["et/pro"]\n')
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"].level == "skip"
+
+
+def test_an_off_section_without_sources_is_skipped_not_ok(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '\n[suricata]\nenabled = false\nnetworks = ["home"]\n')
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"].level == "skip"
+
+
+def test_an_empty_sources_list_says_et_open(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '\n[suricata]\nenabled = true\nnetworks = ["home"]\nsources = []\n')
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "ok" and c.detail == "ET Open only: [suricata] sources is empty"
+
+
+def test_a_free_source_never_needs_a_code(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL
+        + '\n[suricata]\nenabled = true\nnetworks = ["home"]\nsources = ["oisf/trafficid"]\n')
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-sources"]
+    assert c.level == "ok" and c.detail == "enabled sources: oisf/trafficid"
+
+
+def test_no_config_and_a_broken_config_skip_the_check(tmp_path):
+    hardened_tree(tmp_path)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-ips"].detail == \
+        "no config on this box"
+    put(tmp_path, doctor.CONFIG_FILE, "networks = [")
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["suricata-ips"].level == "skip"
+
+
+def test_crowdsec_console_management_is_reported_never_warned(tmp_path):
+    """The owner's choice — doctor says which way it is, and never warns either way."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["crowdsec-console"].level == "skip"
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + "\n[crowdsec]\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["crowdsec-console"]
+    assert (c.level, c.detail.split(":")[0]) == ("ok", "off")
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + "\n[crowdsec]\nconsole_management = true\n")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["crowdsec-console"]
+    assert c.level == "ok" and c.detail.startswith("on:") and "own networks excluded" in c.detail
+
+
+def test_no_doctor_check_logs_in_to_the_central_api(tmp_path):
+    """`cscli capi status` is a Central API login, and the Central API refuses an address that logs
+    in too often (403). Doctor reads CrowdSec's config only: no cscli call, so a 403 can never
+    make a crowdsec-* check fail."""
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '\n[crowdsec]\ncommunity = "share"\n')
+    seen, inner = [], runner()
+
+    def run(argv):
+        seen.append(argv)
+        return inner(argv)
+    checks = doctor.run_all(tmp_path, run, is_root=True)
+    assert not any(a[0] == "cscli" for a in seen)
+    assert all(c.level != "fail" for c in checks if c.name.startswith("crowdsec"))
+
+
+# --- boot-entries: an entry that starts GRUB past shim --------------------------
+# The fixture is the variable set of a Debian install with an invented disk GUID: Boot0002 = shim (active, first),
+# Boot0003 = a direct grubx64.efi entry of the kind some AMI firmware adds by itself (inactive, after), BootCurrent = 0002.
+
+def _efi(tmp_path, current=None, grub_active=False, order=None):
+    import shutil
+    ev = tmp_path / doctor.EFIVARS
+    ev.mkdir(parents=True)
+    src = Path(__file__).parent / "fixtures/efivars-shim-and-grub"
+    for f in src.iterdir():
+        shutil.copy(f, ev / f.name)
+    g = doctor.EFI_GLOBAL
+    if current is not None:
+        (ev / f"BootCurrent-{g}").write_bytes(b"\x06\x00\x00\x00" + current.to_bytes(2, "little"))
+    if grub_active:
+        p = ev / f"Boot0003-{g}"
+        b = bytearray(p.read_bytes()); b[4] |= 1; p.write_bytes(bytes(b))
+    if order is not None:
+        (ev / f"BootOrder-{g}").write_bytes(b"\x07\x00\x00\x00" + b"".join(n.to_bytes(2, "little") for n in order))
+    return doctor.check_boot_entries(tmp_path)
+
+
+def test_boot_entries_of_a_shim_and_a_direct_grub_entry(tmp_path):
+    c = _efi(tmp_path)
+    assert c.level == "ok" and "Boot0003" in c.detail
+
+
+def test_boot_entries_a_boot_that_went_past_shim(tmp_path):
+    c = _efi(tmp_path, current=3)
+    assert c.level == "warn" and "Invalid signature" in c.detail and "efibootmgr -b 0003 -B" in c.fix
+
+
+def test_boot_entries_an_active_direct_entry_ahead_of_shim(tmp_path):
+    c = _efi(tmp_path, grub_active=True, order=[3, 2])
+    assert c.level == "warn" and "Boot0003" in c.detail
+
+
+def test_boot_entries_legacy_boot_is_skipped(tmp_path):
+    assert doctor.check_boot_entries(tmp_path).level == "skip"
+
+
+# --- the notify check ------------------------------------------------------------------------------
+
+TG = '[[notify]]\nname = "phone"\nkind = "telegram"\nchat = "100200300"\n'
+HOOK = '[[notify]]\nname = "hook"\nkind = "webhook"\nurl = "https://example.net/h"\n'
+NOW = 1_800_000_000.0
+
+
+def _notify_check(root):
+    return doctor.check_notify(root, now=NOW)
+
+
+def _stamp(t):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _notify_state(root, **chans):
+    put(root, "var/lib/swirlgate/notify/state.json", json.dumps({"channels": chans}))
+
+
+def test_notify_skips_with_no_channel(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL)
+    assert _notify_check(tmp_path).level == "skip"
+
+
+def test_notify_fails_for_a_telegram_channel_without_a_secret(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + TG)
+    c = _notify_check(tmp_path)
+    assert c.level == "fail" and "phone" in c.detail and "notify-secret" in c.fix
+
+
+def test_notify_a_webhook_without_a_secret_is_fine(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + HOOK)
+    assert _notify_check(tmp_path).level == "ok"
+
+
+def test_notify_warns_on_an_old_error_with_no_success_since(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + TG)
+    put(tmp_path, "etc/swirlgate/notify/phone.secret", "123:fake-token\n")
+    _notify_state(tmp_path, phone={"last_success": _stamp(NOW - 9000), "last_error": "URLError: down",
+                                   "last_error_at": _stamp(NOW - 7200)})
+    c = _notify_check(tmp_path)
+    assert c.level == "warn" and "phone" in c.detail and "URLError" in c.detail
+
+
+def test_notify_is_ok_when_a_success_came_after_the_error(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + TG)
+    put(tmp_path, "etc/swirlgate/notify/phone.secret", "123:fake-token\n")
+    _notify_state(tmp_path, phone={"last_success": _stamp(NOW - 600), "last_error": "URLError: down",
+                                   "last_error_at": _stamp(NOW - 7200)})
+    assert _notify_check(tmp_path).level == "ok"
+
+
+def test_notify_a_fresh_error_is_still_ok(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + TG)
+    put(tmp_path, "etc/swirlgate/notify/phone.secret", "123:fake-token\n")
+    _notify_state(tmp_path, phone={"last_success": None, "last_error": "URLError: down",
+                                   "last_error_at": _stamp(NOW - 600)})
+    assert _notify_check(tmp_path).level == "ok"
+# --- brain-link ------------------------------------------------------------------------
+
+BRAIN_LAN = '\n[brain]\nlink = "lan"\nnetwork = "home"\naddress = "192.168.40.9"\n'
+BRAIN_DIRECT = """
+[[port]]
+name = "bp"
+mac = "02:00:00:00:00:03"
+
+[[zone]]
+name = "brain"
+
+[[network]]
+name = "brain"
+ports = ["bp"]
+address = "198.51.100.1/30"
+zone = "brain"
+
+[brain]
+link = "direct"
+network = "brain"
+address = "198.51.100.2"
+"""
+CONSOLE_RULE = ('\n[[rule]]\nname = "brain-console"\nsrc = "home"\nsrc_ip = "192.168.40.9"\n'
+                'proto = "tcp"\ndest_port = "8443"\ntarget = "accept"\n')
+
+
+def brain_check(tmp_path, text):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, text)
+    base = runner()
+
+    def run(argv):              # brain-link reads the live input chain; here, the one this config renders
+        if argv[:3] == ["nft", "list", "chain"]:
+            from swirlgate import config
+            from swirlgate.modules import firewall
+            nft = firewall.MODULE.render(config.loads(text)[0])[Path("/run/swirlgate/nftables.nft")]
+            return subprocess.CompletedProcess(argv, 0, nft, "")
+        return base(argv)
+    return by_name(doctor.run_all(tmp_path, run, is_root=True))["brain-link"]
+
+
+def test_brain_link_skips_without_a_brain(tmp_path):
+    c = brain_check(tmp_path, MINIMAL)
+    assert c.level == "skip" and "no [brain]" in c.detail
+
+
+def test_a_direct_brain_link_is_ok(tmp_path):
+    c = brain_check(tmp_path, MINIMAL + BRAIN_DIRECT)
+    assert c.level == "ok" and "a link of its own" in c.detail
+
+
+def test_a_lan_brain_link_that_can_reach_the_console_is_a_warning(tmp_path):
+    c = brain_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE)
+    assert c.level == "warn" and "shares home with other hosts" in c.detail
+    assert '[brain] link = "direct"' in c.fix
+    open_zone = MINIMAL.replace('name = "home"\n\n[[network]]', 'name = "home"\ninput = "accept"\n\n[[network]]')
+    assert brain_check(tmp_path, open_zone + BRAIN_LAN).level == "warn"
+
+
+def test_a_lan_brain_link_the_zone_blocks_fails_and_names_the_rule(tmp_path):
+    c = brain_check(tmp_path, MINIMAL + BRAIN_LAN)
+    assert c.level == "fail" and "cannot reach the console" in c.detail
+    assert 'src = "home"' in c.fix and 'src_ip = "192.168.40.9"' in c.fix and 'dest_port = "8443"' in c.fix
+    # a rule for another port, another source or a drop does not open it
+    for other in (CONSOLE_RULE.replace("8443", "443"), CONSOLE_RULE.replace("192.168.40.9", "192.168.40.77"),
+                  CONSOLE_RULE.replace('"accept"', '"drop"')):
+        assert brain_check(tmp_path, MINIMAL + BRAIN_LAN + other).level == "fail", other
+    # a range that holds the port does
+    assert brain_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE.replace('"8443"', '"8000-9000"')).level == "warn"
+
+
+# --- brain-model ------------------------------------------------------------------------
+
+def model_text(url="http://127.0.0.1:8081/v1", api="openai", extra=""):
+    return f'\n[brain.model]\napi = "{api}"\nurl = "{url}"\nmodel = "m"\n{extra}'
+
+
+def model_check(tmp_path, text, key=False):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, text)
+    if key:
+        put(tmp_path, "etc/swirlgate/brain-model.secret", "sk-test-not-a-real-key\n")
+    return by_name(doctor.run_all(tmp_path, runner(), is_root=True))["brain-model"]
+
+
+def test_brain_model_skips_without_a_model(tmp_path):
+    assert model_check(tmp_path, MINIMAL).level == "skip"
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT)
+    assert c.level == "skip" and "no [brain.model]" in c.detail
+
+
+def test_a_model_on_the_brain_or_your_network_stays_on_your_network(tmp_path):
+    for url, where in (("http://127.0.0.1:8081/v1", "on the brain"), ("http://192.168.40.20:8080/v1", "on your network")):
+        c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(url))
+        assert c.level == "ok" and where in c.detail and "stays on your network" in c.detail, c
+
+
+def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+    assert c.level == "warn" and "api.example.net" in c.detail and "outside your network" in c.detail
+    assert "household" not in c.detail and "shared network" not in c.detail      # no grants, a direct link
+    assert "Add-ons → Brain" in c.fix
+
+
+def test_a_hosted_model_with_household_groups_says_household_data_leaves(tmp_path):
+    grants = '\n[brain.grants]\nmanagement = ["health"]\nmonitoring = ["health", "dns", "devices"]\ndefense = ["block"]\n'
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + grants +
+                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+    assert c.level == "warn" and "household data leaves with it (devices, dns granted)" in c.detail
+    read_only = '\n[brain.grants]\nmanagement = ["health", "config", "alerts"]\n'
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + read_only +
+                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+    assert c.level == "warn" and "household" not in c.detail
+
+
+def test_a_hosted_model_on_a_lan_link_adds_the_shared_network_warning(tmp_path):
+    c = model_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE +
+                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+    assert c.level == "warn" and "the firewall cannot limit where this brain connects" in c.detail
+
+
+def test_anthropic_without_a_key_fails_and_with_one_follows_the_place(tmp_path):
+    hosted = model_text("https://api.example.net/v1", api="anthropic", extra="allow_external = true\n")
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + hosted)
+    assert c.level == "fail" and "no API key" in c.detail and "brain-model-key" in c.fix
+    assert "sk-test" not in c.detail + c.fix
+    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + hosted, key=True)
+    assert c.level == "warn" and "sk-test" not in c.detail + c.fix
+    (tmp_path / "etc/swirlgate/brain-model.secret").unlink()
+    assert model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(api="anthropic")).level == "fail"
+    assert model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(api="openai")).level == "ok"       # a key is optional there
+
+# --- DNS blocklist feeds on an address that moved upstream -------------------------------------
+
+MOVED_FEEDS = '''[[dns.feed]]
+name = "hagezi"
+url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/multi.txt"
+
+[[dns.feed]]
+name = "oisd"
+url = "https://adblock.oisd.nl/basic/"
+'''
+
+
+def test_dns_feeds_no_config(tmp_path):
+    hardened_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["dns-feeds"]
+    assert c.level == "ok" and c.detail == "no config on this box"
+    put(tmp_path, doctor.CONFIG_FILE, "networks = [")
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["dns-feeds"]
+    assert c.level == "ok" and c.detail == "the config does not parse (apply refuses it)"
+
+
+def test_dns_feeds_ok(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '''[[dns.feed]]
+name = "oisd"
+url = "https://small.oisd.nl/domainswild2"
+''')
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["dns-feeds"]
+    assert c.level == "ok" and c.detail == "1 feeds, none on a moved address"
+
+
+def test_dns_feeds_warns_on_moved_url(tmp_path):
+    """A feed still on the address a list has moved from serves from its cache, so only doctor points at the
+    preset that replaced it."""
+    from swirlgate import blocklist
+    hardened_tree(tmp_path)
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + MOVED_FEEDS)
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["dns-feeds"]
+    assert c.level == "warn"
+    assert c.detail == ("feed 'hagezi' uses an address that moved upstream; "
+                        "feed 'oisd' uses an address that moved upstream")
+    h_label, h_new = blocklist.PRESETS["hagezi-multi"]
+    o_label, o_new = blocklist.PRESETS["oisd-small"]
+    assert c.fix == (f"use {h_label}: {h_new} (Adblock page: delete the feed and add the preset); "
+                     f"use {o_label}: {o_new} (Adblock page: delete the feed and add the preset)")
+
+
+# --- actions-sync — an isolated MAC in both act_isolate sets or in neither -----------------------------
+
+def _nft_set(family, table, macs, timeout=True):
+    elem = [{"elem": {"val": m, "timeout": 600, "expires": 300}} if timeout else m for m in macs]
+    return json.dumps({"nftables": [{"metainfo": {"version": "1.1.3"}},
+                                    {"set": {"family": family, "name": "act_isolate", "table": table,
+                                             "type": "ether_addr", "flags": ["timeout"], **({"elem": elem} if elem else {})}}]})
+
+
+def sync_runner(inet, bridge):
+    def run(argv):
+        if argv[:4] == ["nft", "-j", "list", "set"]:
+            fam = argv[4]
+            macs = inet if fam == "inet" else bridge
+            if macs is None:
+                return subprocess.CompletedProcess(argv, 1, "", "Error: No such file or directory")
+            return subprocess.CompletedProcess(argv, 0, _nft_set(fam, "swirlgate", macs), "")
+        raise AssertionError(argv)
+    return run
+
+
+def bridged_root(root):
+    put(root, "run/swirlgate/nftables.nft", "table inet swirlgate {\n}\n\ntable bridge swirlgate {\n}\n")
+
+
+def test_actions_sync_skips_without_a_bridge_table(tmp_path):
+    put(tmp_path, "run/swirlgate/nftables.nft", "table bridge swirlgate\ndelete table bridge swirlgate\n")
+    c = doctor.check_actions_sync(tmp_path, sync_runner([], []), True)
+    assert c.level == "skip" and "one table" in c.detail
+
+
+def test_actions_sync_needs_root(tmp_path):
+    bridged_root(tmp_path)
+    assert doctor.check_actions_sync(tmp_path, sync_runner([], []), False).level == "skip"
+
+
+def test_actions_sync_ok_when_both_sets_agree(tmp_path):
+    bridged_root(tmp_path)
+    c = doctor.check_actions_sync(tmp_path, sync_runner(["02:00:00:aa:bb:cc"], ["02:00:00:AA:BB:CC"]), True)
+    assert (c.level, c.detail) == ("ok", "1 isolated device(s), in both tables")
+    assert doctor.check_actions_sync(tmp_path, sync_runner([], []), True).level == "ok"
+
+
+def test_actions_sync_fails_on_a_mac_in_one_set_only_and_says_the_fix(tmp_path):
+    bridged_root(tmp_path)
+    c = doctor.check_actions_sync(tmp_path, sync_runner(["02:00:00:aa:bb:cc"], ["02:00:00:aa:bb:dd"]), True)
+    assert c.level == "fail"
+    assert "02:00:00:aa:bb:cc only in table inet swirlgate" in c.detail
+    assert "02:00:00:aa:bb:dd only in table bridge swirlgate" in c.detail
+    assert "swirlgate action release <id> and start it again" in c.fix
+
+
+def test_actions_sync_fails_when_a_set_cannot_be_listed(tmp_path):
+    bridged_root(tmp_path)
+    c = doctor.check_actions_sync(tmp_path, sync_runner(["02:00:00:aa:bb:cc"], None), True)
+    assert c.level == "fail" and "bridge swirlgate" in c.detail
+
+
+def test_actions_sync_reads_plain_elements_too(tmp_path):
+    assert doctor._set_macs(lambda argv: subprocess.CompletedProcess(
+        argv, 0, _nft_set("bridge", "swirlgate", ["02:00:00:aa:bb:01"], timeout=False), ""),
+        "bridge swirlgate", "act_isolate") == {"02:00:00:aa:bb:01"}
+    assert doctor._set_macs(lambda argv: subprocess.CompletedProcess(argv, 0, "not json", ""),
+                            "bridge swirlgate", "act_isolate") is None
+
+
+# --- actions-sync covers the netdev table and the egress chains ---------------------------------------
+
+def three_runner(sets, chains):
+    """`sets`: family -> MACs (None: cannot list); `chains`: the egress devices loaded (None: cannot list), each bound
+    to its device, or {device: its `dev` field (None: detached)}."""
+    def run(argv):
+        if argv[:4] == ["nft", "-j", "list", "set"]:
+            macs = sets.get(argv[4])
+            if macs is None:
+                return subprocess.CompletedProcess(argv, 1, "", "Error: No such file or directory")
+            return subprocess.CompletedProcess(argv, 0, _nft_set(argv[4], "swirlgate", macs), "")
+        if argv[0] in ("nft", "/usr/sbin/nft") and argv[1:] == ["-j", "list", "chains", "netdev"]:     # by path
+            if chains is None:
+                return subprocess.CompletedProcess(argv, 1, "", "Error")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"nftables": [
+                {"chain": {"family": "netdev", "table": "swirlgate", "name": f"egress_{d}",
+                           **({} if dev is None else {"dev": dev})}}
+                for d, dev in (chains.items() if isinstance(chains, dict) else ((d, d) for d in chains))]}), "")
+        raise AssertionError(argv)
+    return run
+
+
+def netdev_root(root, devices=("lan2",), bridge=False):
+    put(root, "run/swirlgate/nftables.nft", "table inet swirlgate {\n}\n"
+        + ("\ntable bridge swirlgate {\n}\n" if bridge else "") + "\ntable netdev swirlgate {\n}\n")
+    put(root, "run/swirlgate/nftables-egress.nft", "".join(
+        f"# device {d}\nadd chain netdev swirlgate egress_{d} {{ }}\n" for d in ("lan2", "lan3")))
+    for d in devices:
+        (root / "sys/class/net" / d).mkdir(parents=True)
+
+
+def test_actions_sync_ok_over_three_tables_with_every_chain(tmp_path):
+    netdev_root(tmp_path, bridge=True)
+    (tmp_path / "sys/class/net/lan2/ifindex").write_text("5\n")
+    put(tmp_path, "run/swirlgate/egress-bound.json", '{"lan2": 5}')
+    m = ["02:00:00:aa:bb:cc"]
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": m, "bridge": m, "netdev": m}, ["lan2"]), True)
+    assert (c.level, c.detail) == ("ok", "1 isolated device(s), in all 3 tables, every egress chain loaded and bound "
+                                         "to its device")
+
+
+def test_actions_sync_names_the_table_a_mac_is_missing_from(tmp_path):
+    netdev_root(tmp_path, bridge=True)
+    m = ["02:00:00:aa:bb:cc"]
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": m, "bridge": m, "netdev": []}, ["lan2"]), True)
+    assert c.level == "fail" and "02:00:00:aa:bb:cc not in table netdev swirlgate" in c.detail
+
+
+def test_actions_sync_fails_on_an_existing_device_without_its_egress_chain(tmp_path):
+    """lan3 is in the file but not on this box (not attached yet: fine); lan2 is there without its chain: a leak."""
+    netdev_root(tmp_path)
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, []), True)
+    assert c.level == "fail" and c.detail.startswith("no egress chain on lan2:") and "lan3" not in c.detail
+    assert "swirlgate.egress attach" in c.fix
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, None), True)
+    assert c.level == "fail" and "could not be listed" in c.detail
+
+
+# --- brain-limits -------------------------------------------------------------------
+
+def test_brain_limits_warns_when_the_ceiling_is_below_the_rules_30_minutes(tmp_path):
+    from tests.conftest import EXAMPLE
+    link = '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\nmax_action_minutes = 10\n'
+    grants = '\n[brain.grants]\ndefense = ["health", "isolate"]\n'
+    put(tmp_path, "etc/swirlgate/swirlgate.toml", EXAMPLE.read_text() + link + grants)
+    c = doctor.check_brain_limits(tmp_path)
+    assert c.level == "warn" and "10 is below the 30 minutes" in c.detail and "isolate granted" in c.detail
+    put(tmp_path, "etc/swirlgate/swirlgate.toml", EXAMPLE.read_text() + link.replace("10", "30") + grants)
+    assert doctor.check_brain_limits(tmp_path).level == "ok"
+    put(tmp_path, "etc/swirlgate/swirlgate.toml", EXAMPLE.read_text() + link)          # nothing granted that acts
+    assert doctor.check_brain_limits(tmp_path).level == "ok"
+
+
+def test_actions_sync_fails_on_a_chain_its_device_left(tmp_path):
+    """Lan2 deleted and made again: its chain stays without a device, which is a failure."""
+    netdev_root(tmp_path)
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, {"lan2": None}), True)
+    assert c.level == "fail" and c.detail.startswith("an egress chain without its device on lan2:")
+    assert c.fix.startswith("sudo python3 -m swirlgate.egress attach") and "apply" not in c.fix
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, {"lan2": "br9"}), True)
+    assert c.level == "fail" and "bound to another device on lan2" in c.detail
+
+
+def test_actions_sync_fails_on_a_chain_bound_to_an_earlier_device_of_the_name(tmp_path):
+    netdev_root(tmp_path)
+    (tmp_path / "sys/class/net/lan2/ifindex").write_text("12\n")
+    put(tmp_path, "run/swirlgate/egress-bound.json", '{"lan2": 7}')
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, ["lan2"]), True)
+    assert c.level == "fail" and "not proven to be on the present device" in c.detail and "lan2" in c.detail
+    put(tmp_path, "run/swirlgate/egress-bound.json", '{"lan2": 12}')
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, ["lan2"]), True)
+    assert c.level == "ok"
+    (tmp_path / "run/swirlgate/egress-bound.json").unlink()          # a name alone proves nothing
+    c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, ["lan2"]), True)
+    assert c.level == "fail" and "lan2" in c.detail
+
+
+def test_a_lan_brain_with_the_direct_links_ntp_serve_left_behind_warns(tmp_path):
+    """Moving direct → lan by hand, `[ntp] serve = ["brain"]` is easy to keep (with the direct link's
+    [[network]] still there, validate has nothing to say): the brain then gets no time from the box."""
+    left = BRAIN_DIRECT.replace('[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.51.100.2"\n', "")
+    text = MINIMAL + left + BRAIN_LAN + CONSOLE_RULE + '\n[ntp]\nserve = ["brain"]\n'
+    c = brain_check(tmp_path, text)
+    assert c.level == "warn" and "[ntp] serve still names 'brain'" in c.detail and "not 'home'" in c.detail
+    assert "Moving the brain between link types" in c.fix
+    fixed = text.replace('serve = ["brain"]', 'serve = ["brain", "home"]')
+    assert "[ntp] serve" not in brain_check(tmp_path, fixed).detail
+
+
+def test_a_zone_that_cannot_be_read_says_what_works(tmp_path):
+    """No /etc/localtime link and no /etc/timezone: apply does not set the zone again (drifted() is
+    False when the running zone cannot be read), so the advice is timedatectl, not apply."""
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + '[system]\ntimezone = "Europe/Berlin"\n')
+    put(tmp_path, "etc/localtime", "TZif2 a copied file")
+    c = doctor.check_timezone(tmp_path)
+    assert c.level == "warn" and "cannot be read" in c.detail and "nothing" not in c.detail
+    assert "sudo timedatectl set-timezone Europe/Berlin" in c.fix and "confirm" not in c.fix
+
+
+def test_packages_ok_when_dpkg_has_finished_everything(tmp_path):
+    hardened_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, runner(dpkg_status="ii  adduser 3.152\nrc  gone 1.0\n"), is_root=True))["packages"]
+    assert c.level == "ok" and c.detail == "dpkg has finished every package"
+
+
+def test_packages_warns_with_name_version_state_and_the_command(tmp_path):
+    hardened_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, runner(dpkg_status="ii  adduser 3.152\niF  crowdsec 1.8.3\n"),
+                               is_root=True))["packages"]
+    assert c.level == "warn" and "crowdsec 1.8.3 (half-configured)" in c.detail
+    assert c.fix == "sudo dpkg --configure -a"
+    text = doctor.report([c])[0]
+    assert "WARN  packages" in text and "→ sudo dpkg --configure -a" in text
+
+
+def test_packages_adds_the_reinstall_hint_for_a_half_installed_package(tmp_path):
+    hardened_tree(tmp_path)
+    c = by_name(doctor.run_all(tmp_path, runner(dpkg_status="iH  broken 0.9\n"), is_root=True))["packages"]
+    assert c.level == "warn" and "sudo dpkg --configure -a" in c.fix and "sudo apt install --reinstall broken" in c.fix
+
+
+def test_packages_is_skipped_while_apt_is_busy(tmp_path):
+    hardened_tree(tmp_path)
+    for kw in ({"apt_state": "activating"}, {"lock_rc": 1}):
+        c = by_name(doctor.run_all(tmp_path, runner(dpkg_status="iF  crowdsec 1.8.3\n", **kw), is_root=True))["packages"]
+        assert c.level == "skip" and "busy" in c.detail
+    # without root the lock cannot be probed, only the units count
+    c = by_name(doctor.run_all(tmp_path, runner(dpkg_status="iF  crowdsec 1.8.3\n", lock_rc=1), is_root=False))["packages"]
+    assert c.level == "warn"
+
+
+def test_packages_can_never_be_fail(tmp_path):
+    """Keep it so. A `fail` doctor check becomes a `box.fail` signal for the paired brain (swirlagent/signals.py
+    _box_fail, weight 3 = the triage score), which opens an incident and a model triage that may raise the mode. A
+    package dpkg left half-configured is a maintenance state, not an attack: it is a warning, one more checkup
+    finding. Whoever turns it into a fail must read that first."""
+    hardened_tree(tmp_path)
+    for status in ("", "iF  a 1\n", "iH  a 1\niU  b 2\niW  c 3\nit  d 4\n", "garbage\n"):
+        for kw in ({}, {"apt_state": "active"}, {"lock_rc": 1}):
+            for root in (True, False):
+                c = by_name(doctor.run_all(tmp_path, runner(dpkg_status=status, **kw), is_root=root))["packages"]
+                assert c.level in ("ok", "warn", "skip")
+    assert 'Check("packages", "fail"' not in (REPO / "swirlgate/doctor.py").read_text()
+
+
+def test_packages_with_a_broken_dpkg_query_is_a_skip(tmp_path):
+    hardened_tree(tmp_path)
+    base = runner()
+
+    def run(argv):
+        if "dpkg-query" in argv:
+            return subprocess.CompletedProcess(argv, 2, "", "dpkg-query: boom")
+        return base(argv)
+    c = by_name(doctor.run_all(tmp_path, run, is_root=True))["packages"]
+    assert c.level == "skip" and "boom" in c.detail

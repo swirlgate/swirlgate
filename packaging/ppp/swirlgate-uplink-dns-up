@@ -1,0 +1,15 @@
+#!/bin/sh
+# swirlgate: the DNS servers the ISP gave over IPCP (pppd's usepeerdns puts them in DNS1/DNS2).
+# swirlgate-uplink-dns.path sees the file and hands them to dnsmasq; they are used only while
+# [dns] upstream is empty and DoH is off. Installed as /etc/ppp/ip-up.d/swirlgate-uplink-dns.
+case "$PPP_IFACE" in
+    ppp-*) ;;
+    *) exit 0 ;;
+esac
+d=/run/swirlgate/uplink-dns
+mkdir -p "$d"
+{
+    [ -n "$DNS1" ] && echo "nameserver $DNS1"
+    [ -n "$DNS2" ] && echo "nameserver $DNS2"
+    true
+} > "$d/.$PPP_IFACE.tmp" && mv -f "$d/.$PPP_IFACE.tmp" "$d/$PPP_IFACE"

@@ -1,0 +1,5 @@
+# cake on the WAN, shaped just under the line so the qdisc, not the line, is the limit.
+[sqm]
+network = "wan"
+download = {sqm_mbit}
+upload = {sqm_mbit}

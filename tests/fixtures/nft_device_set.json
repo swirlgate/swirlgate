@@ -1,0 +1,20 @@
+{ "nftables": [
+  { "metainfo": { "version": "1.1.6", "release_name": "Commodore Bullmoose", "json_schema_version": 1 }},
+  { "set": { "family": "inet", "table": "swirlgate", "name": "device_bytes", "handle": 21,
+             "type": "ether_addr", "policy": "performance",
+             "flags": ["dynamic", "timeout"],
+             "timeout": 86400,
+             "size": 4096,
+             "elem": [
+               { "elem": { "val": "02:00:00:00:10:06",
+                           "counter": { "packets": 771122, "bytes": 902334411 },
+                           "expires": 85011 }},
+               { "elem": { "val": "02:00:00:00:00:2A",
+                           "counter": { "packets": 41, "bytes": 6120 },
+                           "expires": 86399 }},
+               { "elem": { "val": "02:00:00:00:00:0B",
+                           "counter": { "packets": 0, "bytes": 0 },
+                           "expires": 86400 }}
+             ],
+             "stmt": [ { "counter": null } ] }}
+]}

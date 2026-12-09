@@ -1,0 +1,8 @@
+[Unit]
+Description=swirlgate: trim the add-ons' logs to their cap (swirlgate/storage.py)
+ConditionPathExists=/run/swirlgate/storage.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv logs-trim
+Nice=10

@@ -1,0 +1,767 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.60~rc53",
+  "commit": "b7c4d9d",
+  "started": "2026-12-06T22:34:44Z",
+  "box": {
+    "name": "vm-2vcpu",
+    "cpu": "Intel(R) Core(TM) i3-10100T CPU @ 3.00GHz",
+    "cores": 2,
+    "mem_mib": 3921,
+    "wan_port": "seg_b",
+    "lan_port": "seg_a",
+    "link_mbit": 100000,
+    "virtual": true
+  },
+  "rig": {
+    "generator": "VM, 2 vCPU, virtio-net",
+    "sink": "VM, 2 vCPU, virtio-net",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "nat",
+      "desc": "plain NAT between two segments",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 6459.1,
+          "retransmits": 6470,
+          "cpu": {
+            "busiest_core_pct": 38.5,
+            "avg_pct": 27.2,
+            "softirq_pct": 23.4,
+            "per_core_pct": [
+              38.5,
+              15.8
+            ]
+          },
+          "mem_used_mib": 441,
+          "conntrack": 39,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 66.9,
+            "avg_pct": 47.7,
+            "softirq_pct": 27.3,
+            "per_core_pct": [
+              66.9,
+              28.5
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 27.0,
+            "avg_pct": 20.7,
+            "softirq_pct": 9.5,
+            "per_core_pct": [
+              14.4,
+              27.0
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 66.8,
+            "avg_pct": 61.0,
+            "softirq_pct": 0.2,
+            "per_core_pct": [
+              61.6,
+              60.3,
+              62.1,
+              60.2,
+              61.1,
+              61.3,
+              60.4,
+              61.3
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 6303.3,
+          "retransmits": 4244,
+          "cpu": {
+            "busiest_core_pct": 41.3,
+            "avg_pct": 26.9,
+            "softirq_pct": 23.2,
+            "per_core_pct": [
+              12.4,
+              41.3
+            ]
+          },
+          "mem_used_mib": 443,
+          "conntrack": 12,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 26.6,
+            "avg_pct": 19.9,
+            "softirq_pct": 9.4,
+            "per_core_pct": [
+              26.6,
+              13.3
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 65.8,
+            "avg_pct": 46.7,
+            "softirq_pct": 27.3,
+            "per_core_pct": [
+              27.6,
+              65.8
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 67.8,
+            "avg_pct": 61.0,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              60.0,
+              60.4,
+              59.7,
+              60.2,
+              60.3,
+              61.9,
+              63.6,
+              61.9
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cake",
+      "desc": "NAT + cake between two segments",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1877.2,
+          "retransmits": 124,
+          "cpu": {
+            "busiest_core_pct": 92.8,
+            "avg_pct": 66.2,
+            "softirq_pct": 62.6,
+            "per_core_pct": [
+              92.8,
+              39.6
+            ]
+          },
+          "mem_used_mib": 456,
+          "conntrack": 21,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 71.5,
+            "avg_pct": 54.8,
+            "softirq_pct": 26.0,
+            "per_core_pct": [
+              71.5,
+              38.0
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 29.3,
+            "avg_pct": 19.0,
+            "softirq_pct": 10.8,
+            "per_core_pct": [
+              8.7,
+              29.3
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 92.5,
+            "avg_pct": 70.6,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              68.6,
+              66.8,
+              68.6,
+              69.4,
+              69.8,
+              73.1,
+              79.5,
+              69.5
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5482.0,
+          "retransmits": 4891,
+          "cpu": {
+            "busiest_core_pct": 88.6,
+            "avg_pct": 53.9,
+            "softirq_pct": 50.8,
+            "per_core_pct": [
+              19.2,
+              88.5
+            ]
+          },
+          "mem_used_mib": 443,
+          "conntrack": 12,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 26.7,
+            "avg_pct": 20.0,
+            "softirq_pct": 9.4,
+            "per_core_pct": [
+              26.7,
+              13.3
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 60.5,
+            "avg_pct": 43.6,
+            "softirq_pct": 25.2,
+            "per_core_pct": [
+              26.7,
+              60.5
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 84.3,
+            "avg_pct": 62.6,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              63.9,
+              61.7,
+              59.7,
+              61.6,
+              64.9,
+              61.0,
+              65.3,
+              62.8
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routed",
+      "desc": "routed, no NAT, three zones with forwardings and rules",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 6306.2,
+          "retransmits": 5243,
+          "cpu": {
+            "busiest_core_pct": 39.8,
+            "avg_pct": 27.4,
+            "softirq_pct": 22.7,
+            "per_core_pct": [
+              39.8,
+              15.0
+            ]
+          },
+          "mem_used_mib": 441,
+          "conntrack": 13,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 65.5,
+            "avg_pct": 47.0,
+            "softirq_pct": 26.5,
+            "per_core_pct": [
+              65.5,
+              28.4
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 27.9,
+            "avg_pct": 20.7,
+            "softirq_pct": 10.1,
+            "per_core_pct": [
+              13.6,
+              27.8
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 67.3,
+            "avg_pct": 61.4,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              61.0,
+              59.2,
+              62.6,
+              61.7,
+              61.1,
+              60.8,
+              63.2,
+              61.4
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 6499.6,
+          "retransmits": 3933,
+          "cpu": {
+            "busiest_core_pct": 40.5,
+            "avg_pct": 27.8,
+            "softirq_pct": 23.6,
+            "per_core_pct": [
+              15.2,
+              40.5
+            ]
+          },
+          "mem_used_mib": 443,
+          "conntrack": 14,
+          "rss_mib": {},
+          "generator_cpu": {
+            "busiest_core_pct": 29.4,
+            "avg_pct": 22.2,
+            "softirq_pct": 10.6,
+            "per_core_pct": [
+              29.3,
+              15.0
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 67.5,
+            "avg_pct": 47.9,
+            "softirq_pct": 27.2,
+            "per_core_pct": [
+              28.2,
+              67.5
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 65.7,
+            "avg_pct": 61.1,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              60.9,
+              59.9,
+              60.4,
+              61.8,
+              60.6,
+              61.9,
+              60.1,
+              63.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routed_ids",
+      "desc": "routed + Suricata ids, ET Open, watching the inference segment",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5930.3,
+          "retransmits": 11375,
+          "cpu": {
+            "busiest_core_pct": 90.1,
+            "avg_pct": 88.7,
+            "softirq_pct": 48.7,
+            "per_core_pct": [
+              90.0,
+              87.4
+            ]
+          },
+          "mem_used_mib": 1004,
+          "conntrack": 15,
+          "rss_mib": {
+            "Suricata-Main": 540
+          },
+          "suricata": {
+            "kernel_packets": 15795264,
+            "kernel_drops": 14935553,
+            "drop_pct": 94.56,
+            "decoder_pkts": 859711
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 65.6,
+            "avg_pct": 48.2,
+            "softirq_pct": 26.4,
+            "per_core_pct": [
+              65.6,
+              30.9
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 29.2,
+            "avg_pct": 23.6,
+            "softirq_pct": 9.4,
+            "per_core_pct": [
+              18.0,
+              29.2
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 84.2,
+            "avg_pct": 70.2,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              67.9,
+              72.4,
+              72.4,
+              69.0,
+              67.6,
+              72.4,
+              72.0,
+              67.7
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5901.5,
+          "retransmits": 6869,
+          "cpu": {
+            "busiest_core_pct": 92.4,
+            "avg_pct": 91.8,
+            "softirq_pct": 43.4,
+            "per_core_pct": [
+              91.2,
+              92.3
+            ]
+          },
+          "mem_used_mib": 944,
+          "conntrack": 16,
+          "rss_mib": {
+            "Suricata-Main": 543
+          },
+          "suricata": {
+            "kernel_packets": 500836,
+            "kernel_drops": 148415,
+            "drop_pct": 29.63,
+            "decoder_pkts": 360944
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 29.6,
+            "avg_pct": 23.4,
+            "softirq_pct": 9.8,
+            "per_core_pct": [
+              29.6,
+              17.2
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 67.1,
+            "avg_pct": 49.2,
+            "softirq_pct": 25.6,
+            "per_core_pct": [
+              31.3,
+              67.0
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 91.8,
+            "avg_pct": 71.5,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              72.6,
+              66.8,
+              77.4,
+              69.9,
+              72.8,
+              68.4,
+              75.7,
+              68.2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routed_ips",
+      "desc": "routed + Suricata inline (NFQUEUE), ET Open",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 775.9,
+          "retransmits": 378,
+          "cpu": {
+            "busiest_core_pct": 83.1,
+            "avg_pct": 81.9,
+            "softirq_pct": 19.4,
+            "per_core_pct": [
+              81.6,
+              82.2
+            ]
+          },
+          "mem_used_mib": 982,
+          "conntrack": 24,
+          "rss_mib": {
+            "Suricata-Main": 551
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 2595547
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 35.5,
+            "avg_pct": 24.2,
+            "softirq_pct": 15.2,
+            "per_core_pct": [
+              35.5,
+              12.9
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 6.2,
+            "avg_pct": 4.4,
+            "softirq_pct": 2.7,
+            "per_core_pct": [
+              2.5,
+              6.2
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 60.1,
+            "avg_pct": 49.1,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              49.1,
+              49.6,
+              47.3,
+              48.2,
+              48.4,
+              52.4,
+              48.6,
+              49.3
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 782.8,
+          "retransmits": 365,
+          "cpu": {
+            "busiest_core_pct": 86.3,
+            "avg_pct": 85.2,
+            "softirq_pct": 19.4,
+            "per_core_pct": [
+              85.4,
+              85.0
+            ]
+          },
+          "mem_used_mib": 973,
+          "conntrack": 14,
+          "rss_mib": {
+            "Suricata-Main": 554
+          },
+          "suricata": {
+            "kernel_packets": 0,
+            "kernel_drops": 0,
+            "drop_pct": null,
+            "decoder_pkts": 1676210
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 7.2,
+            "avg_pct": 4.8,
+            "softirq_pct": 3.1,
+            "per_core_pct": [
+              7.2,
+              2.5
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 34.1,
+            "avg_pct": 23.7,
+            "softirq_pct": 14.6,
+            "per_core_pct": [
+              13.2,
+              34.1
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 62.8,
+            "avg_pct": 49.7,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              48.6,
+              49.9,
+              51.4,
+              47.3,
+              50.3,
+              50.3,
+              49.2,
+              50.4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routed_zeek",
+      "desc": "routed + Zeek, one worker",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 5643.3,
+          "retransmits": 5617,
+          "cpu": {
+            "busiest_core_pct": 91.0,
+            "avg_pct": 74.7,
+            "softirq_pct": 42.5,
+            "per_core_pct": [
+              72.7,
+              76.8
+            ]
+          },
+          "mem_used_mib": 978,
+          "conntrack": 23,
+          "rss_mib": {
+            "zeek": 645
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 61.4,
+            "avg_pct": 44.8,
+            "softirq_pct": 24.9,
+            "per_core_pct": [
+              61.4,
+              28.2
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 25.5,
+            "avg_pct": 19.8,
+            "softirq_pct": 8.8,
+            "per_core_pct": [
+              14.1,
+              25.5
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 85.2,
+            "avg_pct": 65.0,
+            "softirq_pct": 0.1,
+            "per_core_pct": [
+              63.9,
+              63.7,
+              70.2,
+              60.9,
+              67.3,
+              67.2,
+              66.5,
+              60.4
+            ]
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 6060.2,
+          "retransmits": 1889,
+          "cpu": {
+            "busiest_core_pct": 60.5,
+            "avg_pct": 51.2,
+            "softirq_pct": 38.9,
+            "per_core_pct": [
+              42.0,
+              60.5
+            ]
+          },
+          "mem_used_mib": 982,
+          "conntrack": 21,
+          "rss_mib": {
+            "zeek": 646
+          },
+          "generator_cpu": {
+            "busiest_core_pct": 29.6,
+            "avg_pct": 21.9,
+            "softirq_pct": 10.9,
+            "per_core_pct": [
+              29.5,
+              14.2
+            ]
+          },
+          "sink_cpu": {
+            "busiest_core_pct": 65.6,
+            "avg_pct": 47.1,
+            "softirq_pct": 26.0,
+            "per_core_pct": [
+              28.6,
+              65.6
+            ]
+          },
+          "host_cpu": {
+            "busiest_core_pct": 66.2,
+            "avg_pct": 62.7,
+            "softirq_pct": 0.0,
+            "per_core_pct": [
+              62.1,
+              62.4,
+              63.1,
+              62.6,
+              62.1,
+              63.1,
+              63.2,
+              63.0
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "vm": {
+    "layout": "nic",
+    "multiqueue": "off"
+  },
+  "hypervisor": {
+    "cpu": "Intel(R) Core(TM) i3-10100T CPU @ 3.00GHz",
+    "threads": 8,
+    "mem_mib": 31712,
+    "kernel": "7.0.14-30-pve",
+    "hypervisor": "pve-manager/9.3.1",
+    "qemu": "QEMU emulator version 11.1.3 (pve-qemu-kvm_11.1.3-4)",
+    "other_vms_running": 5,
+    "vms": {
+      "dut": {
+        "cores": "2",
+        "cpu": "host",
+        "memory": "4096",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr90",
+        "net2": "virtio,bridge=vmbr91",
+        "net3": "virtio,bridge=vmbr92",
+        "net4": "virtio,bridge=vmbr93",
+        "scsihw": "virtio-scsi-single"
+      },
+      "generator": {
+        "cores": "2",
+        "cpu": "host",
+        "memory": "1024",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr90",
+        "scsihw": "virtio-scsi-single"
+      },
+      "sink": {
+        "cores": "2",
+        "cpu": "host",
+        "memory": "1024",
+        "net0": "virtio,bridge=vmbr0",
+        "net1": "virtio,bridge=vmbr91",
+        "scsihw": "virtio-scsi-single"
+      }
+    }
+  }
+}

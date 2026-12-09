@@ -1,0 +1,61 @@
+# Scenarios: each one is the DUT's running config + these fragments (scenarios/*.toml), with
+# the rig's ports and addresses filled in. `requires`: add-ons that must be installed on the DUT
+# (`swirlgate-priv addon-install NAME`); a scenario whose add-on is missing is recorded as skipped.
+# `target`: which address iperf3 talks to on the WAN side — the sink on the static WAN, the
+# pppoe-server's own address over PPPoE.
+
+[[scenario]]
+id = "nat"
+desc = "plain NAT, static WAN"
+fragments = ["base.toml", "wan_static.toml"]
+target = "sink"
+
+[[scenario]]
+id = "cake"
+desc = "NAT + cake on a static WAN"
+fragments = ["base.toml", "wan_static.toml", "cake.toml"]
+target = "sink"
+
+[[scenario]]
+id = "pppoe"
+desc = "NAT over PPPoE"
+fragments = ["base.toml", "wan_pppoe.toml"]
+target = "pppoe"
+
+[[scenario]]
+id = "pppoe_cake"
+desc = "NAT over PPPoE + cake (a home fibre line's shape)"
+fragments = ["base.toml", "wan_pppoe.toml", "cake.toml"]
+target = "pppoe"
+
+[[scenario]]
+id = "suricata_ids"
+desc = "NAT + Suricata ids, ET Open, watching the LAN"
+fragments = ["base.toml", "wan_static.toml", "suricata_ids.toml"]
+target = "sink"
+requires = ["suricata"]
+
+[[scenario]]
+id = "suricata_ips"
+desc = "NAT + Suricata inline (NFQUEUE), ET Open"
+fragments = ["base.toml", "wan_static.toml", "suricata_ips.toml"]
+target = "sink"
+requires = ["suricata"]
+
+[[scenario]]
+id = "zeek_1"
+desc = "NAT + Zeek, one worker"
+fragments = ["base.toml", "wan_static.toml", "zeek.toml"]
+target = "sink"
+requires = ["zeek"]
+
+[[scenario]]
+id = "all"
+desc = "PPPoE + cake + Suricata inline + Zeek"
+fragments = ["base.toml", "wan_pppoe.toml", "cake.toml", "suricata_ips.toml", "zeek.toml"]
+target = "pppoe"
+requires = ["suricata", "zeek"]
+
+# Not yet: WireGuard (the generator needs a tunnel to the DUT: a peer and its keys on the rig),
+# Zeek with 3 and 6 workers (needs that many watched networks: VLANs on the LAN port), Suricata
+# with a larger ruleset (a paid source's code). Added when the rig has them.

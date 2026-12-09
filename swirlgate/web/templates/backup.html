@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{# Paths, commands and the directory a user typed stay as they are. #}
+{% block title %}{% trans %}Backup · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Backup{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p class="muted">{% trans %}Every night at about 03:10 swirlgate writes one archive of its own state — this config and its history, the secrets in <code>/etc/swirlgate</code> (WireGuard keys, the PPPoE password) and the console's accounts — into a directory you provide: a mounted USB disk or network share. swirlgate never mounts anything; when the directory is missing the night's run fails instead of filling this box's disk. The newest archives are kept, older ones of this box deleted. The archives hold secrets: protect the directory. An archive right now: <code>sudo swirlgate backup</code>.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/backup" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if backup %} checked{% endif %}> {% trans %}Nightly backup{% endtrans %}</label>
+  <label>{% trans %}Directory{% endtrans %} <input name="dir" value="{{ backup.dir if backup else '' }}" placeholder="/srv/backup/swirlgate"></label>
+  <label>{% trans %}Keep{% endtrans %} <input name="keep" value="{{ backup.keep if backup else 14 }}" inputmode="numeric" size="4"></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+<h2>{% trans %}Download a backup{% endtrans %}</h2>
+<form method="post" action="/backup/download" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Your password{% endtrans %} <input type="password" name="password" autocomplete="current-password" required></label>
+  <button>{% trans %}Download a backup{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}The archive is made right now, with the same content as <code>sudo swirlgate backup</code>, and sent to your browser; no copy stays on this box. It holds every secret the box has: the WireGuard private keys, the PPPoE password, the console's accounts, the notification tokens and any other key or token the box stores. Anyone who has the file has them. Keep it somewhere only you can read, never in a mail or a shared folder, and delete it when you no longer need it. Every download is written to the audit log.{% endtrans %}</p>
+{% else %}
+<p>{% if backup %}{% trans dir=backup.dir, keep=backup.keep %}Nightly into <code>{{ dir }}</code>, the newest {{ keep }} kept.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+{% endif %}
+<p class="help">{% trans %}Restore on a fresh install: <code>sudo tar --numeric-owner -xpzf swirlgate-….tar.gz -C /</code>, then <code>sudo systemctl restart swirlgate-web swirlgate-priv.socket swirlgate-priv-ro.socket</code> and apply <code>/etc/swirlgate/swirlgate.toml</code> with <code>sudo swirlgate apply /etc/swirlgate/swirlgate.toml</code> + <code>swirlgate confirm</code>.{% endtrans %}</p>
+{% endblock %}

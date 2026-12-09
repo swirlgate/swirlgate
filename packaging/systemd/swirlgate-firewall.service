@@ -1,0 +1,20 @@
+[Unit]
+Description=swirlgate: load the nftables ruleset
+DefaultDependencies=no
+After=swirlgate-render.service
+Requires=swirlgate-render.service
+Before=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/run/swirlgate/nftables.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /run/swirlgate/nftables.nft
+# The egress chains of the single-port networks, each device on its own (swirlgate/egress.py); one whose
+# device is not there yet is attached by 90-swirlgate-egress.rules when udev names it. `-`: a refused chain is
+# logged, and does not undo the ruleset that is already loaded
+ExecStart=-/usr/bin/python3 -m swirlgate.egress attach
+
+[Install]
+WantedBy=sysinit.target

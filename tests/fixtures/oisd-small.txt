@@ -1,0 +1,4 @@
+# OISD small (domainswild2) — trimmed fixture: one name per line, a name covers its subdomains
+# Syntax: Domains (wildcards) without *.
+ads.oisd.example
+tracker.oisd.example

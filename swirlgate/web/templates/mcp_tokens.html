@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{# Stays English: the scope names (status, config, traffic); the endpoint, the token and the header arrive as
+   placeholders. #}
+{% block title %}{% trans %}MCP · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}MCP clients{% endtrans %}</h1>
+<p class="muted">{% trans endpoint=endpoint %}A model or an agent (any MCP client) can read this box through <code>{{ endpoint }}</code> with a token made here. Everything it can do is read: no tool changes the box. Each token has a scope — <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also DHCP leases with the names devices chose). Give a client the narrowest one it needs, and prefer models on your own network for <strong>traffic</strong>.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if new %}
+<div class="banner pending" role="status">
+<p>{% trans name=new[0] %}<strong>Token for {{ name }}</strong> — copy it now, it is not shown again:{% endtrans %}</p>
+<p><code>{{ new[1] }}</code></p>
+<p class="help">{% trans endpoint=endpoint, header="Authorization: Bearer <token>" %}Client setting: URL <code>{{ endpoint }}</code>, header <code>{{ header }}</code>.{% endtrans %}</p>
+</div>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Client{% endtrans %}</th><th>{% trans %}Scope{% endtrans %}</th><th>{% trans %}Made{% endtrans %}</th><th>{% trans %}By{% endtrans %}</th><th>{% trans %}Last used{% endtrans %}</th><th></th></tr></thead>
+  <tbody>
+  {% for t in tokens %}
+  <tr>
+    <td>{{ t.name }}</td><td>{{ t.scope }}</td><td>{{ t.created_at | ts }}</td><td>{{ t.created_by }}</td>
+    <td>{{ t.last_used_at | ts }}</td>
+    <td>
+      <form method="post" action="/mcp-tokens/{{ t.id }}/revoke">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Revoke{% endtrans %}</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">{% trans %}No tokens yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>{% trans %}New token{% endtrans %}</h2>
+<form method="post" action="/mcp-tokens/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="name" required maxlength="32" pattern="[A-Za-z0-9_.\-]{1,32}" placeholder="laptop-agent" title="{% trans %}client name{% endtrans %}">
+  <select name="scope" title="{% trans %}data scope{% endtrans %}">
+    {% for s in scopes %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+  </select>
+  <button class="small">{% trans %}Make token{% endtrans %}</button>
+</form>
+{% endblock %}

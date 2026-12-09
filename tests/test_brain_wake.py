@@ -1,0 +1,183 @@
+"""Wake-on-LAN — the request file a switch online writes, the .path + service units, and
+`python3 -m swirlgate.brain wake` with a fake socket (nothing is sent anywhere)."""
+import socket
+from pathlib import Path
+
+import pytest
+
+from swirlgate import brain, config, db
+from tests.conftest import EXAMPLE
+from tests.test_brain import GRANTS, LINK, NOW, Sent, paired
+
+REPO = Path(__file__).resolve().parent.parent
+MAC = "02:00:00:00:00:42"
+DIRECT = ('\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
+          '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
+          '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
+          '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
+
+
+class FakeSocket:
+    """Records what a socket.socket would have done; sends nothing."""
+    made = []
+
+    def __init__(self, family, kind, fail=0):
+        self.family, self.kind, self.opts, self.sent, self.fail = family, kind, [], [], fail
+        FakeSocket.made.append(self)
+
+    def setsockopt(self, level, name, value):
+        self.opts.append((level, name, value))
+
+    def sendto(self, data, dest):
+        if self.fail:
+            self.fail -= 1
+            raise OSError("network is unreachable")
+        self.sent.append((data, dest))
+        return len(data)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+@pytest.fixture
+def fake():
+    FakeSocket.made = []
+    return FakeSocket
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = db.connect(tmp_path / "state")
+    yield c
+    c.close()
+
+
+def cfg_of(text):
+    cfg, errors = config.loads(text)
+    assert errors == [], errors
+    return cfg
+
+
+def test_the_magic_packet_is_six_ff_and_sixteen_macs():
+    p = brain.magic_packet("02:00:00:00:00:42")
+    assert len(p) == 102 and p[:6] == b"\xff" * 6 and p[6:] == bytes.fromhex("020000000042") * 16
+    with pytest.raises(ValueError):
+        brain.magic_packet("02:00:00")
+
+
+def test_the_destination_is_the_directed_broadcast_of_the_network():
+    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + DIRECT)) == "198.18.0.3"           # a /30
+    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + LINK)) == "192.168.50.255"         # srv, a /24
+    assert brain.wake_destination(cfg_of(EXAMPLE.read_text())) is None                           # no [brain]
+
+
+def test_three_sends_one_second_apart_with_so_broadcast(fake):
+    slept = []
+    assert brain.send_wake(MAC, "198.18.0.3", sock_factory=fake, sleep=slept.append) == 3
+    s, = fake.made
+    assert (s.family, s.kind) == (socket.AF_INET, socket.SOCK_DGRAM)
+    assert (socket.SOL_SOCKET, socket.SO_BROADCAST, 1) in s.opts
+    assert s.sent == [(brain.magic_packet(MAC), ("198.18.0.3", 9))] * 3 and slept == [1, 1]
+
+
+def test_a_failed_send_does_not_stop_the_others(fake):
+    made = lambda family, kind: fake(family, kind, fail=1)
+    assert brain.send_wake(MAC, "198.18.0.3", sock_factory=made, sleep=lambda s: None) == 2
+
+
+def test_a_switch_online_with_wake_mac_writes_the_request_and_without_it_does_not(conn, tmp_path):
+    state = tmp_path / "state"
+    cfg = cfg_of(EXAMPLE.read_text() + LINK + GRANTS)
+    sent = Sent()
+    paired(conn, cfg, sent)
+    brain.set_online(conn, cfg, False, actor="admin", now=NOW + 1, emit=sent, state_dir=state)
+    brain.set_online(conn, cfg, True, actor="admin", now=NOW + 2, emit=sent, state_dir=state)
+    assert not (state / brain.WAKE_FILE).exists()                 # no wake_mac: no request
+    cfg.brain.wake_mac = MAC.upper()
+    brain.set_online(conn, cfg, False, actor="admin", now=NOW + 3, emit=sent, state_dir=state)
+    assert not (state / brain.WAKE_FILE).exists()                 # going offline never wakes
+    brain.set_online(conn, cfg, True, actor="admin", now=NOW + 4, emit=sent, state_dir=state)
+    assert (state / brain.WAKE_FILE).read_text() == MAC + "\n"
+    assert not (state / (brain.WAKE_FILE + ".tmp")).exists()
+
+
+def test_wake_reads_and_removes_the_file_sends_and_audits(conn, tmp_path, fake):
+    state = tmp_path / "state"
+    brain.request_wake(MAC, state)
+    cfg = cfg_of(EXAMPLE.read_text() + DIRECT)
+    assert brain.wake(conn, cfg, state_dir=state, sock_factory=fake, sleep=lambda s: None) == 0
+    assert not (state / brain.WAKE_FILE).exists()
+    assert [dest for _, dest in fake.made[0].sent] == [("198.18.0.3", 9)] * 3
+    row = conn.execute("SELECT actor, detail FROM audit WHERE action = 'brain.wake'").fetchone()
+    assert (row["actor"], row["detail"]) == ("swirlgate", f"{MAC} to 198.18.0.3:9, 3 of 3 sent")
+    assert brain.wake(conn, cfg, state_dir=state, sock_factory=fake, sleep=lambda s: None) == 1   # nothing asked
+    assert len(fake.made) == 1
+
+
+@pytest.mark.parametrize("content", ["01:00:5e:00:00:01\n", "not a mac\n", ""])
+def test_wake_refuses_a_request_that_is_no_unicast_mac(conn, tmp_path, fake, content):
+    state = tmp_path / "state"
+    (state / brain.WAKE_FILE).write_text(content)
+    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + DIRECT), state_dir=state, sock_factory=fake) == 1
+    assert fake.made == [] and not (state / brain.WAKE_FILE).exists()
+
+
+def test_wake_without_a_brain_network_sends_nothing(conn, tmp_path, fake):
+    state = tmp_path / "state"
+    brain.request_wake(MAC, state)
+    assert brain.wake(conn, cfg_of(EXAMPLE.read_text()), state_dir=state, sock_factory=fake) == 1
+    assert brain.wake(conn, None, state_dir=state, sock_factory=fake) == 1
+    assert fake.made == []
+
+
+def test_every_send_failing_is_an_error_but_still_audited(conn, tmp_path, fake):
+    state = tmp_path / "state"
+    brain.request_wake(MAC, state)
+    made = lambda family, kind: fake(family, kind, fail=3)
+    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + DIRECT), state_dir=state, sock_factory=made,
+                      sleep=lambda s: None) == 2
+    assert "0 of 3 sent" in conn.execute("SELECT detail FROM audit WHERE action = 'brain.wake'").fetchone()["detail"]
+
+
+def test_the_command_exits_at_once_with_no_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "none"))
+    assert brain.main(["wake"]) == 0 and not (tmp_path / "none").exists()
+
+
+def test_the_command_sends_from_the_running_config(tmp_path, monkeypatch, fake):
+    monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
+    path = tmp_path / "swirlgate.toml"
+    path.write_text(EXAMPLE.read_text() + DIRECT)
+    monkeypatch.setattr(config, "DEFAULT_PATH", path)
+    monkeypatch.setattr(brain.socket, "socket", fake)
+    monkeypatch.setattr(brain.time, "sleep", lambda s: None)
+    db.connect().close()
+    brain.request_wake(MAC)
+    assert brain.main(["wake"]) == 0
+    assert [dest for _, dest in fake.made[0].sent] == [("198.18.0.3", 9)] * 3
+
+
+def test_the_units_ship_and_postinst_and_prerm_handle_the_path_unit():
+    path = (REPO / "packaging/systemd/swirlgate-brain-wake.path").read_text()
+    assert "PathChanged=/var/lib/swirlgate/console/brain-wake" in path and "Unit=swirlgate-brain-wake.service" in path
+    assert "WantedBy=multi-user.target" in path
+    svc = (REPO / "packaging/systemd/swirlgate-brain-wake.service").read_text()
+    assert "ExecStart=/usr/bin/python3 -m swirlgate.brain wake" in svc
+    assert "User=swirlgate" in svc and "Type=oneshot" in svc and "PrivateNetwork" not in svc
+    assert "RestrictAddressFamilies=AF_UNIX AF_INET\n" in svc and "IPAddressDeny=any" in svc
+    allow = next(x for x in svc.splitlines() if x.startswith("IPAddressAllow="))
+    assert set(allow.split("=", 1)[1].split()) == {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15"}
+    watch = (REPO / "packaging/systemd/swirlgate-brain-watch.service").read_text()
+    for line in watch.splitlines():                  # the watch's hardening, but the network it needs
+        if "=" in line and not line.startswith(("#", "Description", "ExecStart", "PrivateNetwork", "RestrictAddressFamilies",
+                                                "ReadWritePaths", "TimeoutStartSec", "Nice", "After", "Before")):
+            assert line in svc, line
+    assert "PrivateNetwork=yes" in watch                # the watch itself keeps no network
+    postinst = (REPO / "packaging/debian/postinst").read_text()
+    assert "systemctl enable swirlgate-brain-wake.path" in postinst
+    assert "systemctl start swirlgate-brain-wake.path" in postinst
+    prerm = (REPO / "packaging/debian/prerm").read_text()
+    assert "swirlgate-brain-wake.path" in prerm.split("disable --now", 1)[1].splitlines()[0]

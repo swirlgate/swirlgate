@@ -1,0 +1,11 @@
+[Unit]
+Description=swirlagent: is this box fit to be a brain (swirlagent doctor)
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+# Runs as root: the agent's own sandbox cannot read the socket owners, `sshd -T` or the sudoers files. It
+# writes /var/lib/swirlagent/doctor.json (root:swirlagent 0640), which the agent's checkup reads and reports
+# as findings `brain.<check>`. A warning (1) or a failure (2) is a result, not a failed run.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/swirlagent doctor
+SuccessExitStatus=1 2

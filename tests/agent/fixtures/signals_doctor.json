@@ -1,0 +1,4 @@
+{"checks": [
+  {"name": "sysctl", "level": "ok", "detail": "kernel settings as expected", "fix": ""},
+  {"name": "ssh", "level": "warn", "detail": "sshd -T differs", "fix": "see docs"},
+  {"name": "secure-boot", "level": "skip", "detail": "no EFI variables here", "fix": ""}]}

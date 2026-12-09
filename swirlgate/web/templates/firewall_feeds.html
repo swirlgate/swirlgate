@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{# Stays English: addresses, URLs, feed names, schedules (1d, 7d), country codes and DB-IP / CC BY 4.0. Countries
+   have their own page (firewall_countries.html). #}
+{% block title %}{% trans %}Block feeds · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Block feeds{% endtrans %}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p class="muted">{% trans %}A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply. <strong>ip</strong>: IPv4/IPv6 addresses and prefixes — traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (they still get a DHCP lease, nothing else) — e.g. the list a detection box on your network publishes. Entries that would block this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th><th>{% trans %}Every{% endtrans %}</th><th>{% trans %}Entries{% endtrans %}</th><th>{% trans %}Last success{% endtrans %}</th><th>{% trans %}Last error{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for f in feeds %}{% set st = (state or {}).get(f.name, {}) %}
+  <tr>
+    <td>{{ f.name }}<br><span class="muted"><code>{{ f.url }}</code></span></td>
+    <td>{{ f.kind }}</td><td>{{ f.every }}</td>
+    <td>{% if not f.enabled %}<span class="muted">{% trans %}off{% endtrans %}</span>{% else %}{{ st.entries if st.entries is not none else "—" }}{% endif %}</td>
+    <td>{{ st.ok | ts }}</td>
+    <td>{% if st.error %}<span class="error">{{ st.error }}</span>{% else %}—{% endif %}</td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/firewall/feeds/toggle" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ f.name }}"><button class="small">{% if f.enabled %}{% trans %}Turn off{% endtrans %}{% else %}{% trans %}Turn on{% endtrans %}{% endif %}</button></form>
+      <form method="post" action="/firewall/feeds/delete" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="name" value="{{ f.name }}"><button class="small danger">{% trans %}Delete{% endtrans %}</button></form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">{% trans %}No feeds.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if state is none %}<p class="error">{% trans %}The root helper did not answer: the status above may be out of date.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}
+{% if feeds %}
+<form method="post" action="/firewall/feeds/update"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Update now{% endtrans %}</button> <span class="help">{% trans %}fetches every applied feed now{% endtrans %}</span></form>
+{% endif %}
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Add a feed{% endtrans %}</summary>
+<form method="post" action="/firewall/feeds/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[a-z0-9-]{1,32}" placeholder="drop-list"></label>
+  <label>{% trans %}URL{% endtrans %} <input name="url" required placeholder="https://lists.example/drop.txt"></label>
+  <label>{% trans %}Kind{% endtrans %} <select name="kind"><option value="ip">{% trans %}ip — drop these addresses{% endtrans %}</option><option value="mac">{% trans %}mac — quarantine these devices{% endtrans %}</option></select></label>
+  <label>{% trans %}Every{% endtrans %} <input name="every" value="1d" size="5" title="1m to 7d"></label>
+  <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
+  <button>{% trans %}Add{% endtrans %}</button>
+</form>
+</details>
+{% endif %}
+{% endblock %}

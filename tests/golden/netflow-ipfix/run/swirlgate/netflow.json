@@ -1,0 +1,17 @@
+{
+  "collector": "flows.example:4739",
+  "instances": [
+    {
+      "network": "lan",
+      "interface": "lan1",
+      "filter": "ip and (not (src net 192.168.10.0/24 or src net 192.168.20.0/24) or not (dst net 192.168.10.0/24 or dst net 192.168.20.0/24))",
+      "config": "/run/swirlgate/netflow/lan.conf"
+    },
+    {
+      "network": "srv",
+      "interface": "br-srv",
+      "filter": "ip and (not (src net 192.168.10.0/24 or src net 192.168.20.0/24) or not (dst net 192.168.10.0/24 or dst net 192.168.20.0/24))",
+      "config": "/run/swirlgate/netflow/srv.conf"
+    }
+  ]
+}

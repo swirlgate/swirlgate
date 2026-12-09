@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Add-ons · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Add-ons{% endtrans %}</h1>
+<p class="muted">{% trans %}Applications swirlgate can put on this box and drive from its own config — an IDS now, more later. The list comes from swirlgate's registry, so an add-on here is one swirlgate knows how to install, configure and remove; the console can never ask for a package of its own.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Add-on{% endtrans %}</th><th>{% trans %}What it is{% endtrans %}</th><th>{% trans %}State{% endtrans %}</th><th>{% trans %}Packages{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for a in addons %}
+  <tr>
+    <td>
+      {% if a.installed %}<a href="{{ a.page or "/" ~ a.name }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}
+    </td>
+    <td>{{ a.summary }}</td>
+    <td>{% if a.installed %}<span class="ok">{% trans %}Installed{% endtrans %}</span>{% else %}{% trans %}Not installed{% endtrans %}{% endif %}</td>
+    <td>
+      {% for pkg, version in a.versions.items() %}
+      <div><code>{{ pkg }}</code> <span class="tag">{{ version or "—" }}</span></div>
+      {% else %}—{% endfor %}
+    </td>
+    {% if me.is_admin %}
+    <td>
+      {% if a.installed %}
+      <form method="post" action="/addons/{{ a.name }}/remove" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form>
+      {% else %}
+      <form method="post" action="/addons/{{ a.name }}/install" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small">{% trans %}Install{% endtrans %}</button>
+      </form>
+      {% endif %}
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">{% trans %}No add-ons in the registry.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}Installing an add-on runs apt on this box — it fetches the packages and can take several minutes, during which this page waits. Installing and removing are written to the <a href="/audit">audit</a> log; they change the system right away and are not part of the staged config, so they are not rolled back with a config rollback.{% endtrans %}</p>
+{% endblock %}

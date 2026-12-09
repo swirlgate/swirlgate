@@ -1,0 +1,1 @@
+{"id":"msg_02","type":"message","role":"assistant","model":"test-model","content":[{"type":"text","text":"I will look."},{"type":"tool_use","id":"toolu_01A","name":"status","input":{"detail":true}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":150,"output_tokens":12}}

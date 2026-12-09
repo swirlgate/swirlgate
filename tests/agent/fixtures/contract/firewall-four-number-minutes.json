@@ -1,0 +1,899 @@
+{
+ "steps": {
+  "alert_1": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 3,
+     "available": true,
+     "by_sid": [
+      {
+       "category": "x",
+       "count": 3,
+       "destinations": 1,
+       "severity": 1,
+       "sid": 2019232,
+       "signature": "ET TEST",
+       "sources": 1,
+       "top_dst": [
+        {
+         "address": "192.168.40.131",
+         "count": 3
+        }
+       ],
+       "top_src": [
+        {
+         "address": "192.168.40.140",
+         "count": 3
+        }
+       ]
+      }
+     ],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [
+      "192.168.40.131"
+     ],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 3,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [
+      {
+       "dsts": 1,
+       "inside": true,
+       "inside_dst_list": [
+        "192.168.40.131"
+       ],
+       "inside_dsts": 1,
+       "last_at": 1795000562,
+       "severe": [
+        {
+         "count": 3,
+         "inside_dst_list": [
+          "192.168.40.131"
+         ],
+         "sid": 2019232
+        }
+       ],
+       "sid_count": 1,
+       "sids": [
+        2019232
+       ],
+       "src": "192.168.40.140"
+      }
+     ],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 73,
+      "failed": 73,
+      "failed_minutes": [
+       [
+        1794999960,
+        41,
+        1794999965,
+        40
+       ],
+       [
+        1795000080,
+        1,
+        1795000100,
+        1
+       ],
+       [
+        1795000140,
+        21,
+        1795000145,
+        20
+       ]
+      ],
+      "last_at": 1795000160,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 3,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 62,
+      "top_responders": [
+       "192.168.40.1",
+       "192.168.40.131",
+       "192.168.40.100",
+       "192.168.40.101",
+       "192.168.40.102",
+       "192.168.40.103",
+       "192.168.40.104",
+       "192.168.40.105",
+       "192.168.40.106",
+       "192.168.40.107"
+      ],
+      "updated": 1795000590,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000590,
+    "window_s": 600
+   },
+   "t": 1795000590.0
+  },
+  "alert_2_reread": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 3,
+     "available": true,
+     "by_sid": [
+      {
+       "category": "x",
+       "count": 3,
+       "destinations": 1,
+       "severity": 1,
+       "sid": 2019232,
+       "signature": "ET TEST",
+       "sources": 1,
+       "top_dst": [
+        {
+         "address": "192.168.40.131",
+         "count": 3
+        }
+       ],
+       "top_src": [
+        {
+         "address": "192.168.40.140",
+         "count": 3
+        }
+       ]
+      }
+     ],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [
+      "192.168.40.131"
+     ],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 3,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [
+      {
+       "dsts": 1,
+       "inside": true,
+       "inside_dst_list": [
+        "192.168.40.131"
+       ],
+       "inside_dsts": 1,
+       "last_at": 1795000562,
+       "severe": [
+        {
+         "count": 3,
+         "inside_dst_list": [
+          "192.168.40.131"
+         ],
+         "sid": 2019232
+        }
+       ],
+       "sid_count": 1,
+       "sids": [
+        2019232
+       ],
+       "src": "192.168.40.140"
+      }
+     ],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 32,
+      "failed": 32,
+      "failed_minutes": [
+       [
+        1795000080,
+        1,
+        1795000100,
+        1
+       ],
+       [
+        1795000140,
+        21,
+        1795000145,
+        20
+       ]
+      ],
+      "last_at": 1795000160,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 3,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 23,
+      "top_responders": [
+       "192.168.40.1",
+       "192.168.40.131",
+       "192.168.40.77",
+       "192.168.42.1",
+       "192.168.42.10",
+       "192.168.42.11",
+       "192.168.42.12",
+       "192.168.42.13",
+       "192.168.42.14",
+       "192.168.42.15"
+      ],
+      "updated": 1795000650,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000650,
+    "window_s": 600
+   },
+   "t": 1795000650.0
+  },
+  "alert_3_again": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 4,
+     "available": true,
+     "by_sid": [
+      {
+       "category": "x",
+       "count": 4,
+       "destinations": 1,
+       "severity": 1,
+       "sid": 2019232,
+       "signature": "ET TEST",
+       "sources": 1,
+       "top_dst": [
+        {
+         "address": "192.168.40.131",
+         "count": 4
+        }
+       ],
+       "top_src": [
+        {
+         "address": "192.168.40.140",
+         "count": 4
+        }
+       ]
+      }
+     ],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [
+      "192.168.40.131"
+     ],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 4,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [
+      {
+       "dsts": 1,
+       "inside": true,
+       "inside_dst_list": [
+        "192.168.40.131"
+       ],
+       "inside_dsts": 1,
+       "last_at": 1795000660,
+       "severe": [
+        {
+         "count": 4,
+         "inside_dst_list": [
+          "192.168.40.131"
+         ],
+         "sid": 2019232
+        }
+       ],
+       "sid_count": 1,
+       "sids": [
+        2019232
+       ],
+       "src": "192.168.40.140"
+      }
+     ],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 32,
+      "failed": 32,
+      "failed_minutes": [
+       [
+        1795000080,
+        1,
+        1795000100,
+        1
+       ],
+       [
+        1795000140,
+        21,
+        1795000145,
+        20
+       ]
+      ],
+      "last_at": 1795000160,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 3,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 23,
+      "top_responders": [
+       "192.168.40.1",
+       "192.168.40.131",
+       "192.168.40.77",
+       "192.168.42.1",
+       "192.168.42.10",
+       "192.168.42.11",
+       "192.168.42.12",
+       "192.168.42.13",
+       "192.168.42.14",
+       "192.168.42.15"
+      ],
+      "updated": 1795000680,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000680,
+    "window_s": 600
+   },
+   "t": 1795000680.0
+  },
+  "scan_1": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 0,
+     "available": true,
+     "by_sid": [],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 0,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 41,
+      "failed": 41,
+      "failed_minutes": [
+       [
+        1794999960,
+        41,
+        1794999965,
+        40
+       ]
+      ],
+      "last_at": 1794999990,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 1,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 40,
+      "top_responders": [
+       "192.168.40.131",
+       "192.168.40.100",
+       "192.168.40.101",
+       "192.168.40.102",
+       "192.168.40.103",
+       "192.168.40.104",
+       "192.168.40.105",
+       "192.168.40.106",
+       "192.168.40.107",
+       "192.168.40.108"
+      ],
+      "updated": 1795000020,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000020,
+    "window_s": 600
+   },
+   "t": 1795000020.0
+  },
+  "scan_2_reread": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 0,
+     "available": true,
+     "by_sid": [],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 0,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 41,
+      "failed": 41,
+      "failed_minutes": [
+       [
+        1794999960,
+        41,
+        1794999965,
+        40
+       ]
+      ],
+      "last_at": 1794999990,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 1,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 40,
+      "top_responders": [
+       "192.168.40.131",
+       "192.168.40.100",
+       "192.168.40.101",
+       "192.168.40.102",
+       "192.168.40.103",
+       "192.168.40.104",
+       "192.168.40.105",
+       "192.168.40.106",
+       "192.168.40.107",
+       "192.168.40.108"
+      ],
+      "updated": 1795000080,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000080,
+    "window_s": 600
+   },
+   "t": 1795000080.0
+  },
+  "scan_3_ordinary": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 0,
+     "available": true,
+     "by_sid": [],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 0,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 52,
+      "failed": 52,
+      "failed_minutes": [
+       [
+        1794999960,
+        41,
+        1794999965,
+        40
+       ],
+       [
+        1795000080,
+        1,
+        1795000100,
+        1
+       ]
+      ],
+      "last_at": 1795000100,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 3,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 42,
+      "top_responders": [
+       "192.168.40.1",
+       "192.168.40.131",
+       "192.168.40.100",
+       "192.168.40.101",
+       "192.168.40.102",
+       "192.168.40.103",
+       "192.168.40.104",
+       "192.168.40.105",
+       "192.168.40.106",
+       "192.168.40.107"
+      ],
+      "updated": 1795000140,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000140,
+    "window_s": 600
+   },
+   "t": 1795000140.0
+  },
+  "scan_4_goes_on": {
+   "alerts": {
+    "crowdsec": {
+     "available": false,
+     "error": "the root helper did not answer"
+    },
+    "host": null,
+    "minutes": 2,
+    "suricata": {
+     "alerts": 0,
+     "available": true,
+     "by_sid": [],
+     "cut": {
+      "addresses": 0,
+      "inside_sources": 0,
+      "rows": 0,
+      "severe_rows": 0,
+      "severe_rows_uncounted": 0,
+      "severe_sids": 0,
+      "severe_sources": 0,
+      "sids": 0,
+      "sources": 0
+     },
+     "cut_hosts": [],
+     "cut_hosts_more": 0,
+     "protected_dsts": [],
+     "protected_dsts_more": 0,
+     "read": {
+      "alerts_cut": 0,
+      "complete": true,
+      "covered_minutes": 2,
+      "rows_cut": 0,
+      "severe_complete": true,
+      "severe_only_past": null
+     },
+     "sample_full": false,
+     "severity": {
+      "high": 0,
+      "low": 0,
+      "medium": 0
+     },
+     "sources": [],
+     "sources_truncated": false,
+     "truncated": false
+    },
+    "untrusted": [
+     "suricata.by_sid[].signature",
+     "suricata.by_sid[].category"
+    ],
+    "zeek": {
+     "available": false,
+     "error": "the root helper did not answer"
+    }
+   },
+   "scans": {
+    "age_s": 0,
+    "available": true,
+    "origins": [
+     {
+      "capped": false,
+      "conns": 73,
+      "failed": 73,
+      "failed_minutes": [
+       [
+        1794999960,
+        41,
+        1794999965,
+        40
+       ],
+       [
+        1795000080,
+        1,
+        1795000100,
+        1
+       ],
+       [
+        1795000140,
+        21,
+        1795000145,
+        20
+       ]
+      ],
+      "last_at": 1795000160,
+      "max_responder_ports": 1,
+      "origin": "192.168.40.140",
+      "ports": 3,
+      "protected_responders": [
+       "192.168.40.131"
+      ],
+      "responders": 62,
+      "top_responders": [
+       "192.168.40.1",
+       "192.168.40.131",
+       "192.168.40.100",
+       "192.168.40.101",
+       "192.168.40.102",
+       "192.168.40.103",
+       "192.168.40.104",
+       "192.168.40.105",
+       "192.168.40.106",
+       "192.168.40.107"
+      ],
+      "updated": 1795000200,
+      "window_s": 600
+     }
+    ],
+    "truncated": false,
+    "untrusted": [],
+    "updated": 1795000200,
+    "window_s": 600
+   },
+   "t": 1795000200.0
+  }
+ },
+ "t0": 1794999960.0,
+ "version": "four-number-minutes"
+}

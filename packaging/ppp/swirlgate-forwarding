@@ -1,0 +1,6 @@
+#!/bin/sh
+# swirlgate: a PPPoE device is created by pppd after networkd has set up the other links, so it does not
+# get networkd's per-link IPv4Forwarding. Without it the box would not route replies coming in on it.
+case "$PPP_IFACE" in
+    ppp-*) echo 1 > "/proc/sys/net/ipv4/conf/$PPP_IFACE/forwarding" ;;
+esac

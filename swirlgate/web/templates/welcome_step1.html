@@ -1,0 +1,17 @@
+{# Step 1: the same three fields as System → General. A zone name (Europe/Berlin), a keymap code (tr:f) and the
+   example placeholder stay as they are. #}
+<label>{% trans %}Host name{% endtrans %}
+  <input name="hostname" value="{{ vals.hostname }}" maxlength="63"
+         placeholder="{% trans %}leave the box's own name{% endtrans %}"></label>
+<p class="help">{% trans %}Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has.{% endtrans %}</p>
+<label>{% trans %}Time zone{% endtrans %}
+  <select name="timezone">
+    <option value="">{% trans %}choose a time zone…{% endtrans %}</option>
+    {% for z in zones %}<option value="{{ z }}"{% if z == vals.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}
+  </select></label>
+<p class="help">{% trans %}The zones installed on this box. The wizard asks for one: a time rule (<em>after 22:00</em>) and every log line run on this clock.{% endtrans %}</p>
+<label>{% trans %}Keyboard{% endtrans %}
+  <select name="keymap">
+    <option value="">{% trans %}leave as installed{% endtrans %}</option>
+    {% for k in keymaps %}<option value="{{ k }}"{% if k == vals.keymap %} selected{% endif %}>{{ k }}</option>{% endfor %}
+  </select></label>

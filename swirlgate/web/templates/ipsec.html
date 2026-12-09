@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}IPsec · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}IPsec site-to-site{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}strongSwan is an add-on, and it is not on this box yet. <a href="/addons">Install the IPsec add-on first</a>; its tunnels appear here once it is installed.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}Routed tunnels to another gateway. Each tunnel is an interface in a zone, like a <a href="/wireguard">WireGuard</a> one: what its peers may reach is set on the <a href="/firewall">Firewall</a> page. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="help">{% trans %}Each tunnel's pre-shared key is <strong>not</strong> in the config: it lives in a root-only file on this box, is never in the history or a backup, and is never shown back — except once, for a key you generate here, because the other end needs it. A tunnel with no key is skipped at apply and says so.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
+
+<p>{% trans %}Tunnels:{% endtrans %} {% if state.running %}<span class="ok">{% trans %}strongSwan running{% endtrans %}</span>{% elif state.configured %}<span class="warn">{% trans %}strongSwan not running{% endtrans %}</span>{% else %}<span class="muted">{% trans %}starts on the next apply{% endtrans %}</span>{% endif %}</p>
+
+{% if shown %}
+<div class="panel wide">
+  <p class="error">{% trans %}This key is shown once and cannot be read back. Give it to the other end now (the same key on both sides), then save it somewhere safe:{% endtrans %}</p>
+  <p><code>{{ shown }}</code></p>
+</div>
+{% endif %}
+
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Zone{% endtrans %}</th><th>{% trans %}Remote{% endtrans %}</th><th>{% trans %}Local → remote subnets{% endtrans %}</th><th>{% trans %}Proposals{% endtrans %}</th><th>{% trans %}Dials{% endtrans %}</th><th>{% trans %}Key{% endtrans %}</th><th>{% trans %}State{% endtrans %}</th><th>{% trans %}Since{% endtrans %}</th><th>{% trans %}Traffic (rx / tx){% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in tunnels %}
+  <tr>
+    <td>{{ r.t.name }}</td>
+    <td>{{ r.t.zone }}</td>
+    <td>{{ r.t.remote }}</td>
+    <td><code>{{ r.t.local_subnets | join(", ") }}</code> → <code>{{ r.t.remote_subnets | join(", ") }}</code></td>
+    <td>{{ r.t.proposals }}</td>
+    <td>{% if r.t.initiate %}{% trans %}this box{% endtrans %}{% else %}{% trans %}the peer{% endtrans %}{% endif %}</td>
+    <td>{% if r.live and r.live.psk %}<span class="ok">{% trans %}set{% endtrans %}</span>{% else %}<span class="warn">{% trans %}missing{% endtrans %}</span>{% endif %}</td>
+    <td>{% if r.live and r.live.state == "up" %}<span class="ok">{% trans %}up{% endtrans %}</span>
+        {% elif r.live and r.live.state == "connecting" %}<span class="warn">{% trans %}connecting{% endtrans %}</span>
+        {% else %}<span class="muted">{% trans %}down{% endtrans %}</span>{% endif %}</td>
+    <td>{{ r.live.established | ts if r.live and r.live.established else "—" }}</td>
+    <td>{% if r.live %}{{ r.live.rx | bytes }} / {{ r.live.tx | bytes }}{% else %}—{% endif %}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/ipsec/{{ r.t.name }}/psk" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="password" name="key" placeholder="{% trans %}the pre-shared key{% endtrans %}" autocomplete="off">
+        <button class="small">{% trans %}Set key{% endtrans %}</button>
+        <button class="small" name="generate" value="1">{% trans %}Generate{% endtrans %}</button>
+      </form>
+      <form method="post" action="/ipsec/{{ r.t.name }}/delete" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="11" class="muted">{% trans %}No tunnels.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}A key set or generated here is stored at once, but a running tunnel is not touched: <strong>apply to (re)load it</strong> from the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+
+{% if me.is_admin %}
+<details>
+  <summary>{% trans %}Add a tunnel{% endtrans %}</summary>
+  {% if zones %}
+  <form method="post" action="/ipsec/add" class="narrow">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>{% trans %}Name{% endtrans %} <input name="name" placeholder="office" required pattern="[a-z][a-z0-9-]{0,9}" title="{% trans %}lowercase letters, digits and '-', up to 10 (the interface is xfrm-<name>){% endtrans %}"></label>
+    <label>{% trans %}Zone{% endtrans %} <select name="zone" required>{% for z in zones %}<option>{{ z }}</option>{% endfor %}</select></label>
+    <label>{% trans %}Remote{% endtrans %} <input name="remote" placeholder="203.0.113.9" required title="{% trans %}the peer: an IPv4 address or a host name{% endtrans %}"></label>
+    <label>{% trans %}Local subnets{% endtrans %} <input name="local_subnets" placeholder="192.168.40.0/24" required title="{% trans %}what this side offers into the tunnel; comma-separated{% endtrans %}"></label>
+    <label>{% trans %}Remote subnets{% endtrans %} <input name="remote_subnets" placeholder="10.20.0.0/24" required title="{% trans %}what is behind the peer; comma-separated{% endtrans %}"></label>
+    <label>{% trans %}Proposals{% endtrans %} <select name="proposals">
+      {% for p in proposals %}<option{% if p == "modern" %} selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select></label>
+    <label class="check"><input type="checkbox" name="initiate" checked> {% trans %}This box dials{% endtrans %}</label>
+    <label>{% trans %}Local id{% endtrans %} <input name="local_id" placeholder="{% trans %}optional; default: this box's address{% endtrans %}"></label>
+    <label>{% trans %}Remote id{% endtrans %} <input name="remote_id" placeholder="{% trans %}optional; default: remote{% endtrans %}"></label>
+    <button>{% trans %}Add tunnel{% endtrans %}</button>
+  </form>
+  <p class="help">{% trans %}Give the tunnel its own zone, so its traffic is allowed exactly where you want on the <a href="/firewall">Firewall</a> page. The key is not asked here: the tunnel shows <em>missing</em> until you set one, and it is skipped at apply until then.{% endtrans %}</p>
+  {% else %}
+  <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: a tunnel belongs to one.{% endtrans %}</p>
+  {% endif %}
+</details>
+
+{% for r in tunnels %}
+<details>
+  <summary>{% trans name=r.t.name %}The other end: {{ name }}{% endtrans %}</summary>
+  <p class="help">{% trans %}On the peer's box, the same shape with the two halves swapped:{% endtrans %}</p>
+  <pre class="diff">[[ipsec]]
+name = "{{ r.t.name }}-peer"
+zone = "vpn"
+remote = {{ r.peer.remote }}                # this box
+local_subnets = [{{ r.peer.local_subnets | join(", ") }}]   # its own LAN
+remote_subnets = [{{ r.peer.remote_subnets | join(", ") }}]   # this box's side
+initiate = {{ "true" if r.peer.initiate else "false" }}
+proposals = "{{ r.t.proposals }}"           # IKE {{ r.peer.proposals.ike }} · ESP {{ r.peer.proposals.esp }}</pre>
+  <p class="help">{% trans name=r.t.name %}And the same key on both ends — set it on the peer with its own "Set key" or <code>sudo swirlgate ipsec-psk {{ name }}-peer</code>. The key itself is never shown here.{% endtrans %}</p>
+</details>
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endblock %}

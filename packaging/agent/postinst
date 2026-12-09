@@ -1,0 +1,58 @@
+#!/bin/sh
+set -e
+# archive-key:begin
+# The project's apt archive key reaches /usr/share/keyrings/swirlgate.gpg from the package, so a rotated or
+# extended key arrives with an upgrade (signed by the key the box already trusts). Replaced atomically, only when
+# missing or different; never fatal. Writes no apt source: that stays the administrator's (or the installer's)
+# choice. The same function is in the swirlgate and the swirlagent postinst (one test keeps them equal).
+install_archive_key() {   # <packaged key> <installed key>
+    ak_src=$1 ak_dest=$2
+    [ -s "$ak_src" ] || return 0
+    if [ -f "$ak_dest" ] && cmp -s "$ak_src" "$ak_dest"; then
+        # same content: the file stays (same inode), but apt's unprivileged user must be able to read it. A symlink
+        # is the administrator's own arrangement and its target is not ours to change: left as it is.
+        if [ ! -L "$ak_dest" ]; then
+            chmod 644 "$ak_dest" 2>/dev/null || :
+            [ "$(id -u)" != 0 ] || chown root:root "$ak_dest" 2>/dev/null || :
+        fi
+        return 0
+    fi
+    ak_dir=$(dirname "$ak_dest")
+    ak_tmp=
+    if mkdir -p "$ak_dir" && ak_tmp=$(mktemp "$ak_dir/.swirlgate.gpg.XXXXXX") && cp "$ak_src" "$ak_tmp" \
+        && chmod 644 "$ak_tmp" && mv -fT "$ak_tmp" "$ak_dest"; then
+        return 0
+    fi
+    [ -z "$ak_tmp" ] || rm -f "$ak_tmp"
+    echo "swirlgate: could not install the archive key $ak_dest from $ak_src (apt keeps the key it has)" >&2
+    return 0
+}
+# archive-key:end
+if [ "$1" = configure ]; then
+    install_archive_key /usr/share/swirlagent/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg
+    # The home directory must exist when adduser looks at it: Debian 12's adduser warns "cannot be accessed" for a
+    # missing one even with --no-create-home. Ownership and mode are set below.
+    install -d -m 750 /var/lib/swirlagent
+    getent passwd swirlagent >/dev/null || adduser --system --group --home /var/lib/swirlagent --no-create-home \
+        --shell /usr/sbin/nologin swirlagent >/dev/null
+    # The pairing (the brain's token) lives in /etc/swirlagent, readable by the agent's group and nobody else.
+    install -d -m 750 -o root -g swirlagent /etc/swirlagent
+    # state.json is read by the group (`swirlagent status`), so the directory is 0750, not 0700.
+    install -d -m 750 -o swirlagent -g swirlagent /var/lib/swirlagent
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    # Swirlagent's own upgrade origin for unattended-upgrades, read from the source that offers it here (a box
+    # that installed it from a file gets none, and the agent doctor says so). Never fails the install.
+    /usr/bin/swirlagent apply-apt --origin-only >/dev/null 2>&1 || true
+    # A remove (not a purge) took apt's proxy file away and kept the agent's request
+    # (/var/lib/swirlagent/apt-request); the agent then never writes the same word again, so nothing would bring the
+    # file back and a direct-link brain would lose its updates. A reinstall of a paired box applies the kept request.
+    if [ -f /etc/swirlagent/pairing.json ] && [ -f /var/lib/swirlagent/apt-request ]; then
+        /usr/bin/swirlagent apply-apt >/dev/null 2>&1 || true
+    fi
+    # Enables nothing: `swirlagent pair` enables the unit once the box is paired. An upgrade of a paired
+    # box restarts it onto the new code.
+    if [ -d /run/systemd/system ] && [ -f /etc/swirlagent/pairing.json ]; then
+        systemctl try-restart swirlagent.service >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

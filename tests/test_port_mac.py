@@ -1,0 +1,248 @@
+"""A port can present another MAC on the wire (clone_mac).
+
+The first tests cover the config: the key parses, round trips through dumps/loads, and validation
+refuses a MAC that is not a unicast address, is all zeros, or belongs to another port (as its
+permanent MAC or as its clone). The same file's later sections cover the rendering.
+"""
+import pytest
+
+from swirlgate import config
+
+
+def errors_of(text: str) -> list[str]:
+    return [str(e) for e in config.loads(text)[1]]
+
+
+BASE = """
+[[port]]
+name = "lan1"
+mac = "02:00:00:00:00:01"
+[[port]]
+name = "lan2"
+mac = "02:00:00:00:00:02"
+[[zone]]
+name = "lan"
+[[network]]
+name = "lan"
+ports = ["lan1"]
+address = "192.168.10.1/24"
+zone = "lan"
+"""
+
+
+# --- config ----------------------------------------------------------------------
+
+def test_clone_mac_defaults_to_none():
+    cfg, errors = config.loads(BASE)
+    assert errors == []
+    assert all(p.clone_mac is None for p in cfg.ports)
+
+
+def test_clone_mac_parses():
+    cfg, errors = config.loads(BASE.replace('mac = "02:00:00:00:00:01"',
+                                            'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"'))
+    assert errors == []
+    assert cfg.ports[0].clone_mac == "02:00:00:00:aa:01"
+    assert cfg.ports[1].clone_mac is None
+
+
+def test_clone_mac_round_trips(home):
+    home.ports[0].clone_mac = "02:00:00:00:aa:01"
+    again, errors = config.loads(config.dumps(home))
+    assert errors == []
+    assert again == home
+    assert "clone_mac" in config.dumps(home)
+
+
+def test_a_port_without_a_clone_keeps_the_key_out_of_the_file(home):
+    """A port without clone_mac writes no clone_mac key, so the golden files hold none."""
+    text = config.dumps(home)
+    assert "clone_mac" not in text
+
+
+def test_clone_mac_equal_to_its_own_mac_is_allowed():
+    errs = errors_of(BASE.replace('mac = "02:00:00:00:00:01"',
+                                  'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:00:01"'))
+    assert errs == []
+
+
+def test_clone_mac_is_lower_cased_like_mac():
+    cfg, errors = config.loads(BASE.replace('mac = "02:00:00:00:00:01"',
+                                            'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:AA:01"'))
+    assert errors == []
+    assert cfg.ports[0].clone_mac == "02:00:00:00:AA:01"          # validation accepts either case
+    assert [str(e) for e in config.validate(cfg)] == []
+
+
+@pytest.mark.parametrize("bad,why", [
+    ('02:00:00:00:aa', "must look like aa:bb:cc:dd:ee:ff"),
+    ('zz:00:00:00:aa:01', "must look like aa:bb:cc:dd:ee:ff"),
+    ('02-00-00-00-aa-01', "must look like aa:bb:cc:dd:ee:ff"),
+    ('03:00:00:00:aa:01', "a multicast MAC cannot be a port's address"),
+    ('ff:ff:ff:ff:ff:ff', "a multicast MAC cannot be a port's address"),
+    ('00:00:00:00:00:00', "not 00:00:00:00:00:00"),
+])
+def test_clone_mac_shape(bad, why):
+    errs = errors_of(BASE.replace('mac = "02:00:00:00:00:01"',
+                                  f'mac = "02:00:00:00:00:01"\nclone_mac = "{bad}"'))
+    assert errs == [f"port[0].clone_mac: {why}"]
+
+
+def test_clone_mac_cannot_take_another_ports_permanent_mac():
+    errs = errors_of(BASE.replace('mac = "02:00:00:00:00:01"',
+                                  'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:00:02"'))
+    assert errs == ["port[0].clone_mac: '02:00:00:00:00:02' is the MAC of port 'lan2'"]
+
+
+def test_clone_mac_cannot_take_another_ports_clone():
+    text = BASE.replace('mac = "02:00:00:00:00:01"',
+                        'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"').replace(
+                        'mac = "02:00:00:00:00:02"',
+                        'mac = "02:00:00:00:00:02"\nclone_mac = "02:00:00:00:aa:01"')
+    errs = errors_of(text)
+    assert errs == ["port[1].clone_mac: '02:00:00:00:aa:01' is already lan1's MAC on the wire"]
+
+
+def test_a_port_clone_may_equal_another_ports_permanent_mac_only_when_it_is_its_own():
+    """The rule is about two ports answering to one MAC on the wire; lan1 cloning lan2's MAC is
+    exactly that, so it is refused (the check above), and lan1 cloning its own is a no-op."""
+    errs = errors_of(BASE.replace('mac = "02:00:00:00:00:02"',
+                                  'mac = "02:00:00:00:00:02"\nclone_mac = "02:00:00:00:00:02"'))
+    assert errs == []
+
+
+# --- rendering -------------------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from swirlgate.modules import network  # noqa: E402
+
+D = Path("/run/systemd/network")
+L = Path("/etc/systemd/network")
+
+
+def _render(text: str) -> dict:
+    cfg, errors = config.loads(text)
+    assert errors == [], errors
+    return network.MODULE.render(cfg)
+
+
+def _cfg(text: str):
+    cfg, errors = config.loads(text)
+    assert errors == [], errors
+    return cfg
+
+
+def test_link_without_a_clone_names_the_port_and_turns_tso_off():
+    out = _render(BASE)
+    assert out[L / "10-swirlgate-lan1.link"] == (
+        "# Generated by swirlgate from /etc/swirlgate/swirlgate.toml. Do not edit: changes are lost on the next apply.\n"
+        "\n"
+        "[Match]\nPermanentMACAddress=02:00:00:00:00:01\n"
+        "\n"
+        "[Link]\nName=lan1\nTCPSegmentationOffload=false\nTCP6SegmentationOffload=false\nGenericSegmentationOffload=false\n"
+    )
+
+
+def test_link_with_a_clone_pins_it_from_boot():
+    out = _render(BASE.replace('mac = "02:00:00:00:00:01"',
+                               'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:AA:01"'))
+    text = out[L / "10-swirlgate-lan1.link"]
+    assert text.endswith(
+        "[Match]\nPermanentMACAddress=02:00:00:00:00:01\n"
+        "\n"
+        "[Link]\nMACAddressPolicy=none\nMACAddress=02:00:00:00:aa:01\nName=lan1\nTCPSegmentationOffload=false\nTCP6SegmentationOffload=false\nGenericSegmentationOffload=false\n")
+    # the other port is untouched: no clone key
+    assert out[L / "10-swirlgate-lan2.link"].endswith("[Link]\nName=lan2\nTCPSegmentationOffload=false\nTCP6SegmentationOffload=false\nGenericSegmentationOffload=false\n")
+
+
+def test_single_port_network_gets_the_key_in_its_link_section():
+    out = _render(BASE.replace('mac = "02:00:00:00:00:01"',
+                               'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"'))
+    text = out[D / "40-swirlgate-lan.network"]
+    assert "[Match]\nName=lan1\n\n[Link]\nMACAddress=02:00:00:00:aa:01\nRequiredForOnline=no\n" in text
+
+
+def test_bridge_member_gets_it_and_the_bridge_does_not():
+    text_cfg = BASE.replace('mac = "02:00:00:00:00:01"',
+                            'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"').replace(
+                            'ports = ["lan1"]', 'ports = ["lan1", "lan2"]')
+    out = _render(text_cfg)
+    member = out[D / "30-swirlgate-lan1.network"]
+    assert "[Match]\nName=lan1\n\n[Link]\nMACAddress=02:00:00:00:aa:01\nRequiredForOnline=no\n" in member
+    assert "Bridge=br-lan" in member
+    # the bridge's own units carry no MAC: the port's address is what the wire sees
+    assert "MACAddress" not in out[D / "20-swirlgate-br-lan.netdev"]
+    assert "MACAddress" not in out[D / "40-swirlgate-lan.network"]
+    # the second member, without a clone, carries no MAC
+    assert out[D / "30-swirlgate-lan2.network"] == (
+        "# Generated by swirlgate from /etc/swirlgate/swirlgate.toml. Do not edit: changes are lost on the next apply.\n"
+        "\n"
+        "[Match]\nName=lan2\n\n[Link]\nRequiredForOnline=no\n"
+        "\n"
+        "[Network]\nBridge=br-lan\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
+
+
+def test_vlan_trunk_port_gets_it():
+    cloned = BASE.replace('mac = "02:00:00:00:00:01"',
+                          'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"')
+    head, _, _ = cloned.partition('[[network]]')    # a trunk carrying only VLANs: lan1 in no network
+    text_cfg = head + '''
+[[vlan]]
+name = "guest"
+port = "lan1"
+id = 20
+[[network]]
+name = "guest"
+ports = ["guest"]
+address = "10.20.0.1/24"
+zone = "lan"
+'''
+    out = _render(text_cfg)
+    trunk = out[D / "30-swirlgate-lan1.network"]
+    assert "[Match]\nName=lan1\n\n[Link]\nMACAddress=02:00:00:00:aa:01\nRequiredForOnline=no\n" in trunk
+    assert "VLAN=guest" in trunk
+    # the VLAN device's own unit carries no MAC
+    assert "MACAddress" not in out[D / "40-swirlgate-guest.network"]
+
+
+def test_unused_port_gets_it():
+    text_cfg = BASE.replace('mac = "02:00:00:00:00:02"',
+                            'mac = "02:00:00:00:00:02"\nclone_mac = "02:00:00:00:aa:02"').replace(
+                            'ports = ["lan1"]', 'ports = ["lan1"]')
+    # lan2 belongs to no network at all
+    out = _render(text_cfg)
+    assert out[D / "30-swirlgate-lan2.network"].endswith(
+        "[Match]\nName=lan2\n\n[Link]\nMACAddress=02:00:00:00:aa:02\nActivationPolicy=down\nRequiredForOnline=no\n")
+
+
+def test_pppoe_uplink_gets_it():
+    """The ISP sees the source MAC of the PPPoE frames, so the carrier unit carries the clone."""
+    text_cfg = BASE.replace('mac = "02:00:00:00:00:01"',
+                            'mac = "02:00:00:00:00:01"\nclone_mac = "02:00:00:00:aa:01"') + '''
+[[network]]
+name = "up"
+ports = ["lan1"]
+proto = "pppoe"
+username = "user@isp.example"
+zone = "lan"
+'''
+    # BASE already has a network on lan1; drop it so lan1 has only the PPPoE one
+    head, _, _ = text_cfg.partition('[[network]]\nname = "lan"')
+    out = _render(head + '''[[network]]
+name = "up"
+ports = ["lan1"]
+proto = "pppoe"
+username = "user@isp.example"
+zone = "lan"
+''')
+    text = out[D / "40-swirlgate-up.network"]
+    assert "[Match]\nName=lan1\n\n[Link]\nMACAddress=02:00:00:00:aa:01\nRequiredForOnline=carrier\n" in text      # the uplink: online once it has a carrier
+    assert "ConfigureWithoutCarrier=yes" in text
+
+
+def test_home_golden_still_matches(home):
+    """With no clone_mac anywhere the rendered files match the golden files byte for byte."""
+    from tests.golden_util import assert_same, golden
+    rendered = network.MODULE.render(home)
+    assert_same(rendered, {**golden("home", str(D) + "/"), **golden("home", str(L) + "/")})

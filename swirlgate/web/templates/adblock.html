@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{# Stays English: NXDOMAIN, dnsmasq, systemd, DNS-over-HTTPS, EasyList, IoT, URLs, feed and policy names,
+   placeholder examples, and the never-block names and blocklist error text ({{ s.error }}) that come from Python.
+   #}
+{% block title %}{% trans %}Adblock · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Adblock (DNS blocklist){% endtrans %}</h1>
+<p class="muted">{% trans %}swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it. The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/adblock/allow" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Never block (subdomains included){% endtrans %}
+    <textarea name="allow" rows="2" placeholder="cdn.example.com">{{ dns.allow | join('\n') }}</textarea></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}The never-block list takes effect on Save + Apply; no download is needed for it.{% endtrans %}</p>
+{% else %}
+<p>{% trans names=dns.allow | join(", ") or "—" %}Never blocked: {{ names }}.{% endtrans %}</p>
+{% endif %}
+
+<h2>{% trans %}Feeds{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Status{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for f in dns.feed %}
+  <tr><td>{{ f.name }}</td><td><code>{{ f.url }}</code></td>
+    <td>{% if f.enabled %}<span class="ok">{% trans %}on{% endtrans %}</span>{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/adblock/feeds/{{ f.name }}/toggle" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small">{{ gettext("Turn off") if f.enabled else gettext("Turn on") }}</button>
+      </form>
+      <form method="post" action="/adblock/feeds/{{ f.name }}/delete" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{{ 4 if me.is_admin else 3 }}" class="muted">{% trans %}None — nothing is blocked.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/adblock/feeds/add" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <select name="preset" title="{% trans %}a well-known list; fills the URL{% endtrans %}">
+    <option value="">{% trans %}custom URL{% endtrans %}</option>
+    {% for key, p in presets.items() %}<option value="{{ key }}">{{ p[0] }}</option>{% endfor %}
+  </select>
+  <input name="name" placeholder="{% trans %}Name{% endtrans %}" size="12">
+  <input name="url" placeholder="{% trans %}https://… (hosts, plain domains or ||domain^ lists){% endtrans %}" size="40">
+  <button class="small">{% trans %}Add{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Full EasyList is rule-based and cannot be offered here.{% endtrans %}</p>
+{% endif %}
+
+<h2>{% trans %}Policies{% endtrans %}</h2>
+<p class="muted">{% trans %}A policy gives some networks their own block list — e.g. a stricter one for IoT or guests — from the feeds you pick here, on or off above (an "off" feed is still fetched for a policy that uses it). Those networks then ask a second DNS server on this box (systemd restarts it if it stops; while it is down they have no DNS). It is a filter, not a wall: a device that uses DNS-over-HTTPS of its own goes around it, as around any DNS block list.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Policy{% endtrans %}</th><th>{% trans %}Networks{% endtrans %}</th><th>{% trans %}Feeds{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p in dns.policy %}
+  <tr><td>{{ p.name }}</td><td>{{ p.networks | join(", ") }}</td><td>{% if p.feeds %}{{ p.feeds | join(", ") }}{% else %}{% trans %}none (only the local records){% endtrans %}{% endif %}</td>
+    {% if me.is_admin %}<td>
+      <details><summary>{% trans %}Edit{% endtrans %}</summary>
+      <form method="post" action="/adblock/policy/{{ p.name }}/edit" class="narrow">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <fieldset><legend>{% trans %}Networks (with DHCP){% endtrans %}</legend>
+          {% for n in networks if n.name in dhcp %}<label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"{% if n.name in p.networks %} checked{% endif %}> {{ n.name }}</label>{% endfor %}
+        </fieldset>
+        <fieldset><legend>{% trans %}Feeds{% endtrans %}</legend>
+          {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"{% if f.name in p.feeds %} checked{% endif %}> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
+        </fieldset>
+        <button class="small">{% trans %}Save{% endtrans %}</button>
+      </form></details>
+      <form method="post" action="/adblock/policy/{{ p.name }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="small danger">{% trans %}Delete{% endtrans %}</button></form></td>{% endif %}</tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}No policies: every network uses the feeds that are on.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/adblock/policy/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="16" pattern="[a-z0-9-]{1,16}" placeholder="strict"></label>
+  <fieldset><legend>{% trans %}Networks (with DHCP){% endtrans %}</legend>
+    {% for n in networks if n.name in dhcp %}<label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"> {{ n.name }}</label>{% endfor %}
+  </fieldset>
+  <fieldset><legend>{% trans %}Feeds{% endtrans %}</legend>
+    {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
+  </fieldset>
+  <button>{% trans %}Add policy{% endtrans %}</button>
+</form>
+{% endif %}
+
+<h2>{% trans %}Build status{% endtrans %}</h2>
+{% if bl.built_at %}
+<p>{% trans at=bl.built_at | ts, count=bl.entries %}Last build: {{ at }} — {{ count }} names.{% endtrans %}
+  {% if bl.entries and bl.entries > 300000 %}<span class="error">{% trans %}Above 300 000 names: dnsmasq on a small box needs a lot of memory — consider trimming a feed.{% endtrans %}</span>{% endif %}</p>
+{% else %}
+<p class="muted">{% trans %}The block list has never been built.{% endtrans %}</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Last fetch{% endtrans %}</th><th>{% trans %}Names{% endtrans %}</th><th>{% trans %}Note{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for f in dns.feed %}
+  {% set s = (bl.feeds or {}).get(f.name) %}
+  <tr><td>{{ f.name }}</td>
+    <td>{{ s.fetched_at | ts if s and s.fetched_at else "—" }}</td>
+    <td>{{ s.entries if s and s.entries is not none else "—" }}</td>
+    <td>{% if s and s.from_cache %}<span class="muted">{% trans %}from cache{% endtrans %}</span> {% endif %}
+      {%- if s and s.error %} <span class="error">{{ s.error }}</span>
+      {%- elif not s %} <span class="muted">{% trans %}never fetched{% endtrans %}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{% trans %}No feeds — nothing is blocked.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+<form method="post" action="/adblock/update" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Update now{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes. A feed that is down falls back to its last good copy.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

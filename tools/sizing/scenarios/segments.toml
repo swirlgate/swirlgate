@@ -1,0 +1,72 @@
+# Three segments of one host behind the firewall: an inference segment, a storage segment and a
+# management segment. Routed, no NAT between them; the only NAT is the uplink's, for the inference
+# segment's way out. docs/guides/proxmox.md shows this same text with the rig's names filled in.
+[[zone]]
+name = "inference"
+input = "reject"
+forward = "reject"
+
+[[zone]]
+name = "storage"
+input = "reject"
+forward = "reject"
+
+[[zone]]
+name = "management"
+input = "accept"
+forward = "reject"
+
+[[network]]
+name = "inference"
+ports = ["{lan_port}"]
+zone = "inference"
+address = "{lan_address}"
+
+[[network]]
+name = "storage"
+ports = ["{wan_port}"]
+zone = "storage"
+address = "{wan_address}"
+
+[[network]]
+name = "management"
+ports = ["{mgmt_port}"]
+zone = "management"
+address = "{mgmt_address}"
+
+# The management segment reaches both of the others; inference may leave through the uplink.
+[[forwarding]]
+src = "management"
+dest = "inference"
+
+[[forwarding]]
+src = "management"
+dest = "storage"
+
+[[forwarding]]
+src = "inference"
+dest = "uplink"
+
+# Inference reaches storage on three things only: NFS, iperf3 (the measurement) and ping.
+[[rule]]
+name = "inference-nfs"
+src = "inference"
+dest = "storage"
+proto = "tcp"
+dest_port = "111,2049"
+target = "accept"
+
+[[rule]]
+name = "inference-iperf"
+src = "inference"
+dest = "storage"
+proto = "tcp"
+dest_port = "5201"
+target = "accept"
+
+[[rule]]
+name = "inference-ping"
+src = "inference"
+dest = "storage"
+proto = "icmp"
+target = "accept"

@@ -1,0 +1,274 @@
+"""Firewall → Actions: the page of timed actions. Routes:
+  GET  /firewall/actions                running / add / ended
+  POST /firewall/actions/add            kind, target, minutes, reason, back
+  POST /firewall/actions/{id}/release
+
+Not config: the page calls the root helper's verbs through the fake `priv` (the real verbs are
+tests/test_priv_actions.py's), stages nothing and writes no audit row itself — the helper does."""
+import json
+from pathlib import Path
+
+from tests.web_util import env, viewer  # noqa: F401
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def add(client, csrf, **kw):
+    data = {"csrf": csrf, "kind": "block_ip", "target": "203.0.113.9", "minutes": "30",
+            "reason": "scanning me"} | kw
+    return client.post("/firewall/actions/add", data=data, follow_redirects=False)
+
+
+def test_an_admin_adds_and_the_page_shows_it(env):
+    client, csrf, stage, priv, _ = env
+    r = add(client, csrf)
+    assert r.status_code == 303 and r.headers["location"] == "/firewall/actions"
+    verb, req = priv.inputs[-1]
+    assert verb == "action-add"
+    # the actor is the signed-in user, never a form field; `force` is never sent
+    assert json.loads(req) == {"kind": "block_ip", "target": "203.0.113.9", "minutes": 30,
+                               "reason": "scanning me", "actor": "admin"}
+    assert not stage.staged_path.exists()                 # not config: nothing staged
+    page = client.get("/firewall/actions").text
+    assert "203.0.113.9" in page and "scanning me" in page and "30 min" in page
+    assert 'action="/firewall/actions/1/release"' in page
+
+
+def test_an_admin_isolates_a_device(env):
+    client, csrf, _, priv, _ = env
+    assert add(client, csrf, kind="isolate_device", target="02:00:00:00:00:01", minutes="1440",
+               reason="").status_code == 303
+    assert json.loads(priv.inputs[-1][1])["kind"] == "isolate_device"
+    page = client.get("/firewall/actions").text
+    assert "02:00:00:00:00:01" in page and "Isolate device" in page and "24 h 0 min" in page
+
+
+def test_release_sends_the_actor_and_moves_the_row_to_ended(env):
+    client, csrf, _, priv, _ = env
+    add(client, csrf)
+    r = client.post("/firewall/actions/1/release", data={"csrf": csrf}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/firewall/actions"
+    assert ("action-release", "1") in priv.calls
+    assert priv.inputs[-1] == ("action-release", "admin\n")
+    page = client.get("/firewall/actions").text
+    assert "released by admin" in page and "Nothing is running." in page
+
+
+def test_a_refusal_from_the_helper_is_the_pages_error(env):
+    client, csrf, _, priv, _ = env
+    priv.act_refuse = "203.0.113.9 is, or overlaps, 203.0.113.9 from [actions] protected"
+    r = add(client, csrf)
+    assert r.status_code == 400
+    assert 'class="error"' in r.text and "from [actions] protected" in r.text
+    r = client.post("/firewall/actions/7/release", data={"csrf": csrf})
+    assert r.status_code == 400 and "from [actions] protected" in r.text
+    assert priv.act["live"] == []
+
+
+def test_there_is_no_also_if_protected_field_and_force_is_never_sent(env):
+    client, csrf, _, priv, _ = env
+    page = client.get("/firewall/actions").text
+    assert "force" not in page.split("<form")[1] and 'name="force"' not in page
+    add(client, csrf, force="1")
+    assert "force" not in json.loads(priv.inputs[-1][1])
+
+
+def test_the_form_is_checked_before_the_helper_is_asked(env):
+    client, csrf, _, priv, _ = env
+    for bad in ({"kind": "reboot"}, {"minutes": "7"}, {"minutes": "99999"}):
+        assert add(client, csrf, **bad).status_code == 400
+    assert not any(v == "action-add" for v, *_ in priv.inputs)
+
+
+def test_csrf_and_origin(env):
+    client, csrf, _, priv, _ = env
+    assert add(client, "wrong").status_code in (400, 403)
+    r = client.post("/firewall/actions/add", data={"csrf": csrf, "kind": "block_ip", "target": "203.0.113.9"},
+                    headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert priv.act["live"] == []
+
+
+def test_a_device_name_is_shown_marked_and_escaped(env, tmp_path):
+    client, csrf, _, priv, _ = env
+    leases = tmp_path / "var/lib/swirlgate/dnsmasq.leases"
+    leases.parent.mkdir(parents=True)
+    leases.write_text("1795090000 02:00:00:00:00:aa 192.168.30.120 <script>alert(1)</script> *\n")
+    add(client, csrf, target="192.168.30.120")
+    add(client, csrf, kind="isolate_device", target="02:00:00:00:00:aa")
+    page = client.get("/firewall/actions").text
+    assert "<script>alert(1)</script>" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert page.count("named by the device") == 2
+
+
+def test_a_static_host_is_named_without_the_device_mark(env):
+    client, csrf, stage, *_ = env
+    host = stage.load()[0].hosts[0]
+    add(client, csrf, target=host.ip)
+    page = client.get("/firewall/actions").text
+    assert host.name in page and "named by the device" not in page
+
+
+def test_a_shortcut_comes_back_to_its_own_page_and_only_to_a_known_one(env):
+    client, csrf, *_ = env
+    assert add(client, csrf, back="/dhcp", target="203.0.113.1").headers["location"] == "/dhcp"
+    assert add(client, csrf, back="/suricata", target="203.0.113.2").headers["location"] == "/suricata"
+    assert add(client, csrf, back="https://evil.example/", target="203.0.113.3").headers["location"] \
+        == "/firewall/actions"
+
+
+def test_the_page_says_when_the_helper_did_not_answer(env):
+    client, _, _, priv, _ = env
+    priv.act_fail = "the helper died"
+    r = client.get("/firewall/actions")
+    assert r.status_code == 200 and "did not answer" in r.text
+
+
+def test_a_viewer_sees_the_tables_and_cannot_post(viewer):
+    client, csrf, stage = viewer
+    page = client.get("/firewall/actions").text
+    assert "Running" in page and "Ended" in page
+    assert 'action="/firewall/actions/add"' not in page and "Release" not in page
+    assert client.post("/firewall/actions/add", data={"csrf": csrf, "kind": "block_ip",
+                                                      "target": "203.0.113.9", "minutes": "30"}).status_code == 403
+    assert client.post("/firewall/actions/1/release", data={"csrf": csrf}).status_code == 403
+    assert stage.priv.act["live"] == []
+
+
+def test_the_nav_and_the_group(env):
+    from swirlgate.web import app as webapp
+    assert webapp.group_of("/firewall/actions") == "firewall"
+    assert webapp.docs_of("/firewall/actions") == "/docs/guides/firewall/"
+    base = (Path(webapp.__file__).parent / "templates" / "base.html").read_text()
+    assert '("/firewall/actions", "Actions")' in base
+    pages = (Path(webapp.__file__).parent / "pages.py").read_text()
+    assert "pages_actions.register(app)" in pages
+    client, *_ = env
+    assert 'href="/firewall/actions"' in client.get("/firewall").text
+
+
+def test_every_string_the_page_asks_for_is_in_the_catalog():
+    import re
+    from tools.msgfmt import parse_po
+    text = (ROOT / "swirlgate/web/templates/actions.html").read_text(encoding="utf-8")
+    asked = set()
+    for body in re.findall(r"{% trans %}(.*?){% endtrans %}|{% trans [^%]*%}(.*?){% endtrans %}", text, re.S):
+        s = " ".join((body[0] or body[1]).split())
+        if "{{" in s:
+            s = s.replace("%", "%%")
+        asked.add(re.sub(r"\{\{\s*(\w+)\s*\}\}", r"%(\1)s", s))
+    catalog = set(parse_po((ROOT / "swirlgate/web/locale/tr/LC_MESSAGES/swirlgate.po")
+                           .read_text(encoding="utf-8"))) - {""}
+    assert asked - catalog == set()
+
+
+# --- the protected list (staged) and the Overview's line ------------------------------------
+
+def test_the_protected_list_is_staged_one_value_per_line(env):
+    client, csrf, stage, *_ = env
+    r = client.post("/firewall/actions/protected", follow_redirects=False,
+                    data={"csrf": csrf, "protected": "192.0.2.10\n\n  198.51.100.0/24 \r\n02:00:00:00:00:AA\n"})
+    assert r.status_code == 303 and r.headers["location"] == "/firewall/actions"
+    assert stage.load()[0].actions.protected == ["192.0.2.10", "198.51.100.0/24", "02:00:00:00:00:aa"]
+    page = client.get("/firewall/actions").text
+    assert "192.0.2.10" in page and "198.51.100.0/24" in page and "02:00:00:00:00:aa" in page
+    assert "[actions]" in stage.staged_path.read_text()
+
+
+def test_an_empty_box_removes_the_section(env):
+    client, csrf, stage, *_ = env
+    client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": "192.0.2.10"})
+    client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": " \n"})
+    assert stage.load()[0].actions is None
+
+
+def test_a_bad_line_is_refused_with_the_configs_words_and_stages_nothing(env):
+    client, csrf, stage, *_ = env
+    for bad in ("not-an-address", "192.0.2.10\n192.0.2.10", "192.0.2.10\n0a:00:00:00:00"):
+        r = client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": bad})
+        assert r.status_code == 400 and 'class="error"' in r.text, bad
+    assert not stage.staged_path.exists()
+
+
+def test_only_an_admin_edits_the_protected_list(viewer):
+    client, csrf, stage = viewer
+    assert client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": "192.0.2.10"}).status_code == 403
+    assert 'name="protected"' not in client.get("/firewall/actions").text
+
+
+# --- the testers list, beside the protected one (staged) --------------------------------------------
+
+def test_the_testers_list_is_staged_one_value_per_line_and_keeps_the_protected_list(env):
+    client, csrf, stage, *_ = env
+    client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": "192.0.2.10"})
+    r = client.post("/firewall/actions/testers", follow_redirects=False,
+                    data={"csrf": csrf, "testers": "192.0.2.50\n\n 198.51.100.0/24 \r\n02:00:00:00:00:BB\n"})
+    assert r.status_code == 303 and r.headers["location"] == "/firewall/actions"
+    a = stage.load()[0].actions
+    assert a.testers == ["192.0.2.50", "198.51.100.0/24", "02:00:00:00:00:bb"] and a.protected == ["192.0.2.10"]
+    client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": "192.0.2.11"})
+    a = stage.load()[0].actions
+    assert a.protected == ["192.0.2.11"] and a.testers == ["192.0.2.50", "198.51.100.0/24", "02:00:00:00:00:bb"]
+    page = client.get("/firewall/actions").text
+    assert 'action="/firewall/actions/testers"' in page and "02:00:00:00:00:bb" in page
+    assert "testers = [" in stage.staged_path.read_text()
+
+
+def test_the_section_goes_only_when_both_lists_are_empty(env):
+    client, csrf, stage, *_ = env
+    client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": "192.0.2.50"})
+    client.post("/firewall/actions/protected", data={"csrf": csrf, "protected": " \n"})
+    assert stage.load()[0].actions.testers == ["192.0.2.50"]
+    client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": ""})
+    assert stage.load()[0].actions is None
+
+
+def test_a_tester_network_wider_than_a_24_is_refused_and_stages_nothing(env):
+    client, csrf, stage, *_ = env
+    for bad in ("198.51.100.0/23", "not-an-address", "192.0.2.50\n192.0.2.50"):
+        r = client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": bad})
+        assert r.status_code == 400 and 'class="error"' in r.text, bad
+    assert "wider than /24" in client.post("/firewall/actions/testers",
+                                           data={"csrf": csrf, "testers": "198.51.100.0/23"}).text
+    assert not stage.staged_path.exists()
+
+
+def test_only_an_admin_edits_the_testers_list(viewer):
+    client, csrf, stage = viewer
+    assert client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": "192.0.2.50"}).status_code == 403
+    assert 'name="testers"' not in client.get("/firewall/actions").text
+
+
+def _running_row(tmp_path, n=1, expired=False):
+    from swirlgate import db
+    import time
+    conn = db.connect(tmp_path / "console")
+    for i in range(n):
+        conn.execute("INSERT INTO actions (kind, target, created_at, expires_at, actor, reason) "
+                     "VALUES ('block_ip', ?, ?, ?, 'admin', '')",
+                     (f"203.0.113.{i + 1}", int(time.time()) - 100, int(time.time()) + (-10 if expired else 600)))
+    conn.close()
+
+
+def test_the_overview_says_how_many_timed_actions_run_and_links_to_the_page(env, tmp_path):
+    client, *_ = env
+    assert "timed action" not in client.get("/").text                 # none: no line at all
+    _running_row(tmp_path, 1)
+    page = client.get("/").text
+    assert '<a href="/firewall/actions">1 timed action running</a>' in page
+    _running_row(tmp_path, 1)
+    # a second row with the same target is fine for the ledger; the page counts rows that are running
+    assert "2 timed actions running" in client.get("/").text
+
+
+def test_an_expired_action_is_not_counted_on_the_overview(env, tmp_path):
+    client, *_ = env
+    _running_row(tmp_path, 2, expired=True)
+    assert "timed action" not in client.get("/").text
+
+
+def test_a_viewer_sees_the_overview_line_too(viewer, tmp_path):
+    client, csrf, stage = viewer
+    _running_row(tmp_path, 1)
+    assert "1 timed action running" in client.get("/").text

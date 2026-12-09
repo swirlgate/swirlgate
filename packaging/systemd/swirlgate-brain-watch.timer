@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlgate: is the brain still sending heartbeats? (every minute; nothing to do with no brain paired)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

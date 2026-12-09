@@ -1,0 +1,46 @@
+# A firewall VM on Proxmox (docs/guides/proxmox.md): copy to rig.toml (git-ignored) and fill in.
+# Run with --scenarios tools/sizing/scenarios-vm.toml. The generator and the sink are VMs on the same
+# host, each on its own isolated bridge; the box routes between them.
+
+[dut]
+name = "vm-4vcpu"                    # the box's name in the run file: say what the VM is
+ssh = "bench@dut.lan"                # over the management NIC; passwordless sudo
+virtual = true                       # makes derive.py leave the run out of the calculator
+wan_port = "seg_b"                   # the storage segment's port (swirlgate port names)
+lan_port = "seg_a"                   # the inference segment's port
+mgmt_port = "seg_c"                  # the management segment's port
+trunk_port = "trunk"                 # the trunk NIC, for the VLAN scenarios
+link_mbit = 100000                   # no line in a VM: a rate is never "limited by the line"
+
+[wan]                                # the storage segment
+address = "10.96.20.1/24"
+sink = "10.96.20.10"
+
+[lan]                                # the inference segment
+address = "10.96.10.1/24"
+generator = "10.96.10.10"
+
+[mgmt]                               # the management segment
+address = "10.96.30.1/24"
+
+[generator]
+ssh = "bench@generator.lan"
+label = "VM, 2 vCPU, virtio-net"
+
+[sink]
+ssh = "bench@sink.lan"
+label = "VM, 2 vCPU, virtio-net"
+
+[host]                               # the hypervisor: sampled per thread during every test
+ssh = "root@pve.lan"
+vmids = { dut = 330, generator = 331, sink = 332 }   # their `qm config` goes into the run file
+own_vmids = [333]                    # more VMs of the rig (idle: stopped or not), not counted as "other"
+
+[vm]                                 # free text, copied into the run file
+layout = "one NIC per segment"
+multiqueue = "off"
+
+[test]
+streams = 4
+seconds = 30
+sqm_mbit = 9000                       # cake allows up to 10000; above the rig's rate, so the qdisc is on the path but not the limit

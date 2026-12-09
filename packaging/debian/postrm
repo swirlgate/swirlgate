@@ -1,0 +1,148 @@
+#!/bin/sh
+set -e
+dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
+# The network config (/etc/swirlgate), its history and the console's accounts are kept on remove and
+# deleted only on purge. What is running in /run stays until reboot: removing the package must not
+# take the network down under you.
+#
+# A purge is the command that takes the router down. It stops what the
+# package started and nothing else: the units named in /var/lib/swirlgate/package-units (postinst writes it
+# from the package's file list; the unit files themselves are gone by now) and the running instances of its
+# templates; triggers (timers, paths, sockets) first. Forwarding goes off only when swirlgate had rendered a
+# ruleset, and only then are its nft tables deleted, so the box never routes without its rules.
+#
+# Networkd turns forwarding on per interface (IPv4Forwarding= in swirlgate's .network files), so the
+# global net.ipv4.ip_forward reads 0 on a running router and writing 0 to it (or to conf.all) changes nothing:
+# the kernel passes a write on to the interfaces only when the value changes. So every interface's own switch is
+# written, IPv4 and IPv6, `default` first, before anything is stopped; then swirlgate's networkd files go and
+# networkd is reloaded without them (nothing turns forwarding on again), the switches are written once more,
+# and only then are the tables deleted.
+forwarding_off() {
+    for f in /proc/sys/net/ipv4/conf/default/forwarding /proc/sys/net/ipv6/conf/default/forwarding \
+             /proc/sys/net/ipv4/conf/*/forwarding /proc/sys/net/ipv6/conf/*/forwarding \
+             /proc/sys/net/ipv4/ip_forward; do
+        [ -f "$f" ] || continue
+        { echo 0 > "$f"; } 2>/dev/null || true
+    done
+}
+# On a box from the installer /var/lib/swirlgate is a btrfs subvolume of its own (mounted by fstab), and
+# /etc/swirlgate may be a mount of the admin's too. `rm -rf` cannot remove a mount point ("Device or resource
+# busy"), which under `set -e` would leave the package half purged with the network already down and the config
+# already deleted. A directory that is a mount point is emptied (dotfiles too) and stays; anything else is removed.
+# Nothing is unmounted, fstab and the subvolume are not touched.
+remove_dir() {
+    for d in "$@"; do
+        if mountpoint -q "$d" 2>/dev/null; then
+            find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+        else
+            rm -rf "$d"
+        fi
+    done
+}
+# What swirlgate renders for networkd (swirlgate/modules/network.py: every file under /run/systemd/network with
+# "-swirlgate-" in its name, and the IPv6 forwarding drop-in); the .link files go further down.
+networkd_files_off() {
+    gone=""
+    for f in /run/systemd/network/*-swirlgate-* /run/systemd/networkd.conf.d/swirlgate.conf; do
+        [ -e "$f" ] || continue
+        rm -f "$f" && gone=1
+    done
+    if [ -n "$gone" ] && [ -d /run/systemd/system ]; then
+        networkctl reload >/dev/null 2>&1 || true
+    fi
+}
+# A bridge swirlgate made (a network with more than one port: its 20-swirlgate-*.netdev, Kind=bridge) outlives
+# `networkctl reload` (networkd never deletes a netdev on a reload) and goes on bridging its ports once `table bridge
+# swirlgate` is gone: an isolated client would stay reachable from its bridge neighbours until a reboot. Its name
+# comes from the same record the purge uses for networkd (swirlgate's own .netdev files); a bridge an admin made is
+# never touched. It is taken down with forwarding (a bridge that is down forwards nothing) and deleted after
+# networkd let go of it, before the tables.
+swirlgate_bridges() {
+    for f in /run/systemd/network/*-swirlgate-*.netdev; do
+        [ -f "$f" ] || continue
+        grep -qx 'Kind=bridge' "$f" || continue
+        sed -n 's/^Name=\([A-Za-z0-9._-]\{1,15\}\)$/\1/p' "$f" | head -n 1
+    done
+}
+bridges_down() {
+    for b in $bridges; do
+        ip link set dev "$b" down >/dev/null 2>&1 || true
+    done
+}
+bridges_delete() {
+    for b in $bridges; do
+        ip link delete dev "$b" type bridge >/dev/null 2>&1 || true
+    done
+}
+if [ "$1" = purge ] && [ -s /var/lib/swirlgate/package-units ]; then
+    # The purge takes the box's own addresses away, so an SSH session through an inside port is cut on the
+    # way; the purge must not die with it (a hangup, a reader gone): it runs to the end, then dpkg finishes or, when
+    # dpkg itself was killed, a second `apt purge swirlgate` does (every step here can run again)
+    trap '' HUP PIPE
+    router=""
+    bridges=""
+    [ -f /run/swirlgate/nftables.nft ] && router=1
+    [ -z "$router" ] || bridges=$(swirlgate_bridges) || bridges=""
+    units=$(grep -E '^swirlgate-[A-Za-z0-9._-]+@?\.(service|socket|timer|path)$' /var/lib/swirlgate/package-units) || units=""
+    triggers=$(printf '%s\n' $units | grep -E '\.(timer|path|socket)$') || triggers=""
+    plain=$(printf '%s\n' $units | grep -E '[^@]\.service$') || plain=""
+    instances=""
+    for t in $(printf '%s\n' $units | grep -E '@\.service$' | sed 's/@\.service$//'); do
+        instances="$instances $(systemctl list-units --all --plain --no-legend "$t@*.service" 2>/dev/null | awk '{print $1}')"
+    done
+    for u in $triggers $plain; do       # their enablement links (systemctl disable needs the unit file)
+        rm -f /etc/systemd/system/*.wants/"$u" /etc/systemd/system/*.requires/"$u"
+    done
+    if [ -d /run/systemd/system ]; then
+        [ -z "$router" ] || forwarding_off
+        [ -z "$router" ] || bridges_down
+        [ -z "$triggers" ] || systemctl stop $triggers >/dev/null 2>&1 || true
+        [ -z "$plain$instances" ] || systemctl stop $plain $instances >/dev/null 2>&1 || true
+        [ -z "$router" ] || networkd_files_off
+        [ -z "$router" ] || bridges_delete
+        [ -z "$router" ] || forwarding_off
+        for t in "inet swirlgate" "bridge swirlgate" "netdev swirlgate" "inet swirlgate_crowdsec"; do
+            nft delete table $t >/dev/null 2>&1 || true
+        done
+        systemctl reset-failed $units $instances >/dev/null 2>&1 || true
+    fi
+    rm -rf /run/swirlgate
+    find /usr/lib/python3/dist-packages/swirlgate -depth -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+    # the directories dpkg could not remove because of them, if nothing else is left in them
+    find /usr/lib/python3/dist-packages/swirlgate -depth -type d -empty -delete 2>/dev/null || true
+fi
+if [ "$1" = purge ]; then
+    # Debian's logrotate file for Suricata, back where its package put it (postinst diverted it)
+    dpkg-divert --package swirlgate --remove --rename --quiet \
+        --divert /etc/logrotate.d/suricata.swirlgate.disabled /etc/logrotate.d/suricata >/dev/null 2>&1 || true
+    remove_dir /var/lib/swirlgate /etc/swirlgate
+    if ls /etc/systemd/network/10-swirlgate-*.link >/dev/null 2>&1; then
+        rm -f /etc/systemd/network/10-swirlgate-*.link
+        update-initramfs -u >/dev/null 2>&1 || true
+    fi
+    rm -f /etc/ssh/sshd_config.d/10-swirlgate.conf
+    getent passwd swirlgate >/dev/null && deluser --system swirlgate >/dev/null 2>&1 || true
+    systemctl unmask dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service >/dev/null 2>&1 || true
+    systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
+    # same for pmacct: swirlgate masked Debian's units, an admin who installed pmacct for other reasons
+    # gets them back.
+    systemctl unmask pmacctd.service nfacctd.service sfacctd.service uacctd.service >/dev/null 2>&1 || true
+    # swirlgate's condition drop-in for the uploader goes away with the package: un-want it too.
+    systemctl disable systemd-journal-upload.service >/dev/null 2>&1 || true
+    # and the netflow unit postinst enabled: the unit file is gone by now, so clear the symlink too
+    # rather than leave systemd wanting a unit that no longer exists.
+    systemctl disable swirlgate-netflow.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-netflow.service
+    # same for the reflector. Debian's own avahi units were never masked by the package — the mdns
+    # module masks them at runtime only — but unmask them anyway so an avahi kept for other reasons
+    # runs its own units again without waiting for a reboot.
+    systemctl unmask --runtime avahi-daemon.service avahi-daemon.socket >/dev/null 2>&1 || true
+    systemctl disable swirlgate-mdns.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-mdns.service
+    # The brain's update proxy. Debian's squid.service stays masked: squid was installed for this proxy
+    # alone, and unmasked it would come up at the next boot with /etc/squid's own config on every address.
+    systemctl disable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-brain-proxy.service
+fi
+systemctl daemon-reload >/dev/null 2>&1 || true
+exit 0

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{# Stays English: the zone list and keymap codes, and the refused save's sentence from config.validate, which is
+   built around a config path. #}
+{% block title %}{% trans %}General · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}General{% endtrans %}</h1>
+<p class="muted">{% trans %}Three settings about this machine itself: the name it answers to, the clock its time rules and logs run on, and the keyboard at its own screen. Each one is optional — leave it as installed and swirlgate changes nothing on the box.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Setting{% endtrans %}</th><th>{% trans %}In the config{% endtrans %}</th><th>{% trans %}What it does{% endtrans %}</th></tr></thead>
+  <tbody>
+  <tr><td>{% trans %}Host name{% endtrans %}</td>
+    <td>{% if system.hostname %}<code>{{ system.hostname }}</code>{% else %}<span class="muted">{% trans %}not set — the box keeps its own{% endtrans %}</span>{% endif %}</td>
+    <td>{% trans %}The name on the network and in the console header. Set, it becomes the OS host name.{% endtrans %}</td></tr>
+  <tr><td>{% trans %}Time zone{% endtrans %}</td>
+    <td>{% if system.timezone %}<code>{{ system.timezone }}</code>{% else %}<span class="muted">{% trans %}not set — the box keeps its own{% endtrans %}</span>{% endif %}</td>
+    <td>{% trans %}Every time rule (<em>after 22:00</em>) and every log line runs on this clock. The firewall rules are loaded again after it changes.{% endtrans %}</td></tr>
+  <tr><td>{% trans %}Keyboard{% endtrans %}</td>
+    <td>{% if system.keymap %}<code>{{ system.keymap }}</code>{% else %}<span class="muted">{% trans %}not set — the box keeps its own{% endtrans %}</span>{% endif %}</td>
+    <td>{% trans %}The layout at the box's own screen and its login prompt.{% endtrans %}</td></tr>
+  </tbody>
+</table></div>
+
+{% if me.is_admin %}
+<form method="post" action="/general" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Host name{% endtrans %}
+    <input name="hostname" value="{{ system.hostname or '' }}" maxlength="63"
+           placeholder="{% trans %}leave the box's own name{% endtrans %}"></label>
+  <p class="help">{% trans %}Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has; setting one never takes a name away again.{% endtrans %}</p>
+  <label>{% trans %}Time zone{% endtrans %}
+    <select name="timezone">
+      <option value="">{% trans %}leave as installed{% endtrans %}</option>
+      {% for z in zones %}<option value="{{ z }}"{% if z == system.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}
+    </select></label>
+  <p class="help">{% trans %}The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule "after 22:00" and every log line follow this clock.{% endtrans %}</p>
+  <label>{% trans %}Keyboard{% endtrans %}
+    <select name="keymap">
+      <option value="">{% trans %}leave as installed{% endtrans %}</option>
+      {% for k in keymaps %}<option value="{{ k }}"{% if k == system.keymap %} selected{% endif %}>{{ k }}</option>{% endfor %}
+    </select></label>
+  <p class="help">{% trans %}Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% if me.is_admin %}
+{# The wizard lives at /welcome; this is how it is reached after the first login. Its POST unsets the welcome_done
+   flag (pages_welcome), which brings back the status-page hint too. #}
+<form method="post" action="/welcome/again" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Run the setup wizard again{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}The first-login wizard: this box's name, clock and keyboard, an SSH key, the internet link and the first LAN. It stages its answers — nothing moves until you apply them.{% endtrans %}</p>
+
+{# The two power buttons only POST to /updates/reboot and /updates/poweroff, which show their confirmation on the
+   Updates page; this page never carries the confirmation itself. #}
+<h2>{% trans %}Power{% endtrans %}</h2>
+<div class="actions">
+<form method="post" action="/updates/reboot" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Reboot…{% endtrans %}</button>
+</form>
+<form method="post" action="/updates/poweroff" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Shut down…{% endtrans %}</button>
+</form>
+</div>
+<p class="help">{% trans %}Both ask on the Updates page before anything happens. A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% endblock %}

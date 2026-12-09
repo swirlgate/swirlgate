@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{# Stays English: country codes and DB-IP / CC BY 4.0. The summary line is two sentences; the direction chooses
+   which one, and its figures come in as placeholders. #}
+{% block title %}{% trans %}Block countries · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Block countries{% endtrans %}</h1>
+<h2>{% trans %}Blocked countries{% endtrans %}</h2>
+{% if geoip %}
+{% if geoip.direction == "both" %}<p>{% trans countries=geoip.countries | join(", ") %}Traffic from and to these countries is dropped at the box: <strong>{{ countries }}</strong>{% endtrans %} — {% if geoip.st.entries is not none %}{% trans count=geoip.st.entries, updated=geoip.st.ok | ts %}{{ count }} ranges, updated {{ updated }}{% endtrans %}{% else %}{% trans %}the database has never downloaded{% endtrans %}{% endif %}{% if geoip.st.error %}{% trans err=geoip.st.error %}, last error: <span class="error">{{ err }}</span>{% endtrans %}{% endif %}.</p>
+{% else %}<p>{% trans countries=geoip.countries | join(", ") %}Traffic from these countries is dropped at the box: <strong>{{ countries }}</strong>{% endtrans %} — {% if geoip.st.entries is not none %}{% trans count=geoip.st.entries, updated=geoip.st.ok | ts %}{{ count }} ranges, updated {{ updated }}{% endtrans %}{% else %}{% trans %}the database has never downloaded{% endtrans %}{% endif %}{% if geoip.st.error %}{% trans err=geoip.st.error %}, last error: <span class="error">{{ err }}</span>{% endtrans %}{% endif %}.</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Country{% endtrans %}</th><th>{% trans %}Direction{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for c in geoip.countries %}
+  <tr>
+    <td><code>{{ c }}</code></td>
+    <td>{% if geoip.direction == "both" %}{% trans %}both — also traffic to them{% endtrans %}{% else %}{% trans %}in — traffic from them{% endtrans %}{% endif %}</td>
+    {% if me.is_admin %}
+    <td><form method="post" action="/firewall/countries/remove" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="code" value="{{ c }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button></form></td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted">{% trans %}No countries are blocked.{% endtrans %}</p>
+{% endif %}
+{% if not status_known %}<p class="error">{% trans %}The root helper did not answer: the status above may be out of date.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans %}IP geolocation by <a href="https://db-ip.com">DB-IP</a> (db-ip.com), DB-IP Lite under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; swirlgate downloads it, it is not shipped with the package. See <a href="/docs/guides/geoip/">Block countries</a> in the documentation.{% endtrans %}</p>
+
+{% if me.is_admin %}
+<details{% if geo_error %} open{% endif %}>
+<summary>{% if geoip %}{% trans %}Change the blocked countries{% endtrans %}{% else %}{% trans %}Block countries{% endtrans %}{% endif %}</summary>
+{% if geo_error %}<p class="error">{{ geo_error }}</p>{% endif %}
+<form method="post" action="/firewall/countries" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Country codes{% endtrans %} <input name="countries" value="{{ geoip.countries | join(' ') if geoip else '' }}"
+    placeholder="RU CN" autocomplete="off" required></label>
+  <p class="help">{% trans %}Two-letter ISO 3166-1 codes, separated by spaces or commas.{% endtrans %}</p>
+  <label>{% trans %}Direction{% endtrans %} <select name="direction">
+    <option value="in"{% if not geoip or geoip.direction == "in" %} selected{% endif %}>{% trans %}in — traffic from them{% endtrans %}</option>
+    <option value="both"{% if geoip and geoip.direction == "both" %} selected{% endif %}>{% trans %}both — also traffic to them{% endtrans %}</option>
+  </select></label>
+  <label>{% trans %}Download every{% endtrans %} <select name="every">
+    {% for e in ("1d", "2d", "3d", "7d") %}<option{% if (geoip.every if geoip else "7d") == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+  </select></label>
+  <p class="help">{% trans %}The DB-IP Lite file is published monthly; a week is plenty.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% if geoip %}
+<form method="post" action="/firewall/countries/off"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small danger">{% trans %}Turn off country blocking{% endtrans %}</button></form>
+{% endif %}
+</details>
+{% endif %}
+{% endblock %}

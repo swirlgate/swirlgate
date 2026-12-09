@@ -1,0 +1,7 @@
+[Unit]
+Description=swirlagent: watch the agent's request for the model's address
+ConditionPathExists=/etc/swirlagent/pairing.json
+
+[Path]
+PathChanged=/var/lib/swirlagent/allow-request
+Unit=swirlagent-allow.service

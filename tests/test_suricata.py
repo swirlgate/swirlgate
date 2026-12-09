@@ -1,0 +1,574 @@
+import subprocess
+from pathlib import Path
+
+from swirlgate import apply, config
+from swirlgate.modules import suricata
+from tests.conftest import EXAMPLE
+from tests.golden_util import assert_same, golden
+
+REPO = Path(__file__).resolve().parent.parent
+
+ON = '\n[suricata]\nenabled = true\nnetworks = ["iot", "home", "srv"]\n'
+
+
+def load(extra: str):
+    cfg, errors = config.loads(EXAMPLE.read_text() + extra)
+    return cfg, errors + suricata.MODULE.validate(cfg)
+
+
+def test_golden():
+    cfg, errors = load(ON)
+    assert errors == []
+    assert_same(suricata.MODULE.render(cfg), golden("suricata", "/run/swirlgate/suricata"))
+
+
+def test_home_net_is_the_internal_networks_and_not_in_the_include():
+    out = suricata.MODULE.render(load(ON)[0])
+    assert "HOME_NET=[192.168.30.0/24,192.168.40.0/24,192.168.50.0/24]\n" in out[suricata.ENV]   # not the wan /30
+    assert "vars:" not in out[suricata.PATH]       # an include that sets vars wipes Debian's other vars
+
+
+def test_bridge_is_captured_on_its_bridge_device():
+    text = suricata.MODULE.render(load(ON)[0])[suricata.PATH]
+    assert "  - interface: br-srv\n    cluster-id: 97\n" in text
+
+
+def test_absent_or_disabled_renders_nothing():
+    assert suricata.MODULE.render(load("")[0]) == {}
+    assert suricata.MODULE.render(load('\n[suricata]\nenabled = false\nnetworks = ["iot"]\n')[0]) == {}
+
+
+# --- what each mode renders, and the unit's $CAPTURE ------------------------------------------------
+
+IPS = '\n[suricata]\nenabled = true\nnetworks = ["iot", "home"]\nmode = "ips"\n'
+
+
+def test_ids_render_is_unchanged_and_carries_af_packet_and_capture(monkeypatch):
+    """The ids render matches the golden tree byte for byte."""
+    monkeypatch.setattr(suricata, "cpu_count", lambda: 4)
+    out = suricata.MODULE.render(load(ON)[0])
+    assert_same(out, golden("suricata", "/run/swirlgate/suricata"))
+    assert "af-packet:" in out[suricata.PATH] and "nfq:" not in out[suricata.PATH]
+    assert out[suricata.ENV].endswith("CAPTURE=--af-packet\n")
+
+
+def test_ips_renders_nfq_instead_of_af_packet(monkeypatch):
+    monkeypatch.setattr(suricata, "cpu_count", lambda: 4)
+    out = suricata.MODULE.render(load(IPS)[0])
+    yaml = out[suricata.PATH]
+    assert "af-packet:" not in yaml
+    assert yaml.splitlines()[4:7] == ["nfq:", "  mode: accept", "  fail-open: yes"]
+    # the rules and the eve-log are the same list ids mode writes: an --include replaces the key whole
+    assert "  - /etc/swirlgate/suricata.local.rules" in yaml
+    assert "types:" in yaml and "HOME_NET=[192.168.30.0/24" in out[suricata.ENV]
+
+
+def test_a_mode_change_changes_both_files_so_the_unit_restarts(monkeypatch):
+    monkeypatch.setattr(suricata, "cpu_count", lambda: 2)
+    ids, ips = (suricata.MODULE.render(load(ON + "mode = \"%s\"\n" % m)[0]) for m in ("ids", "ips"))
+    assert ids[suricata.PATH] != ips[suricata.PATH] and ids[suricata.ENV] != ips[suricata.ENV]
+    assert suricata.MODULE.reload({suricata.ENV}) == [["systemctl", "restart", "swirlgate-suricata.service"]]
+
+
+def test_queues_are_one_per_core_capped_at_four(monkeypatch):
+    for cores, want in ((1, "-q 0"), (2, "-q 0 -q 1"), (8, "-q 0 -q 1 -q 2 -q 3")):
+        monkeypatch.setattr(suricata, "cpu_count", lambda c=cores: c)
+        assert suricata.MODULE.render(load(IPS)[0])[suricata.ENV].endswith(f"CAPTURE={want}\n")
+        assert suricata.queue_count() == want.count("-q")
+
+
+def test_the_unit_uses_the_env_file_split_on_spaces():
+    """systemd splits an unquoted $VAR on spaces: `$CAPTURE` is the capture arguments, `${CAPTURE}`
+    would be one argument holding a space, which suricata would refuse."""
+    text = (REPO / "packaging" / "systemd" / "swirlgate-suricata.service").read_text()
+    execstart = [l for l in text.splitlines() if l.startswith("ExecStart=")][0]
+    assert execstart.endswith("$CAPTURE") and "${CAPTURE}" not in execstart
+    assert "--af-packet" not in execstart                  # it comes from the env file
+    assert "EnvironmentFile=/run/swirlgate/suricata.env" in text
+
+
+def test_validation():
+    def errs(extra):
+        return [str(e) for e in load(extra)[1]]
+    assert "suricata.networks: no network named 'mars'" in errs('\n[suricata]\nenabled = true\nnetworks = ["mars"]\n')
+    assert "suricata.networks: pick at least one network to watch" in errs('\n[suricata]\nenabled = true\nnetworks = []\n')
+    assert "suricata.colour: unknown key" in errs('\n[suricata]\ncolour = "red"\n')
+    assert "suricata.enabled: true or false" in errs('\n[suricata]\nenabled = "yes"\nnetworks = ["iot"]\n')
+    assert "suricata.networks: a network is listed twice" in errs('\n[suricata]\nenabled = true\nnetworks = ["iot", "iot"]\n')
+
+
+# --- the mode key ----------------------------------------------------------------------------------
+
+def test_mode_ids_is_the_default_and_ips_is_accepted():
+    for extra in ('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n',
+                  '\n[suricata]\nenabled = true\nnetworks = ["iot"]\nmode = "ids"\n',
+                  '\n[suricata]\nenabled = true\nnetworks = ["iot"]\nmode = "ips"\n'):
+        cfg, errors = load(extra)
+        assert errors == [], errors
+        assert suricata.mode(cfg) == ("ips" if "ips" in extra else "ids")
+        assert suricata.ips_on(cfg) == ("ips" in extra)
+
+
+def test_an_unknown_mode_is_refused():
+    errors = [str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nmode = "inline"\n')[1]]
+    assert "suricata.mode: one of ids, ips" in errors
+
+
+def test_ips_still_needs_a_network_and_off_still_needs_nothing():
+    assert "suricata.networks: pick at least one network to watch" in [
+        str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = []\nmode = "ips"\n')[1]]
+    cfg, errors = load('\n[suricata]\nenabled = false\nmode = "ips"\n')
+    assert errors == [] and not suricata.ips_on(cfg)      # an off section never queues
+
+
+def test_ips_on_is_false_without_a_section():
+    cfg, errors = load("")
+    assert errors == [] and suricata.mode(cfg) == "ids" and not suricata.ips_on(cfg)
+
+
+# --- the tuning lists (drop / disable / enable) ---------------------------------------------------
+
+def test_the_three_lists_are_accepted_in_both_modes():
+    """The lists are inert in ids mode (nothing drops there), but they are valid anyway: an owner
+    tunes the ruleset once and flips the mode later."""
+    for mode in ("ids", "ips"):
+        cfg, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nmode = "%s"\n'
+                           'drop = [2024279]\ndisable = ["group:emerging-scan.rules", "re:ET POLICY"]\n'
+                           'enable = [2024279]\n' % mode)
+        assert errors == [], errors
+    cfg, _ = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n')
+    assert suricata.matchers(cfg, "drop") == [] and suricata.matchers(cfg, "enable") == []
+
+
+def test_every_matcher_shape_is_accepted():
+    for m in ('2010935',                    # an int SID
+              '"2010935"',                  # or the same digits as a string
+              '"group:emerging-scan.rules"',
+              '"group:local"',
+              '"re:ET.*POLICY"',
+              '"re:^SID 2024279$"'):
+        cfg, errors = load(f'\n[suricata]\nenabled = true\nnetworks = ["iot"]\ndrop = [{m}]\n')
+        assert errors == [], f"{m}: {errors}"
+
+
+def test_a_bad_matcher_is_refused():
+    def errs(key, value):
+        return " | ".join(str(e) for e in load(f'\n[suricata]\nenabled = true\nnetworks = ["iot"]\n{key} = {value}\n')[1])
+    assert "suricata.drop: 0: a rule SID must be a positive number" in errs("drop", "[0]")
+    assert "suricata.drop: -5: a rule SID must be a positive number" in errs("drop", "[-5]")
+    assert "suricata.drop: True: a rule SID" in errs("drop", "[true]")
+    assert "suricata.drop: 'sid:2010935': a rule SID" in errs("drop", '["sid:2010935"]')
+    assert "group: takes a rule file name" in errs("disable", '["group:emerging scan"]')
+    assert "group: takes a rule file name" in errs("disable", '["group:"]')
+    assert "re: takes a regex Python can compile" in errs("enable", '["re:([a-z"]')
+    assert "suricata.drop: a list of rule SIDs" in errs("drop", '"2010935"')
+
+
+def test_a_matcher_in_both_drop_and_disable_is_refused():
+    errors = " | ".join(str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                                             'drop = [2024279, "re:SCAN"]\ndisable = ["2024279", "re:SCAN"]\n')[1])
+    assert "suricata.disable: 2024279 is in both drop and disable" in errors
+    assert "suricata.disable: re:SCAN is in both drop and disable" in errors
+    # enable beside either is the owner's call, not a contradiction (suricata-update reads enable first)
+    _, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                     'drop = [2024279]\nenable = [2024279, "group:local"]\ndisable = ["group:local"]\n')
+    assert errors == []
+
+
+def test_an_unknown_key_is_still_refused():
+    assert "suricata.thresh: unknown key" in [
+        str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nthresh = [1]\n')[1]]
+
+
+# --- the three files suricata-update reads, and the reload that makes them bite -------------------
+
+TUNE = ('\n[suricata]\nenabled = true\nnetworks = ["iot", "home", "srv"]\n'
+        'drop = [2024279, "group:emerging-scan.rules", "re:ET SCAN"]\n'
+        'disable = [2024554, "re:ET INFO"]\nenable = [2024279]\n')
+
+
+def test_tuning_golden():
+    """A config with all three lists, byte for byte, next to the ids render it does not change."""
+    cfg, errors = load(TUNE)
+    assert errors == []
+    assert_same(suricata.MODULE.render(cfg), golden("suricata_tuning", "/"))
+
+
+def test_the_lists_are_written_whenever_the_section_names_them():
+    """The files belong to the [suricata] section, not to ips mode: an ids box gets them too (they
+    only bite once the mode is ips, but the ruleset is built the same way either way)."""
+    for extra in ('\n[suricata]\nenabled = true\nnetworks = ["iot"]\ndrop = [1]\n',
+                  '\n[suricata]\nenabled = true\nnetworks = ["iot"]\nmode = "ips"\ndrop = [1]\n'):
+        out = suricata.MODULE.render(load(extra)[0])
+        assert out[suricata.CONF["drop"]] == (
+            "# Generated by swirlgate from /etc/swirlgate/swirlgate.toml. Do not edit: changes are lost on the next apply.\n"
+            "# Rules suricata-update rewrites to `drop` in the ruleset it builds (they bite in ips mode).\n1\n")
+
+
+def test_a_list_that_becomes_empty_leaves_a_header_only_file():
+    """An empty list is not "say nothing": the file is rendered with just its header, so a drop the
+    owner removed cannot keep cutting traffic from an old line on disk."""
+    out = suricata.MODULE.render(load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\ndrop = []\ndisable = []\n')[0])
+    for key in ("drop", "disable"):
+        text = out[suricata.CONF[key]]
+        assert [l for l in text.splitlines() if not l.startswith("#")] == []
+    assert suricata.CONF["enable"] not in out      # a key the config never names: not our file
+
+
+def test_a_section_with_no_lists_renders_no_conf_file():
+    out = suricata.MODULE.render(load(ON)[0])
+    assert set(out) == {suricata.PATH, suricata.ENV}
+
+
+def test_a_changed_list_updates_the_ruleset_then_reloads_the_engine():
+    """swirlgate starts the update unit (a oneshot `systemctl start` waits for it), and
+    the unit itself does the reload: one rule load, and it still works when the engine
+    is stopped. swirlgate adds no second reload of its own."""
+    conf = suricata.CONF["drop"]
+    assert suricata.MODULE.reload({conf}) == [["systemctl", "start", "swirlgate-suricata-update.service"]]
+    # a mode change restarts the unit (both /run files changed); the update still comes first, so
+    # the restarted engine reads the new ruleset on its way up.
+    both = suricata.MODULE.reload({conf, suricata.PATH})
+    assert both == [["systemctl", "start", "swirlgate-suricata-update.service"],
+                    ["systemctl", "restart", "swirlgate-suricata.service"]]
+    # the reload is in the update unit's ExecStart, which runs it only when the ruleset changed
+    # (tests/test_rule_update_reloads_only_on_change.py)
+    text = (REPO / "packaging" / "systemd" / "swirlgate-suricata-update.service").read_text()
+    assert "|| /bin/systemctl reload swirlgate-suricata.service || true'" in text
+
+
+def test_the_three_conf_files_are_managed_outside_run(tmp_path):
+    """They live under /etc, so apply must know them to sweep them — but only its own: a hand-written
+    /etc/suricata/drop.conf (suricata-update's default name) is the owner's and never deleted."""
+    from swirlgate import apply
+    paths = apply.Paths(tmp_path)
+    files = suricata.MODULE.render(load(TUNE)[0])
+    confs = {suricata.CONF[k]: files[suricata.CONF[k]] for k in suricata.TUNING}
+    changed, _ = apply.install(files, paths)
+    assert changed == set(files)
+    for key in suricata.TUNING:                       # empty lists: the files go away again
+        files.pop(suricata.CONF[key])
+    _, removed = apply.install(files, paths)
+    assert removed == set(confs)
+    for path in confs:
+        assert not (tmp_path / str(path)).exists()
+
+
+def test_a_hand_written_conf_file_is_left_alone(tmp_path):
+    from pathlib import Path
+    from swirlgate import apply
+    paths = apply.Paths(tmp_path)
+    own = tmp_path / "etc/suricata/drop.conf"
+    own.parent.mkdir(parents=True)
+    own.write_text("2010935\n")                      # the owner's, no swirlgate header
+    _, removed = apply.install({Path("/run/swirlgate/other"): "x"}, paths)
+    assert removed == set() and own.is_file()
+
+
+def test_reload_and_removal():
+    assert suricata.MODULE.reload({suricata.PATH}) == [["systemctl", "restart", "swirlgate-suricata.service"]]
+    assert suricata.MODULE.reload({suricata.ENV}) == [["systemctl", "restart", "swirlgate-suricata.service"]]
+    assert ["systemctl", "stop", "swirlgate-suricata.service"] in apply.reload_commands({}, set(), {suricata.PATH}, modules=[])
+
+
+def test_apply_refuses_when_suricata_is_missing():
+    import pytest
+
+    def run(argv):
+        if argv[0] == "suricata":
+            raise FileNotFoundError("suricata")
+        import subprocess
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    with pytest.raises(apply.ApplyError, match="install the add-on first"):
+        apply.check({suricata.PATH: "x"}, run)
+
+
+# --- the sources list (names, the et/pro pair, which ones need a code) ---------------------------
+
+def test_the_sources_key_is_accepted_and_read():
+    cfg, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                       'sources = ["et/open", "oisf/trafficid", "scwx/ti", "tgreen/hunting"]\n')
+    assert errors == [], errors
+    assert suricata.sources(cfg) == ["et/open", "oisf/trafficid", "scwx/ti", "tgreen/hunting"]
+    cfg, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n')
+    assert errors == [] and suricata.sources(cfg) == []      # absent: the tool's default, ET Open alone
+
+
+def test_a_source_name_that_is_not_the_tools_own_shape_is_refused():
+    def errs(value):
+        return " | ".join(str(e) for e in load(f'\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = {value}\n')[1])
+    for bad in ('"ET/Open"', '"et"', '"open"', '"et/open "', '"et/open extra"', '"et/open/x"', '""',
+                '"et/open."', '"1"', 'true'):
+        assert "suricata.sources:" in errs(f"[{bad}]"), bad
+    assert "suricata.sources: a source name as suricata-update list-sources prints it" in errs('"et/open"')
+    assert "suricata.sources: 'Et/Open'" in errs('["Et/Open"]')
+
+
+def test_et_pro_next_to_et_open_is_refused_and_alone_is_not():
+    errors = [str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                                   'sources = ["et/open", "oisf/trafficid", "et/pro"]\n')[1]]
+    assert "suricata.sources: et/pro replaces et/open" in errors
+    for one in ("et/pro", "et/open"):
+        _, errors = load(f'\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = ["{one}"]\n')
+        assert errors == [], (one, errors)
+
+
+def test_a_source_listed_twice_is_refused():
+    errors = [str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                                   'sources = ["et/open", "et/open"]\n')[1]]
+    assert "suricata.sources: a source is listed twice" in errors
+
+
+def test_which_sources_need_a_secret_code():
+    for paid in ("et/pro", "scwx/ti", "scwx/open"):
+        assert suricata.needs_secret(paid), paid
+    for free in ("et/open", "oisf/trafficid", "sslbl/emerging-cc", "tgreen/hunting", "stamus/lateral"):
+        assert not suricata.needs_secret(free), free
+
+
+def test_a_sources_list_does_not_need_the_section_to_be_on():
+    """Validation is validation: an off section with a bad name is still a bad name."""
+    errors = [str(e) for e in load('\n[suricata]\nenabled = false\nsources = ["ET/Open"]\n')[1]]
+    assert "suricata.sources:" in " | ".join(errors)
+
+
+# --- the rendered list, and the reload that makes it real ---------------------------------------
+
+SRC = '\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = ["et/open", "oisf/trafficid"]\n'
+
+
+def test_the_wanted_sources_are_rendered_one_per_line(tmp_path, monkeypatch):
+    monkeypatch.setattr(suricata, "SECRETS_ROOT", tmp_path)
+    cfg, errors = load(SRC)
+    assert errors == []
+    out = suricata.MODULE.render(cfg)
+    assert out[suricata.SOURCES_LIST] == "et/open\noisf/trafficid\n"
+
+
+def test_a_config_that_never_names_sources_renders_no_list():
+    """The enabled set stays the owner's (or the tool's default) until the config claims it."""
+    cfg, _ = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n')
+    assert suricata.SOURCES_LIST not in suricata.MODULE.render(cfg)
+
+
+def test_an_empty_sources_list_renders_an_empty_file(tmp_path, monkeypatch):
+    """`sources = []` is a decision, not an absence: the enabled set becomes empty, so the file is
+    written with nothing in it and the helper disables whatever was enabled."""
+    monkeypatch.setattr(suricata, "SECRETS_ROOT", tmp_path)
+    cfg, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = []\n')
+    assert errors == []
+    out = suricata.MODULE.render(cfg)
+    assert out[suricata.SOURCES_LIST] == ""
+
+
+def test_a_paid_source_without_a_secret_is_left_out_of_the_list(tmp_path, monkeypatch):
+    """The code is the owner's to store; without it suricata-update could not fetch et/pro at all, so
+    the source is skipped and doctor says why instead of the apply failing."""
+    monkeypatch.setattr(suricata, "SECRETS_ROOT", tmp_path)
+    cfg, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                       'sources = ["et/pro", "oisf/trafficid", "scwx/ti"]\n')
+    assert errors == []
+    assert suricata.missing_secrets(cfg) == ["et/pro", "scwx/ti"]
+    assert suricata.wanted_sources(cfg) == ["oisf/trafficid"]
+    assert suricata.MODULE.render(cfg)[suricata.SOURCES_LIST] == "oisf/trafficid\n"
+
+
+def test_a_paid_source_with_a_stored_code_is_in_the_list(tmp_path, monkeypatch):
+    monkeypatch.setattr(suricata, "SECRETS_ROOT", tmp_path)
+    d = tmp_path / "etc/swirlgate/sources/suricata"
+    d.mkdir(parents=True)
+    (d / "et_pro.secret").write_text("a-code\n")
+    cfg, _ = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = ["et/pro", "scwx/ti"]\n')
+    assert suricata.missing_secrets(cfg) == ["scwx/ti"]
+    assert suricata.MODULE.render(cfg)[suricata.SOURCES_LIST] == "et/pro\n"
+
+
+def test_the_list_is_written_even_when_the_paid_source_is_skipped(tmp_path, monkeypatch):
+    """A section that names sources still owns the enabled set, even if every one of them needs a code
+    the owner has not stored: the file is there and empty, so the helper clears the set."""
+    monkeypatch.setattr(suricata, "SECRETS_ROOT", tmp_path)
+    cfg, _ = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\nsources = ["et/pro"]\n')
+    assert suricata.MODULE.render(cfg)[suricata.SOURCES_LIST] == ""
+
+
+def test_a_changed_source_list_runs_the_helper_once_not_the_update_unit_twice():
+    """The helper enables/disables and then starts the update unit itself. A second `systemctl start`
+    in the same reload would build the ruleset twice."""
+    assert suricata.MODULE.reload({suricata.SOURCES_LIST}) == [[suricata.HELPER]]
+    # a tuning list changed as well: still one path to a rebuilt ruleset
+    changed = {suricata.SOURCES_LIST, suricata.CONF["drop"]}
+    assert suricata.MODULE.reload(changed) == [[suricata.HELPER]]
+    # only a tuning list changed: the update unit on its own
+    assert suricata.MODULE.reload({suricata.CONF["disable"]}) == [["systemctl", "start", suricata.UPDATE_UNIT]]
+
+
+def test_a_removed_list_file_rebuilds_the_rules_once():
+    """The config stopped naming sources: the sweep leaves here, and the helper alone is right — it
+    finds no list, clears the enabled set and starts one rules rebuild."""
+    assert suricata.MODULE.reload({suricata.SOURCES_LIST}) == [[suricata.HELPER]]
+    cmds = apply.reload_commands({}, set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
+    assert cmds.count([suricata.HELPER]) == 1
+    assert ["systemctl", "start", suricata.UPDATE_UNIT] not in cmds
+
+
+def test_a_removed_list_file_does_not_stop_the_engine():
+    """Only the suricata.yaml going with it stops the engine (the section switched off)."""
+    cmds = apply.reload_commands({}, set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
+    assert ["systemctl", "stop", "swirlgate-suricata.service"] not in cmds
+
+
+def test_the_helper_script_is_installed_where_the_reload_calls_it():
+    """build-deb installs it, and the module's path is the one in the package."""
+    from pathlib import Path as P
+    text = (P(__file__).resolve().parents[1] / "packaging" / "build-deb.sh").read_text()
+    assert f'install -m 755 packaging/lib/suricata-sources "$ROOT{suricata.HELPER}"' in text
+
+
+def test_the_helper_script_is_posix_sh():
+    """The package runs it with /bin/sh."""
+    from pathlib import Path as P
+    src = P(__file__).resolve().parents[1] / "packaging" / "lib" / "suricata-sources"
+    r = subprocess.run(["sh", "-n", str(src)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert src.read_text().splitlines()[0] == "#!/bin/sh"
+
+
+def test_the_suricata_unit_restart_still_follows_the_config_files():
+    """A sources change does not restart the engine (the rules move, the capture does not), a mode
+    change still does."""
+    assert suricata.MODULE.reload({suricata.SOURCES_LIST, suricata.PATH}) == \
+        [[suricata.HELPER], ["systemctl", "restart", suricata.UNIT]]
+
+
+# --- the helper script itself, against a fake suricata-update -----------------------------------
+
+SCRIPT = Path(__file__).resolve().parents[1] / "packaging" / "lib" / "suricata-sources"
+
+# The fake keeps the enabled set in one file and every enable-source argv in another, so the tests
+# see both what ended up enabled and how it was asked for (the code included, for the test to check
+# the script did not invent it).
+FAKE = """#!/bin/sh
+printf '%s %s\\n' suricata-update "$*" >> "$FAKE_ARGV"
+case "$1" in
+  list-enabled-sources) [ -f "$FAKE_STATE" ] && cat "$FAKE_STATE" ;;
+  enable-source)  printf '%s\\n' "$2" >> "$FAKE_STATE"; \\
+                  [ -t 0 ] || { read -r code; printf '%s\\n' "$code" >> "$FAKE_STDIN"; } ;;
+  disable-source) grep -vxF "$2" "$FAKE_STATE" > "$FAKE_STATE.new" 2>/dev/null; \\
+                    mv "$FAKE_STATE.new" "$FAKE_STATE" ;;
+esac
+exit 0
+"""
+
+
+def run_helper(tmp_path, wanted, enabled_now, secrets=None):
+    """Run the script with the list, the secrets dir and a fake suricata-update/systemctl under tmp_path."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    for name in ("suricata-update", "systemctl"):
+        fake = bindir / name
+        fake.write_text(FAKE if name == "suricata-update" else
+                        '#!/bin/sh\nprintf "%s %s\\n" systemctl "$*" >> "$FAKE_ARGV"\nexit 0\n')
+        fake.chmod(0o755)
+    lst = tmp_path / "list"
+    if wanted is not None:
+        lst.write_text("\n".join(wanted) + ("\n" if wanted else ""))
+    state = tmp_path / "enabled"
+    state.write_text("\n".join(enabled_now) + ("\n" if enabled_now else ""))
+    argvlog = tmp_path / "argv"
+    argvlog.write_text("")
+    secrets_dir = tmp_path / "secrets"
+    if secrets:
+        secrets_dir.mkdir(parents=True, exist_ok=True)
+        for name, code in secrets.items():
+            (secrets_dir / (name.replace("/", "_") + ".secret")).write_text(code + "\n")
+    stdin_log = tmp_path / "stdin"
+    stdin_log.write_text("")
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "FAKE_ARGV": str(argvlog), "FAKE_STATE": str(state),
+           "FAKE_STDIN": str(stdin_log), "SWIRLGATE_UPDATE_SOURCES_DIR": str(tmp_path / "sources"),
+           "SWIRLGATE_SOURCES_LIST": str(lst), "SWIRLGATE_SECRETS_DIR": str(secrets_dir),
+           "SWIRLGATE_SURICATA_UPDATE_UNIT": "swirlgate-suricata-update.service"}
+    r = subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
+    calls = [c.split() for c in argvlog.read_text().splitlines()]
+    now = state.read_text().split()
+    run_helper.stdin = stdin_log.read_text().split()
+    return r, calls, now
+
+
+def test_the_helper_enables_what_the_list_wants_and_starts_the_update(tmp_path):
+    r, calls, now = run_helper(tmp_path, ["et/open", "oisf/trafficid"], [])
+    assert r.returncode == 0, r.stderr
+    assert sorted(now) == ["et/open", "oisf/trafficid"]
+    assert ["suricata-update", "enable-source", "et/open"] in calls
+    assert ["suricata-update", "enable-source", "oisf/trafficid"] in calls
+    assert calls[-1] == ["systemctl", "start", "swirlgate-suricata-update.service"]
+
+
+def test_the_helper_disables_what_the_list_no_longer_wants(tmp_path):
+    """The whole point of the helper: the enabled set ends equal to the config, not merely bigger."""
+    r, calls, now = run_helper(tmp_path, ["et/open"], ["et/open", "oisf/trafficid"])
+    assert r.returncode == 0, r.stderr
+    assert now == ["et/open"]
+    assert ["suricata-update", "disable-source", "oisf/trafficid"] in calls
+
+
+def test_the_helper_takes_a_paid_code_from_the_secret_file(tmp_path):
+    r, calls, now = run_helper(tmp_path, ["et/pro"], [], secrets={"et/pro": "Act1vati0nCode"})
+    assert r.returncode == 0, r.stderr
+    assert now == ["et/pro"]
+    assert ["suricata-update", "enable-source", "et/pro"] in calls
+    # On stdin, never on the command line: an argument is in `ps` for every local user.
+    assert not any("Act1vati0nCode" in " ".join(c) for c in calls)
+    assert "Act1vati0nCode" in run_helper.stdin
+    assert "Act1vati0nCode" not in r.stdout + r.stderr      # the script never prints the code
+
+
+def test_a_disabled_copy_of_a_paid_source_is_dropped_so_the_stored_code_is_asked_for(tmp_path):
+    """enable-source re-enables a .yaml.disabled without asking, keeping the code it had then."""
+    old = tmp_path / "sources" / "et-pro.yaml.disabled"
+    old.parent.mkdir(parents=True)
+    old.write_text("source: et/pro\nparams: {secret-code: OldC0de}\n")
+    r, calls, now = run_helper(tmp_path, ["et/pro"], [], secrets={"et/pro": "NewC0de99"})
+    assert r.returncode == 0, r.stderr
+    assert not old.exists()
+    assert "NewC0de99" in run_helper.stdin
+
+
+def test_a_paid_source_with_no_code_is_left_alone_and_says_what_to_do(tmp_path):
+    """The render already skips it; the helper's own second look names the fix without touching the code."""
+    r, calls, now = run_helper(tmp_path, ["et/pro", "et/open"], [])
+    assert r.returncode == 1
+    assert now == ["et/open"]
+    assert not any(c[:2] == ["suricata-update", "enable-source"] and c[2] == "et/pro" for c in calls)
+    assert "swirlgate suricata-source-secret et/pro" in r.stderr
+
+
+def test_no_list_file_clears_the_enabled_set(tmp_path):
+    """The config stopped naming sources and the sweep removed the file: the helper disables what it
+    had enabled and leaves the tool's default (nothing enabled) behind."""
+    r, calls, now = run_helper(tmp_path, None, ["oisf/trafficid"])
+    assert r.returncode == 0, r.stderr
+    assert now == []
+    assert ["suricata-update", "disable-source", "oisf/trafficid"] in calls
+
+
+def test_an_already_enabled_source_is_not_enabled_again(tmp_path):
+    r, calls, now = run_helper(tmp_path, ["et/open"], ["et/open"])
+    assert r.returncode == 0, r.stderr
+    assert ["suricata-update", "enable-source", "et/open"] not in calls
+    assert now == ["et/open"]
+
+
+def test_check_creates_the_local_rules_file_before_the_first_test(tmp_path, monkeypatch):
+    """The config names swirlgate's local rules file, which the unit only creates when it starts:
+    without it, the first apply's `suricata -T` on a fresh box fails on the missing file.
+    The check creates it first, as the unit would."""
+    local = tmp_path / "etc/swirlgate/suricata.local.rules"
+    monkeypatch.setattr(suricata, "LOCAL_RULES", str(local))
+    seen = []
+
+    def run(argv):
+        seen.append(local.exists())
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    apply.check({suricata.PATH: "x"}, run)
+    assert seen == [True] and local.read_text() == ""

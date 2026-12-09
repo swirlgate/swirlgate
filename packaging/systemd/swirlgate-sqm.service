@@ -1,0 +1,14 @@
+# cake on the uplink when the config has an [sqm] section (see swirlgate/modules/sqm.py).
+[Unit]
+Description=swirlgate: SQM (cake) on the uplink
+After=systemd-networkd.service swirlgate-render.service
+ConditionPathExists=/run/swirlgate/sqm.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/swirlgate/sqm start
+ExecStop=/usr/lib/swirlgate/sqm stop
+
+[Install]
+WantedBy=multi-user.target

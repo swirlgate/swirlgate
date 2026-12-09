@@ -1,0 +1,26 @@
+# After a boot the nft sets of the timed actions (swirlgate/actions.py) are empty. The ledger is in
+# the console's database, under /var/lib/swirlgate, which the installer mounts from its own subvolume, so this
+# needs that mount. It puts back every action that is still running, with the time it has left. A reload at
+# apply time does the same through the firewall module's reload list.
+#
+# Before the network: started after it, a bridge would forward for a few seconds with empty sets, and an isolated
+# device whose port had carrier early would not be isolated. So it is part of early boot like the ruleset: after
+# swirlgate-firewall.service (the sets exist), after the mount, and before network-pre.target, which systemd-networkd waits for before it creates a bridge or brings a link up. Not after
+# swirlgate-boot-state.service: that one runs after networkd (it reads what udev named) and has nothing to do
+# with the ledger.
+[Unit]
+Description=swirlgate: put the running timed actions back into their nft sets
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/swirlgate
+After=swirlgate-firewall.service
+Before=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/run/swirlgate/nftables.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -m swirlgate.actions load
+
+[Install]
+WantedBy=sysinit.target

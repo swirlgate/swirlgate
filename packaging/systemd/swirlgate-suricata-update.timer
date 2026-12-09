@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlgate: daily Suricata rule update
+
+[Timer]
+OnCalendar=*-*-* 04:40
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

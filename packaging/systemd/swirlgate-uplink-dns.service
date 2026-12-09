@@ -1,0 +1,13 @@
+# The DNS servers the uplink learnt (networkd's DHCP client, pppd's usepeerdns) →
+# /run/swirlgate/uplink-resolv.conf, which dnsmasq reads while [dns] upstream is empty and DoH is off.
+# Started by swirlgate-uplink-dns.path; see swirlgate/uplink_dns.py.
+[Unit]
+Description=swirlgate: DNS servers learnt by the uplink
+# networkd rewrites a link's state file on every link/address event: a boot or a flapping port can
+# start this more than 5 times in 10 s, and the default limit would fail it (and the .path unit with
+# it) until a reboot. It is cheap and writes only when the list changes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.uplink_dns

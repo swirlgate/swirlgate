@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Users · swirlgate{% endblock %}
+{% block main %}
+{# The page is open to every signed-in user. An admin sees the list and the add/role/reset forms; everyone sees the
+   three own-account sections at the bottom. The routes' messages are translated where printed; the section titles
+   reuse the catalog's words. #}
+{% if me.is_admin %}
+<h1>Users</h1>
+<p class="muted">Admins change the network and users. Viewers see everything except other accounts and the audit log. Everyone sets their own password, appearance and language below.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Username</th><th>Role</th><th>Last sign-in</th><th>Reset password</th><th></th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+  <tr>
+    <td>{{ u.username }}{% if u.id == me.id %} <span class="muted">(you)</span>{% endif %}</td>
+    <td>
+      <form method="post" action="/users/{{ u.id }}/role" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="role">{% for r in roles %}<option{% if r == u.role %} selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+        <button class="small">Set</button>
+      </form>
+    </td>
+    <td>{{ u.last_login_at | ts }}</td>
+    <td>
+      <form method="post" action="/users/{{ u.id }}/password" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="password" name="password" autocomplete="new-password" minlength="10" placeholder="new password" required>
+        <button class="small">Reset</button>
+      </form>
+    </td>
+    <td>
+      {% if u.id != me.id %}
+      <form method="post" action="/users/{{ u.id }}/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">Remove</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<details{% if error %} open{% endif %}>
+<summary>Add a user</summary>
+<form method="post" action="/users" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Username <input name="username" autocomplete="off" required></label>
+  <label>Password <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+  <label>Role <select name="role">{% for r in roles %}<option{% if r == "viewer" %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <button>Add user</button>
+</form>
+</details>
+{% endif %}
+
+<details class="own"{% if pw_error or pw_done %} open{% endif %}>
+<summary>{% trans %}Change password{% endtrans %}</summary>
+{% if pw_error %}<p class="error">{{ gettext(pw_error) }}</p>{% endif %}
+{% if pw_done %}<p class="ok">{% trans %}Password changed. Your other sessions were signed out.{% endtrans %}</p>{% endif %}
+<p class="help">{% trans %}Changing it signs out your other sessions; this one stays open.{% endtrans %}</p>
+<form method="post" action="/account/password" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Current password{% endtrans %} <input type="password" name="current_password" autocomplete="current-password" required></label>
+  <label>{% trans %}New password{% endtrans %} <input type="password" name="new_password" autocomplete="new-password" minlength="10" required></label>
+  <label>{% trans %}New password again{% endtrans %} <input type="password" name="new_password2" autocomplete="new-password" minlength="10" required></label>
+  <button>{% trans %}Change password{% endtrans %}</button>
+</form>
+</details>
+
+<details class="own"{% if theme_error or theme_done %} open{% endif %}>
+<summary>{% trans %}Appearance{% endtrans %}</summary>
+{% if theme_error %}<p class="error">{{ gettext(theme_error) }}</p>{% endif %}
+{% if theme_done %}<p class="ok">{% trans %}Appearance saved.{% endtrans %}</p>{% endif %}
+<form method="post" action="/account/theme">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="radio" name="theme" value="auto" {% if me.theme == "auto" %}checked{% endif %}>
+    {% trans %}Auto — follows your browser{% endtrans %}</label>
+  <label class="check"><input type="radio" name="theme" value="light" {% if me.theme == "light" %}checked{% endif %}>
+    {% trans %}Light{% endtrans %}</label>
+  <label class="check"><input type="radio" name="theme" value="dark" {% if me.theme == "dark" %}checked{% endif %}>
+    {% trans %}Dark{% endtrans %}</label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+</details>
+
+<details class="own"{% if language_error or language_done %} open{% endif %}>
+<summary>{% trans %}Language{% endtrans %}</summary>
+{% if language_error %}<p class="error">{{ gettext(language_error) }}</p>{% endif %}
+{% if language_done %}<p class="ok">{% trans %}Language saved.{% endtrans %}</p>{% endif %}
+<form method="post" action="/account/language">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="radio" name="language" value="en" {% if me.language == "en" %}checked{% endif %}>
+    {% trans %}English{% endtrans %}</label>
+  <label class="check"><input type="radio" name="language" value="tr" {% if me.language == "tr" %}checked{% endif %}>
+    {% trans %}Türkçe{% endtrans %}</label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+</details>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Audit{% endtrans %} · swirlgate{% endblock %}
+{% block main %}
+<h1>{% trans %}Audit{% endtrans %}</h1>
+{% if rows %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}When{% endtrans %}</th><th>{% trans %}Who{% endtrans %}</th><th>{% trans %}What{% endtrans %}</th><th>{% trans %}Detail{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.at | ts }}</td><td>{{ r.actor }}</td><td><code>{{ r.action }}</code></td><td>{{ r.detail }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted">{% trans %}Nothing recorded yet.{% endtrans %}</p>
+{% endif %}
+<p class="help">{% trans %}The latest 200 entries: who changed what, and when. Sign-ins are recorded too.{% endtrans %}</p>
+{% endblock %}

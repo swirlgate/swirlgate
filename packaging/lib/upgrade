@@ -1,0 +1,182 @@
+#!/bin/sh
+# swirlgate-upgrade: one whole-system upgrade, run by the transient unit `swirlgate-upgrade.service`
+# (swirlgate/updates.py:start_upgrade starts it).
+#
+# It runs as a unit and not as a child of the console, because upgrading the swirlgate package restarts
+# the console: a child would be killed halfway through dpkg. So this script answers for the run and
+# leaves the record behind:
+#
+#   $STATE/current.json  while it runs (started, state running)
+#   $STATE/last.json     finished: started, finished, outcome, packages, reboot_required, apt_exit (these six
+#                        are what every version has written), and since the record was extended: result,
+#                        upgraded (name, from, to), held, kept_back, refresh_ok, refresh_error, error, versions_known
+#   $STATE/last.log      the last 200 lines of apt's output without its progress counters (root only, 0600)
+#
+# `outcome` says "ok" only when the lists were refreshed and nothing was left behind; otherwise it says
+# "lists not refreshed" or "held back" (or "failed: ..."), so a reader that knows only the older fields never
+# reads a run that did less than asked for as ok. `result` is the finer word: upgraded, nothing, held,
+# refresh_failed, failed. A reader must treat every field after the first six as optional.
+#
+# A run that dies (killed, OOM, a reboot) leaves current.json behind: `swirlgate updates` and the
+# Updates page report that as interrupted, with its start time.
+#
+# The hook directories are the seam for a snapshot before and a boot check
+# after: every executable in sorted order runs, and one that exits non-zero stops the upgrade with
+# that script named as the outcome. The package ships both directories empty.
+#
+# apt is asked for `upgrade --with-new-pkgs`, never dist-upgrade/full-upgrade: an unattended run on
+# a firewall must not remove packages. DEBIAN_FRONTEND=noninteractive and the two conf options keep a
+# maintainer script from stopping to ask a question nobody is watching.
+#
+# The paths can be pointed elsewhere by the environment so the tests can run this against a fake apt in a temp
+# directory; production leaves every one of them alone.
+set -eu
+
+STATE=${SWIRLGATE_UPGRADE_STATE:-/var/lib/swirlgate/upgrade}
+HOOKS=${SWIRLGATE_UPGRADE_HOOKS:-/usr/lib/swirlgate/upgrade.d}
+APT=${SWIRLGATE_UPGRADE_APT:-apt-get}
+REBOOT=${SWIRLGATE_UPGRADE_REBOOT:-/run/reboot-required}
+DPKGQ=${SWIRLGATE_UPGRADE_DPKGQ:-dpkg-query}
+MARK=${SWIRLGATE_UPGRADE_MARK:-apt-mark}
+LOG="$STATE/last.log"
+LOG_LINES=200
+refresh_ok=null     # true / false once `apt-get update` has run
+refresh_err=
+
+mkdir -p "$STATE"
+chmod 700 "$STATE" 2>/dev/null || true
+
+started=$(date +%s)
+printf '{"started": %s, "state": "running"}\n' "$started" > "$STATE/current.json"
+
+# JSON helpers. Names and versions come from dpkg and apt (letters, digits and . + - ~ : _); the text of an
+# apt message is cut to printable ASCII, escaped and shortened, so the record is always valid JSON.
+jlist() { tr -cd 'A-Za-z0-9.+:~_\n-' | sed '/^$/d; s/.*/"&"/' | paste -sd, -; }
+# (cut first, escape after: cutting an escaped string could leave a lone backslash at the end)
+jtext() { tr -cd ' -~' | cut -c1-300 | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# versions <file>: dpkg's "name version" list, sorted, in <file>; fails (and leaves it empty) when dpkg-query fails
+# or lists nothing, so a diff of two lists is never made against an empty one. ${binary:Package} carries the
+# architecture of a multiarch package, so names are unique. Every apt, apt-mark and dpkg-query call below runs
+# with LC_ALL=C.UTF-8: the record is made from their English words (the kept-back block, "Err:" and "Failed to fetch"
+# lines), whatever locale the unit inherited; the character type stays UTF-8 for the maintainer scripts apt runs.
+versions() {
+    LC_ALL=C.UTF-8 "$DPKGQ" -W -f '${binary:Package} ${Version}\n' > "$1.raw" 2>/dev/null || { rm -f "$1.raw"; : > "$1"; return 1; }
+    awk 'NF == 2' "$1.raw" | LC_ALL=C sort > "$1"
+    rm -f "$1.raw"
+    [ -s "$1" ]
+}
+
+# finish <ok|failed: ...> <apt-exit-code>: write last.json, trim the log, drop current.json.
+# The package names come from apt's own output ("Setting up <name> (<version>)"); what was upgraded, from
+# which version, is the difference between dpkg's list before and after.
+finish() {
+    finished=$(date +%s)
+    pkgs=$(sed -n 's/^Setting up \([^ (]*\).*/\1/p' "$STATE/apt.out" 2>/dev/null |
+           LC_ALL=C sort -u | sed 's/.*/"&"/' | paste -sd, -) || pkgs=
+    reboot=false
+    [ -e "$REBOOT" ] && reboot=true
+    : > "$STATE/upg.lst"
+    versions_known=true
+    if [ -s "$STATE/before.lst" ] && versions "$STATE/after.lst"; then
+        awk 'FILENAME == ARGV[1] { b[$1] = $2; next }
+             !(($1 in b) && b[$1] == $2) { print $1, (($1 in b) ? b[$1] : "-"), $2 }' \
+            "$STATE/before.lst" "$STATE/after.lst" > "$STATE/upg.lst" || : > "$STATE/upg.lst"
+    else
+        # no usable snapshot on one side: no diff; the packages apt set up, versions unknown, and never "nothing"
+        sed -n 's/^Setting up \([^ (]*\).*/\1 - -/p' "$STATE/apt.out" 2>/dev/null | LC_ALL=C sort -u > "$STATE/upg.lst" || : > "$STATE/upg.lst"
+        [ ! -s "$STATE/upg.lst" ] || versions_known=false
+    fi
+    upgraded=$(awk '{ printf "%s{\"name\":\"%s\",\"from\":%s,\"to\":%s}", (NR > 1 ? "," : ""), $1,
+                       ($2 == "-" ? "null" : "\"" $2 "\""), ($3 == "-" ? "null" : "\"" $3 "\"") }' "$STATE/upg.lst" | tr -cd ' -~') || upgraded=
+    # a held package that has an update is listed by apt among the kept-back ones, and so is whatever else
+    # apt could not upgrade without removing or holding something: the first group is the administrator's
+    # `apt-mark hold`, the second is apt's own refusal
+    awk '/^The following packages have been kept back/ { b = 1; next }
+         b && /^[ \t]/ { for (i = 1; i <= NF; i++) print $i; next }
+         { b = 0 }' "$STATE/apt.out" 2>/dev/null | LC_ALL=C sort -u > "$STATE/kept.lst" || : > "$STATE/kept.lst"
+    [ -f "$STATE/held.lst" ] || : > "$STATE/held.lst"
+    grep -Fxf "$STATE/held.lst" "$STATE/kept.lst" > "$STATE/held-hit.lst" || :
+    grep -Fxvf "$STATE/held.lst" "$STATE/kept.lst" > "$STATE/kept-other.lst" || :
+    error=
+    case "$1" in
+    failed:*)
+        result=failed outcome=$1
+        error=$(grep '^E:' "$STATE/apt.out" 2>/dev/null | tail -n 1 | jtext) || error=
+        ;;
+    *)
+        if [ -s "$STATE/upg.lst" ]; then result=upgraded
+        elif [ "$refresh_ok" = false ]; then result=refresh_failed
+        elif [ -s "$STATE/held-hit.lst" ] || [ -s "$STATE/kept-other.lst" ]; then result=held
+        else result=nothing; fi
+        if [ "$refresh_ok" = false ]; then outcome="lists not refreshed"
+        elif [ -s "$STATE/held-hit.lst" ] || [ -s "$STATE/kept-other.lst" ]; then outcome="held back"
+        else outcome=ok; fi
+        ;;
+    esac
+    printf '{"started": %s, "finished": %s, "outcome": "%s", "packages": [%s], "reboot_required": %s, "apt_exit": %s, "result": "%s", "upgraded": [%s], "held": [%s], "kept_back": [%s], "refresh_ok": %s, "refresh_error": "%s", "error": "%s", "versions_known": %s}\n' \
+        "$started" "$finished" "$(printf '%s' "$outcome" | jtext)" "$pkgs" "$reboot" "${2:-0}" "$result" "$upgraded" \
+        "$(jlist < "$STATE/held-hit.lst")" "$(jlist < "$STATE/kept-other.lst")" "$refresh_ok" \
+        "$(printf '%s' "$refresh_err" | jtext)" "$error" "$versions_known" > "$STATE/last.json.new"
+    mv -f "$STATE/last.json.new" "$STATE/last.json"
+    # apt's and dpkg's progress counters ("(Reading database ... 45%") are carriage-return separated and
+    # would fill the log with nothing; the rest of the output is kept
+    tr '\r' '\n' < "$STATE/apt.out" 2>/dev/null | grep -Ev '^\(?Reading database \.\.\.' | tail -n "$LOG_LINES" > "$LOG" || : > "$LOG"
+    chmod 600 "$LOG" 2>/dev/null || true
+    rm -f "$STATE/current.json" "$STATE/apt.out" "$STATE/update.out" "$STATE"/*.lst
+    case "$1" in failed:*) exit 1 ;; esac
+}
+
+# Run one hook directory: the glob is sorted bytewise under LC_ALL=C, every executable runs, and the
+# first one that exits non-zero stops the upgrade with its name as the outcome.
+run_hooks() {   # dir
+    [ -d "$1" ] || return 0
+    for path in "$1"/*; do
+        [ -f "$path" ] && [ -x "$path" ] || continue
+        if ! "$path"; then
+            # the outcome names the script (its basename: the directory is already in the path)
+            finish "failed: ${path##*/}" 1
+        fi
+    done
+}
+
+# apt's output goes to a file first: the log's tail and the package list both come from it,
+# and a pre hook that stops us before apt runs still leaves a log (an empty one).
+: > "$STATE/apt.out"
+
+run_hooks "$HOOKS/pre"
+
+# Refresh the package lists first. Without it, "Install now" on lists fetched before a release
+# installs the older set and reports ok, and the new version waits for the next "Check now" or
+# Debian's daily apt run. A refresh that fails (a mirror down, no uplink) is noted in the log and the
+# upgrade goes on with the lists the box already has: it is never worse than not refreshing.
+updcode=0
+LC_ALL=C.UTF-8 timeout 120 "$APT" -q update > "$STATE/update.out" 2>&1 || updcode=$?
+cat "$STATE/update.out" >> "$STATE/apt.out" 2>/dev/null || :
+# apt exits 100 for one failing source (an expired Release) while it fetched the others, and 3.0.x exits 0 with
+# only `W:`/`Err:` lines when a source cannot be reached: both are a refresh that did not fully happen
+refresh_err=$(grep -E '^(E:|W: Failed to fetch)' "$STATE/update.out" | head -n 3 | paste -sd';' -) || refresh_err=
+[ -n "$refresh_err" ] || refresh_err=$(grep '^Err:' "$STATE/update.out" | head -n 3 | paste -sd';' -) || refresh_err=
+if [ "$updcode" -ne 0 ] || [ -n "$refresh_err" ]; then
+    refresh_ok=false
+    [ -n "$refresh_err" ] || refresh_err="apt-get update exited $updcode"
+    echo "swirlgate: apt-get update reported a failure (see above; the sources that answered are refreshed); upgrading with the lists the box has" >> "$STATE/apt.out"
+else
+    refresh_ok=true
+fi
+
+# What the box has before the upgrade (the record names what changed) and what the administrator holds.
+versions "$STATE/before.lst" || :
+LC_ALL=C.UTF-8 "$MARK" showhold 2>/dev/null | LC_ALL=C sort -u > "$STATE/held.lst" || : > "$STATE/held.lst"
+
+# `if ! apt-get …` would throw away apt's exit status (the `!` leaves $? at 0), so capture it here.
+aptcode=0
+DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$APT" -q -y \
+    -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef \
+    upgrade --with-new-pkgs >> "$STATE/apt.out" 2>&1 || aptcode=$?
+if [ "$aptcode" -ne 0 ]; then
+    finish "failed: apt-get upgrade" "$aptcode"
+fi
+
+run_hooks "$HOOKS/post"
+
+finish ok 0

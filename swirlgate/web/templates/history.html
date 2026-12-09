@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}History{% endtrans %} · swirlgate{% endblock %}
+{% block main %}
+<h1>{% trans %}History{% endtrans %}</h1>
+<p class="muted">{% trans %}Every config that was confirmed after an apply, newest first. Opening one shows how it differs from the running config; an admin can copy it back into the staged copy and apply it from there.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if names %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Confirmed{% endtrans %}</th><th></th></tr></thead>
+  <tbody>
+  {% for n in names %}
+  <tr>
+    <td><a href="/history/{{ n }}">{{ n }}</a></td>
+    <td><a href="/history/{{ n }}">{% trans %}view, diff to running{% endtrans %}</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted">{% trans %}No confirmed changes yet.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{# The fixed words go through gettext; the message comes from the route (English) and is translated where it is
+   shown. #}
+{% block title %}{% trans %}Not allowed · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<section class="narrow">
+  <h1>{% trans %}Not allowed{% endtrans %}</h1>
+  <p>{{ gettext(message) }}</p>
+  <p><a href="/">{% trans %}Back to the overview{% endtrans %}</a></p>
+</section>
+{% endblock %}

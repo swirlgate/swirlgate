@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{# Words that stay as they are: addresses, MACs, a person's reason and a device's name (printed escaped). A name a
+   device announced in its DHCP request is marked as the device's word, not swirlgate's. #}
+{% block title %}{% trans %}Actions · swirlgate{% endtrans %}{% endblock %}
+{% macro left(a) %}{% if a.hours %}{% trans h=a.hours, m=a.mins %}{{ h }} h {{ m }} min{% endtrans %}{% elif a.mins %}{% trans m=a.mins %}{{ m }} min{% endtrans %}{% else %}{% trans %}under a minute{% endtrans %}{% endif %}{% endmacro %}
+{% macro device(a) %}{% if a.device %}<br><span class="muted">{{ a.device }}{% if a.device_chosen %} <span title="{% trans %}chosen by the device itself{% endtrans %}">({% trans %}named by the device{% endtrans %})</span>{% endif %}</span>{% endif %}{% endmacro %}
+{% macro kind(a) %}{% if a.kind == "block_ip" %}{% trans %}Block address{% endtrans %}{% else %}{% trans %}Isolate device{% endtrans %}{% endif %}{% endmacro %}
+{% block main %}
+<h1>{% trans %}Actions{% endtrans %}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p class="muted">{% trans %}A timed action blocks an address, or isolates a device (it keeps its DHCP lease and nothing else), for a while: 1 minute to 24 hours. It takes effect at once, with no apply and without touching the configuration; it survives an apply and a reboot until its time is up, and then it ends by itself. The box's own addresses and ports and the protected list are never touched. For something that should last, use a quarantine or a block feed.{% endtrans %}</p>
+<p class="muted">{% trans %}An isolation cuts what passes through this box: the internet, DNS and the console, other networks and VLANs, and the box's other bridged ports. Two devices on the same switch or access point behind one port of the box talk without it: that traffic is neither seen nor cut. To put the box between devices, use its own ports or separate networks and VLANs.{% endtrans %}</p>
+{% if not known %}<p class="error">{% trans %}The root helper did not answer: the tables below may be out of date.{% endtrans %}</p>{% endif %}
+
+<h2>{% trans %}Running{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}What{% endtrans %}</th><th>{% trans %}Address or device{% endtrans %}</th><th>{% trans %}Time left{% endtrans %}</th><th>{% trans %}Who{% endtrans %}</th><th>{% trans %}Reason{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for a in live %}
+  <tr>
+    <td>{{ kind(a) }}</td>
+    <td><code>{{ a.target }}</code>{{ device(a) }}</td>
+    <td>{{ left(a) }}</td>
+    <td>{{ a.actor }}</td>
+    <td>{{ a.reason or "—" }}</td>
+    {% if me.is_admin %}<td>
+      <form method="post" action="/firewall/actions/{{ a.id }}/release"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small">{% trans %}Release{% endtrans %}</button></form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}6{% else %}5{% endif %}" class="muted">{% trans %}Nothing is running.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if me.is_admin %}
+<h2>{% trans %}Add{% endtrans %}</h2>
+<form method="post" action="/firewall/actions/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}What{% endtrans %} <select name="kind">
+    <option value="block_ip">{% trans %}Block address{% endtrans %}</option>
+    <option value="isolate_device">{% trans %}Isolate device{% endtrans %}</option></select></label>
+  <label>{% trans %}Address or device{% endtrans %} <input name="target" required maxlength="64" placeholder="203.0.113.9 / 02:00:00:00:00:01"></label>
+  <label>{% trans %}For{% endtrans %} <select name="minutes">
+    {% for m in minutes %}<option value="{{ m }}"{% if m == 30 %} selected{% endif %}>{% if m < 60 %}{% trans n=m %}{{ n }} minutes{% endtrans %}{% elif m == 60 %}{% trans %}1 hour{% endtrans %}{% elif m == 1440 %}{% trans %}24 hours{% endtrans %}{% else %}{% trans n=m // 60 %}{{ n }} hours{% endtrans %}{% endif %}</option>{% endfor %}</select></label>
+  <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200"></label>
+  <p class="help">{% trans %}An address or a prefix of at most /16 (IPv6: /32) to block; a MAC address to isolate. A target on the protected list is refused here; an administrator who needs one anyway uses <code>swirlgate action --force</code> on the box.{% endtrans %}</p>
+  <button>{% trans %}Start{% endtrans %}</button>
+</form>
+{% endif %}
+
+<h2>{% trans %}Ended{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}What{% endtrans %}</th><th>{% trans %}Address or device{% endtrans %}</th><th>{% trans %}Started by{% endtrans %}</th><th>{% trans %}Reason{% endtrans %}</th><th>{% trans %}How it ended{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for a in recent %}
+  <tr>
+    <td>{{ kind(a) }}</td>
+    <td><code>{{ a.target }}</code>{{ device(a) }}</td>
+    <td>{{ a.actor }}<br><span class="muted">{{ a.created_at | ts }}</span></td>
+    <td>{{ a.reason or "—" }}</td>
+    <td>{% if a.released_at %}{% trans who=a.released_by or "root" %}released by {{ who }}{% endtrans %}<br><span class="muted">{{ a.released_at | ts }}</span>{% else %}{% trans %}expired{% endtrans %}<br><span class="muted">{{ a.expires_at | ts }}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">{% trans %}Nothing has ended yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>{% trans %}Protected{% endtrans %}</h2>
+<p class="muted">{% trans %}Addresses, prefixes and MAC addresses that a timed action never touches, whoever asks: a person here, the command line without <code>--force</code>, or anything automatic. One per line. This is configuration: it is staged until you apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/firewall/actions/protected" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Protected targets{% endtrans %} <textarea name="protected" rows="5" cols="40" placeholder="192.0.2.10&#10;198.51.100.0/24&#10;02:00:00:00:00:01">{{ protected | join("\n") }}</textarea></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% elif protected %}
+<ul>{% for p in protected %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+{% else %}<p class="muted">—</p>{% endif %}
+<h2>{% trans %}Testers{% endtrans %}</h2>
+<p class="muted">{% trans %}Hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them. Nothing else tells the brain that a test is authorised: a host's name is not enough. One per line; staged until you apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/firewall/actions/testers" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Testers{% endtrans %} <textarea name="testers" rows="3" cols="40" placeholder="192.0.2.50&#10;02:00:00:00:00:02">{{ testers | join("\n") }}</textarea></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% elif testers %}
+<ul>{% for p in testers %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+{% else %}<p class="muted">—</p>{% endif %}
+{% endblock %}

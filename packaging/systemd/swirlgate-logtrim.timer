@@ -1,0 +1,9 @@
+[Unit]
+Description=swirlgate: keep the add-ons' logs under their cap
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

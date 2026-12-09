@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{# The journal's text is untrusted: it is printed escaped (autoescape), never |safe. #}
+{% block title %}{% trans %}Logs · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Logs{% endtrans %}</h1>
+<p class="muted">{% trans %}The box's journal, newest first — what to read after a power cut or a reboot without logging in over SSH. Choose the boot, how much detail and where the lines come from.{% endtrans %}</p>
+{% if refused %}<p class="error">{{ gettext(refused) }}</p>{% endif %}
+<form method="get" action="/logs" class="inline">
+  <label>{% trans %}Boot{% endtrans %}
+    <select name="boot">
+      <option value="0"{% if q.boot == "0" %} selected{% endif %}>{% trans %}This boot{% endtrans %}</option>
+      <option value="-1"{% if q.boot == "-1" %} selected{% endif %}>{% trans %}Previous boot{% endtrans %}</option>
+    </select></label>
+  <label>{% trans %}Level{% endtrans %}
+    <select name="priority">
+      <option value="warning"{% if q.priority == "warning" %} selected{% endif %}>{% trans %}Warnings and worse{% endtrans %}</option>
+      <option value="info"{% if q.priority == "info" %} selected{% endif %}>{% trans %}Info and worse{% endtrans %}</option>
+      <option value="all"{% if q.priority == "all" %} selected{% endif %}>{% trans %}Everything{% endtrans %}</option>
+    </select></label>
+  <label>{% trans %}Source{% endtrans %}
+    <select name="source">
+      <option value="swirlgate"{% if q.source == "swirlgate" %} selected{% endif %}>{% trans %}Swirlgate services{% endtrans %}</option>
+      <option value="uplink"{% if q.source == "uplink" %} selected{% endif %}>{% trans %}Uplink{% endtrans %}</option>
+      <option value="kernel"{% if q.source == "kernel" %} selected{% endif %}>{% trans %}Kernel{% endtrans %}</option>
+      <option value="all"{% if q.source == "all" %} selected{% endif %}>{% trans %}Everything{% endtrans %}</option>
+    </select></label>
+  <button type="submit">{% trans %}Show{% endtrans %}</button>
+  <a href="/logs/download?boot={{ q.boot }}&amp;priority={{ q.priority }}&amp;source={{ q.source }}">{% trans %}Download{% endtrans %}</a>
+</form>
+{% if doc.error %}<p class="error">{{ gettext(doc.error) }}</p>{% endif %}
+{% if q.source == "uplink" %}<p class="help">{% trans %}Uplink shows the PPPoE session's service (swirlgate-pppoe, including pppd's own lines). systemd-networkd's lines for the uplink are not included: networkd is one service for every link and its lines cannot be told apart by service. Choose Everything to see them.{% endtrans %}</p>{% endif %}
+{% if not doc.available %}
+<p class="warn">{% trans %}The journal has no previous boot. That is expected when the logs live in RAM (<code>[system] logs = ram</code>, or auto on flash storage): they are lost at every reboot. With logs on disk, a previous boot appears from the second boot on.{% endtrans %}</p>
+{% elif not doc.error %}
+<p>{% if doc.cut %}{% trans count=doc.count, limit=doc.limit %}{{ count }} entries, cut at {{ limit }}{% endtrans %}{% else %}{% trans count=doc.count %}{{ count }} entries{% endtrans %}{% endif %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Time{% endtrans %}</th><th>{% trans %}Level{% endtrans %}</th><th>{% trans %}Unit{% endtrans %}</th><th>{% trans %}PID{% endtrans %}</th><th>{% trans %}Message{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for e in doc.entries %}
+  <tr><td>{{ e.time }}</td><td>{{ e.priority }}</td><td>{{ e.unit }}</td><td>{{ e.pid if e.pid else "" }}</td><td>{{ e.message }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{% trans %}Nothing logged for this selection.{% endtrans %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+<p class="help">{% trans %}Messages can contain text that devices or peers chose (host names, for one), so they are shown as plain text. Lines that could carry a secret are blanked, and a message is cut at 2000 characters.{% endtrans %}</p>
+{% endblock %}

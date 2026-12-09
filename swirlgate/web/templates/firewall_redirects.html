@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{# Stays English: names, zone names, protocols (tcp, udp) and placeholder examples; "same as above" is a hint, not
+   an example, so it is wrapped. #}
+{% block title %}{% trans %}Port forwards · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Port forwarding{% endtrans %}</h1>
+<p class="muted">{% trans %}A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}From zone{% endtrans %}</th><th>{% trans %}Proto{% endtrans %}</th><th>{% trans %}Arriving on{% endtrans %}</th><th>{% trans %}Goes to{% endtrans %}</th>
+    {% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in redirects %}
+  <tr>
+    <td>{{ r.name }}</td>
+    <td>{{ r.src }}</td>
+    <td>{{ r.proto }}</td>
+    <td><code>{{ r.src_dport }}</code></td>
+    <td><code>{{ r.dest_ip }}{% if r.dest_port %}:{{ r.dest_port }}{% endif %}</code></td>
+    {% if me.is_admin %}
+    <td>
+      <form method="post" action="/firewall/redirects/{{ r.name }}/delete">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Delete{% endtrans %}</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% else %}<tr><td colspan="{% if me.is_admin %}6{% else %}5{% endif %}" class="muted">{% trans %}No port forwardings yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if me.is_admin %}
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Add a port forwarding{% endtrans %}</summary>
+<form method="post" action="/firewall/redirects/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[A-Za-z0-9_.-]{1,32}" placeholder="web-tls"></label>
+  <label>{% trans %}From zone{% endtrans %} <select name="src" required>
+    {% for z in zones %}<option value="{{ z.name }}">{{ z.name }}</option>{% endfor %}
+  </select></label>
+  <label>{% trans %}Protocol{% endtrans %} <select name="proto">
+    <option value="tcp">tcp</option><option value="udp">udp</option>
+  </select></label>
+  <label>{% trans %}Arriving on port{% endtrans %} <input name="src_dport" required placeholder="8443 or 27000-27010"></label>
+  <label>{% trans %}Destination address{% endtrans %} <input name="dest_ip" required placeholder="192.168.10.5"></label>
+  <label>{% trans %}Destination port{% endtrans %} <input name="dest_port" placeholder="{% trans %}same as above{% endtrans %}"></label>
+  <button>{% trans %}Add port forwarding{% endtrans %}</button>
+</form>
+</details>
+{% endif %}
+{% endblock %}

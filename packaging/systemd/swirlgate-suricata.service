@@ -1,0 +1,27 @@
+# Suricata as swirlgate drives it: Debian's suricata.yaml + swirlgate's include + HOME_NET via --set.
+# Debian's own suricata.service is masked by the add-on install (it would sniff eth0 with defaults).
+[Unit]
+Description=swirlgate: Suricata (ids: AF_PACKET copy, ips: NFQUEUE on the forward path)
+After=network.target swirlgate-render.service
+ConditionPathExists=/run/swirlgate/suricata.yaml
+ConditionPathExists=/usr/bin/suricata
+
+[Service]
+Type=simple
+EnvironmentFile=/run/swirlgate/suricata.env
+ExecStartPre=/usr/bin/touch /etc/swirlgate/suricata.local.rules
+# No --pidfile: systemd tracks the main process, and a pid file left by a crash or a power cut makes
+# Suricata refuse to start ("pid file exists but appears stale").
+ExecStartPre=/bin/rm -f /run/swirlgate-suricata.pid
+# $CAPTURE, not ${CAPTURE}: systemd splits an unquoted $VAR on spaces, so "CAPTURE=-q 0 -q 1" becomes
+# two arguments. ${CAPTURE} would be one argument holding a space and suricata would refuse it.
+ExecStart=/usr/bin/suricata -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml --set vars.address-groups.HOME_NET=${HOME_NET} $CAPTURE
+ExecReload=/bin/kill -USR2 $MAINPID
+Restart=on-failure
+RestartSec=10
+# The box routes; the IDS must not starve it.
+Nice=5
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+{# Step 2: one optional key for the box's own account. The account name and the example key in the placeholder stay.
+   The count is Jinja's plural form, so the sentence is not cut around it (Turkish has one plural form: the .po
+   carries one msgstr). #}
+{% if existing %}
+<p class="help">{% trans count=existing | length %}The config already holds {{ count }} key; the Security page lists and removes them. A key added here is added to that list.{% pluralize %}The config already holds {{ count }} keys; the Security page lists and removes them. A key added here is added to that list.{% endtrans %}</p>
+{% endif %}
+<label>{% trans user=user %}Public key for <code>{{ user }}</code>{% endtrans %}
+  <textarea name="key" rows="4" placeholder="ssh-ed25519 AAAA… you@your-laptop"></textarea></label>
+<p class="help">{% trans user=user %}Paste the <em>public</em> half of a key you already have (<code>cat ~/.ssh/id_ed25519.pub</code>). A key here is a shell on this box as <code>{{ user }}</code>; it is staged like every other change and appears in the audit log. Leave it empty and you can still log in as <code>{{ user }}</code> on the box's own screen; on a box from the swirlgate installer, SSH takes keys only.{% endtrans %}</p>

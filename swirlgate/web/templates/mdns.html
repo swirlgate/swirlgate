@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# Stays English: mDNS, Chromecast, AirPlay, .local, avahi-daemon, apt, Apply, and the network names with their
+   device and address next to each checkbox. #}
+{% block title %}{% trans %}mDNS · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}mDNS reflector{% endtrans %}</h1>
+<p class="muted">{% trans %}A Chromecast, an AirPlay speaker or a printer found through mDNS is only visible on its own network. Tick the networks that should see each other's mDNS and swirlgate runs a reflector between them. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>{% if mdns %}{% trans networks=mdns.networks | join(", ") %}Reflecting between <strong>{{ networks }}</strong>.{% endtrans %}
+  {% else %}<span class="muted">{% trans %}Off: nothing is reflected between networks.{% endtrans %}</span>{% endif %}</p>
+{% if me.is_admin %}
+<form method="post" action="/mdns" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset>
+    <legend>{% trans %}Reflect mDNS between{% endtrans %}</legend>
+    {% for n in nets %}
+    <label class="check"><input type="checkbox" name="networks" value="{{ n.net.name }}"{% if n.ticked %} checked{% endif %}>
+      {{ n.net.name }} <span class="muted">({{ n.net.device }}{% if n.net.address %}, {{ n.net.address }}{% endif %})</span></label>
+    {% else %}<p class="muted">{% trans %}No network with an address of its own.{% endtrans %}</p>{% endfor %}
+  </fieldset>
+  <p class="help">{% trans %}At least two networks. A network in the zone the default route leaves by is refused: the reflector would carry every <code>.local</code> query onto the uplink. The reflector announces nothing of its own and touches no other interface. If it is not installed, Apply says <code>apt install avahi-daemon</code>.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p class="muted">{% if mdns %}{% trans networks=mdns.networks | join(", ") %}Reflecting between {{ networks }}.{% endtrans %}
+  {% else %}{% trans %}Nothing is reflected between networks.{% endtrans %}{% endif %} {% trans %}Only an admin can change this.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

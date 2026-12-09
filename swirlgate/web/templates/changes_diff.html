@@ -1,0 +1,4 @@
+{# The staged diff as one block, included by the Changes page and the wizard's review step so both show the same
+   thing (`stage.diff()` in, add/del spans out). #}
+<pre class="diff">{% for line in diff %}{% if line.startswith("+") and not line.startswith("+++") %}<span class="add">{{ line }}</span>{% elif line.startswith("-") and not line.startswith("---") %}<span class="del">{{ line }}</span>{% else %}{{ line }}{% endif %}
+{% endfor %}</pre>

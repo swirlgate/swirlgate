@@ -1,0 +1,8 @@
+[Unit]
+Description=swirlgate: refresh add-on repository keys (same fingerprint only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/swirlgate-priv addon-keys

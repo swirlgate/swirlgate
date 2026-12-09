@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "swirlgate": "0.0.43",
+  "commit": "c4517ac",
+  "started": "2026-11-25T13:46:29Z",
+  "box": {
+    "name": "n6005",
+    "cpu": "Intel(R) Pentium(R) Silver N6005 @ 2.00GHz",
+    "cores": 4,
+    "mem_mib": 15841,
+    "wan_port": "lan2",
+    "lan_port": "lan3",
+    "link_mbit": 2500
+  },
+  "rig": {
+    "generator": "x86 notebook, USB 2.5G (RTL8156)",
+    "sink": "desktop, onboard 2.5G (RTL8125, r8169)",
+    "note": ""
+  },
+  "scenarios": [
+    {
+      "id": "suricata_ids",
+      "desc": "NAT + Suricata ids, ET Open, watching the LAN",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2346.3,
+          "retransmits": 0,
+          "cpu": {
+            "busiest_core_pct": 88.9,
+            "avg_pct": 81.6,
+            "softirq_pct": 22.2,
+            "per_core_pct": [
+              83.1,
+              82.6,
+              80.1,
+              80.4
+            ]
+          },
+          "mem_used_mib": 1360,
+          "conntrack": 54,
+          "rss_mib": {
+            "crowdsec": 177
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 2329.7,
+          "retransmits": 41,
+          "cpu": {
+            "busiest_core_pct": 95.8,
+            "avg_pct": 95.1,
+            "softirq_pct": 37.0,
+            "per_core_pct": [
+              94.9,
+              95.3,
+              95.1,
+              95.1
+            ]
+          },
+          "mem_used_mib": 1350,
+          "conntrack": 74,
+          "rss_mib": {
+            "crowdsec": 175
+          }
+        }
+      ]
+    },
+    {
+      "id": "suricata_ips",
+      "desc": "NAT + Suricata inline (NFQUEUE), ET Open",
+      "error": null,
+      "results": [
+        {
+          "direction": "down",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1576.5,
+          "retransmits": 760,
+          "cpu": {
+            "busiest_core_pct": 75.9,
+            "avg_pct": 72.4,
+            "softirq_pct": 16.9,
+            "per_core_pct": [
+              73.3,
+              72.4,
+              68.4,
+              75.7
+            ]
+          },
+          "mem_used_mib": 1317,
+          "conntrack": 54,
+          "rss_mib": {
+            "crowdsec": 173
+          }
+        },
+        {
+          "direction": "up",
+          "streams": 4,
+          "seconds": 30,
+          "mbit": 1331.8,
+          "retransmits": 1504,
+          "cpu": {
+            "busiest_core_pct": 79.6,
+            "avg_pct": 70.8,
+            "softirq_pct": 15.5,
+            "per_core_pct": [
+              67.5,
+              69.0,
+              79.6,
+              67.1
+            ]
+          },
+          "mem_used_mib": 1281,
+          "conntrack": 74,
+          "rss_mib": {
+            "crowdsec": 172
+          }
+        }
+      ]
+    }
+  ]
+}

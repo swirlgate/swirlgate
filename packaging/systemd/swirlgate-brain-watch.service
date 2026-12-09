@@ -1,0 +1,42 @@
+[Unit]
+Description=swirlgate: tell the notification channels when the paired brain goes silent (no brain paired: exits at once)
+After=local-fs.target
+# its message goes out in the same minute: when both timers fire together, the sender waits for it
+Before=swirlgate-notify.service
+
+[Service]
+Type=oneshot
+User=swirlgate
+Group=swirlgate
+ExecStart=/usr/bin/python3 -m swirlgate.brain watch
+TimeoutStartSec=60
+Nice=10
+# It reads and writes the console's database (the brain row, the audit log) and drops a message into the
+# notification spool: nothing else, no network, no root.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swirlgate/console /var/lib/swirlgate/notify
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RemoveIPC=yes
+UMask=0027

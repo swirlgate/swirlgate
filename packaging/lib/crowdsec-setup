@@ -1,0 +1,28 @@
+#!/bin/sh
+# swirlgate: prepare the vendor CrowdSec packages (run once by `addon-install crowdsec`).
+# The vendor postinst already updated the hub and created the local API's machine and the
+# bouncer's key; Central API registration is left to the module (only with community share/receive).
+set -e
+cscli --error hub update
+cscli --error collections install crowdsecurity/sshd crowdsecurity/iptables crowdsecurity/suricata
+# swirlgate's own console parser and scenario (packaging/crowdsec/), linked the way the hub links its items
+install -d /etc/crowdsec/parsers/s01-parse /etc/crowdsec/scenarios
+ln -sfn /usr/share/swirlgate/crowdsec/parsers/swirlgate-console.yaml /etc/crowdsec/parsers/s01-parse/swirlgate-console.yaml
+ln -sfn /usr/share/swirlgate/crowdsec/scenarios/swirlgate-console-bf.yaml /etc/crowdsec/scenarios/swirlgate-console-bf.yaml
+# The bouncer's API key. Installed in one apt run with crowdsec, dpkg configures the bouncer first,
+# before crowdsec's postinst has created the local API's database, so the bouncer's postinst leaves
+# its placeholder ("no api key was generated"). Register it here when the LAPI
+# does not know a bouncer yet; the key goes where the vendor's own script puts it.
+F=/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+if [ -f "$F" ] && ! cscli bouncers list -o raw | tail -n +2 | grep -q .; then
+    cscli bouncers delete swirlgate-firewall-bouncer >/dev/null 2>&1 || true
+    key=$(cscli bouncers add swirlgate-firewall-bouncer -o raw)
+    [ -n "$key" ] && sed -i "s|^api_key:.*|api_key: $key|" "$F"
+fi
+# The hub's crowdsecurity/whitelists parser whitelists every private address, so a WAN on a private
+# network (double NAT) is never banned; the swirlgate allowlist keeps the inside (and loopback) out instead.
+# A hub-only step, no local API; the sync step, the hub timer and every engine start keep it out after this,
+# so a failure here is a warning, not a failed install.
+python3 -m swirlgate.crowdsec_sync --hub --no-reload || echo "crowdsec-setup: crowdsecurity/whitelists not removed yet; the next Apply retries" >&2
+# the allowlist is created by crowdsec_sync on the first reload with the engine running (the local API is not up at install time)
+exit 0
