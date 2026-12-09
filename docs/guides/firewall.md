@@ -199,10 +199,11 @@ shortcuts start one without typing: **Isolate 30 min** on a device in **Network 
 **Block 30 min** on an alert in **Add-ons → Suricata** (on the address that is not one of the box's
 own networks; no button when both are inside).
 
-**Protected targets.** Addresses, prefixes and MAC addresses in `[actions] protected` are never
-blocked or isolated by an action, and neither are the box's own addresses and ports and loopback.
+**Protected targets.** An address or prefix in `[actions] protected` is never blocked by an action, and a MAC
+address in it is never isolated (list a device's address and its MAC to cover both), and neither are the box's own
+addresses and ports and loopback.
 The list is configuration, so it is staged like any other edit (the form at the bottom of the
-Actions page, one value per line) and applied; a target inside a protected prefix is protected too.
+Actions page, one value per line) and applied; a target inside a protected prefix is protected from a block too.
 The page refuses a protected target with a message and has no way around it. An administrator who
 needs one anyway uses `--force` on the command line.
 
