@@ -2290,8 +2290,11 @@ The brain acts on a model's judgement, or in one case on a fixed rule, and eithe
 backup job that touches many machines, a scanner you run yourself. **Every action ends by itself**
 (the kernel removes it when its time is up, whatever happens to either box), and you can end one early
 on **Firewall → Actions**. **Fill in `[actions] protected` before you grant `block` or `isolate` to
-defense**: your own admin machine, the NAS, anything that must never be cut off. That list is your
-safety net; the brain cannot get around it. A scanner you run yourself goes in `[actions] testers`
+defense**: your own admin machine, the NAS, anything that must never be cut off. List each such device by its
+address **and** by its MAC: the firewall refuses `block_ip` for an address or prefix in the list, but an isolation
+only for a MAC in it, so a device listed by address alone is not safe from `isolate_device` at the firewall (the
+agent has a check of its own, the first line: it ties a protected address and MAC together through the device's
+lease and spares the device, but that is the agent's check, not the firewall's guarantee). A scanner you run yourself goes in `[actions] testers`
 (see [Testers](#testers-and-attacks-on-protected-hosts)).
 
 </div>
@@ -2314,10 +2317,11 @@ The sections below give every detail. This is the whole picture in a few lines.
   `ids.spread`) is handled the same way when the model gave no verdict, or gave one that does nothing about it.
   With `[brain] fallback = "notify"` both rules only tell you that a person should isolate the host.
 - **Testers and protected hosts:** a host in `[actions] testers` is reported on the Brain page and in the digest,
-  and nothing else: no action, no mode change, no notification. A host in `[actions] protected` is never blocked or
-  isolated; when it is the source of an attack you are told, and its incident raises the mode no higher than
-  `monitoring`. The
-  firewall refuses both kinds of target itself, whatever the brain asks.
+  and nothing else: no action, no mode change, no notification. The brain's own check never blocks or isolates a
+  host in `[actions] protected`; when it is the source of an attack you are told, and its incident raises the mode no
+  higher than `monitoring`. The firewall refuses a tester itself, whatever the brain asks, and a protected host too
+  as far as the list reaches: an address or prefix stops `block_ip`, a MAC stops `isolate_device` (list both for a
+  device that must never be isolated).
 - **"NOT isolated …":** when the brain wanted to isolate a device and could not, the message starts with *NOT
   isolated &lt;device&gt;: &lt;why&gt; — a person should isolate it*. The reasons: the hourly action limit was reached; the
   mode is below defense (*the mode is monitoring, where the brain may not act*), which is the case under a lower
@@ -2594,7 +2598,7 @@ what it is called. Two lists on **Firewall → Actions**, both configuration (st
 
 ```toml
 [actions]
-protected = ["192.0.2.10", "02:00:00:00:00:01"]   # never blocked or isolated
+protected = ["192.0.2.10", "02:00:00:00:00:01"]   # the address: never blocked; the MAC: never isolated
 testers = ["192.0.2.50"]                           # allowed to test: reported, never acted on
 ```
 
@@ -2724,8 +2728,9 @@ The brain reads both lists from the firewall with its model settings (`brain_con
 minutes and within a heartbeat (about 15 seconds) of every apply, and with them its own host (its address and the MACs the firewall holds for it).
 
 The two lists also
-hold at the firewall itself from the moment you apply them: it refuses the brain's `block_ip`
-or `isolate_device` against a protected host (rule `protected`) and against a declared tester (rule `tester`: the
+hold at the firewall itself from the moment you apply them: it refuses the brain's `block_ip` against an
+address or prefix in the protected list and its `isolate_device` against a MAC in it (rule `protected`: an address
+entry does not stop an isolation, so list a device's MAC too), and it refuses a declared tester (rule `tester`: the
 address, the MAC, or through its lease the other half of the same device), so a tester you declare just before a
 test is safe at once, even from a brain that has not read the new list yet.
 

@@ -56,6 +56,7 @@ nav = [
     { "Logs and disk writes" = "guides/logs.md" },
     { "OS updates" = "guides/updates.md" },
     { "Models and agents (MCP)" = [
+      { "For AI agents" = "guides/agents.md" },
       { "Quick start" = "guides/mcp-quick.md" },
       { "Full guide" = "guides/mcp.md" },
     ] },
@@ -96,6 +97,8 @@ invalid_link_anchors = true
 
 [project.theme]
 font = false
+# the head of every page names its markdown form (tools/docs-theme/main.html)
+custom_dir = "tools/docs-theme"
 logo = "brand/swirlgate-mark.svg"
 favicon = "brand/swirlgate-mark.svg"
 features = [

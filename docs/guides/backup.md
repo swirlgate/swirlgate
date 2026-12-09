@@ -1,5 +1,8 @@
 # Backup and restore
 
+A swirlgate backup is one archive of the box's configuration and of what the console keeps, made on demand or, when `[backup]` is
+configured, every night.
+
 ## What a backup holds
 
 One `tar.gz` with owners and modes kept:

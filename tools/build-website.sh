@@ -1,6 +1,6 @@
 #!/bin/sh
 # swirlgate.org: the landing page at the root, the docs site (make docs) under /docs.
-# Output: public/ — a static tree for Cloudflare Pages. Brand files and the console screenshots
+# Output: public/ (with a root 404.html and robots.txt) — a static tree for Cloudflare Pages. Brand files and the console screenshots
 # are copied from docs/, so there is one copy of each in the repo.
 #
 # The landing page (website/index.html) is dark only, with motion (reveal on scroll, a ticker, a tilting
@@ -32,5 +32,12 @@ for p in status brain-reports firewall brain changes suricata snapshots; do
   cp "docs/images/console/$p-dark.png" public/assets/console/
 done
 cp -r site public/docs
+# Cloudflare Pages answers an unknown address with the front page and status 200 unless there is a top-level 404.html.
+# The docs' own 404 page serves: its links and its stylesheets are absolute, so it works from any path; the headers
+# for `/*` carry no Content-Security-Policy, which its inline script would not pass.
+cp site/404.html public/404.html
+cp website/robots.txt public/robots.txt
+# /llms.txt and every docs page as markdown (/docs/<page>/index.md), for agents
+.venv/bin/python tools/gen_llms.py public
 
 echo "public/ ready: $(du -sh public | cut -f1)"

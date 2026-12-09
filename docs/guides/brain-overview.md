@@ -74,12 +74,12 @@ Set these before you allow `block` or `isolate`:
 
 | Setting | What it does |
 |---|---|
-| `[actions] protected` | Devices that are **never** blocked or isolated: your admin machine, the NAS, anything that must stay up. |
+| `[actions] protected` | Devices the brain must not block or isolate: your admin machine, the NAS, anything that must stay up. List each by its address and its MAC: an address or prefix stops a block, a MAC stops an isolation. |
 | `[actions] testers` | Your own scanners: reported, never acted on. |
 | `[brain] may_enter` | The highest mode the brain may switch itself to. `monitoring` means a person decides about defense. |
 | `[brain] fallback = "notify"` | The fixed rules only tell you, they do not act. |
 
-The firewall refuses a protected or tester target itself, whatever the brain asks.
+The firewall refuses a tester target itself, whatever the brain asks, and a protected one as far as the list reaches: an address or prefix stops `block_ip`, a MAC stops `isolate_device`.
 [Testers and attacks on protected hosts](brain.md#testers-and-attacks-on-protected-hosts) has the rest.
 
 ## Where the model runs
