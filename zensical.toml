@@ -56,6 +56,7 @@ nav = [
     { "Logs and disk writes" = "guides/logs.md" },
     { "OS updates" = "guides/updates.md" },
     { "Models and agents (MCP)" = [
+      { "For AI agents" = "guides/agents.md" },
       { "Quick start" = "guides/mcp-quick.md" },
       { "Full guide" = "guides/mcp.md" },
     ] },

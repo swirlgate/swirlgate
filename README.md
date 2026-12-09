@@ -64,7 +64,7 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 | **DNS and DHCP** | Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream, an NTP server |
 | **VPN** | WireGuard, OpenVPN, IPsec site-to-site |
 | **Inspection** ([add-ons](docs/guides/addons.md)) | Suricata (IDS/IPS), Zeek (connection logs), CrowdSec (shared ban lists), NetFlow/IPFIX export |
-| **Models and agents** | A read-only MCP server with a token per client, for any model or agent; the [brain](docs/guides/brain-overview.md) for a local model that may act |
+| **Models and agents** | A read-only MCP server with a token per client, for any model or agent ([for agents](docs/guides/agents.md)); the [brain](docs/guides/brain-overview.md) for a local model that may act |
 | **Keeping it running** | Nightly backups, unattended security updates, `swirlgate doctor` health checks, a [hardened](docs/explanation/hardening.md) console |
 
 <br>
@@ -135,7 +135,7 @@ in [`docs/`](docs/index.md) (`make docs` builds it).
 | **Firewall** | [Firewall](docs/guides/firewall.md) · [Block countries](docs/guides/geoip.md) |
 | **VPN** | [WireGuard](docs/guides/wireguard.md) · [OpenVPN](docs/guides/openvpn.md) · [IPsec](docs/guides/ipsec.md) |
 | **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) |
-| **Models and agents** | [MCP](docs/guides/mcp.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
+| **Models and agents** | [MCP](docs/guides/mcp.md) · [For AI agents](docs/guides/agents.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
 | **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) |
 | **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.60.md) |
 | **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |

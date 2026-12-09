@@ -5,7 +5,8 @@ on **Add-ons** (see [Add-ons](addons.md#ai)); until then `/mcp` answers 404 and 
 
 swirlgate answers the Model Context Protocol at `https://<console address>:8443/mcp` — the console's
 own port and certificate, no new listener (and so a [trusted certificate](certificate.md) for the console is one for this too). Every tool a token can use only **reads**: a model can look at the box,
-never change it. Only a paired [brain](brain.md) has tools that act, inside limits.
+never change it. Only a paired [brain](brain.md) has tools that act, inside limits. An AI agent, or the person
+setting one up, can start at [For AI agents](agents.md).
 
 ![Add-ons → MCP](../images/console/mcp-tokens.png#gh-light-mode-only)
 ![Add-ons → MCP](../images/console/mcp-tokens-dark.png#gh-dark-mode-only)
@@ -119,6 +120,10 @@ claude mcp add --transport http swirlgate https://<box>:8443/mcp --header "Autho
 
 The console's certificate is self-signed: trust its fingerprint (shown on the box's login screen) in
 the client, or put the box behind a name with a certificate you trust.
+
+The endpoint takes `POST` with one JSON-RPC message per request (a batch is refused, and so is a body over 64 KiB);
+`GET` answers 405, because it sends nothing on its own. A request without a valid token gets 401, a request whose
+`Origin` is not the box's own host gets 403. It speaks the protocol versions 2025-06-18, 2025-03-26 and 2024-11-05.
 
 ## Untrusted text
 
