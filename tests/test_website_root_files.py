@@ -29,9 +29,9 @@ def test_the_build_copies_robots_txt_to_the_root():
     assert re.search(r"^cp website/robots\.txt public/robots\.txt$", SCRIPT, re.M)
 
 
-def test_robots_txt_allows_everything_and_names_the_docs_sitemap():
+def test_robots_txt_allows_everything_signals_all_three_uses_and_names_the_docs_sitemap():
     text = (ROOT / "website" / "robots.txt").read_text()
-    assert text == "User-agent: *\nAllow: /\n\nSitemap: https://swirlgate.org/docs/sitemap.xml\n"
+    assert text == "User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\nAllow: /\n\nSitemap: https://swirlgate.org/docs/sitemap.xml\n"
 
 
 def test_the_404_page_is_under_no_content_security_policy():
