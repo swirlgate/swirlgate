@@ -442,9 +442,15 @@ def served(tmp_path):
 
 
 def serve(served, tree):
-    """Serve a fresh copy (new mtimes, so no 304 hides a change)."""
+    """Serve a fresh copy whose files are dated strictly later (whole seconds) than any copy served before: the
+    server answers 304 to an If-Modified-Since that is not older than the file's mtime, and a copy made within
+    the same second as the one apt already holds would be taken for unchanged."""
     target = served["dir"] / f"t{len(list(served['dir'].iterdir()))}"
     shutil.copytree(tree, target, copy_function=shutil.copy)
+    stamp = max(int(time.time()), served.get("stamp", 0) + 1)
+    served["stamp"] = stamp
+    for p in [target, *target.rglob("*")]:
+        os.utime(p, (stamp, stamp), follow_symlinks=False)
     cur = served["dir"] / "current"
     if cur.is_symlink():
         cur.unlink()
