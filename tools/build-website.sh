@@ -37,5 +37,7 @@ cp -r site public/docs
 # for `/*` carry no Content-Security-Policy, which its inline script would not pass.
 cp site/404.html public/404.html
 cp website/robots.txt public/robots.txt
+# /llms.txt and every docs page as markdown (/docs/<page>/index.md), for agents
+.venv/bin/python tools/gen_llms.py public
 
 echo "public/ ready: $(du -sh public | cut -f1)"

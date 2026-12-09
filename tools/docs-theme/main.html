@@ -1,0 +1,10 @@
+{#- The public site publishes the markdown of every page inside the page's directory (tools/gen_llms.py): this names
+    it in the head, for a reader that follows alternates. The link is absolute (the site's canonical address), so the
+    copy of the pages a box serves at /docs points at the public site's files, not at a file of its own. -#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {% if page.canonical_url %}
+    <link rel="alternate" type="text/markdown" href="{{ page.canonical_url }}index.md">
+  {% endif %}
+{% endblock %}

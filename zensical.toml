@@ -97,6 +97,8 @@ invalid_link_anchors = true
 
 [project.theme]
 font = false
+# the head of every page names its markdown form (tools/docs-theme/main.html)
+custom_dir = "tools/docs-theme"
 logo = "brand/swirlgate-mark.svg"
 favicon = "brand/swirlgate-mark.svg"
 features = [
