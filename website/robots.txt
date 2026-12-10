@@ -2,4 +2,4 @@ User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
 
-Sitemap: https://swirlgate.org/docs/sitemap.xml
+Sitemap: https://swirlgate.org/sitemap.xml

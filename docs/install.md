@@ -14,7 +14,9 @@ yourself (any architecture, needs `xorriso`): `installer/build-iso.sh [swirlgate
 
 The install asks three things: the keyboard layout — answer it before the password, so the password
 means what you typed; the password of `swirlgateadmin`, the box's Linux account; and whether it
-may erase the disk. Then:
+may erase the disk. That last question is the installer's *Write the changes to disks?* screen, which lists the
+partitions about to be formatted. **It is preset to No**: Enter on it writes nothing. Move to **Yes** (the Left arrow or
+Tab) and press Enter to go on. Then:
 
 1. **Network:** the first port with a link, by DHCP — plug the WAN port (`nic0`, below) into a network
    with internet; the install downloads Debian's packages.
@@ -49,7 +51,7 @@ may erase the disk. Then:
    management port, whether the console stays there or moves onto that LAN.
 
     The last page shows everything as the **Changes**
-   page shows it, and only *its* Apply — with the usual confirm countdown — makes it real: every step
+   page shows it (including the DHCP/DNS rule and the `[ntp]` entry the first-LAN step adds), and only *its* Apply — with the usual confirm countdown — makes it real: every step
    only stages its answer, so leaving halfway keeps what was done and nothing reaches the box until
    you apply it.
 
@@ -61,7 +63,11 @@ may erase the disk. Then:
    console's config) and apply: swirlgate sets the OS host name and Debian's `127.0.1.1` line in
    `/etc/hosts`. A box installed with apt and no `hostname` key keeps its own name.
 
-Remove the stick when the installer says so.
+When the installation is done, the installer restarts the box by itself and asks nothing at that point. It cannot eject
+a USB stick: take the stick out as the box restarts, so the firmware boots the disk. If the installer's first
+screen (the keyboard question) comes up again, the box booted the medium again: take it out and restart the box.
+The disk was written once and nothing is erased again unless you go through the questions and answer **Yes** to the
+disk question again.
 
 ## On an existing Debian 13
 
@@ -75,14 +81,65 @@ Without the repository, install the `.deb` from the
 (`sudo apt install ./swirlgate_<version>_all.deb`); that box then gets no new swirlgate until the source is
 added.
 
-Write `/etc/swirlgate/swirlgate.toml`
-starting from `examples/example.toml` (`swirlgate ports` prints this box's NICs and MACs), check it
-with `swirlgate validate` (a file that is not valid TOML gets one line with its line and column, and exit
-status 2), and apply it with `sudo swirlgate apply /etc/swirlgate/swirlgate.toml` followed by
-`sudo swirlgate confirm` from a second session — without the confirm it rolls back after 90 s.
+<div class="admonition warning" markdown>
+<p class="admonition-title"><strong>The console answers as soon as the package is installed</strong></p>
 
-`systemd-networkd` must be enabled first; the package says so when it is not. On a cloud image, where cloud-init
-writes the NIC's network, see the [tested steps](guides/proxmox.md#installing-swirlgate-in-it).
+After `sudo apt install swirlgate` the console listens on port **8443 on every IPv4 address of the machine at once**,
+whatever network each address is on, and no swirlgate firewall exists yet (there is no config). What protects it
+until the first account exists is the **setup code**: the install prints it (`swirlgate: console setup code: …`)
+and `sudo swirlgate setup-code` prints it again. Whoever has the code can create the first account.
+
+On a machine that sits on a shared network, do the setup below at once, or stop the console until you are ready:
+`sudo systemctl stop swirlgate-web.service`, and `sudo systemctl start swirlgate-web.service` when you are. A reboot
+starts it again.
+
+</div>
+
+From a fresh install to a first applied config, on a plain Debian 13 (do it at the machine's own screen, or through
+a hypervisor console: the apply below can take the network you are logged in on away):
+
+1. **Install** from the repository (above), or from the `.deb`. `systemd-networkd` must be enabled first; the
+   package says so when it is not. On a cloud image, where cloud-init writes the NIC's network, turn that off
+   before step 5: the two commands are in the [tested steps](guides/proxmox.md#installing-swirlgate-in-it)
+   (the other steps there are for a Proxmox guest and a PPPoE uplink).
+2. **Find the NICs.** `ip -br link` lists them with their MAC addresses. `swirlgate ports` cannot do it here: it
+   lists the ports *of the config*, and there is none yet (it says *cannot read /etc/swirlgate/swirlgate.toml*).
+3. **Write the config.** Either let swirlgate write the router-shaped one the installer would have written for this
+   machine's wired NICs, pinned by MAC (the lowest PCI address is `nic0`, the WAN, a DHCP client; `nic1` is the LAN,
+   `192.168.2.1/24`, with DHCP; every other NIC is named and down, see [First setup](first-setup.md)):
+
+    ```
+    swirlgate factory-config | sudo tee /etc/swirlgate/swirlgate.toml >/dev/null
+    ```
+
+    or copy the example, `sudo install -m 644 /usr/share/doc/swirlgate/example.toml /etc/swirlgate/swirlgate.toml`
+    (the same file as `examples/example.toml` in the source tree), and put your own NICs in it.
+
+    A port's name is yours to choose: `nic0`, `lan1`, `wan`. What finds the NIC is its `mac` in a `[[port]]` section,
+    the NIC's own permanent address in lower case, as `ip -br link` prints it (see
+    [`[[port]]`](reference/configuration.md#port)). Networks refer to ports by name, so to map a NIC, put its MAC in a
+    `[[port]]` and its name in a `[[network]]`'s `ports`.
+    A port that is in no network is taken down. The NIC takes its name **at the next boot** (a `.link` file keyed
+    on the MAC), not at the apply.
+4. **Check the file.** `sudo swirlgate validate` checks the file against swirlgate's rules (a file that is not valid
+   TOML gets one line with its line and column, and exit status 2). It does **not** look at the hardware: a config
+   whose MACs belong to no NIC of this machine validates. After it, `sudo swirlgate ports` shows each port of the
+   file with its network, its zone and its link. Before the first reboot every port says `missing`, because the
+   NICs still carry the kernel's names: that is expected here. A port that still says `missing` after the reboot
+   of step 6 has a wrong MAC.
+5. **Apply and confirm.** `sudo swirlgate apply /etc/swirlgate/swirlgate.toml`, then `sudo swirlgate confirm`
+   from a second session (the box's own screen, or the hypervisor's console): without the confirm the old state
+   comes back after 90 seconds, which is also what saves you when the apply cut you off. If the 90 seconds pass
+   before you confirm, apply again and confirm in time.
+6. **Reboot** once, so the NICs take the names the config gave them (`ip -br link` shows them).
+7. **Open the console** at the address the box has on the LAN (`https://192.168.2.1:8443` with the factory shape),
+   compare the certificate fingerprint the install printed, and enter the setup code. That creates your first
+   console account and opens the [setup wizard](first-setup.md#2-the-setup-wizard).
+
+**What the doctor says on a plain Debian.** `sudo swirlgate doctor` there shows warnings that belong to the
+machine, not to swirlgate: `reboot` (an update waits for a reboot), `secure-boot` (the machine booted in legacy BIOS
+mode), `sudo` (a cloud image's passwordless sudo), `listen` (systemd-resolved answers LLMNR on port 5355) and
+`timezone` (UTC until you set a zone). Each names its fix, and none stops swirlgate from working.
 
 ## After the install
 

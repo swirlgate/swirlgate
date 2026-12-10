@@ -24,10 +24,15 @@ codes, the tuning lists in the configuration, and what `ips` costs.
 ## Turn it on
 
 1. **Install the add-on** on **Add-ons**.
-2. **Pick the networks** on **Add-ons → Suricata**: usually every inside network and not the uplink, so each
+2. **Tick *Watch traffic (enabled)*** on **Add-ons → Suricata**: installing the add-on does not switch the
+   watching on, and nothing is inspected until this box is ticked and applied.
+3. **Pick the networks** on the same page: usually every inside network and not the uplink, so each
    internet-bound flow is seen once, with the client's real address.
-3. **Leave the mode at IDS**, save, then **Changes → Apply.**
-4. **Watch for a week or two.** The *Alerts by rule* table fills with what your network really does.
+4. **Leave the mode at IDS**, save, then **Changes → Apply** and confirm.
+5. **Check that it runs:** `systemctl is-active swirlgate-suricata.service` says `active`. Debian's own
+   `suricata.service` stays inactive on purpose: swirlgate masks it and runs its own unit instead, so look at
+   `swirlgate-suricata.service`.
+6. **Watch for a week or two.** The *Alerts by rule* table fills with what your network really does.
 
 ```toml
 [suricata]

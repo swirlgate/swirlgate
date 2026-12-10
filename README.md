@@ -116,8 +116,8 @@ Later changes go the same way: edit, review the diff on **Changes**, apply, conf
 On an existing Debian 13: add the project's apt repository, `apt.swirlgate.org`, as
 [OS updates](docs/guides/updates.md#where-swirlgate-itself-comes-from) shows, and
 `sudo apt install swirlgate`; then write a config starting from
-[`examples/example.toml`](examples/example.toml) (`swirlgate ports` prints this box's NICs), check it
-with `swirlgate validate` and apply it.
+[`examples/example.toml`](examples/example.toml) (on the box: `/usr/share/doc/swirlgate/example.toml`), check it
+with `swirlgate validate` and apply it. [Install](docs/install.md) has the steps one by one.
 
 <br>
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # swirlgate.org: the landing page at the root, the docs site (make docs) under /docs.
-# Output: public/ (with a root 404.html and robots.txt) — a static tree for Cloudflare Pages. Brand files and the console screenshots
+# Output: public/ (with a root 404.html, robots.txt and sitemap.xml) — a static tree for Cloudflare Pages. Brand files and the console screenshots
 # are copied from docs/, so there is one copy of each in the repo.
 #
 # The landing page (website/index.html) is dark only, with motion (reveal on scroll, a ticker, a tilting
@@ -37,6 +37,13 @@ cp -r site public/docs
 # for `/*` carry no Content-Security-Policy, which its inline script would not pass.
 cp site/404.html public/404.html
 cp website/robots.txt public/robots.txt
+# /sitemap.xml: the landing page, then every page of the docs' own sitemap (built by zensical from site_url).
+{
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+  printf '      <url>\n        <loc>https://swirlgate.org/</loc>\n      </url>\n'
+  sed -n '/<url>/,/<\/url>/p' site/sitemap.xml
+  printf '</urlset>\n'
+} > public/sitemap.xml
 # /llms.txt and every docs page as markdown (/docs/<page>/index.md), for agents
 .venv/bin/python tools/gen_llms.py public
 
