@@ -99,8 +99,9 @@ From a fresh install to a first applied config, on a plain Debian 13 (do it at t
 a hypervisor console: the apply below can take the network you are logged in on away):
 
 1. **Install** from the repository (above), or from the `.deb`. `systemd-networkd` must be enabled first; the
-   package says so when it is not. On a cloud image, where cloud-init writes the NIC's network, see the
-   [tested steps](guides/proxmox.md#installing-swirlgate-in-it).
+   package says so when it is not. On a cloud image, where cloud-init writes the NIC's network, turn that off
+   before step 5: the two commands are in the [tested steps](guides/proxmox.md#installing-swirlgate-in-it)
+   (the other steps there are for a Proxmox guest and a PPPoE uplink).
 2. **Find the NICs.** `ip -br link` lists them with their MAC addresses. `swirlgate ports` cannot do it here: it
    lists the ports *of the config*, and there is none yet (it says *cannot read /etc/swirlgate/swirlgate.toml*).
 3. **Write the config.** Either let swirlgate write the router-shaped one the installer would have written for this
@@ -123,11 +124,13 @@ a hypervisor console: the apply below can take the network you are logged in on 
 4. **Check the file.** `sudo swirlgate validate` checks the file against swirlgate's rules (a file that is not valid
    TOML gets one line with its line and column, and exit status 2). It does **not** look at the hardware: a config
    whose MACs belong to no NIC of this machine validates. After it, `sudo swirlgate ports` shows each port of the
-   file with its network, its zone and its link: a port whose NIC is not there says `missing`, and that is the line
-   to fix before you apply.
+   file with its network, its zone and its link. Before the first reboot every port says `missing`, because the
+   NICs still carry the kernel's names: that is expected here. A port that still says `missing` after the reboot
+   of step 6 has a wrong MAC.
 5. **Apply and confirm.** `sudo swirlgate apply /etc/swirlgate/swirlgate.toml`, then `sudo swirlgate confirm`
    from a second session (the box's own screen, or the hypervisor's console): without the confirm the old state
-   comes back after 90 seconds, which is also what saves you when the apply cut you off.
+   comes back after 90 seconds, which is also what saves you when the apply cut you off. If the 90 seconds pass
+   before you confirm, apply again and confirm in time.
 6. **Reboot** once, so the NICs take the names the config gave them (`ip -br link` shows them).
 7. **Open the console** at the address the box has on the LAN (`https://192.168.2.1:8443` with the factory shape),
    compare the certificate fingerprint the install printed, and enter the setup code. That creates your first
