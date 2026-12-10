@@ -1,4 +1,4 @@
-"""The public site's root carries a 404 page and a robots.txt, and the headers leave the 404 page's inline script alone."""
+"""The public site's root carries a 404 page, a robots.txt and a sitemap, and the headers leave the 404 page's inline script alone."""
 import re
 from pathlib import Path
 
@@ -29,9 +29,9 @@ def test_the_build_copies_robots_txt_to_the_root():
     assert re.search(r"^cp website/robots\.txt public/robots\.txt$", SCRIPT, re.M)
 
 
-def test_robots_txt_allows_everything_signals_all_three_uses_and_names_the_docs_sitemap():
+def test_robots_txt_allows_everything_signals_all_three_uses_and_names_the_site_sitemap():
     text = (ROOT / "website" / "robots.txt").read_text()
-    assert text == "User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\nAllow: /\n\nSitemap: https://swirlgate.org/docs/sitemap.xml\n"
+    assert text == "User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\nAllow: /\n\nSitemap: https://swirlgate.org/sitemap.xml\n"
 
 
 def test_the_404_page_is_under_no_content_security_policy():
@@ -49,3 +49,26 @@ def test_the_docs_404_page_works_from_any_path():
         pytest.skip("the docs are not built")
     refs = re.findall(r'(?:href|src)="([^"]*)"', page.read_text())
     assert refs and all(r.startswith(("/", "https://", "#")) for r in refs)
+
+
+def test_the_build_writes_a_root_sitemap_of_the_landing_page_and_the_docs_pages():
+    assert re.search(r"^\} > public/sitemap\.xml$", SCRIPT, re.M)
+    assert SCRIPT.index("make docs") < SCRIPT.index("> public/sitemap.xml")
+    assert "<loc>https://swirlgate.org/</loc>" in SCRIPT
+    assert "site/sitemap.xml" in SCRIPT
+
+
+def test_the_built_sitemap_lists_the_front_page_and_only_swirlgate_org_addresses():
+    page = ROOT / "public" / "sitemap.xml"
+    if not page.is_file():
+        import pytest
+        pytest.skip("the website is not built")
+    locs = re.findall(r"<loc>([^<]+)</loc>", page.read_text())
+    assert locs[0] == "https://swirlgate.org/"
+    assert len(locs) > 10 and all(u.startswith("https://swirlgate.org/") for u in locs)
+    assert len(locs) == len(set(locs))
+
+
+def test_the_landing_page_links_the_project_mastodon_account_for_verification():
+    head = (ROOT / "website" / "index.html").read_text().split("</head>")[0]
+    assert '<link rel="me" href="https://mastodon.social/@swirlgate">' in head
