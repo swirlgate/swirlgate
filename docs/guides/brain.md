@@ -586,17 +586,25 @@ repository's key and its source. Two ways to get the key; the second is the one 
 the firewall's update proxy (a direct link, see [below](#how-a-direct-link-brain-gets-its-updates)).
 
 **With a network of its own** (the brain can reach `https://apt.swirlgate.org` itself): fetch the key and add
-the source (two commands on the brain box; `curl` may need `sudo apt install curl` first):
+the source. A plain Debian 13 has neither `curl` nor `gpg` (the fingerprint check below needs it), so install
+them first, then run the commands on the brain box:
 
 ```
+sudo apt install curl gnupg
 sudo curl -fsSLo /usr/share/keyrings/swirlgate.gpg https://apt.swirlgate.org/swirlgate.gpg
+gpg --show-keys /usr/share/keyrings/swirlgate.gpg
+```
+
+**Check the fingerprint before you write the source.** `gpg --show-keys /usr/share/keyrings/swirlgate.gpg` must print the fingerprint
+`EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D` (as 40 digits without spaces; the same one is in `SECURITY.md` and on
+[OS updates](updates.md#where-swirlgate-itself-comes-from)); if it does not, delete the file and stop. Then write the source file:
+
+```
 printf 'Types: deb\nURIs: http://apt.swirlgate.org\nSuites: stable\nComponents: main\nSigned-By: /usr/share/keyrings/swirlgate.gpg\n' \
   | sudo tee /etc/apt/sources.list.d/swirlgate.sources
 ```
 
-`gpg --show-keys /usr/share/keyrings/swirlgate.gpg` must print the fingerprint
-`EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D` (the same one is in `SECURITY.md` and on
-[OS updates](updates.md#where-swirlgate-itself-comes-from)); if it does not, delete the file and stop. From this version of `swirlagent` on, the package carries the same key and its
+From this version of `swirlagent` on, the package carries the same key and its
 installation and upgrades keep that file current; it never writes the source file. An older `swirlagent` does not.
 
 **On a direct link** the key cannot be fetched this way: the update proxy lets through plain HTTP only, and
@@ -610,7 +618,7 @@ printf 'Types: deb\nURIs: http://apt.swirlgate.org\nSuites: stable\nComponents: 
   | sudo tee /etc/apt/sources.list.d/swirlgate.sources
 ```
 
-Check the key with the `gpg --show-keys` line above. Every later version then comes through the proxy by plain HTTP.
+Check the key with the `gpg --show-keys` line above (`sudo apt install gnupg` first on a plain Debian 13). Every later version then comes through the proxy by plain HTTP.
 
 The source file is `/etc/apt/sources.list.d/swirlgate.sources`:
 
@@ -628,6 +636,12 @@ brain on a direct link then reaches the repository through the firewall's update
 `update_hosts`, no tunnel ([below](#how-a-direct-link-brain-gets-its-updates)). Debian 12 and Ubuntu 22.04
 name the same suite: apt does not need it to match the box's own release. A registry of your own instead
 needs its host in `update_hosts` for an `http://` source, or in `update_https_hosts` for an `https://` one.
+
+**What you will see before pairing.** `sudo swirlagent status` says *this box is not paired*, and
+`sudo swirlagent doctor` shows two FAILs, `pairing` (*this box is not paired*) and `unit` (*the agent is
+inactive*). Both are expected and go once the pairing below is done. On a plain Debian the doctor also warns about
+the machine itself, for example `listen` (systemd-resolved answers LLMNR on port 5355), `sudo` (a cloud image's
+passwordless sudo) and `disk` (not encrypted); each warning names its fix.
 
 The package creates a system user `swirlagent` and the directories `/etc/swirlagent` and
 `/var/lib/swirlagent`, and starts nothing: the agent runs only once the box is paired. Then pair it

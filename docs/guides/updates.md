@@ -52,16 +52,18 @@ own source. Removing or purging a package leaves the key in place (the other pac
 
 **Adding the source by hand** (a box installed with apt on an existing Debian 13, or from an older ISO that did
 not write it). A box that has a current `swirlgate` or `swirlagent` already holds the key file, put there
-by the package, and needs only the source file below (check it with the `gpg --show-keys` line); packages from older
-versions did not carry the key:
+by the package, and needs only the source file (the last command below; check the key first with the
+`gpg --show-keys` line); packages from older versions did not carry the key.
+
+A plain Debian 13 has neither `curl` nor `gpg`, so install them first:
 
 ```
-sudo apt install curl                     # if it is missing
+sudo apt install curl gnupg
 sudo curl -fsSLo /usr/share/keyrings/swirlgate.gpg https://apt.swirlgate.org/swirlgate.gpg
 gpg --show-keys /usr/share/keyrings/swirlgate.gpg
 ```
 
-The fingerprint `gpg` prints must be this one:
+**Check the fingerprint before you go on.** The one `gpg` prints (as 40 digits without spaces) must be:
 
 ```
 EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D
@@ -69,8 +71,15 @@ EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D
 
 The project publishes the same fingerprint in `SECURITY.md`, on the [install page](../install.md) and in every
 release's notes from the first release served by the repository. If `gpg` prints another one, delete the file
-and stop. Then write the source file above and run
-`sudo apt update`; `apt-cache policy swirlgate` shows `apt.swirlgate.org` as a source.
+and stop. Then write the source file and refresh the lists:
+
+```
+printf 'Types: deb\nURIs: http://apt.swirlgate.org\nSuites: stable\nComponents: main\nSigned-By: /usr/share/keyrings/swirlgate.gpg\n' \
+  | sudo tee /etc/apt/sources.list.d/swirlgate.sources
+sudo apt update
+```
+
+`apt-cache policy swirlgate` then shows `apt.swirlgate.org` as a source.
 
 The signing subkey expires on 2028-12-05 and the key itself on 2029-12-05. The project ships the extended or
 replaced key in a package well before that date (maintainer notes: `dev/APT-REPOSITORY.md`); a box that upgrades
