@@ -28,8 +28,14 @@ you write it.
 1. **Write the ISO** to the USB stick and boot the box from it. Secure Boot can stay on. A legacy-BIOS machine also works, without Secure Boot; use UEFI where you can.
 2. **Plug the first port** (`nic0`, the WAN) into your modem or upstream network.
 3. **Answer three questions:** the keyboard layout, the password of `swirlgateadmin` (the box's Linux
-   account), and whether it may erase the disk.
-4. **Wait.** Remove the stick when the installer says so; the box restarts by itself.
+   account), and whether it may erase the disk. The last one is a *Write the changes to disks?* screen that
+   lists what will be formatted: **it is preset to No.** Move to **Yes** (the Left arrow or Tab) and press
+   Enter; Enter on No writes nothing.
+4. **Wait.** The installer downloads Debian's packages and installs them, then restarts the box by itself,
+   without asking anything at the end. A USB stick is not ejected by software: take it out when the box
+   restarts. If the installer's first screen (the keyboard question) comes up again, the box booted the stick
+   again: take the stick out and restart the box. The disk was written once; nothing is erased again unless
+   you answer the questions again, **Yes** included.
 5. **Read the box's screen.** It shows the console's address, the certificate's fingerprint and the
    **setup code**.
 6. **Plug your computer into the second port** (`nic1`, the LAN), open the address, compare the fingerprint
@@ -56,12 +62,15 @@ Next: [First setup](first-setup.md) walks through the wizard.
 | `swirlgateadmin` | the installer (the password you gave) | the box's own screen and, once you add a key, SSH |
 | your console account | the setup code | the web console |
 
-**SSH takes keys only**, and a new box has none: until you add your public key (in the wizard's *SSH key*
-step, or later under **System → Security**), the console is the way in.
+**SSH takes keys only**, and a new box has none: a password login is refused, and the box's own screen and the
+console are the ways in. To make the first SSH login possible, paste your public key (the line from
+`cat ~/.ssh/id_ed25519.pub` on your computer) into the wizard's **SSH key** step, or later under
+**System → Security**; it takes effect when you apply and confirm, and then
+`ssh swirlgateadmin@192.168.2.1` works from the LAN.
 
 ## Right after the install
 
-- Run `sudo swirlgate doctor` or open **System → Security**: no check should say FAIL. Two warnings are
+- Run `sudo swirlgate doctor` (it asks for the password you gave the installer) or open **System → Security**: no check should say FAIL. Two warnings are
   expected on a new box, `timezone` and `snapshots`. On a legacy-BIOS machine there is a third, `secure-boot`.
 - Point the nightly backup at a disk or share under **System → Backup** ([Backup](guides/backup.md)).
 - Putting this box in place of the router you have now? Read [Replace a router](replace-a-router.md) first.

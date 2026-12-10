@@ -49,19 +49,26 @@ reaches the box until the last page.
 ![The setup wizard's Internet link step](images/console/wizard.png#gh-light-mode-only)
 ![The setup wizard's Internet link step](images/console/wizard-dark.png#gh-dark-mode-only)
 
-1. **System** — the box's name, time zone and keyboard.
+1. **This box** — the box's name, time zone and keyboard.
 2. **SSH key** — the public half of a key you already have (`cat ~/.ssh/id_ed25519.pub`) for
    `swirlgateadmin`. Leave it empty and you can still log in as `swirlgateadmin` on the box's own
    screen; on a box from the swirlgate installer SSH takes keys only, so the console is then the only way
-   in over the network. SSH answers only on networks whose zone accepts input (on a new box: the LAN, not
-   the uplink). You can add a key later on **System → Security** (*SSH keys*).
-3. **Internet** — which port faces your provider, and how it gets an address: DHCP, PPPoE (user name
+   in over the network. This step is how the first SSH login becomes possible: once you have applied and
+   confirmed, `ssh swirlgateadmin@192.168.2.1` works from the LAN with that key. SSH answers only on networks
+   whose zone accepts input (on a new box: the LAN, not the uplink). You can add a key later on
+   **System → Security** (*SSH keys*).
+3. **Internet link** — which port faces your provider, and how it gets an address: DHCP, PPPoE (user name
    and password) or a fixed address. See [Internet uplink](guides/uplink.md).
-4. **Your network** — the ports your own devices go on, the address the box takes there, and whether
+4. **First LAN** — the ports your own devices go on, the address the box takes there, and whether
    it hands out addresses (DHCP).
-5. **Console** — on a box installed with a management port (and on one-NIC boxes): whether
+5. **Management** — on a box installed with a management port (and on one-NIC boxes): whether
    the console stays on it or moves onto your network. On the router-shaped default there is nothing to move.
-6. **Review** — every change, as the Changes page shows it. **Apply** here makes it real.
+6. **Review and apply** — every change, as the Changes page shows it. **Apply** here makes it real.
+
+    The Review shows more than you typed. The *First LAN* step also stages a firewall rule named `dns-dhcp-lan`
+    (the LAN's DHCP and DNS requests reach the box, UDP ports 53 and 67) and adds the LAN to `[ntp] serve`
+    (its devices get the time from the box). A LAN whose zone rejects input by default needs both to work at
+    all; leave them in.
 
 **Skip** is always safe: it changes nothing. To run the wizard again later, use System → General →
 "Run the setup wizard again".

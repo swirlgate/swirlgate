@@ -10,8 +10,8 @@ more ports) and **zones** (the firewall policy a network is in). This page cover
 ## Ports
 
 Each NIC is a `[[port]]`, found by its permanent MAC address, so a name stays with its socket however
-the kernel numbers the NICs. `swirlgate ports` (or the **Ports** page) lists them with their link
-state.
+the kernel numbers the NICs. `swirlgate ports` (or the **Ports** page) lists the config's ports with their link
+state, and says `missing` for a port whose NIC is not on this machine.
 
 ```toml
 [[port]]

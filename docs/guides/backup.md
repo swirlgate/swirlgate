@@ -85,7 +85,7 @@ one. A paired brain refuses it (its agent logs "the console's key is not the one
 be paired again: `sudo swirlagent unpair` on the brain, **Unpair** on Add-ons → Brain, then pair as in the
 [brain guide](brain.md).
 
-Port names are pinned by MAC: on different hardware, fix the `[[port]]` MACs (`swirlgate ports`)
+Port names are pinned by MAC: on different hardware, fix the `[[port]]` MACs (`ip -br link` lists the machine's NICs; `swirlgate ports` says `missing` for a port whose NIC is not there)
 before applying.
 
 Two different rollbacks share one word: `sudo swirlgate rollback` (no argument) puts the running
