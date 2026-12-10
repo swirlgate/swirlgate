@@ -109,10 +109,10 @@ a hypervisor console: the apply below can take the network you are logged in on 
    `192.168.2.1/24`, with DHCP; every other NIC is named and down, see [First setup](first-setup.md)):
 
     ```
-    swirlgate factory-config | sudo tee /etc/swirlgate/swirlgate.toml >/dev/null
+    swirlgate factory-config > ~/swirlgate.toml
     ```
 
-    or copy the example, `sudo install -m 644 /usr/share/doc/swirlgate/example.toml /etc/swirlgate/swirlgate.toml`
+    or copy the example, `cp /usr/share/doc/swirlgate/example.toml ~/swirlgate.toml`
     (the same file as `examples/example.toml` in the source tree), and put your own NICs in it.
 
     A port's name is yours to choose: `nic0`, `lan1`, `wan`. What finds the NIC is its `mac` in a `[[port]]` section,
@@ -121,17 +121,18 @@ a hypervisor console: the apply below can take the network you are logged in on 
     `[[port]]` and its name in a `[[network]]`'s `ports`.
     A port that is in no network is taken down. The NIC takes its name **at the next boot** (a `.link` file keyed
     on the MAC), not at the apply.
-4. **Check the file.** `sudo swirlgate validate` checks the file against swirlgate's rules (a file that is not valid
-   TOML gets one line with its line and column, and exit status 2). It does **not** look at the hardware: a config
-   whose MACs belong to no NIC of this machine validates. After it, `sudo swirlgate ports` shows each port of the
-   file with its network, its zone and its link. Before the first reboot every port says `missing`, because the
-   NICs still carry the kernel's names: that is expected here. A port that still says `missing` after the reboot
-   of step 6 has a wrong MAC.
-5. **Apply and confirm.** `sudo swirlgate apply /etc/swirlgate/swirlgate.toml`, then `sudo swirlgate confirm`
+4. **Check the file.** `sudo swirlgate validate ~/swirlgate.toml` checks the file against swirlgate's rules (a file
+   that is not valid TOML gets one line with its line and column, and exit status 2). It does **not** look at the
+   hardware: a config whose MACs belong to no NIC of this machine validates, so compare the `mac` of each `[[port]]`
+   with `ip -br link` yourself.
+5. **Apply and confirm.** `sudo swirlgate apply ~/swirlgate.toml`, then `sudo swirlgate confirm`
    from a second session (the box's own screen, or the hypervisor's console): without the confirm the old state
    comes back after 90 seconds, which is also what saves you when the apply cut you off. If the 90 seconds pass
-   before you confirm, apply again and confirm in time.
-6. **Reboot** once, so the NICs take the names the config gave them (`ip -br link` shows them).
+   before you confirm, apply again and confirm in time. Keep the file out of `/etc/swirlgate` until then: the
+   confirm writes it there, and a file that is already there is what a rollback goes back to.
+6. **Reboot** once, so the NICs take the names the config gave them (`ip -br link` shows them). After it,
+   `sudo swirlgate ports` shows each port with its network, its zone and its link; a port that says `missing` has
+   a wrong MAC.
 7. **Open the console** at the address the box has on the LAN (`https://192.168.2.1:8443` with the factory shape),
    compare the certificate fingerprint the install printed, and enter the setup code. That creates your first
    console account and opens the [setup wizard](first-setup.md#2-the-setup-wizard).
