@@ -81,15 +81,21 @@ def _neighbour_probes():
 
 
 @pytest.fixture(autouse=True)
-def _agent_unanswered():
-    """The agent's memory of addresses whose probe got no answer lives for the process."""
-    from swirlagent import defense
-    defense._UNANSWERED.clear()
-    defense._NOTED.clear()              # and the firewall's notes of flushed addresses, and this look's refusals
-    defense._READ_AT.clear()
-    defense.REFUSED_HELD.clear()
+def _agent_state():
+    """Everything the agent's modules keep for the process (tests/agent_state.py) is empty when a test starts and
+    when it ends."""
+    from tests import agent_state
+    agent_state.remember_tables()
+    agent_state.forget()
     yield
-    defense._UNANSWERED.clear()
-    defense._NOTED.clear()
-    defense._READ_AT.clear()
-    defense.REFUSED_HELD.clear()
+    agent_state.forget()
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_teardown(item, nextitem):
+    """After every fixture is gone, monkeypatch's changes included: a table the agent only reads is as the import
+    made it."""
+    from tests import agent_state
+    changed = agent_state.changed_tables()
+    if changed:
+        pytest.fail(f"the test changed what the import made (patch with monkeypatch): {changed}", pytrace=False)
