@@ -32,7 +32,7 @@ would be wrong to present it as the same thing. The checks below are what it rel
 | VM suite | A firewall in a virtual machine with real interfaces: apply and rollback with the console killed in between, the root helper's refusals, SSH keys, snapshots, the console end to end (`tests/vm/bench.sh`). | on a hypervisor, before a release; not in CI |
 | Real hardware | The installer ISO and each release candidate on x86 boxes; upgrades from one candidate to the next, interrupted ones included. | by hand, before a release |
 | Brain scenarios | A firewall and a brain on real hardware, with scripted attacks from a third device: scans, attacks on protected devices, forged addresses, a brain that is silenced. | by hand, per release candidate |
-| Attack from the LAN | A release candidate attacked from inside for two hours by three language models, and the WAN side scanned on every TCP port. | once, on a release candidate: [Testing](hardening.md#testing) |
+| Attack from the LAN | A release candidate of 0.0.60 attacked from inside for two hours by three language models, and a development build of 0.0.61 for three hours by five language-model endpoints; the WAN side scanned on every TCP port. | two rounds so far: [Testing](hardening.md#testing) |
 | Reads by other models | Changes to safety mechanisms are read again by models that did not write them, with no knowledge of the author's reasoning. Findings are checked against the code before anything is changed. | before a release |
 | Daily use | The maintainer's own network has run on swirlgate since November 2026. | one household |
 
