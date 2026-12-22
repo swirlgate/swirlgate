@@ -195,8 +195,9 @@ def test_each_rule_is_in_one_table_sorted_by_sid(env):
     client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
     page = client.get("/suricata").text
     assert _rows(page) == [("on", "2047866", "rules/off"), ("on", "2054169", "rules/off"),
-                           ("on", "2200036", "rules/off")]
-    assert "<details>" not in page                     # nothing turned off: no bottom table
+                           ("on", "2200036", "rules/off"),
+                           ("off", "—", "rules/on")]                  # only the rules that are off by default
+    assert "off by default" in page.lower()
     for sid in ("2200036", "2054169"):
         client.post("/suricata/rules/off", data={"csrf": csrf, "sid": sid})
     cfg, _ = stage.load()
@@ -204,6 +205,7 @@ def test_each_rule_is_in_one_table_sorted_by_sid(env):
     stage.save(cfg)
     page = client.get("/suricata").text
     assert _rows(page) == [("on", "2047866", "rules/off"),
+                           ("off", "—", "rules/on"),
                            ("off", "2000001", "rules/on"), ("off", "2054169", "rules/on"),
                            ("off", "2200036", "rules/on"), ("off", "—", "rules/on")]
     assert "<details>" in page and "<details open" not in page
@@ -583,3 +585,129 @@ def test_no_history_no_counter(env):
     install(priv)
     client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["iot"], "mode": "ids"})
     assert "In IDS" not in client.get("/suricata").text
+
+
+# --- Suricata's stream-engine event rules: off by default -------------------------------------------
+
+GROUP = "group:stream-events.rules"
+
+
+def test_the_stream_rules_are_listed_as_off_by_default_and_turn_on_stages_an_enable_entry(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    page = client.get("/suricata").text
+    off = page.partition("<details>")[2].partition("</details>")[0]
+    assert "stream-engine event rules" in off and GROUP in off and "Off by default" in off
+    assert "disable" not in stage.load()[0].extra["suricata"]      # the default is not written into the config
+    r = client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": GROUP}, follow_redirects=False)
+    assert r.status_code == 303
+    assert stage.load()[0].extra["suricata"]["enable"] == [GROUP]
+    assert "disable" not in stage.load()[0].extra["suricata"]
+    assert "<summary>Turned-off rules" not in client.get("/suricata").text   # on now: no longer listed
+
+
+def test_turning_the_default_on_twice_or_when_it_is_already_on_is_refused(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": GROUP})
+    r = client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": GROUP})
+    assert r.status_code == 400 and "not turned off" in r.text
+    assert stage.load()[0].extra["suricata"]["enable"] == [GROUP]
+
+
+def test_no_default_row_while_suricata_is_off(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "networks": ["home"]})
+    assert "<summary>Turned-off rules" not in client.get("/suricata").text
+
+
+def test_turning_off_a_stream_rule_the_owner_turned_on_removes_the_enable_entry(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    cfg, _ = stage.load()
+    cfg.extra["suricata"]["enable"] = [2210020]
+    stage.save(cfg)
+    client.post("/suricata/rules/off", data={"csrf": csrf, "sid": "2210020"})
+    section = stage.load()[0].extra["suricata"]
+    assert "enable" not in section and "disable" not in section   # back to the default, which is off
+
+
+def test_turning_off_a_rule_the_owner_enabled_outside_the_default_goes_to_disable(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    cfg, _ = stage.load()
+    cfg.extra["suricata"]["enable"] = [2000001]
+    stage.save(cfg)
+    client.post("/suricata/rules/off", data={"csrf": csrf, "sid": "2000001"})
+    section = stage.load()[0].extra["suricata"]
+    assert "enable" not in section and section["disable"] == [2000001]     # never both lists: that is refused
+
+
+def _capture_summary(client, at, pct=3.7, packets=1_000_000, missed=37_000, window=3300):
+    import json
+    from swirlgate import addon_summary
+    path = client.app.state.sys_root / addon_summary.SUMMARY.relative_to("/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cap = {"at": int(at), "window_s": window, "packets": packets, "missed": missed, "pct": pct}
+    path.write_text(json.dumps({"suricata": {"running": True, "alerts_24h": 3, "high": 0, "medium": 3, "low": 0,
+                                             "by_rule": [], "capture": cap}}))
+
+
+def test_the_page_says_how_many_packets_were_missed(env):
+    import time
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    _capture_summary(client, time.time())
+    page = client.get("/suricata").text
+    assert "Suricata missed 3.7% of packets in the last 55 minutes." in page and "Alerts may be missing" in page
+    _capture_summary(client, time.time(), pct=0.1, missed=1000)
+    page = client.get("/suricata").text
+    assert "missed 0.1% of packets" in page and "Alerts may be missing" not in page
+    _capture_summary(client, time.time() - 3600)                       # an old reading says nothing
+    assert "of packets" not in client.get("/suricata").text.partition("Alerts by rule")[2].partition("<table")[0]
+
+
+def test_the_status_card_qualifies_the_alert_count_only_while_packets_are_missed(env):
+    import time
+    client, csrf, stage, priv, running = env
+    running.write_text(running.read_text() + '\n[suricata]\nenabled = true\nnetworks = ["home"]\n')
+    _capture_summary(client, time.time())
+    assert "alerts may be missing: Suricata missed 3.7% of packets" in client.get("/").text
+    _capture_summary(client, time.time(), pct=0.1, missed=1000)
+    assert "alerts may be missing" not in client.get("/").text
+
+
+def test_the_stream_rules_turned_on_as_a_group_can_be_turned_off_again(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    assert "/suricata/rules/stream-off" not in client.get("/suricata").text         # off by default: nothing to undo
+    client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": GROUP})
+    cfg, _ = stage.load()
+    cfg.extra["suricata"]["enable"] += [2000001]
+    stage.save(cfg)
+    page = client.get("/suricata").text
+    assert "stream-engine event rules are on" in page and 'action="/suricata/rules/stream-off"' in page
+    r = client.post("/suricata/rules/stream-off", data={"csrf": csrf}, follow_redirects=False)
+    assert r.status_code == 303
+    section = stage.load()[0].extra["suricata"]
+    assert section["enable"] == [2000001] and "disable" not in section               # the default again, nothing written
+    page = client.get("/suricata").text
+    assert "/suricata/rules/stream-off" not in page and "Off by default" in page
+    r = client.post("/suricata/rules/stream-off", data={"csrf": csrf})
+    assert r.status_code == 400 and "not turned on" in r.text
+
+
+def test_turning_the_group_off_when_it_was_the_only_entry_leaves_no_empty_list(env):
+    client, csrf, stage, priv, _ = env
+    install(priv)
+    client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"]})
+    client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": GROUP})
+    client.post("/suricata/rules/stream-off", data={"csrf": csrf})
+    assert "enable" not in stage.load()[0].extra["suricata"]

@@ -553,6 +553,28 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         _note(paths, staged, "pppoe", "")
         print(json.dumps(out))
         return 0
+    if verb == "pppoe-network-password":
+        from swirlgate import config, pending_secrets, pppoe_secret
+        password = _secret("pppoe-network-password")
+        if password is None:
+            return 2
+        # a PPPoE network of the running configuration or of the staged copy: the password of a second session is
+        # stored before the change that adds it is applied
+        known = set()
+        for source in (paths.running, staged):
+            cfg = pending_secrets.load(source)
+            known |= {n.name for n in cfg.networks if n.proto == "pppoe"} if cfg is not None else set()
+        if argv[1] not in known:
+            print(json.dumps({"error": "no PPPoE network of that name: use pppoe-password for a single PPPoE uplink"}))
+            return 2
+        try:
+            out = pppoe_secret.set_and_restart(paths.root, password, run, argv[1])
+        except pppoe_secret.SecretError as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        _note(paths, staged, "pppoe", argv[1])
+        print(json.dumps(out))
+        return 0
     if verb == "suricata-source-secret":
         # The source name is the argument, the code comes from STDIN (never argv, never printed
         # back), the way the PPPoE password and the Console key arrive.
@@ -570,13 +592,19 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         return _notify(verb, argv, paths, run, staged)
     if verb == "pppoe-status":
         from swirlgate import config, pppoe_secret
-        device = None
+        nets = []
         try:
             cfg, _ = config.loads(paths.running.read_text())
-            device = next((n.device for n in cfg.networks if n.proto == "pppoe"), None)
+            nets = [n for n in cfg.networks if n.proto == "pppoe"]
         except OSError:
             pass
-        print(json.dumps(pppoe_secret.status(paths.root, device, run)))
+        out = pppoe_secret.status(paths.root, nets[0].device if nets else None, run)
+        if len(nets) > 1:
+            # several sessions: each with its own password file and device
+            out["sessions"] = [{"network": n.name, "device": n.device,
+                                **{k: v for k, v in pppoe_secret.status(paths.root, n.device, run, n.name).items()
+                                   if k != "device"}} for n in nets]
+        print(json.dumps(out))
         return 0
     if verb == "dns-queries":
         from swirlgate import dns_queries
@@ -650,6 +678,40 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         from swirlgate import counters
         print(json.dumps(counters.status(run)))
         return 0
+    if verb == "ddns-status":
+        from swirlgate import ddns
+        print(json.dumps(ddns.status(paths.root, run)))
+        return 0
+    if verb == "ddns-secret":
+        from swirlgate import ddns_secret
+        line = _secret("ddns-secret")
+        if line is None:
+            return 2
+        try:
+            if line == "":
+                print(json.dumps({"set": False, "removed": ddns_secret.remove(paths.root)}))
+            else:
+                ddns_secret.write(paths.root, line)
+                print(json.dumps({"set": True}))
+        except (ddns_secret.SecretError, OSError) as e:
+            print(json.dumps({"error": str(e)}))     # SecretError's message never carries the token
+            return 2
+        return 0
+    if verb == "ddns-update":
+        from swirlgate import ddns
+        if ddns.read_settings(paths.real(ddns.SETTINGS)) is None:
+            print(json.dumps({"error": "no dynamic DNS is applied: apply the [ddns] settings first"}))
+            return 2
+        force = paths.real(ddns.FORCE)
+        force.parent.mkdir(parents=True, exist_ok=True)
+        force.write_text("")
+        run(["systemctl", "start", ddns.UNIT])          # waits for the oneshot; its result is in the state it wrote
+        print(json.dumps(ddns.status(paths.root, run)))
+        return 0
+    if verb == "multiwan-status":
+        from swirlgate import multiwan_status
+        print(json.dumps(multiwan_status.status(paths.root, run)))
+        return 0
     if verb == "ntp-status":
         from swirlgate import ntp_status
         print(json.dumps(ntp_status.status(run)))
@@ -658,6 +720,21 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         from swirlgate import doh_status
         print(json.dumps(doh_status.status(run)))
         return 0
+    if verb == "upnp-mappings":
+        from swirlgate import upnp_mappings
+        from swirlgate.modules import upnp
+        print(json.dumps(upnp_mappings.status(run, paths.real(upnp.LEASES))))
+        return 0
+    if verb == "upnp-remove":
+        from swirlgate import upnp_mappings
+        from swirlgate.modules import upnp
+        try:
+            out = upnp_mappings.remove(argv[1], run, paths.real(upnp.LEASES))
+        except upnp_mappings.BadMapping as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        print(json.dumps(out))
+        return 0 if out.get("ok") else 2
     if verb == "netflow-status":
         from swirlgate import netflow_status
         from swirlgate.modules.netflow import PATH

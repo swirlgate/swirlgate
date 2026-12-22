@@ -13,6 +13,7 @@ the Pending page asks for Confirm before the timer runs out.
 import gettext
 import hmac
 import json
+import math
 import os
 import re
 import socket
@@ -36,6 +37,7 @@ from starlette.concurrency import run_in_threadpool
 from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
                    users)
 from swirlgate.web.bodyguard import BodyGuard
+from swirlgate.web import signin_wait
 from swirlgate.web.hostcheck import HostCheck
 from swirlgate.web.staging import MOVED_UNDER_STAGED, NO_PORT_MATCHES, NOTHING_TO_ROLL_BACK, REBASE_REFUSED, SWEEP_FAILED, SWEEP_REMOVED, Staging, apply_audit_detail, apply_failed
 
@@ -115,6 +117,9 @@ TEMPLATES.env.filters["ts"] = fmt_ts
 def tr_reason(text: str) -> str:
     """One reason apt is busy, in the user's language: "<unit> is running" keeps the unit's name out of the catalog."""
     say = TEMPLATES.env.globals["gettext"]
+    wait = re.fullmatch(r"Too many failed attempts\. Wait (\d+) min and try again\.", text)
+    if wait:
+        return say(signin_wait.WAIT_SAYING) % {"minutes": wait.group(1)}
     unit = re.fullmatch(r"(\S+) is running", text)
     return say("%(unit)s is running") % {"unit": unit.group(1)} if unit else say(text)
 
@@ -190,7 +195,7 @@ def log_login(outcome: str, ip: str, username: str = "") -> None:
 # The nav's six groups; the first matching prefix decides which group a page belongs to.
 # The sub-nav for each group lives in base.html. URLs stay flat: grouping is a menu concern only.
 GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network"), ("/dhcp", "network"),
-            ("/ntp", "network"), ("/mdns", "network"), ("/adblock", "network"), ("/wireguard", "network"),
+            ("/ntp", "network"), ("/ddns", "network"), ("/mdns", "network"), ("/upnp", "network"), ("/multiwan", "network"), ("/adblock", "network"), ("/wireguard", "network"),
             ("/firewall", "firewall"), ("/addons", "addons"),
             ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "addons"),
             ("/ipsec", "addons"),
@@ -231,10 +236,11 @@ def group_of(path: str) -> str:
 # How long the Apply POST waits for the helper before showing the progress page.
 APPLY_WAIT = 2.0
 DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/"), ("/ports", "guides/uplink/"),
-           ("/dns", "guides/dns/"), ("/adblock", "guides/dns/"), ("/wireguard", "guides/wireguard/"),
+           ("/dns", "guides/dns/"), ("/ddns", "guides/ddns/"), ("/adblock", "guides/dns/"), ("/wireguard", "guides/wireguard/"), ("/upnp", "guides/upnp/"), ("/multiwan", "guides/multiwan/"),
            ("/firewall/countries", "guides/geoip/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
            ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"),
-           ("/changes", "explanation/how-it-works/"), ("/security", "explanation/hardening/"),
+           ("/changes", "explanation/how-it-works/"), ("/security/canary", "guides/canary/"),
+           ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
            ("/mcp-tokens", "guides/mcp/"), ("/brain", "guides/brain/"),
            ("/logs", "guides/logs/"))
@@ -377,15 +383,24 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     app.state.brain_throttle = brain.Throttle()      # /brain/pair's rate, brain.refused's rhythm
     failures: dict[str, list[tuple[float, str]]] = {}      # key -> (slot, account name) of the tries in the window
     failures_lock = threading.Lock()
+    ladder = signin_wait.Ladder(state)                      # the wait that grows (database; a restart keeps it)
+    app.state.signin_ladder = ladder
+
+    def key_of(ip: str, kind: str) -> str:
+        """The limit's key: the source (an IPv6 address counts as its /64) and the form, never the account name."""
+        return f"{signin_wait.source_of(ip)}|{kind}"
 
     def reserve(key: str, name: str) -> float | None:
-        """One password check's slot under `key`, or None when FAIL_LIMIT are already in the window. The
-        slot is taken BEFORE the (slow, GIL-releasing) hash check, under a lock: checking the list first and
-        appending after would let a burst of parallel requests all pass the limit. Handlers run in a
+        """One password check's slot under `key`, or None when this source is waiting or FAIL_LIMIT are already in
+        the window. The slot is taken BEFORE the (slow, GIL-releasing) hash check, under a lock: checking the list
+        first and appending after would let a burst of parallel requests all pass the limit. Handlers run in a
         thread pool, so this is the one place the list is read and written. The slot carries the account
         name the try was for."""
         now = time.monotonic()
+        source, kind = key.rsplit("|", 1)
         with failures_lock:
+            if ladder.remaining(source, kind) > 0:
+                return None
             recent = [e for e in failures.get(key, []) if now - e[0] < FAIL_WINDOW]
             failures[key] = recent
             if len(recent) >= FAIL_LIMIT:
@@ -393,16 +408,31 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             recent.append((now, name))
             return now
 
+    def wait_for(key: str) -> int:
+        """Seconds until `key` may try again, after `reserve` said no (never less than 1)."""
+        source, kind = key.rsplit("|", 1)
+        with failures_lock:
+            left = ladder.remaining(source, kind)
+            if left <= 0 and failures.get(key):
+                left = math.ceil(FAIL_WINDOW - (time.monotonic() - min(e[0] for e in failures[key])))
+        return min(max(left, 1), signin_wait.LADDER[-1])
+
     def settle(key: str, slot: float, outcome: str, name: str) -> None:
-        """"wrong": the slot stays. "ok": the tries recorded for this account name under `key` are cleared and
-        nobody else's: a success of one account must not wipe the guesses made at another one from the same
-        address. "free": the slot goes back (a request that never reached the password check)."""
+        """"wrong": the slot stays, and the try that fills the burst starts the next, longer wait. "ok": the tries
+        recorded for this account name under `key` are cleared and nobody else's: a success of one account must not
+        wipe the guesses made at another one from the same address. "free": the slot goes back (a request that never
+        reached the password check)."""
+        source, kind = key.rsplit("|", 1)
         with failures_lock:
             lst = failures.get(key, [])
             if outcome == "ok":
                 lst[:] = [e for e in lst if e[1] != name]
                 if not lst:
                     failures.pop(key, None)
+                ladder.signed_in(source, kind, name.lower())
+            elif outcome == "wrong" and len(lst) >= FAIL_LIMIT:
+                ladder.round_filled(source, kind, {e[1].lower() for e in lst})
+                failures.pop(key, None)         # the wait takes the window's place
             elif outcome == "free" and (slot, name) in lst:
                 lst.remove((slot, name))
 
@@ -557,11 +587,12 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         failures in FAIL_WINDOW seconds per address, counted per `kind`) and its journal line, which CrowdSec
         reads. Returns "ok", "wrong" or "throttled"."""
         ip = request.client.host if request.client else "?"
-        key = f"{ip}:{kind}"
+        key = key_of(ip, kind)
         name = session.user.username
         slot = reserve(key, name)
         if slot is None:
             log_login("throttled", ip, session.user.username)
+            request.state.signin_wait = wait_for(key)
             return "throttled"
         try:
             right = users.password_is(conn, session.user, password)
@@ -659,7 +690,13 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         path = request.url.path
         if path == "/docs" or path.startswith("/docs/"):
             response.headers["Content-Security-Policy"] = docs_policy
-        elif not path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        elif path.startswith("/static/"):
+            # The files change with the package and keep their address. Without a header a browser guesses how
+            # long its copy is good from the file's age, and after an upgrade shows the new pages with the old
+            # stylesheet for days. no-cache: the copy is kept, and asked about each time (an ETag answer is 304).
+            response.headers.setdefault("Cache-Control", "no-cache")
+        else:
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
@@ -704,7 +741,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     def login_submit(request: Request, username: str = Form(""), password: str = Form(""),
                      next: str = Form(""), conn: sqlite3.Connection = Depends(get_conn)):
         ip = request.client.host if request.client else "?"
-        key = ip + ":login"
+        key = key_of(ip, "login")
         name = username.strip()
         slot = reserve(key, name)
         if slot is None:
@@ -713,8 +750,11 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             # name goes in as the journal line has it: only the characters a user name may have)
             if app.state.brain_throttle.allow(f"{ip}:login.limited", FAIL_LIMIT, time.time(), FAIL_WINDOW):
                 audit.record(conn, audit.NOT_SIGNED_IN, "login.limited", audit.login_detail(ip, username))
-            return render(request, "login.html", 429, username=username, next=safe_next(next),
-                          error="Too many failed attempts. Wait a minute and try again.")
+            wait = wait_for(key)
+            response = render(request, "login.html", 429, username=username, next=safe_next(next),
+                              error=signin_wait.wait_saying(wait))
+            response.headers["Retry-After"] = str(wait)
+            return response
         try:
             user = users.authenticate(conn, username.strip(), password)
         except BaseException:
@@ -754,6 +794,10 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                          "doh": not any(z.block_doh for z in running.zones)
                                 and any(doh_rule(r.get("signature", "")) for r in shown)}
             data = data | {"suricata": sur}
+        if sur:
+            cap = addon_summary.capture_view(sur, time.time())
+            if cap and cap["warn"]:
+                data = data | {"suricata": sur | {"capture_warn": cap}}
         return data
 
     @app.get("/", response_class=HTMLResponse)
@@ -776,6 +820,12 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             traffic.append({"name": n.name, "device": n.device,
                             "down_points": sysinfo.sparkline(down, top=scale),
                             "up_points": sysinfo.sparkline(up, top=scale)})
+        # With several uplinks each one's card says whether it is up and its share of the new connections
+        uplink_state = {}
+        if config.multiwan_on(running):
+            code, out = stage.priv("multiwan-status")
+            if not code and isinstance(out, dict):
+                uplink_state = {u["name"]: u for u in out.get("uplinks", []) if isinstance(u, dict) and "name" in u}
         # The Brain card exists only while a brain is paired and the AI add-on is installed.
         brain_row = brain.get(conn) if "ai" in installed_addons() else None
         mem = sysinfo.meminfo(sys_root)
@@ -783,7 +833,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         if mem_pct is not None:
             # the colour and the printed number have to agree: 79.999 prints as 80%
             mem_pct = float(round(mem_pct))
-        return page(request, "status.html", session, ports=status.ports(sys_root, running),
+        return page(request, "status.html", session, ports=status.ports(sys_root, running), uplink_state=uplink_state,
                     brain=({"name": brain_row["name"], "mode": brain_row["mode"],
                             "alive": brain.alive(brain_row, time.time()),
                             "state": brain.state(brain_row, running, time.time())} if brain_row else None),
@@ -965,8 +1015,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         if code != 0 and not kept and out.get("error"):
             return back("/changes?error=" + quote(out["error"][:300]))
         if kept:
-            stage.discard()               # running now equals what was staged
-            swept, _ = sweep_secrets()    # and the secrets of records only the discarded copy had go with it
+            stage.settle_after_confirm()  # a copy equal to the running config goes; one edited since the apply stays
+            swept, _ = sweep_secrets()    # the secrets of records no configuration has any more go with it
             if swept is not None:
                 audit.record(conn, session.user.username, "changes.discard", swept)
                 return back("/changes?error=" + quote(SWEEP_FAILED))
@@ -1003,12 +1053,14 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                          conn: sqlite3.Connection = Depends(get_conn)):
         check_csrf(session, csrf)
         ip = request.client.host if request.client else "?"
-        key = ip + ":account"
+        key = key_of(ip, "account")
         name = session.user.username
         slot = reserve(key, name)
         if slot is None:
-            return users_page_resp(request, session, conn, 429,
-                                   pw_error="Too many failed attempts. Wait a minute and try again.")
+            wait = wait_for(key)
+            response = users_page_resp(request, session, conn, 429, pw_error=signin_wait.wait_saying(wait))
+            response.headers["Retry-After"] = str(wait)
+            return response
         try:
             if new_password != new_password2:
                 raise users.UserError("The two new passwords differ.")

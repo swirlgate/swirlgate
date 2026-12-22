@@ -527,7 +527,8 @@ def test_the_renewal_unit_runs_a_verb_that_exists_and_the_timer_is_enabled_by_th
 
 def test_certbot_is_suggested_not_required():
     build = (PACKAGING / "build-deb.sh").read_text()
-    assert "Suggests: avahi-daemon, certbot, python3-certbot-dns-cloudflare" in build
+    suggests = next(line for line in build.splitlines() if line.startswith("Suggests:"))
+    assert {"certbot", "python3-certbot-dns-cloudflare"} <= {p.strip() for p in suggests.split(":", 1)[1].split(",")}
     depends = build[build.index("Depends:"):build.index("Section: net")]
     assert "certbot" not in depends
 

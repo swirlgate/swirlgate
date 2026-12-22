@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, config, pppoe_secret, users
-from swirlgate.config import Config, Network, Sqm
+from swirlgate.config import Config, Network, Sqm, SqmLine
 from swirlgate.web.pages import FormError, SecretStep, check_unchanged, editor
 
 
@@ -68,22 +68,26 @@ def set_network(cfg: Config, name: str, ports: list[str], zone: str, fields: dic
     return n
 
 
-def password_step(proto: str, password: str) -> SecretStep:
+def password_step(proto: str, password: str, name: str | None = None, sessions: int = 1) -> SecretStep:
     """The PPPoE password typed in the add or the edit form; empty keeps what is stored. It goes to the helper's
-    stdin after the network is staged, as the page's own password form sends it."""
+    stdin after the network is staged, as the page's own password form sends it. With several PPPoE networks each
+    session has its own password, named after its network."""
     if password and proto != "pppoe":
         raise FormError("a password belongs to a PPPoE network: choose pppoe as the way it gets its address")
+    if sessions > 1 and name:
+        return SecretStep("pppoe-network-password", (name,), password, pppoe_secret.check, ("pppoe.password", name))
     return SecretStep("pppoe-password", (), password, pppoe_secret.check, ("pppoe.password", ""))
 
 
-def store_pppoe_password(stage, conn: sqlite3.Connection, who: str, password: str) -> str | None:
+def store_pppoe_password(stage, conn: sqlite3.Connection, who: str, password: str, network: str | None = None) -> str | None:
     """The one path a PPPoE password takes: to the root helper's stdin, never into the config, the
     staged copy, the audit row or a backup. Returns None when it is stored, the helper's reason when
     it is not. The audit line records the fact, not the value."""
-    code, out = stage.priv("pppoe-password", input=password + "\n")
+    code, out = stage.priv("pppoe-network-password", network, input=password + "\n") if network \
+        else stage.priv("pppoe-password", input=password + "\n")
     if code:
         return str(out.get("error", "?"))
-    audit.record(conn, who, "pppoe.password")
+    audit.record(conn, who, "pppoe.password", network or "")
     return None
 
 
@@ -104,15 +108,22 @@ def register(app: FastAPI) -> None:
                                 if p not in used],
                     pppoe=pppoe_status(cfg), error=error)
 
-    def pppoe_status(cfg: Config) -> dict | None:
-        net = next((n for n in cfg.networks if n.proto == "pppoe"), None)
-        if net is None:
-            return None
+    def pppoe_status(cfg: Config) -> list[dict]:
+        """One entry per PPPoE network: its session, and whether its password is stored. With several sessions each
+        has its own password (and the helper answers for each); with one it is the one password of the box."""
+        nets = [n for n in cfg.networks if n.proto == "pppoe"]
+        if not nets:
+            return []
         code, out = stage.priv("pppoe-status")
         out = out if not code and isinstance(out, dict) else {}
-        return {"net": net, "password_set": bool(out.get("password_set")), "up": bool(out.get("up")),
-                "address": out.get("address"), "peer": out.get("peer"),
-                "applied": out.get("device") == net.device}
+        by_name = {x.get("network"): x for x in out.get("sessions", []) if isinstance(x, dict)}
+        rows = []
+        for n in nets:
+            one = by_name.get(n.name) or ({} if len(nets) > 1 else out)
+            rows.append({"net": n, "password_set": bool(one.get("password_set")), "up": bool(one.get("up")),
+                         "address": one.get("address"), "peer": one.get("peer"),
+                         "applied": one.get("device") == n.device, "own": len(nets) > 1})
+        return rows
 
     @app.get("/networks", response_class=HTMLResponse)
     def networks_view(request: Request, session: users.Session = Depends(current)):
@@ -121,8 +132,15 @@ def register(app: FastAPI) -> None:
     def sqm_page(request: Request, session: users.Session, status_code: int = 200,
                  error: str | None = None) -> HTMLResponse:
         cfg, _ = stage.load()
+        # With several uplinks ([multiwan]) the page has one block per uplink: each line has its own rates, and a line
+        # left out is shown as not shaped
+        shaped = {}
+        if cfg.sqm is not None:
+            shaped = {cfg.sqm.network: cfg.sqm, **{x.network: x for x in cfg.sqm.also}}
+        ups = config.uplinks(cfg) if cfg.multiwan is not None else []
         return page(request, "networks_sqm.html", session, status_code, networks=cfg.networks,
-                    sqm=cfg.sqm, error=error)
+                    sqm=cfg.sqm, error=error, multi=bool(ups), uplink_rows=[{"net": n, "sqm": shaped.get(n.name)} for n in ups],
+                    unshaped=[n.name for n in ups if n.name not in shaped] if shaped else [])
 
     @app.get("/networks/sqm", response_class=HTMLResponse)
     def sqm_view(request: Request, session: users.Session = Depends(current)):
@@ -148,7 +166,8 @@ def register(app: FastAPI) -> None:
             cfg.networks.append(Network(name=new_name, ports=[port.strip()], zone=zone.strip(),
                                         **net_fields(proto, address, gateway, username, mtu)))
         try:
-            step = password_step(proto, password)
+            others = len([n for n in stage.load()[0].networks if n.proto == "pppoe"])
+            step = password_step(proto, password, name.strip(), others + (1 if proto == "pppoe" else 0))
         except FormError as e:
             return networks_page(request, session, 400, str(e))
         return edit(request, session, conn, csrf, "networks.add", fn, "/networks",
@@ -168,7 +187,8 @@ def register(app: FastAPI) -> None:
             for key, value in net_fields(proto, address, gateway, username, mtu).items():
                 setattr(n, key, value)
         try:
-            step = password_step(proto, password)
+            others = len([n for n in stage.load()[0].networks if n.proto == "pppoe" and n.name != name])
+            step = password_step(proto, password, name, others + (1 if proto == "pppoe" else 0))
         except FormError as e:
             return networks_page(request, session, 400, str(e))
         return edit(request, session, conn, csrf, "networks.edit", fn, "/networks",
@@ -190,17 +210,53 @@ def register(app: FastAPI) -> None:
     # The PPPoE password: a secret, so it skips staging and goes straight to the helper.
 
     @app.post("/networks/pppoe-password", dependencies=[Depends(check_origin)])
-    def pppoe_password(request: Request, csrf: str = Form(""), password: str = Form(""),
+    def pppoe_password(request: Request, csrf: str = Form(""), password: str = Form(""), network: str = Form(""),
                        session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         h["check_csrf"](session, csrf)
         if not password:
             return networks_page(request, session, 400, "type the PPPoE password")
-        problem = store_pppoe_password(stage, conn, session.user.username, password)
+        cfg, _ = stage.load()
+        named = network.strip()
+        if named and not any(n.name == named and n.proto == "pppoe" for n in cfg.networks):
+            return networks_page(request, session, 400, f"no PPPoE network named '{named}'")
+        problem = store_pppoe_password(stage, conn, session.user.username, password,
+                                       named if named and len([n for n in cfg.networks if n.proto == "pppoe"]) > 1 else None)
         if problem:
             return networks_page(request, session, 400, f"password not stored: {problem}")
         return h["back"]("/networks")
 
     # SQM (cake) on the uplink.
+
+    @app.post("/networks/sqm/uplinks", dependencies=[Depends(check_origin)])
+    async def sqm_save_uplinks(request: Request, session: users.Session = Depends(admin),
+                               conn: sqlite3.Connection = Depends(get_conn)):
+        """The form with one block per uplink ([multiwan]): the first shaped uplink in the file is `[sqm]`, each
+        further one a `[[sqm.also]]`."""
+        form = await request.form()
+
+        def field(name: str) -> str:
+            v = form.get(name)
+            return v if isinstance(v, str) else ""
+
+        def fn(cfg: Config):
+            lines = []
+            for n in config.uplinks(cfg):
+                if not field(f"enabled_{n.name}"):
+                    continue
+                try:
+                    down, up = int(field(f"download_{n.name}")), int(field(f"upload_{n.name}"))
+                    oh = int(field(f"overhead_{n.name}")) if field(f"overhead_{n.name}").strip() else None
+                except ValueError:
+                    raise FormError(f"download, upload and overhead of {n.name} are whole numbers") from None
+                lines.append((n.name, down, up, oh))
+            if not lines:
+                cfg.sqm = None
+                return
+            first, rest = lines[0], lines[1:]
+            cfg.sqm = Sqm(network=first[0], download=first[1], upload=first[2], overhead=first[3],
+                          also=[SqmLine(network=a, download=d, upload=u, overhead=o) for a, d, u, o in rest])
+        return edit(request, session, conn, field("csrf"), "sqm", fn, "/networks/sqm",
+                    lambda e: sqm_page(request, session, 400, e))
 
     @app.post("/networks/sqm", dependencies=[Depends(check_origin)])
     def sqm_save(request: Request, csrf: str = Form(""), enabled: str = Form(""), network: str = Form(""),
@@ -215,6 +271,8 @@ def register(app: FastAPI) -> None:
                 oh = int(overhead) if overhead.strip() else None
             except ValueError:
                 raise FormError("download, upload and overhead are whole numbers") from None
-            cfg.sqm = Sqm(network=network.strip(), download=down, upload=up, overhead=oh)
+            # the further uplinks' rates ([[sqm.also]]) are edited in the file or with the CLI; this form keeps them
+            cfg.sqm = Sqm(network=network.strip(), download=down, upload=up, overhead=oh,
+                          also=list(cfg.sqm.also) if cfg.sqm is not None else [])
         return edit(request, session, conn, csrf, "sqm", fn, "/networks/sqm",
                     lambda e: sqm_page(request, session, 400, e))

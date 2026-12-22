@@ -196,6 +196,9 @@ firewall's old address, so the unpair comes first. Grants, model, schedule and l
    kernel holds both, so the brain may leave through the other card, past the firewall. Keep exactly one: remove
    the other card's default (`dhcp4-overrides: {use-routes: false}` for a DHCP card, or drop its `routes:` entry),
    or give that card no default at all; `ip route show default` must list only the firewall's address.
+    The agent doctor says when it happens: `routes` warns or fails, and the `model` line is no longer OK when the
+    model would be reached over the other card (*over wlan0, round the firewall: see routes*); when the way is right it
+    names the interface (*reached via enp1s0*).
 
 5. Make a pairing code on the console and run `sudo swirlagent pair https://<firewall address on that network>:8443`
    (`--name` keeps the old name; without it the brain is named after its host name). The fingerprint is unchanged.

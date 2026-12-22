@@ -116,13 +116,26 @@ swirlgate reset-password [-h] user
 
 - `user`
 
+## `signin-wait`
+
+List the addresses the console makes wait after wrong passwords, or let them in again
+
+```
+swirlgate signin-wait [-h] [{list,clear}] [address]
+```
+
+- `action`: List (the default) or clear
+- `address`: Clear: the address to let in (an IPv6 address stands for its /64); without it, every address
+
 ## `pppoe-password`
 
-(root) Store the PPPoE password (asked for, or read from stdin)
+(root) Store the PPPoE password (asked for, or read from stdin); --network NAME for one of several PPPoE uplinks
 
 ```
-swirlgate pppoe-password [-h]
+swirlgate pppoe-password [-h] [--network NETWORK]
 ```
+
+- `--network`: The PPPoE network (only when several are used together)
 
 ## `crowdsec-enroll`
 
@@ -222,6 +235,14 @@ The btrfs root, snapper's snapshots and the space left (read-only)
 
 ```
 swirlgate snapshots [-h]
+```
+
+## `uplinks`
+
+The uplinks used together ([multiwan]): each one's state, since when, address, last probe and share of the new connections (read-only)
+
+```
+swirlgate uplinks [-h]
 ```
 
 ## `backup`

@@ -31,15 +31,21 @@ Built-in sections:
 [`[ipv6]`](#ipv6) ·
 [`[ntp]`](#ntp) ·
 [`[sqm]`](#sqm) ·
+[`[[sqm.also]]`](#sqm-also) ·
 [`[[wireguard]]`](#wireguard) ·
 [`[[wireguard_peer]]`](#wireguard-peer) ·
 [`[[ipsec]]`](#ipsec) ·
 [`[[ssh_key]]`](#ssh-key) ·
 [`[mdns]`](#mdns) ·
+[`[canary]`](#canary) ·
+[`[upnp]`](#upnp) ·
 [`[netflow]`](#netflow) ·
 [`[journal_export]`](#journal-export) ·
 [`[backup]`](#backup) ·
 [`[console]`](#console) ·
+[`[ddns]`](#ddns) ·
+[`[multiwan]`](#multiwan) ·
+[`[[multiwan.rule]]`](#multiwan-rule) ·
 [`[brain]`](#brain) ·
 [`[brain.grants]`](#brain-grants) ·
 [`[brain.model]`](#brain-model) ·
@@ -107,6 +113,11 @@ are bridged (`br-<name>`) and the address is on the bridge.
 | `pd_length` | integer | — | The size of the prefix to ask the provider for (`dhcpv6`); unset is 56. |
 | `subnet_id` | integer | — | Which /64 of the delegated prefix this network takes (`delegated`); unset lets the box pick. |
 | `antispoof` | boolean | `true` | Drop packets whose source address would not be routed back out of this network (strict reverse path, both families). `false` only for asymmetric routing you know about. |
+| `weight` | integer | — | An uplink's share of the new connections with `[multiwan]` and `mode = "balance"`: 0 to 100, unset is 1. 0 makes it a standby, used only while no uplink with a weight is up. Refused on a network that is not an uplink, and with `mode = "failover"`. |
+| `priority` | integer | — | An uplink's place with `[multiwan]`, 1 to 99, lower first: the order of failover, of standby uplinks, and of the line the box's own traffic uses. Unset, the uplinks follow the file's order after those that have one. Two uplinks cannot share one. |
+| `uplink` | string | — | An inside network's pin with `[multiwan]`: its new connections leave by this uplink. Refused on an uplink and on the brain's link. |
+| `fallback` | string | — | With `uplink`: what happens to the pinned network's new connections while that uplink is down. `any` (the default) lets the other uplinks carry them, `block` refuses them at once. |
+| `restricted` | boolean | — | With `[multiwan]`, on an uplink: a metered line (a mobile one behind a fibre line) that takes no part in the weights or the failover order, and carries a connection only when a rule or a pin names it. Nothing else leaves by it, the box's own traffic included (its own resolvers and its probes excepted). Not with `weight` or `priority`; at least one uplink must not be restricted. |
 
 ## `[[route]]`
 
@@ -211,7 +222,7 @@ directions; `mac` feeds join the quarantine.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | required | The feed's name (lower case letters, digits, `-`). |
-| `url` | string | required | Where the list comes from (`https://`). |
+| `url` | string | required | Where the list comes from: `https://…`, or `builtin:ai-services` for the list of AI chat services that ships with the package. |
 | `kind` | string | `"ip"` | `ip` (IPv4/IPv6 addresses and prefixes) or `mac`. |
 | `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
 | `enabled` | boolean | `true` | `false` keeps the feed in the config but stops using it. |
@@ -295,6 +306,7 @@ Networks whose DNS uses other block lists than the default: a second resolver fo
 | `name` | string | required | The policy's name. |
 | `networks` | list of strings | required | The networks it applies to. |
 | `feeds` | list of strings | `[]` | The `[[dns.feed]]` names it blocks with; `[]` blocks nothing. |
+| `block` | list of strings | `[]` | Names of its own that it blocks for its networks, each with everything below it, in addition to its feeds; a name that `[dns] allow` covers is refused. Up to 256 names; omit it for none. |
 
 ## <a id="dns-record"></a>`[[dns_record]]`
 
@@ -331,6 +343,18 @@ a little under the line's real speed.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `network` | string | required | The uplink network to shape. |
+| `download` | integer | required | Download rate, Mbit/s. |
+| `upload` | integer | required | Upload rate, Mbit/s. |
+| `overhead` | integer | — | Bytes per packet the line adds; unset is cake's `conservative`. |
+| `also` | list[SqmLine] | `[]` | With `[multiwan]`: one `[[sqm.also]]` table per further uplink (its own section below), each with that line's rates. Refused without `[multiwan]`. |
+
+## <a id="sqm-also"></a>`[[sqm.also]]`
+
+The shaper of one more uplink when several are used together: the same cake setup as `[sqm]`, with this line's own rates.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `network` | string | required | The uplink network to shape; not the one `[sqm]` shapes, and not listed twice. |
 | `download` | integer | required | Download rate, Mbit/s. |
 | `upload` | integer | required | Upload rate, Mbit/s. |
 | `overhead` | integer | — | Bytes per packet the line adds; unset is cake's `conservative`. |
@@ -396,6 +420,31 @@ Carry mDNS/DNS-SD between networks, so a device on one finds a printer or a cast
 |---|---|---|---|
 | `networks` | list of strings | `[]` | At least two networks; never one in the uplink's zone. |
 
+## `[canary]`
+
+A decoy address and decoy ports that no device has a reason to touch. Nothing listens on them: the firewall logs a touch, with the sender's address and MAC, and the console records it as a hit and tells the notification channels. The section is off until it is there; remove it to switch it off. [The guide](../guides/canary.md) says what it catches and what it cannot.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `address` | string | — | An unused IPv4 address inside one of your networks (a static network that is not an uplink). Refused when it is the network or broadcast address, the box's own address, a static lease, in a DHCP pool, a port-forward target or a DNS record's address. |
+| `tcp_ports` | string | — | TCP ports on the box's own address in each of `networks`, like `23,3389` or `5000-5010`. Refused when a service of the box uses one there (the console, SSH, DNS, DHCP, NTP, mDNS, a VPN listener, a port forwarding, a rule that accepts it). |
+| `udp_ports` | string | — | The same for UDP ports. |
+| `networks` | list of strings | `[]` | The networks whose own address carries the decoy ports. Needed with `tcp_ports` or `udp_ports`, and only for them. |
+
+## `[upnp]`
+
+Let devices on the listed networks open their own ports on the uplink: UPnP, and NAT-PMP with PCP. A device
+maps a port to its own address only, inside `ports`, and never one the box serves or forwards itself. IPv4 only;
+the engine (`miniupnpd-nftables`) comes with swirlgate.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `networks` | list of strings | `[]` | The inside networks whose devices may ask (static address, not the uplink's zone); at least one. |
+| `ports` | string | `"1024-65535"` | The external ports a device may ask for: ports and ranges separated by commas, such as `27000-27999` or `27015,27016,30000-40000`; nothing below 1024. A device asks for TCP or UDP with each mapping, and the same ports are allowed for both. |
+| `max_lifetime` | integer | `86400` | Seconds a PCP mapping may last, 120 to 86400. The engine applies it to PCP only; see the guide for UPnP and NAT-PMP. |
+| `protocols` | list of strings | `["upnp"]` | `upnp`, `natpmp` or both. `natpmp` answers NAT-PMP and PCP together; the engine has one switch for them. |
+| `network` | string | — | The uplink mappings are made on. Optional with one uplink; required with `[multiwan]` and several. |
+
 ## `[netflow]`
 
 Export NetFlow v9 or IPFIX records of the traffic to a flow collector.
@@ -446,6 +495,61 @@ which is about the on-box documentation and not about the certificate, and `allo
 | `key` | string | — | `file` only: its private key, PEM, as an absolute path. Must belong to `cert`. |
 | `docs_public` | boolean | `false` | `false` (default): the documentation under `/docs` is served only to a signed-in console user, of any role; anyone else is sent to the sign-in page and, after signing in, back to the page they asked for. `true` serves it to every client that can reach the console, as before. It has no effect on the certificate and applies with the next apply (the console reads the running config). |
 | `allowed_hosts` | list of strings | `[]` | Names the console answers to besides its own: a reverse proxy's name, an alias. The console refuses (421) a request whose `Host` is none of: an IP address, `localhost`, the box's host name (also with `.local`), `name` above, a `[[dns_record]]` name, a domain of `[dns] rebind_domains`, or one of these; list a name here when it is none of those. Lower-case host names without a port, at most 32. Applies with the next apply (the console reads the running config and the staged one). See [Hardening](../explanation/hardening.md#the-host-header). |
+
+## `[ddns]`
+
+Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
+section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+`/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
+itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | The name to keep up to date, such as `home.example.org`: a lower-case fully qualified name inside a zone the provider hosts. Required. The record is created when it is missing; no other record is touched. |
+| `provider` | string | `"cloudflare"` | The DNS provider. `cloudflare` today. |
+| `zone` | string | — | The provider's zone, such as `example.org`, when it is not the longest suffix of `name` that the token can see. Optional: left out, swirlgate asks the provider. |
+| `network` | string | — | The uplink network whose address is published. Optional when the box has exactly one (a network with a gateway or a PPPoE session, or else a DHCP client); required to choose between several. |
+
+## `[multiwan]`
+
+Use several uplinks together. `balance` sends each new connection out by one uplink, chosen by weight, and keeps it
+there: the capacity adds up across connections (a multi-connection transfer), not within one. `failover` uses the first
+uplink by priority that is up. Replies always leave the way the request came. A small service probes each uplink through
+itself and moves new connections off one that stops answering. IPv4 only; see the guide for what this does and does not do.
+Without the section a box with several uplinks behaves as it always did.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `mode` | string | `"balance"` | `balance` (the default) or `failover`. |
+| `sticky` | boolean | `false` | `true`: all connections of one client to one destination address use the same uplink, for sites that tie a session to one source address. It also puts a transfer from one client to one server on one line, which is why it is off by default. Only with `balance`. |
+| `probe_targets` | list of strings | `["1.1.1.1", "9.9.9.9", "8.8.8.8"]` | Two to eight IPv4 addresses asked through each uplink (an ICMP echo, then a connection to port 443). One that answers keeps the uplink up. Unset: `1.1.1.1`, `9.9.9.9` and `8.8.8.8`. |
+| `probe_interval` | integer | `3` | Seconds between probe rounds, 1 to 60. |
+| `down_after` | integer | `3` | Failed rounds in a row before an uplink is marked down, 1 to 20. |
+| `up_after` | integer | `5` | Good rounds in a row before a down uplink is marked up again, 1 to 20. |
+| `restricted_probe_interval` | integer | `30` | Seconds between probe rounds of a restricted uplink while another uplink carries (3 to 3600; unset 30). While no ordinary uplink is up it is probed every `probe_interval`. |
+| `rule` | list[MultiwanRule] | `[]` | `[[multiwan.rule]]` tables (their own section below): which uplink a new connection takes by who starts it, where it goes and what it is. Tried in file order, after the networks' pins. |
+
+## <a id="multiwan-rule"></a>`[[multiwan.rule]]`
+
+Policy rules for the uplinks. A rule names an uplink and what a new connection must be to take it: a source (one of
+`network`, `host`, `src_mac`, `src_ip`), a destination (`dest` or `domains`) and a service (`proto` with `dest_port`); what it
+names is ANDed. The first rule that matches decides; a connection no rule matches is shared by weight. A connection keeps
+its uplink for its life, and replies follow it. A source means nothing for the box's own connections, so a rule with one
+does not apply to them.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | The rule's name: 1 to 24 characters, `a-z`, `0-9` and `_`, starting with a letter. Used in the counters and the status table. |
+| `uplink` | str | list[str] | required | The uplink the rule gives a new connection: one name, or a list of names, the first that is up (the rest are its backups). A restricted uplink carries only what a rule or a pin names. |
+| `fallback` | string | — | What happens to a connection the rule matches while its uplink is down: `any` (the next rule, then the weights, decide) or `block` (refused at once with an unreachable answer). Unset: `block` for a rule with a destination (an address that accepts one exit address is of no use from another) and `any` for the others. |
+| `network` | string | — | Source: an inside network, by name. |
+| `host` | string | — | Source: a `[[host]]` by name. The rule matches its MAC address, so a new lease changes nothing. |
+| `src_mac` | string | — | Source: a MAC address. |
+| `src_ip` | string | — | Source: an IPv4 address or network inside one of the box's inside networks. |
+| `dest` | string | — | Destination: an IPv4 address or network, or several separated by commas (`203.0.113.9, 198.51.100.0/24`), none inside one of the box's own networks. |
+| `domains` | list of strings | `[]` | Destination: names, each with everything below it. The box learns the addresses as its resolver answers (dnsmasq's `nftset`), for IPv4. A device that does not ask the box's resolver is not seen. Needs a DHCP network. |
+| `proto` | string | — | Service: `tcp` or `udp`. |
+| `dest_port` | string | — | Service: with `proto`, one port, a list or a range, such as `443`, `80,443` or `10000-20000`. |
 
 ## `[brain]`
 
@@ -554,9 +658,9 @@ Suricata (add-on): inspects the traffic of the networks you name.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `disable` | list | `[]` | Rules left out, same matchers. |
+| `disable` | list | `[]` | Rules left out, same matchers. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here. |
 | `drop` | list | `[]` | Rules turned from alert into drop (ips mode): SIDs, `group:<file>` or `re:<text>`. The Suricata page adds a SID with Drop. |
-| `enable` | list | `[]` | Rules a source ships off that are turned on, same matchers. |
+| `enable` | list | `[]` | Rules a source ships off that are turned on, same matchers; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused. |
 | `enabled` | boolean | `false` | Run Suricata. |
 | `mode` | string | `"ids"` | `ids` (a copy of the traffic: alerts only) or `ips` (in the path: can drop; fail-open). The Suricata page sets it (Mode). |
 | `networks` | list of strings | `[]` | The networks whose traffic it inspects. |

@@ -35,7 +35,8 @@ into their sets*, naming what differed ([Firewall](firewall.md)).
 
 In the console: **System → Notifications**. Admins add, edit and delete channels (staged like every
 other change: Apply, then Confirm) and see the status of each one: last success, last error and how
-many messages were suppressed. Viewers see the list without the forms.
+many messages were suppressed. A channel's settings and its secret open from the **Edit** line under its row.
+Viewers see the list without the forms.
 
 <div class="admonition note" markdown>
 <p class="admonition-title"><strong>The channel and its secret in one form</strong></p>
@@ -76,9 +77,9 @@ readable by root and the `swirlgate` group):
   [doctor](../reference/doctor.md#notify) fails.
 - **Webhook:** an optional bearer token, sent as `Authorization: Bearer ...`.
 
-Set it in the **Add a channel** form, in the **secret** field of a channel's edit row (empty keeps the stored
-secret; a new one replaces it at once, and a discard or a rollback does not bring the old one back), with **Set
-secret** (a password field; the console never shows it again) or on the box, with the secret on standard input:
+Set it in the **Add a channel** form, with **Set secret** under the channel's **Edit** line (a password field; the
+console never shows it again; a new one replaces the stored one at once, and a discard or a rollback does not bring
+the old one back) or on the box, with the secret on standard input:
 
 ```
 sudo swirlgate-priv notify-secret phone

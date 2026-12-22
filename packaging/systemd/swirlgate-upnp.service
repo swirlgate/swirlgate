@@ -1,0 +1,55 @@
+# Port mapping for the devices of the networks [upnp] lists (swirlgate/modules/upnp.py renders
+# /run/swirlgate/miniupnpd.conf). Enabled by postinst but idle without a [upnp] section: the
+# ConditionPathExists below keeps it down, the way swirlgate-mdns.service's does. Debian's own
+# miniupnpd.service reads /etc/miniupnpd and its helper scripts create and delete a table of their own, so the
+# package's postinst masks it for good; Conflicts= and After= are the second guard should that mask be lifted.
+# Nothing in /etc/miniupnpd is used.
+#
+# The engine does not drop root by itself and has no use for most of it: the bounding set is what it needs
+# (netlink to nftables, multicast and raw sockets), the file system is read-only but for /run/swirlgate (its pid file)
+# and /var/lib/swirlgate/upnp (its lease file, which it also writes a temporary copy beside), and only IPv4, netlink and
+# the log socket are open to it. The lease file is persistent: after a reboot or a restart the engine adds the mappings
+# that have not run out again.
+# It does not remove its rules when it exits, so every way out of the unit flushes the three chains of the
+# rule set that hold them (a missing chain, as with no rule set loaded, is not an error).
+[Unit]
+Description=swirlgate: UPnP, NAT-PMP and PCP port mapping for the networks that asked
+After=swirlgate-render.service swirlgate-firewall.service systemd-networkd.service network-online.target miniupnpd.service
+Wants=network-online.target
+Conflicts=miniupnpd.service
+# restarting the rule set's unit empties the engine's chains: the engine adds its mappings again from its lease file
+PartOf=swirlgate-firewall.service
+ConditionPathExists=/run/swirlgate/miniupnpd.conf
+
+[Service]
+Type=forking
+PIDFile=/run/swirlgate/miniupnpd.pid
+ExecStart=/usr/sbin/miniupnpd -f /run/swirlgate/miniupnpd.conf -P /run/swirlgate/miniupnpd.pid
+ExecStopPost=-/usr/sbin/nft flush chain inet swirlgate upnp_forward
+ExecStopPost=-/usr/sbin/nft flush chain inet swirlgate upnp_prerouting
+ExecStopPost=-/usr/sbin/nft flush chain inet swirlgate upnp_postrouting
+Restart=on-failure
+RestartSec=10
+TasksMax=16
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BROADCAST CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/swirlgate /var/lib/swirlgate/upnp
+ProtectHome=yes
+PrivateTmp=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

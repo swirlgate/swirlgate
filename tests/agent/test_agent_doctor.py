@@ -513,6 +513,152 @@ def test_model_no_record_skips(box):
     assert checks(box)["model"].level == "skip"
 
 
+# The way to the model: `ip route get <model address>` against the route to the firewall (the link's interface).
+
+def model_goes(box, address, dev, **extra):
+    """`ip route get <address>` answers `dev`; every other lookup stays as the fixture has it."""
+    old = {k: v for k, v in box["cmds"].answers.items() if k != f"ip -j route get {address}"}
+    box["cmds"].answers = {f"ip -j route get {address}": (0, json.dumps([{"dst": address, "dev": dev, **extra}])), **old}
+
+
+def test_model_on_the_link_is_ok_and_says_which_interface_it_went_over(box):
+    agent_saw(box["dir"], True, "192.168.40.20")
+    model_goes(box, "192.168.40.20", "enp1s0")
+    c = checks(box)["model"]
+    assert c.level == "ok" and "stays on your network" in c.detail and c.detail.endswith("(reached via enp1s0)")
+
+
+def test_model_over_a_second_interface_is_not_ok_and_points_at_routes(box):
+    """The agent's own probe answered, but the kernel sends it round the firewall: routes warns about the second
+    card's address, the model line warns with it and keeps the probe's result in its text."""
+    addrs = json.loads(json.dumps(ADDR_DIRECT))
+    addrs[2]["addr_info"] = [{"family": "inet", "local": "198.51.100.7", "prefixlen": 24, "scope": "global"}]
+    box["cmds"].answers["ip -j addr show"] = (0, json.dumps(addrs))
+    agent_saw(box["dir"], True, "198.51.100.20")
+    model_goes(box, "198.51.100.20", "wlan0")
+    out = checks(box)
+    assert out["routes"].level == "warn"
+    c = out["model"]
+    assert c.level == "warn" and "over wlan0, round the firewall: see routes" in c.detail
+    assert "the model answers" in c.detail and "fix what `routes` names" in c.fix
+
+
+def test_model_and_routes_both_fail_when_the_default_route_that_wins_leaves_round_the_firewall(box):
+    box["cmds"].answers["ip -j route show default"] = (0, json.dumps(DEFAULT_OK + [
+        {"dst": "default", "gateway": "198.51.100.1", "dev": "wlan0"}]))
+    box["cmds"].answers = {"ip -j route get 203.0.113.1": (0, json.dumps([
+        {"dst": "203.0.113.1", "gateway": "198.51.100.1", "dev": "wlan0"}])), **box["cmds"].answers}
+    agent_saw(box["dir"], True, "192.168.40.20")
+    model_goes(box, "192.168.40.20", "wlan0")
+    out = checks(box)
+    assert out["routes"].level == "fail" and out["model"].level == "fail"
+    assert "over wlan0, round the firewall" in out["model"].detail
+
+
+def test_model_over_a_second_interface_stays_a_warning_when_it_was_already_one_and_names_both(box):
+    agent_saw(box["dir"], False, "192.168.40.20")
+    (box["dir"] / "dropin/10-addresses.conf").write_text(f"[Service]\nIPAddressAllow={FW}\nIPAddressAllow=192.168.40.20\n")
+    model_goes(box, "192.168.40.20", "wlan0")
+    c = checks(box)["model"]
+    assert c.level == "warn" and "did not answer the agent's last probe" in c.detail and "over wlan0" in c.detail
+
+
+@pytest.mark.parametrize("entry", ["127.0.0.1", "localhost", "::1"])
+def test_model_on_this_box_has_no_path_to_judge(box, entry):
+    agent_saw(box["dir"], True, entry)
+    model_goes(box, "192.168.40.20", "wlan0")                       # would be wrong for any other address
+    c = checks(box)["model"]
+    assert c.level == "ok" and "reached via" not in c.detail and "path" not in c.detail
+
+
+def test_model_at_one_of_this_boxs_own_addresses_has_no_path_to_judge(box):
+    agent_saw(box["dir"], True, "192.0.2.2")
+    model_goes(box, "192.0.2.2", "lo", type="local")
+    c = checks(box)["model"]
+    assert "reached via" not in c.detail and "round the firewall" not in c.detail and "path" not in c.detail
+
+
+def test_model_route_lookup_failing_keeps_the_rating_and_says_the_path_was_not_checked(box):
+    agent_saw(box["dir"], True, "192.168.40.20")
+    box["cmds"].answers["ip -j route get"] = (1, "")
+    c = checks(box)["model"]
+    assert c.level == "ok" and "path not checked: ip could not show the route" in c.detail
+    box["cmds"].answers["ip -j route get"] = (0, "not json")
+    assert checks(box)["model"].level == "ok"
+    del box["cmds"].answers["ip -j route get"]                   # no `ip` at all
+    c = checks(box)["model"]
+    assert c.level == "ok" and "path not checked" in c.detail
+
+
+def test_model_on_a_shared_network_names_the_interface_without_judging_it(box):
+    addrs = json.loads(json.dumps(ADDR_DIRECT))
+    addrs[1]["addr_info"][0]["prefixlen"] = 24
+    box["cmds"].answers["ip -j addr show"] = (0, json.dumps(addrs))
+    agent_saw(box["dir"], True, "192.168.40.20")
+    model_goes(box, "192.168.40.20", "wlan0")
+    c = checks(box)["model"]
+    assert c.level == "ok" and c.detail.endswith("(reached via wlan0)")
+
+
+def with_host(box, entry, host):
+    agent_saw(box["dir"], True, entry)
+    st = json.loads((box["dir"] / "state/state.json").read_text())
+    (box["dir"] / "state/state.json").write_text(json.dumps({**st, "model_host": host}))
+
+
+def test_model_by_name_is_resolved_and_the_address_judged(box, monkeypatch):
+    with_host(box, "any", "model.example.org")
+    monkeypatch.setattr(doctor, "_resolve", lambda host: ["198.51.100.20", "203.0.113.20"] if host == "model.example.org" else [])
+    model_goes(box, "198.51.100.20", "wlan0")
+    c = checks(box)["model"]
+    assert c.level == "warn" and "over wlan0, round the firewall: see routes" in c.detail
+    model_goes(box, "198.51.100.20", "enp1s0")
+    c = checks(box)["model"]
+    assert "outside your network" in c.detail and "round the firewall" not in c.detail      # the name's own warning stays
+
+
+def test_model_by_name_that_resolves_to_loopback_or_not_at_all(box, monkeypatch):
+    with_host(box, "any", "model.example.org")
+    monkeypatch.setattr(doctor, "_resolve", lambda host: ["127.0.0.1"])
+    model_goes(box, "127.0.0.1", "wlan0")
+    assert "round the firewall" not in checks(box)["model"].detail
+    monkeypatch.setattr(doctor, "_resolve", lambda host: [])
+    c = checks(box)["model"]
+    assert c.level == "warn" and "round the firewall" not in c.detail         # `any` is outside by itself
+    with_host(box, "any", None)
+    assert checks(box)["model"].level == "warn"
+
+
+def test_resolve_gives_addresses_in_order_without_zone_and_nothing_for_a_bad_name(monkeypatch):
+    import socket
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::20%eth0", 0, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.51.100.20", 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.51.100.20", 0))])
+    assert doctor._resolve("model.example.org") == ["2001:db8::20", "198.51.100.20"]
+
+    def fail(*a, **k):
+        raise socket.gaierror("no")
+    monkeypatch.setattr(socket, "getaddrinfo", fail)
+    assert doctor._resolve("nowhere.example.org") == []
+
+
+def test_model_at_an_ipv6_address_is_judged_the_same_way(box):
+    agent_saw(box["dir"], True, "2001:db8::20")
+    model_goes(box, "2001:db8::20", "enp1s0")
+    c = checks(box)["model"]
+    assert "(reached via enp1s0)" in c.detail
+    model_goes(box, "2001:db8::20", "wlan0")
+    c = checks(box)["model"]
+    assert c.level == "warn" and "over wlan0, round the firewall" in c.detail
+
+
+def test_model_not_paired_says_the_path_was_not_checked(box):
+    (box["dir"] / "etc/pairing.json").unlink()
+    c = checks(box)["model"]
+    assert c.level == "ok" and "path not checked: not paired" in c.detail
+
+
 def test_where_of_classes_the_word_like_the_firewall():
     assert [doctor.where_of(w) for w in ("localhost", "::1", "10.0.0.5", "fd00::1", "198.51.100.4", "any", "", None)] \
         == ["on-brain", "on-brain", "private", "private", "external", "external", None, None]
@@ -526,6 +672,16 @@ def test_the_daemon_keeps_its_own_probe_for_the_doctor(tmp_path):
     assert d.beat()
     assert json.loads((tmp_path / "state.json").read_text())["model_ok"] is False
     assert ch.calls[0][1]["model_ok"] is False
+
+
+def test_the_model_host_goes_to_state_json_for_the_doctor_and_never_to_the_firewall(tmp_path):
+    from swirlagent import daemon
+    ch = FakeTools({"heartbeat": {"mode": "management", "time": "2027-01-15T08:00:00Z", "state": "online"}})
+    d = daemon.Daemon(ch, state_path=tmp_path / "state.json", signals=False,
+                      beat_args=lambda: {"model_ok": True, "model_host": "model.example.org"})
+    d.beat()
+    assert json.loads((tmp_path / "state.json").read_text())["model_host"] == "model.example.org"
+    assert "model_host" not in ch.calls[0][1]
 
 
 def test_the_unlisted_note_stays_on_the_brain(tmp_path):

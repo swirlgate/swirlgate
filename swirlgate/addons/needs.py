@@ -87,7 +87,10 @@ def errors(cfg, root: Path | str = Path("/"), running=None) -> list:
 
     `running` (the configuration in effect) exempts what it already asks for and lacks: a box whose Zeek was
     removed after it was applied must still take an unrelated change, and the doctor says what is missing
-    there. Suricata and OpenVPN are not exempted: apply refuses those on every run anyway."""
+    there. That holds only for a configuration that differs from the running one. The running file itself (what a
+    restore puts on a new box) is judged in full: nothing is being changed, so there is nothing to let through,
+    and the question is whether the box can run it. Suricata and OpenVPN are not exempted: apply refuses those on
+    every run anyway."""
     from swirlgate.addons import ai
     from swirlgate.config import ConfigError
     from swirlgate.modules import brain_proxy
@@ -95,7 +98,8 @@ def errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     out = []
     if cfg.brain is not None and not ai.installed(root):
         out.append(ConfigError("brain", ai.NEEDS_ADDON))
-    had = {a for a, _ in wanted(running)} if running is not None else set()
+    # a configuration equal to the running one is not "another change": every missing add-on is named
+    had = {a for a, _ in wanted(running)} if running is not None and cfg != running else set()
     for addon, key in wanted(cfg):
         if installed(addon, root):
             continue

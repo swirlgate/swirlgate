@@ -151,7 +151,7 @@ def test_every_console_verb_with_an_argument_is_listed_here():
     assert named == {"addon-install", "addon-remove", "addon-data", "addon-remove-data", "suricata-window", "crowdsec-unban", "openvpn-profile",
                      "ipsec-psk", "acme-secret", "dns-queries", "journal", "snapshots-rollback",
                      "snapshots-drop-old-root", "notify-secret", "notify-test", "action-release",
-                     "neighbour-probe"}
+                     "neighbour-probe", "upnp-remove", "pppoe-network-password"}
     assert verbs.VERBS["ssh-failures"].args == 0                             # the cursor is input
 
 
@@ -180,6 +180,8 @@ def test_the_values_each_verb_is_handed_pass_the_sockets_argument_check():
     cases += [["action-release", str(2 ** 63)]]
     # an address the console normalised (ipaddress), never one that starts with '-'
     cases += [["neighbour-probe", a] for a in ("192.0.2.255", "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff", "::ffff:192.0.2.1")]
+    cases += [["pppoe-network-password", n] for n in _worst("abcdefghijklmnopqrstuvwxyz", "a", 10)]
+    cases += [["upnp-remove", f"{proto}:{port}"] for proto in ("tcp", "udp") for port in ("1", "65535")]
     assert [c for c in cases if not _ok(c)] == []
     # FEED_NAME_RE (a [[notify]] name) matches a leading '-', which the socket refuses; the next test shows a new
     # config refuses such a name

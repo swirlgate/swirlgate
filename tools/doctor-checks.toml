@@ -73,6 +73,11 @@ what = "With Suricata in IPS mode, forwarded traffic really goes through it (the
 why = "An IPS that is not in the path inspects nothing — or, if it hangs, stops the traffic it should judge. A link that loses one packet in a hundred is one a voice call or a VPN tunnel notices, and packets the stream engine drops by itself do not show up as alerts anywhere else."
 fix = "Apply again, and look at `journalctl -u swirlgate-suricata`. For the inline drops: put the network back to ids to see whether IPS is the cause, and read [What ips mode drops](../guides/suricata.md#what-ips-mode-drops)."
 
+[suricata-drops]
+what = "With Suricata in ids mode, its capture misses no meaningful share of packets: the share missed over the last hour (Suricata's own `kernel_drops` against `kernel_packets`), a warning above 0.5% once at least 10,000 packets were seen. Skipped when Suricata is off, has sent no statistics for ten minutes, or runs in ips mode (a queue has no capture counters; `suricata-ips` reports what the queue dropped)."
+why = "A capture that misses packets loses alerts without saying so, and a stream with holes makes later packets look out of window, so Suricata's stream rules misfire and bury real alerts: the alert count explodes while the detection gets worse."
+fix = "Watch fewer networks, use fewer rule sources, or run ids on a faster box ([Hardware](../explanation/hardware.md)). See [When Suricata misses packets](../guides/suricata.md#when-suricata-misses-packets)."
+
 [suricata-sources]
 what = "Every Suricata rule source the config names can be fetched (paid sources have their secret code stored)."
 why = "A source that fails keeps its old rules forever, silently."
@@ -148,6 +153,16 @@ what = "With country blocking configured, the country list has been downloaded a
 why = "A block list that never loaded blocks nothing."
 fix = "Check the box can reach the list's host, then wait for the daily update or apply again."
 
+[canary]
+what = "With a `[canary]` section: the decoy address has no DHCP lease and no neighbour entry on the box, and no service listens on a decoy port. Quiet when there is no section."
+why = "A decoy that a real device now uses reports that device as an intruder every window, and a decoy port that something answers is no longer a port nobody uses."
+fix = "Pick another unused address, or take the ports a service uses out of `[canary]`."
+
+[backup]
+what = "With a `[backup]` section: its directory exists and is writable, the newest archive is no more than three days old, and the last run of the nightly backup did not fail. Quiet when there is no section."
+why = "A backup disk or share that is not mounted, or a nightly run that keeps failing, leaves you with no recent copy of the box's configuration and secrets until the day you need one."
+fix = "Mount the disk or share at `dir`, then run `sudo systemctl start swirlgate-backup.service` and read `journalctl -u swirlgate-backup`."
+
 [crowdsec-console]
 what = "Whether the CrowdSec Console may write bans into this box (an owner's choice, off by default)."
 why = "On, a ban made in the Console — by anyone with access to that account — cuts traffic here."
@@ -173,8 +188,23 @@ what = "Each IPsec tunnel has its pre-shared key and strongSwan runs; how many t
 why = "A tunnel without a key never comes up, and a stopped strongSwan takes all of them down."
 fix = "Store the key with `sudo swirlgate ipsec-psk NAME`, or look at `journalctl -u strongswan`."
 
+[upnp]
+what = "With `[upnp]` configured: a warning while it is on, naming the networks whose devices may open a port to themselves from the internet, and how many mappings are open now. A warning the owner accepted stays listed as accepted."
+why = "UPnP, NAT-PMP and PCP let a device on those networks expose one of its own ports without anyone at the console deciding it. The permission lines bound the ports and the address, not what the device does with an open port."
+fix = "Remove `[upnp]` (the UPnP page) if no device needs it; the page lists the open mappings, each with Remove. Accept the warning when it is intended."
+
+[upnp-engine]
+what = "With `[upnp]` configured: the engine's unit is active, and the uplink has an IPv4 address that is public (not private, shared carrier-grade, link-local or loopback)."
+why = "A stopped engine answers no device, and mappings made behind an address that is itself translated cannot be reached from the internet, with no error anywhere else."
+fix = "`journalctl -u swirlgate-upnp`; check that `/usr/sbin/miniupnpd` is there (the package `miniupnpd-nftables`, a dependency of swirlgate); put a modem that does its own NAT in bridge mode."
+
+[multiwan]
+what = "With `[multiwan]` applied: each uplink on its own, from the service's state. A failure when no uplink answers; a warning naming each uplink that is down and why, when the service is not running or its state is old, when the shaper (SQM) covers some uplinks and not others, when a `[[multiwan.rule]]` has refused its connections for more than five minutes, names domains but holds no address after ten, or can never match because an earlier rule catches everything it would, and when the box's own lookups do not go to its own resolver (`/etc/resolv.conf` names a provider's server, which does not answer a query that leaves by another provider's uplink). Quiet without `[multiwan]`."
+why = "With several uplinks one can fail and the box still looks online: new connections quietly use the other, so the day the second one fails too is the first the owner hears of it. A service that has stopped leaves the balancing as it was and does not notice an uplink that stops answering."
+fix = "`swirlgate uplinks` shows the state and the last probe of each; `journalctl -u swirlgate-multiwan`. Check the cable and the modem of the uplink that is down. For the shaper, add the other uplink's rates under `[sqm]`, or accept the warning."
+
 [dns-servers]
-what = "The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, or the servers the uplink learnt (DHCP or PPPoE). With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted."
+what = "The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, or the servers the uplink learnt (DHCP or PPPoE); with several uplinks, every uplink has learnt its own. With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted."
 why = "With none, every name outside the box's own fails for every device — and nothing else says why. A DoH proxy that is running but reaches no server (a network upstream that blocks DoH) does the same under `doh_fallback = \"none\"`."
 fix = "Set `[dns] upstream` or DoH on the DNS page, or bring the uplink up. For DoH that reaches nothing, try another server or set `doh_fallback = \"plain\"` with `[dns] upstream`."
 
@@ -192,6 +222,11 @@ fix = "Set the missing secret (System → Notifications → Set secret), send a 
 what = "That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week, with what to do about a paired brain). With `[console] tls = \"acme\"` or `\"file\"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked."
 why = "An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it."
 fix = "System → Certificate: set the token, then Renew now; `journalctl -u swirlgate-cert` says what the DNS provider or Let's Encrypt answered. In file mode, renew the file you gave: it is read again every day."
+
+[ddns]
+what = "With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address to publish, the last update succeeded, and the address the provider was last given is the one on the uplink now (a difference older than a quarter of an hour). Quiet when `[ddns]` is off. The check reads the updater's own record of what it sent; it does not ask the provider or a public resolver."
+why = "A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it."
+fix = "Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one."
 
 [console-name]
 what = "With `[console] name` set: the name resolves, from this box, to one of this box's own addresses."

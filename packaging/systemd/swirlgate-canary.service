@@ -1,0 +1,27 @@
+[Unit]
+Description=swirlgate: turn the canary's log lines into hits (nothing to do without a [canary] section)
+After=local-fs.target
+# its notice goes out in the same minute: when both timers fire together, the sender waits for it
+Before=swirlgate-notify.service
+
+[Service]
+Type=oneshot
+# Root: it reads the kernel's lines in the journal and writes the console's audit log (swirlgate/canary.py).
+ExecStart=/usr/bin/python3 -m swirlgate.canary look
+TimeoutStartSec=60
+Nice=10
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swirlgate
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes

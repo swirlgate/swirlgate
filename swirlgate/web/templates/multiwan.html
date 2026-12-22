@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{# Stays English: the uplink and network names, device names and addresses, the probe targets and what the probe says
+   (icmp, tcp, the round trip in ms), sizes with their unit (MiB), and the words balance and failover when they are
+   the config's own values. #}
+{% block title %}{% trans %}Multi-WAN · swirlgate{% endtrans %}{% endblock %}
+{% macro rule_fields(f) %}
+  <label>{% trans %}Name{% endtrans %} <input name="name" value="{{ f.name or '' }}" maxlength="24" placeholder="game_pc"></label>
+  {% set chosen = ([f.uplink] if f.uplink is string else f.uplink) if f.uplink else [] %}
+  <label>{% trans %}Uplink{% endtrans %}
+    <select name="uplink">{% for u in uplinks %}<option value="{{ u.name }}"{% if chosen and chosen[0] == u.name %} selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+  <label>{% trans %}Backup uplink, when the first is down{% endtrans %}
+    <select name="uplink2"><option value="">—</option>{% for u in uplinks %}<option value="{{ u.name }}"{% if chosen | length > 1 and chosen[1] == u.name %} selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+  <label>{% trans %}If the uplink is down{% endtrans %}
+    <select name="fallback">
+      <option value=""{% if not f.fallback %} selected{% endif %}>{% trans %}the default: refuse for a destination, the others decide otherwise{% endtrans %}</option>
+      <option value="any"{% if f.fallback == "any" %} selected{% endif %}>{% trans %}the next rule or the weights decide{% endtrans %}</option>
+      <option value="block"{% if f.fallback == "block" %} selected{% endif %}>{% trans %}refuse its connections{% endtrans %}</option>
+    </select></label>
+  <fieldset>
+    <legend>{% trans %}Who (one of these){% endtrans %}</legend>
+    <label>{% trans %}Network{% endtrans %}
+      <select name="network"><option value="">—</option>{% for n in inside %}<option value="{{ n.name }}"{% if f.network == n.name %} selected{% endif %}>{{ n.name }}</option>{% endfor %}</select></label>
+    <label>{% trans %}Device{% endtrans %}
+      <select name="host"><option value="">—</option>{% for h in hosts %}<option value="{{ h.name }}"{% if f.host == h.name %} selected{% endif %}>{{ h.name }} ({{ h.ip }})</option>{% endfor %}</select></label>
+    <label>{% trans %}MAC address{% endtrans %} <input name="src_mac" value="{{ f.src_mac or '' }}" placeholder="aa:bb:cc:dd:ee:ff"></label>
+    <label>{% trans %}Address or network{% endtrans %} <input name="src_ip" value="{{ f.src_ip or '' }}" placeholder="192.168.10.20"></label>
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}Where to{% endtrans %}</legend>
+    <label>{% trans %}Address or network{% endtrans %} <input name="dest" value="{{ f.dest or '' }}" placeholder="203.0.113.9, 198.51.100.0/24"></label>
+    <label>{% trans %}Names{% endtrans %} <input name="domains" value="{{ f.domains | join(', ') if f.domains is not string else f.domains }}" placeholder="meet.example.org, teams.example.org"></label>
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}Service{% endtrans %}</legend>
+    <label>{% trans %}Protocol{% endtrans %}
+      <select name="proto"><option value="">—</option><option value="tcp"{% if f.proto == "tcp" %} selected{% endif %}>tcp</option><option value="udp"{% if f.proto == "udp" %} selected{% endif %}>udp</option></select></label>
+    <label>{% trans %}Ports{% endtrans %} <input name="dest_port" value="{{ f.dest_port or '' }}" placeholder="443, 10000-20000"></label>
+  </fieldset>
+{% endmacro %}
+{% block main %}
+<h1>{% trans %}Multi-WAN{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p class="muted">{% trans %}Use two or more uplinks together. Each new connection leaves by one uplink, chosen by weight, and stays on it, so a download that opens several connections adds the lines up; one connection never uses two. If an uplink stops answering, new connections use the others. IPv6 is not balanced.{% endtrans %}</p>
+<p class="muted">{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+
+<h2>{% trans %}Now{% endtrans %}</h2>
+{% if not live %}
+<p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
+{% elif not live.enabled %}
+<p class="muted">{% trans %}Off: no multi-uplink routing is applied.{% endtrans %}</p>
+{% else %}
+{% if live.stale or live.running is sameas false %}<p class="error">{% trans %}The service that watches the uplinks is not running or has stopped writing its state. The table below may be out of date.{% endtrans %}</p>{% endif %}
+{% if live.restricted_only %}<p class="error">{% trans count=live.restricted_rules %}The box is on its restricted uplink: only the traffic of {{ count }} rule(s) passes, everything else is refused at once. This is not an outage of the firewall; an ordinary uplink is down.{% endtrans %}</p>{% endif %}
+{% if live.all_down %}<p class="error">{% trans %}Every uplink is down. The last routing stays until one answers.{% endtrans %}</p>{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}State{% endtrans %}</th><th>{% trans %}Since{% endtrans %}</th>
+    <th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Share of new connections{% endtrans %}</th><th>{% trans %}Last probe{% endtrans %}</th>
+    <th>{% trans %}Connections{% endtrans %}</th><th>{% trans %}Downloaded{% endtrans %}</th><th>{% trans %}Uploaded{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for u in live.uplinks %}
+  <tr>
+    <td>{{ u.name }} <span class="muted">({{ u.device }})</span></td>
+    <td>{% if u.state == "up" %}<span class="ok">{% trans %}up{% endtrans %}</span>{% elif u.state == "down" %}<span class="error">{% trans %}down{% endtrans %}</span>{% else %}<span class="muted">{% trans %}not seen yet{% endtrans %}</span>{% endif %}
+      {% if u.reason %}<br><span class="muted">{{ u.reason }}</span>{% endif %}</td>
+    <td>{% if u.since %}{{ u.since | ts }}{% else %}—{% endif %}</td>
+    <td>{{ u.address or "—" }}</td>
+    <td>{{ u.share }}%</td>
+    <td>{% if u.probe and u.probe.ok %}{{ u.probe.target }} {{ u.probe.method }} {{ u.probe.rtt_ms }} ms{% elif u.probe %}<span class="error">{% trans %}no answer{% endtrans %}</span>{% elif u.state != "up" and u.reason %}<span class="muted">{{ u.reason }}</span>{% else %}—{% endif %}</td>
+    <td>{{ u.connections }}</td>
+    <td>{{ u.rx_bytes | bytes }}</td>
+    <td>{{ u.tx_bytes | bytes }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}Connections and traffic are counted since the service started. This is what runs now, not what is staged below.{% endtrans %}</p>
+{% for e in live.errors %}<p class="error">{{ e }}</p>{% endfor %}
+{% endif %}
+
+
+{% if mw %}
+<h2>{% trans %}Rules{% endtrans %}</h2>
+<p class="muted">{% trans %}A rule chooses the uplink for new connections by who starts them, where they go and what they are. The first rule that matches decides; everything else is shared by weight. A connection keeps its uplink, and its replies come back on it.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}Matches{% endtrans %}</th><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}If it is down{% endtrans %}</th>
+    <th>{% trans %}State{% endtrans %}</th><th>{% trans %}Connections{% endtrans %}</th><th>{% trans %}Addresses{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rules %}
+  <tr>
+    <td>{% if me.is_admin %}<a href="/multiwan?edit={{ r.rule.name | urlencode }}">{{ r.rule.name }}</a>{% else %}{{ r.rule.name }}{% endif %}</td>
+    <td>{{ r.what }}</td>
+    <td>{{ r.chain }}{% if r.live and r.live.state == "backup" %} <span class="muted">({{ r.live.using }})</span>{% endif %}</td>
+    <td>{% if r.fallback == "block" %}{% trans %}refused{% endtrans %}{% else %}{% trans %}others decide{% endtrans %}{% endif %}</td>
+    <td>{% if not r.live %}—{% elif r.live.state == "active" %}<span class="ok">{% trans %}active{% endtrans %}</span>{% elif r.live.state == "backup" %}<span class="ok">{% trans %}on its backup{% endtrans %}</span>{% elif r.live.state == "blocking" %}<span class="error">{% trans %}refusing{% endtrans %}</span>{% else %}<span class="muted">{% trans %}in fallback{% endtrans %}</span>{% endif %}</td>
+    <td>{{ r.live.connections if r.live else "—" }}</td>
+    <td>{% if r.live and r.live.addresses is not none %}{{ r.live.addresses }}{% else %}—{% endif %}</td>
+    {% if me.is_admin %}<td><div class="actions">
+      <form method="post" action="/multiwan/rules/{{ r.rule.name }}/move" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button name="direction" value="up" class="small"{% if loop.first %} disabled{% endif %}>{% trans %}Up{% endtrans %}</button>
+        <button name="direction" value="down" class="small"{% if loop.last %} disabled{% endif %}>{% trans %}Down{% endtrans %}</button>
+      </form>
+      <form method="post" action="/multiwan/rules/{{ r.rule.name }}/delete" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="small danger">{% trans %}Delete{% endtrans %}</button>
+      </form></div></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="8" class="muted">{% trans %}No rules yet.{% endtrans %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if me.is_admin %}
+{% if editing %}
+<h3>{% trans name=editing.name %}Edit rule {{ name }}{% endtrans %}</h3>
+<form method="post" action="/multiwan/rules/{{ editing.name }}/edit" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {{ rule_fields(form or editing) }}
+  <button>{% trans %}Save{% endtrans %}</button>
+  <a href="/multiwan">{% trans %}Cancel{% endtrans %}</a>
+</form>
+<p class="help">{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
+{% else %}
+<details{% if form %} open{% endif %}>
+<summary>{% trans %}Add a rule{% endtrans %}</summary>
+<form method="post" action="/multiwan/rules/add" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {{ rule_fields(form or {}) }}
+  <button>{% trans %}Add rule{% endtrans %}</button>
+</form>
+</details>
+{% endif %}
+<p class="help">{% trans %}A destination that accepts one address: name it and the rule refuses its connections while that uplink is down. A device that must stay on one line, such as a game: pick it as the device. A service: name its domains or its ports. Names are learnt as the box's resolver answers, so a device with its own encrypted DNS is not seen.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% if me.is_admin %}
+<h2>{% trans %}Settings{% endtrans %}</h2>
+{% if uplinks | length < 2 %}
+<p class="muted">{% trans %}This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the Networks page first.{% endtrans %}</p>
+{% else %}
+<form method="post" action="/multiwan" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if mw %} checked{% endif %}>
+    {% trans %}Use the uplinks together{% endtrans %}</label>
+  <label>{% trans %}Mode{% endtrans %}
+    <select name="mode">
+      <option value="balance"{% if not mw or mw.mode == "balance" %} selected{% endif %}>{% trans %}Balance: share the new connections by weight{% endtrans %}</option>
+      <option value="failover"{% if mw and mw.mode == "failover" %} selected{% endif %}>{% trans %}Failover: use the first uplink that is up{% endtrans %}</option>
+    </select></label>
+  <label class="check"><input type="checkbox" name="sticky" value="on"{% if mw and mw.sticky %} checked{% endif %}>
+    {% trans %}Keep a device's connections to one site on one uplink{% endtrans %}</label>
+  <p class="help">{% trans %}For sites that tie a session to one address, such as a bank. It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only.{% endtrans %}</p>
+
+  <fieldset>
+    <legend>{% trans %}Uplinks{% endtrans %}</legend>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}Weight{% endtrans %}</th><th>{% trans %}Priority{% endtrans %}</th><th>{% trans %}Restricted{% endtrans %}</th></tr></thead>
+      <tbody>
+      {% for n in uplinks %}
+      <tr><td>{{ n.name }} <span class="muted">({{ n.device }})</span></td>
+        <td><input name="weight_{{ n.name }}" value="{{ n.weight if n.weight is not none else '' }}" inputmode="numeric" size="4" placeholder="1" aria-label="{{ gettext('Weight') }} {{ n.name }}"></td>
+        <td><input name="priority_{{ n.name }}" value="{{ n.priority if n.priority is not none else '' }}" inputmode="numeric" size="4" aria-label="{{ gettext('Priority') }} {{ n.name }}"></td>
+        <td><input type="checkbox" name="restricted_{{ n.name }}" value="on"{% if n.restricted %} checked{% endif %} aria-label="{{ gettext('Restricted') }} {{ n.name }}"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="help">{% trans %}Restricted: a metered line, such as a mobile one, that carries only what a rule names, when the ordinary uplinks are down. It has no weight and no priority, and the box's own traffic does not use it.{% endtrans %}</p>
+    <p class="help">{% trans %}Weight: the share of new connections an uplink takes in balance mode; 0 keeps it as a standby that carries only when no other uplink is up. Priority: the order in failover mode (lower first), and which line the box's own traffic uses.{% endtrans %}</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>{% trans %}Probe{% endtrans %}</legend>
+    <label>{% trans %}Targets, asked through each uplink{% endtrans %}
+      <input name="probe_targets" value="{{ targets }}" size="40"></label>
+    <label>{% trans %}Seconds between probes{% endtrans %}
+      <input name="probe_interval" value="{{ mw.probe_interval if mw else defaults.probe_interval }}" inputmode="numeric" size="4"></label>
+    <label>{% trans %}Failed rounds before an uplink is down{% endtrans %}
+      <input name="down_after" value="{{ mw.down_after if mw else defaults.down_after }}" inputmode="numeric" size="4"></label>
+    <label>{% trans %}Good rounds before it is up again{% endtrans %}
+      <input name="up_after" value="{{ mw.up_after if mw else defaults.up_after }}" inputmode="numeric" size="4"></label>
+    <label>{% trans %}Seconds between probes of a restricted uplink that is not carrying{% endtrans %}
+      <input name="restricted_probe_interval" value="{{ mw.restricted_probe_interval if mw else defaults.restricted_probe_interval }}" inputmode="numeric" size="5"></label>
+    <p class="help">{% trans %}Two to eight public addresses. One that answers keeps the uplink up; the probe never relies on a single target.{% endtrans %}</p>
+  </fieldset>
+
+  {% if inside %}
+  <fieldset>
+    <legend>{% trans %}Pin a network to an uplink{% endtrans %}</legend>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}If it is down{% endtrans %}</th></tr></thead>
+      <tbody>
+      {% for n in inside %}
+      <tr><td>{{ n.name }}</td>
+        <td><select name="pin_{{ n.name }}" aria-label="{{ gettext('Uplink') }} {{ n.name }}"><option value="">{% trans %}any: balanced{% endtrans %}</option>
+          {% for u in uplinks %}<option value="{{ u.name }}"{% if n.uplink == u.name %} selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></td>
+        <td><select name="fallback_{{ n.name }}" aria-label="{{ gettext('If it is down') }} {{ n.name }}">
+          <option value="any"{% if n.fallback != "block" %} selected{% endif %}>{% trans %}use the other uplinks{% endtrans %}</option>
+          <option value="block"{% if n.fallback == "block" %} selected{% endif %}>{% trans %}refuse its connections{% endtrans %}</option></select></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="help">{% trans %}A pinned network's new connections leave by that uplink. Its connections that are already open stay where they are.{% endtrans %}</p>
+  </fieldset>
+  {% endif %}
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% endif %}
+{% else %}
+<p class="muted">{% trans %}Only an admin can change this.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

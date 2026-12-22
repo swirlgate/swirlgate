@@ -28,8 +28,8 @@ again), DHCP leases. **The archive holds secrets** — it is written `0600`; pro
 
     Every download, and every refused attempt from a signed-in user (wrong password, no admin, a bad token), is
   written to the audit log (System → Audit), never the file or the password. A request without a session is sent
-  to the sign-in and leaves no row. A wrong password has its own counter, per address: five in a minute,
-  then a minute's wait. The archive has to fit in 5 MiB; with a large archive the console says so, and
+  to the sign-in and leaves no row. A wrong password has its own counter, per address: five tries, then a wait that
+  grows (1, 2, 5, 15, 30 minutes; [details](../explanation/hardening.md#in-place-the-sign-ins-growing-wait)). The archive has to fit in 5 MiB; with a large archive the console says so, and
   `sudo swirlgate backup` still works.
 
 <div class="admonition warning" markdown>
@@ -59,7 +59,7 @@ watch run as it and can ask the root helper for the archive.
   `.` and `-` (`my_host`, `my-host`) get the same file name and so share one set of archives.
 
   `swirlgate-backup.timer` runs at about 03:10. When `dir` does not exist (the disk is not mounted) the
-  run fails rather than writing to the box's own disk: `journalctl -u swirlgate-backup`.
+  run fails rather than writing to the box's own disk: `journalctl -u swirlgate-backup`. `swirlgate doctor` has a `backup` check that warns when `dir` is missing or not writable, when the newest archive is more than three days old, and when the last run failed.
 
 ## Restore
 
@@ -78,7 +78,8 @@ archive that has its own copy needs nothing, and the command says so.
 
 A configuration that uses add-ons does not validate until they are installed on the new box. `validate` lists every
 one that is missing, in one run, each with the command that installs it (for example
-`brain: needs the AI add-on, which is not installed: …` and `suricata: needs the Suricata add-on …`). Install them on
+`brain: needs the AI add-on, which is not installed: …` and `suricata: needs the Suricata add-on …`; Zeek and
+CrowdSec are named too when their sections are on, also though the restored file is the one the box runs). Install them on
 the console's Add-ons page, or with `sudo swirlgate priv addon-install NAME` (`ai`, `suricata`, `zeek`, `crowdsec`,
 `ipsec`, `openvpn`); the brain's
 update proxy with `sudo swirlgate brain proxy-install`. When `validate` is quiet:

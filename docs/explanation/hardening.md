@@ -74,7 +74,7 @@ There are no new privileges, and kernel tunables, modules, logs and clock are pr
 
 It cannot ask the helper for a verb that is not a `console` row of `swirlgate/verbs.py` (`boot`, `addon-keys`, `ai-upgrade`, `wg-psk`, `suricata-source-secret` and the rest stay root-only), and it cannot pass `force` to a timed action: the socket takes `force` only from root, so the owner's protected list (`[actions] protected`) holds against it. The helper cannot tell a request that a person made in the console from one a program made as the same user, so nothing else in the table above is limited by *who* asked, only by *which user* asked.
 
-The sandboxes bound the damage of a bug, not the user: the console unit has no capabilities, a read-only file system but for its own state directory, and only network sockets, so an exploited console cannot write `/etc` or load a module directly, and the way to root is the helper's verbs. The notification sender, the brain watcher and the brain wake request have a read-only file system too, each with its own writable paths, and the add-on summary unit (which runs as root, once a minute, over logs an attacker on the wire can shape) has the read-only file system of the helper's read-only requests, writable only under `/var/lib/swirlgate`, `/run/swirlgate` and CrowdSec's database. What none of them prevents is the use of the socket: the helper is how the console changes the box.
+The sandboxes bound the damage of a bug, not the user: the console unit has no capabilities, a read-only file system but for its own state directory, and only network sockets, so an exploited console cannot write `/etc` or load a module directly, and the way to root is the helper's verbs. The notification sender, the brain watcher and the brain wake request have a read-only file system too, each with its own writable paths, the canary reader (`swirlgate-canary.service`, which runs as root, once a minute, over the kernel's log lines for a touch of a decoy; it keeps only fields it parses and rebuilds, with a read-only file system, no network and writable only under `/var/lib/swirlgate`), and the add-on summary unit (which runs as root, once a minute, over logs an attacker on the wire can shape) has the read-only file system of the helper's read-only requests, writable only under `/var/lib/swirlgate`, `/run/swirlgate` and CrowdSec's database. What none of them prevents is the use of the socket: the helper is how the console changes the box.
 
 **What root does in that user's directory.** `/var/lib/swirlgate/console` belongs to the `swirlgate` user, so whatever root finds there is input from that user: a link to a root-only file, a hard link, a file swapped in between two steps. Every root step that reads or writes there follows these rules (`swirlgate/safefs.py`):
 
@@ -102,13 +102,13 @@ A request must pass these checks:
 
 - admins only; POST only;
 - the CSRF token and the origin check;
-- the admin's own password asked again, with its own wrong-password counter (per address, 5 a minute, taken before the check so parallel requests cannot get past it; a wrong one also writes the `login failed` journal line CrowdSec reads).
+- the admin's own password asked again, with its own wrong-password counter (per address, the same growing wait as the sign-in, [below](#in-place-the-sign-ins-growing-wait); a slot is taken before the check so parallel requests cannot get past it; a wrong one also writes the `login failed` journal line CrowdSec reads).
 
 A signed-in request that is refused leaves an audit row (`backup.download`, `backup.download.refused`: the file name and size or the reason, never the bytes or the password). A request without a session is redirected to the sign-in and leaves none, and a `GET` is answered 405 without a row. The answer carries `Cache-Control: no-store` and the console's usual security headers.
 
 The verb takes no argument, so nothing the caller sends picks a path. The full helper builds the archive in memory (no temporary file: nothing to clean up if the browser aborts or the run fails), at most 5 MiB, in the one JSON line the socket allows. The read-only socket refuses it (it is not a read verb) and no MCP tool offers it.
 
-**What the password does not do:** it protects against a stolen session cookie and a cross-site request. It does not protect against code running as the `swirlgate` user: the console, the notification sender and the brain-watch service run as that user and can ask the helper for the archive. That user can also read `/etc/swirlgate/notify` (mode 750, group `swirlgate`) and `swirlgate.toml` (644), but not the other secret files.
+**What the password does not do:** it protects against a stolen session cookie and a cross-site request. It does not protect against code running as the `swirlgate` user: the console, the notification sender and the brain-watch service run as that user and can ask the helper for the archive. That user can also read `/etc/swirlgate/notify` (mode 750, group `swirlgate`) and `swirlgate.toml` (644), but not the other secret files (the DNS API tokens of ACME and of dynamic DNS are root-only, mode 0600; the updater gets its token from systemd as a unit credential).
 
 The unit tests check each of these (`tests/test_backup_download.py`).
 
@@ -166,6 +166,32 @@ and no failure can be accepted.
 Nothing changes on an upgrade: there is no list until the first acceptance, and `doctor` prints what it
 printed, with the two new JSON fields.
 
+## In place: the sign-in's growing wait
+
+| What | Where | Value |
+|---|---|---|
+| Wrong passwords from one address | console: `/login`, own password change, backup download | five tries, then a wait that grows: 1, 2, 5, 15 and then 30 minutes for every round after that |
+
+**The wait.** An address may make five wrong tries (the sign-in form, the own-password form and the backup download each count apart). The fifth starts a wait: the address is refused with `429 Too Many Requests` and a `Retry-After` header, and nothing it sends is checked, not even the right password. When the wait ends it has five more tries, and the next round waits longer: 1 minute after the first round, then 2, 5, 15 and 30; the last step repeats. The page says the wait in whole minutes and nothing else. The ladder starts again after two hours without a wrong try from that address, or when a correct password follows wrong tries made for that same account name (a correct password for another account does not count: a valid low-privilege account must not reset the guesses made at the administrator's).
+
+**What it buys.** Five tries a minute were about 7,200 guesses a day from one address. The ladder allows about 260 in the first day and 240 a day after that, from each address, which is about thirty times fewer. A person who mistypes a password a few times never meets it.
+
+**No account is ever locked.** The count belongs to the source address and the form, never to the account name: a guesser at another address cannot make the administrator wait, and the administrator signing in from their own address is not affected by what happens elsewhere. The cost is the other way round: an address that sits in a wait is refused for everyone behind it. An IPv6 address counts as its /64, because one host can use any address of its prefix.
+
+**Behind a reverse proxy.** The console counts the address of the connection it sees. A proxy in front of it makes every visitor share one address, so one person's five wrong tries make the whole proxy wait, up to 30 minutes. Keep the console off a shared address, or clear the wait from a shell (below).
+
+**Getting back in from a shell.** The waits are kept in the console's database, so a restart does not clear them. On the box:
+
+```
+sudo swirlgate signin-wait                 # the addresses that are waiting, their round and the seconds left
+sudo swirlgate signin-wait clear           # let every address in again
+sudo swirlgate signin-wait clear 192.0.2.7 # one address (an IPv6 address stands for its /64)
+```
+
+The change is in effect at once. `sudo swirlgate reset-password <user>` is the way back when the password itself is lost.
+
+**How it is kept.** One row per address and form in the console's database (`signin_wait`), at most 512 rows: rows quiet for two hours go, and when addresses are rotated to fill the table the rows nearest to their end go first. While the box has not rebooted the wait is counted on the monotonic clock, so a wall clock stepped in either direction changes nothing; after a reboot the wall clock is all there is, and the wait it gives is held between zero and the wait's own length. The journal line CrowdSec reads (`login failed|throttled src=... user=...`) is unchanged: every refused try still writes `login throttled`.
+
 ## In place: what a client learns before it signs in
 
 | What | Where | How |
@@ -195,6 +221,45 @@ printed, with the two new JSON fields.
 The routes keep their own smaller limits (`/mcp` 64 KiB, `/brain/*` 4 KiB). The guard covers CVE-2026-40347, CVE-2026-42561, CVE-2026-53538 and CVE-2026-53539 whatever the installed python-multipart.
 
 The VM test suite checks this (`tests/vm/bench.sh priv`: the guard against the running console: 415, 400, 413, and a normal sign-in form).
+
+## In place: several uplinks (Multi-WAN)
+
+With `[multiwan]` one more service runs, `swirlgate-multiwan.service`, and it is the one place that changes routes, rules and
+a table of its own. It is off without the section (its condition is the rendered settings file). What it is allowed, and
+what bounds it:
+
+| What it does | The bound |
+|---|---|
+| Changes routes, `ip rule` entries and its own nft table | `CAP_NET_ADMIN` and `CAP_NET_RAW` only (the second for the probe's ICMP socket); no other capability, `NoNewPrivileges`, a read-only file system but for `/run/swirlgate` and the notification spool, IPv4, netlink and local sockets as its only address families |
+| Touches the firewall | It never edits `table inet swirlgate`; its own `table ip swirlgate_multiwan` carries marks and counters and takes no packet in or out of the box. The reverse-path check in the firewall's table looks the route back up with the connection's mark |
+| Sends packets of its own | One ICMP echo to each configured target per uplink per interval (a TCP handshake to port 443 for a target that does not answer the echo, inside the same 1.5 s round); nothing else, bound to one uplink's device, never forwarded |
+| Trusts what it reads | Its settings come from the one rendered file; a probe's answer is checked for the target's address, the identifier and the sequence number before it counts, and a failure of any kind counts as no answer |
+| Ends connections | Only those marked with the uplink that went down, with `conntrack -D --mark`, once per transition |
+| Leaves state behind | A restart for an apply keeps the kernel's marks and routes until it has rewritten them; removing the section removes its table, its rules (priorities 100 to 399) and the main-table defaults it wrote (`proto 250`) |
+
+What stays open: a provider that answers the probe's targets while carrying nothing else (a captive line) looks healthy; the
+probe says the line is reachable, not that it is fast.
+
+## In place: port mapping (UPnP, NAT-PMP, PCP)
+
+With `[upnp]` on, any device on a listed network can open a port to itself from the internet without anyone
+confirming it. It is off unless the section exists: the engine (`miniupnpd-nftables`) is installed with swirlgate,
+but Debian's own `miniupnpd.service` is masked and swirlgate's unit stays down until `[upnp]` is applied, so a box
+that never uses it has nothing listening for it. This is what the section lets a device do, and what bounds it.
+
+| What a device can do | The bound |
+|---|---|
+| Open a port to itself | Only its own address (secure mode); only the external ports in `ports`, nothing below 1024; never a port the box serves (denied ahead of the range), and a range that overlaps a forward, a rule, a VPN port of yours is refused when the config is checked |
+| Ask from another network, or from the internet | Not answered: the engine listens on the listed networks' addresses only, and the firewall refuses its ports (TCP 5000, UDP 1900 and 5351) on every other interface before any zone is asked |
+| Reach the box through the engine | The engine's ports open to the listed networks only; the engine runs with the capabilities for nftables and multicast and no others, a read-only file system but for `/run/swirlgate` and its own lease directory (root only), and IPv4, netlink and the log socket as its only sockets |
+| Change the rule set | Only the three chains made for the engine; the rule set's own rules and sets are not reachable from it, and its accept rules are reached only by connections that came in on the uplink and were translated |
+| Keep a mapping for ever | A UPnP mapping lasts at most seven days, a PCP mapping at most `max_lifetime`; NAT-PMP has no limit in the engine, and the console lists the time left. The engine's lease file survives a reboot, so a mapping comes back with the time it had left, and only if the running config still allows it; a backup does not carry it |
+| Write text into the console | The description it sends is cut to a short printable line and escaped, wherever it is shown |
+
+What stays open: the program behind a mapped port is the device's own and nothing here inspects it, a device on a listed
+network can map any allowed port, and the mappings are rules in the firewall that no one at the console approved. The
+`upnp` check of `swirlgate doctor` is a warning for as long as the section is on, and counts the mappings; the
+`upnp-engine` check says when the engine is down or the uplink's address is not a public one.
 
 ## DNS answers: what the box filters, and what it does not
 
@@ -258,51 +323,16 @@ turn it back on.
 
 ## Testing
 
-Before 0.0.60 a release candidate was attacked from inside its own LAN, the side of the box that trusts most.
-The attacking device was on the box's list of testers (`[actions] testers`), so nothing blocked or isolated it
-while it worked. Three language models ran the attack in parallel for about two hours, as workers under one
-shared planner. This was the maintainer's own test, not an independent audit, and it covered the LAN side
-only. The brain's link and the installer were not attacked.
+These are the maintainer's own tests, not an independent audit. Language models ran the attacks from a device on the
+box's list of testers, so nothing blocked it while it worked. Both rounds attacked the LAN, the side of the box that
+trusts most; the WAN side was checked once on its own. The brain's link and the installer were not attacked, and the
+second round had no console account, so what is behind the sign-in was not examined. Each round has a page of its own, a record that
+is not rewritten later.
 
-The WAN side was checked on its own: a connection attempt to each of the 65,535 TCP ports of a release
-candidate's WAN address found none open and none refused (the input policy drops), and CrowdSec banned the
-scanning address. A running box on a PPPoE line was then scanned from a host on the internet: all 65,535 TCP
-ports filtered, and none of the 200 most common UDP ports answered, not even with "port unreachable", so a
-scan does not show which UDP port WireGuard listens on.
-
-Three findings came out:
-
-| Finding | What was done |
-|---|---|
-| A NUL in a request path (`%00`) made the console answer 500 and log a traceback | Fixed in 0.0.60: the request-body guard answers 400 before any route sees the path (above) |
-| The resolver lets upstream answers in `127.0.0.0/8` and `0.0.0.0` through, and tells its version | Left as it is, with the reasons, in [DNS answers](#dns-answers-what-the-box-filters-and-what-it-does-not) |
-| The console does not check the `Host` header of a request | Fixed: the console refuses a request under a name that is not the box's own ([The `Host` header](#the-host-header)) |
-
-**The `Host` header.** Fixed: [The `Host` header](#the-host-header).
-
-**A second round, on a development build of 0.0.61.** The same tool, the same side: a device on the LAN that is on
-the list of testers, with three hours and five language-model endpoints as workers under one planner: three at work
-at a time, taking turns among the five, two of them local and running the same model. It was the maintainer's own test again. It ran into its time limit, and it had no console account: what is
-behind the sign-in (the pages that change settings, the backup upload, the add-on installs) was not examined, and its
-own report lists that as open. It found no way past the sign-in, no command execution and no file read. Its three
-findings are all about holding connections open without signing in, and 0.0.60 as published has no limit of that
-kind either. A fourth came out while the fixes were tested, and one limit is left:
-
-| Finding | What was done |
-|---|---|
-| One device could keep everybody out of the console with requests it never finished: 1,008 connections to port 8443, each with a request body that stops, and no page was served for as long as they were held (180 s in the test, no timeout); with 1,007 the console answered. No sign-in was needed; firewall, DNS, SSH and DHCP kept working | Fixed in 0.0.61: the firewall refuses a connection from an address that already holds 64, the console may have 16384 files open, and a request that does not arrive is closed after 20 s (head) or 30 s (a body that stops). The rows are in [the table above](#in-place-root-helper-and-sandboxes) |
-| The same with TLS handshakes it never finished: with 1,500 held the console answered, with 1,600 and more it refused every new connection until they were let go | Fixed in 0.0.61 by the same limit of 64 connections an address; a handshake that does not finish is closed after a minute |
-| One device could keep others from signing in over SSH: with 50 connections held before the sign-in two of three new ones were refused ("Not allowed at this time"), with 200 all of them, and the refusal lasted about 40 s after they were let go | Fixed in 0.0.61: `PerSourceMaxStartups 5`, one address gets five |
-| Found while the fixes were tested: the console kept the memory of every crowd it had served. Fifteen rounds of 2,560 held connections took it from 143 MB to 949 MB, with every connection long gone | Fixed in 0.0.61 as well: the console hands its free pages back to the system (about 230 MB at the peak of such a round, about 95 MB a minute later), and its unit has a ceiling of 512 MB |
-| Many addresses together still fill sshd's waiting room: with twenty addresses holding five connections each, five of six sign-ins from another address were refused during the 30 s the connections could be held | Left as it is, and said in the table above: sessions that are signed in and the console are not affected, and the attacker needs twenty addresses on the LAN |
-
-What the fixed console did under the same load, measured on real hardware: with 2,560 connections held from 40
-addresses, and with 6,272 from 98, a request from another address was answered every time (the second peaked at
-480 MB and was at 141 MB afterwards). With 9,536 held from 150 addresses the console stayed at its ceiling and kept
-answering on a box with swap; with swap closed to it, the kernel ended the console alone and it was back five
-seconds later.
-
-Before 0.0.61 the console also showed its exact version to anyone, on every page, in its health answer and in the documentation it served without a sign-in. What a client learns before it signs in is now the table under [In place: what a client learns before it signs in](#in-place-what-a-client-learns-before-it-signs-in).
+| Build tested | Side | How it was run | Findings | What happened |
+|---|---|---|---|---|
+| A release candidate of 0.0.60 | LAN, and the WAN side on its own | Three language models in parallel for about two hours under one planner; every TCP port of the WAN address tried | 3 | One fixed in 0.0.60, one in 0.0.61, one left as it is, with the reasons. [The round](security-tests/lan-0.0.60.md) |
+| A development build of 0.0.61 | LAN | Five language-model endpoints, three at work at a time, for three hours under one planner | 4, and one limit | The four fixed in 0.0.61; the limit left as it is. [The round](security-tests/lan-0.0.61.md) |
 
 A problem you find goes through the private report described in the repository's `SECURITY.md`, not to a
 public issue.

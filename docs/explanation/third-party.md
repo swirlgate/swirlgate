@@ -47,6 +47,7 @@ or endorsed by the Debian project.
 | ppp | PPPoE uplink | BSD-style and GPL (per file) |
 | iproute2 | network tools | GPL-2.0 |
 | pmacct | NetFlow export | GPL-2.0-or-later |
+| miniupnpd (nftables build) | UPnP, NAT-PMP and PCP port mapping, started only by `[upnp]` | BSD-3-Clause |
 | unattended-upgrades | security updates | GPL-2.0-or-later |
 | OpenSSL, GnuPG | certificates, apt keys | Apache-2.0, GPL-3.0-or-later |
 | Python 3 | swirlgate itself runs on it | PSF License |

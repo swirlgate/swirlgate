@@ -240,8 +240,8 @@ start time, so a record about an earlier action 1 (a database that was made agai
 refused it) is never read as another action 1. `swirlgate action list`, the Actions page, the brain's tools and
 `swirlgate doctor` read the running actions and the time they have left the same way the reload does, so a box that
 boots with its clock in the past does not list an ended action as running for years.
-Until a look has named an action, `swirlgate action list` writes its time as `up to 30m00s left`: the most it can have,
-not a count.
+Until a look has named an action, `swirlgate action list` writes its time as `up to 28m41s left`: the most it can have
+(what its own end on the box's clock leaves, at most its whole length), not a count.
 When the box boots, the sets are empty and the kernel has nothing to say, so an action no look names is put back with
 what its own dates leave (its end on the date and time the box shows now, at most its length), and not at all when that
 date says it is over; an action a look names comes back with the time it had left then, as before. The next look takes the

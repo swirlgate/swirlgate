@@ -159,6 +159,14 @@ With a brain configured: the console's last read of sshd's journal for failed SS
 
 **Usual fix:** `journalctl -u 'swirlgate-priv-ro@*' -n 20` names a refusal; `sudo swirlgate-priv ssh-failures </dev/null` must print JSON. Reinstall the swirlgate package if the verb is missing.
 
+## `suricata-drops`
+
+With Suricata in ids mode, its capture misses no meaningful share of packets: the share missed over the last hour (Suricata's own `kernel_drops` against `kernel_packets`), a warning above 0.5% once at least 10,000 packets were seen. Skipped when Suricata is off, has sent no statistics for ten minutes, or runs in ips mode (a queue has no capture counters; `suricata-ips` reports what the queue dropped).
+
+**Why it matters:** A capture that misses packets loses alerts without saying so, and a stream with holes makes later packets look out of window, so Suricata's stream rules misfire and bury real alerts: the alert count explodes while the detection gets worse.
+
+**Usual fix:** Watch fewer networks, use fewer rule sources, or run ids on a faster box ([Hardware](../explanation/hardware.md)). See [When Suricata misses packets](../guides/suricata.md#when-suricata-misses-packets).
+
 ## `suricata-sources`
 
 Every Suricata rule source the config names can be fetched (paid sources have their secret code stored).
@@ -263,9 +271,33 @@ Each IPsec tunnel has its pre-shared key and strongSwan runs; how many tunnels a
 
 **Usual fix:** Store the key with `sudo swirlgate ipsec-psk NAME`, or look at `journalctl -u strongswan`.
 
+## `upnp`
+
+With `[upnp]` configured: a warning while it is on, naming the networks whose devices may open a port to themselves from the internet, and how many mappings are open now. A warning the owner accepted stays listed as accepted.
+
+**Why it matters:** UPnP, NAT-PMP and PCP let a device on those networks expose one of its own ports without anyone at the console deciding it. The permission lines bound the ports and the address, not what the device does with an open port.
+
+**Usual fix:** Remove `[upnp]` (the UPnP page) if no device needs it; the page lists the open mappings, each with Remove. Accept the warning when it is intended.
+
+## `upnp-engine`
+
+With `[upnp]` configured: the engine's unit is active, and the uplink has an IPv4 address that is public (not private, shared carrier-grade, link-local or loopback).
+
+**Why it matters:** A stopped engine answers no device, and mappings made behind an address that is itself translated cannot be reached from the internet, with no error anywhere else.
+
+**Usual fix:** `journalctl -u swirlgate-upnp`; check that `/usr/sbin/miniupnpd` is there (the package `miniupnpd-nftables`, a dependency of swirlgate); put a modem that does its own NAT in bridge mode.
+
+## `multiwan`
+
+With `[multiwan]` applied: each uplink on its own, from the service's state. A failure when no uplink answers; a warning naming each uplink that is down and why, when the service is not running or its state is old, when the shaper (SQM) covers some uplinks and not others, when a `[[multiwan.rule]]` has refused its connections for more than five minutes, names domains but holds no address after ten, or can never match because an earlier rule catches everything it would, and when the box's own lookups do not go to its own resolver (`/etc/resolv.conf` names a provider's server, which does not answer a query that leaves by another provider's uplink). Quiet without `[multiwan]`.
+
+**Why it matters:** With several uplinks one can fail and the box still looks online: new connections quietly use the other, so the day the second one fails too is the first the owner hears of it. A service that has stopped leaves the balancing as it was and does not notice an uplink that stops answering.
+
+**Usual fix:** `swirlgate uplinks` shows the state and the last probe of each; `journalctl -u swirlgate-multiwan`. Check the cable and the modem of the uplink that is down. For the shaper, add the other uplink's rates under `[sqm]`, or accept the warning.
+
 ## `dns-servers`
 
-The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, or the servers the uplink learnt (DHCP or PPPoE). With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted.
+The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, or the servers the uplink learnt (DHCP or PPPoE); with several uplinks, every uplink has learnt its own. With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted.
 
 **Why it matters:** With none, every name outside the box's own fails for every device — and nothing else says why. A DoH proxy that is running but reaches no server (a network upstream that blocks DoH) does the same under `doh_fallback = "none"`.
 
@@ -318,3 +350,27 @@ With `[console] name` set: the name resolves, from this box, to one of this box'
 **Why it matters:** The certificate is for that name; a name that leads nowhere (or somewhere else) means a browser never reaches the console under it, and the warning page stays.
 
 **Usual fix:** Add a `[[dns_record]]` for the name that points at the box's address on your network (DNS page). If the public DNS answers a private address for that name, add its domain to `[dns] rebind_domains`, or the box drops that answer.
+
+## `ddns`
+
+With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address to publish, the last update succeeded, and the address the provider was last given is the one on the uplink now (a difference older than a quarter of an hour). Quiet when `[ddns]` is off. The check reads the updater's own record of what it sent; it does not ask the provider or a public resolver.
+
+**Why it matters:** A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it.
+
+**Usual fix:** Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one.
+
+## `backup`
+
+With a `[backup]` section: its directory exists and is writable, the newest archive is no more than three days old, and the last run of the nightly backup did not fail. Quiet when there is no section.
+
+**Why it matters:** A backup disk or share that is not mounted, or a nightly run that keeps failing, leaves you with no recent copy of the box's configuration and secrets until the day you need one.
+
+**Usual fix:** Mount the disk or share at `dir`, then run `sudo systemctl start swirlgate-backup.service` and read `journalctl -u swirlgate-backup`.
+
+## `canary`
+
+With a `[canary]` section: the decoy address has no DHCP lease and no neighbour entry on the box, and no service listens on a decoy port. Quiet when there is no section.
+
+**Why it matters:** A decoy that a real device now uses reports that device as an intruder every window, and a decoy port that something answers is no longer a port nobody uses.
+
+**Usual fix:** Pick another unused address, or take the ports a service uses out of `[canary]`.

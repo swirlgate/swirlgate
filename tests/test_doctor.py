@@ -81,12 +81,15 @@ def test_a_hardened_box_is_all_ok(tmp_path):
         "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "suricata-ips": "skip",
         "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-updates": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
+        "suricata-drops": "skip",
         "suricata-sources": "skip",
         "actions-sync": "skip",                                 # no rendered bridge table
         "ssh-failures": "skip",                                 # no brain configured
         "crowdsec-console": "skip", "openvpn": "skip",          # no config at all on this fake box
         "ipsec": "skip", "zeek": "skip", "crowdsec": "skip",                      # same reason
-        "console-cert": "skip", "console-name": "skip",         # same reason
+        "console-cert": "skip", "console-name": "skip", "ddns": "skip",         # same reason
+        "canary": "skip", "backup": "skip",                     # same reason
+        "upnp": "skip", "upnp-engine": "skip", "multiwan": "skip",                  # same reason
         "ssh-keys": "ok",
         # this fake box never set a zone and says so — a warning, not a failure
         "timezone": "warn",
@@ -1463,3 +1466,16 @@ def test_units_timer_list_is_the_one_postinst_enables():
     text = (Path(doctor.__file__).parent.parent / "packaging/debian/postinst").read_text()
     line = next(ln for ln in text.splitlines() if "systemctl enable swirlgate-blocklist.timer" in ln)
     assert set(re.findall(r"swirlgate-[a-z-]+\.timer", line)) == set(doctor.PACKAGE_TIMERS)
+
+
+def test_listen_knows_the_upnp_engines_announcement_socket_and_nothing_else_of_it(tmp_path):
+    put(tmp_path, doctor.PORT_RANGE_FILE, "32768\t60999\n")
+    own = ('udp UNCONN 0 0 0.0.0.0:1900 0.0.0.0:* users:(("miniupnpd",pid=7,fd=6))\n'
+           'udp UNCONN 0 0 192.0.2.1:5351 0.0.0.0:* users:(("miniupnpd",pid=7,fd=9))\n'
+           'udp UNCONN 0 0 192.0.2.1:54787 0.0.0.0:* users:(("miniupnpd",pid=7,fd=7))\n'
+           'tcp LISTEN 0 5 0.0.0.0:5000 0.0.0.0:* users:(("miniupnpd",pid=7,fd=5))\n')
+    assert doctor.check_listen(_ss(own), is_root=True, root=tmp_path).level == "ok"
+    more = own + ('tcp LISTEN 0 5 0.0.0.0:54788 0.0.0.0:* users:(("miniupnpd",pid=7,fd=8))\n'
+                  'udp UNCONN 0 0 0.0.0.0:2000 0.0.0.0:* users:(("miniupnpd",pid=7,fd=4))\n')
+    c = doctor.check_listen(_ss(more), is_root=True, root=tmp_path)
+    assert c.detail == "unexpected: tcp 0.0.0.0:54788 miniupnpd, udp 0.0.0.0:2000 miniupnpd"

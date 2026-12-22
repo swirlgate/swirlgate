@@ -15,6 +15,9 @@ ExecStart=/usr/sbin/nft -f /run/swirlgate/nftables.nft
 # device is not there yet is attached by 90-swirlgate-egress.rules when udev names it. `-`: a refused chain is
 # logged, and does not undo the ruleset that is already loaded
 ExecStart=-/usr/bin/python3 -m swirlgate.egress attach
+# The ARP table of the canary (swirlgate/canary.py), a file of its own: the inet ruleset cannot see ARP. `-`: a
+# missing file or a refusal never undoes the ruleset that is already loaded
+ExecStart=-/usr/bin/python3 -m swirlgate.canary load
 
 [Install]
 WantedBy=sysinit.target

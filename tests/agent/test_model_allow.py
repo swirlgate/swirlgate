@@ -135,9 +135,9 @@ class Clock:
 def test_poll_fetches_probes_and_asks_for_the_address(box, fake_model):
     fake_model.queue = [(200, fixture("openai_models.json"))]
     st = modelcfg.ModelState()
-    assert st.heartbeat_args() == {"model_ok": None, "model_unlisted": None}
+    assert st.heartbeat_args() == {"model_ok": None, "model_unlisted": None, "model_host": None}
     st.poll(Chan(cfg(fake_model.url + "/v1")))
-    assert st.heartbeat_args() == {"model_ok": True, "model_unlisted": "m"} and st.fallback == "notify"   # the fixture lists test-model
+    assert st.heartbeat_args() == {"model_ok": True, "model_unlisted": "m", "model_host": "127.0.0.1"} and st.fallback == "notify"   # the fixture lists test-model
     assert allow.read_request() == "127.0.0.1"
     assert fake_model.requests[0][2]["authorization"] == "Bearer " + FAKE_KEY
 

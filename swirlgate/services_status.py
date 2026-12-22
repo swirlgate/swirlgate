@@ -15,13 +15,13 @@ Run = Callable[[list[str]], subprocess.CompletedProcess]
 
 UNITS = (
     "swirlgate-web.service", "swirlgate-firewall.service", "swirlgate-dnsmasq.service",
-    "swirlgate-doh.service", "swirlgate-mdns.service", "swirlgate-netflow.service",
+    "swirlgate-doh.service", "swirlgate-mdns.service", "swirlgate-netflow.service", "swirlgate-upnp.service",
     "swirlgate-notify.service", "swirlgate-openvpn.service", "swirlgate-pppoe.service",
     "swirlgate-sqm.service", "swirlgate-uplink-dns.service", "swirlgate-watch.service",
     "swirlgate-brain-watch.service", "swirlgate-actions.service", "swirlgate-render.service",
     "swirlgate-backup.service", "swirlgate-blocklist.service", "swirlgate-blockfeed.service",
     "swirlgate-addon-summary.service", "swirlgate-addon-keys.service", "swirlgate-logtrim.service",
-    "swirlgate-boot-state.service", "swirlgate-cert.service",
+    "swirlgate-boot-state.service", "swirlgate-cert.service", "swirlgate-canary.service",
     # the add-ons
     "swirlgate-suricata.service", "swirlgate-suricata-update.service", "swirlgate-zeek.service",
     "crowdsec.service", "crowdsec-firewall-bouncer.service",

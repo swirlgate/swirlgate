@@ -122,6 +122,89 @@ def test_confirm_forgets_the_start(env):
     assert not stage.base_path.exists()
 
 
+# --- an edit made while a change is on trial ---------------------------------------------------------------------
+
+def stage_hostname(client, stage, name):
+    cfg, _ = stage.load()
+    cfg.system.hostname = name
+    stage.save(cfg)
+
+
+def test_confirm_discards_a_copy_that_is_what_was_applied(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    applied = stage.staged_path.read_text()
+    client.post("/changes/apply", data={"csrf": csrf})
+    client.post("/changes/confirm", data={"csrf": csrf})
+    assert not stage.staged_path.exists() and not stage.base_path.exists()
+    assert running.read_text() == applied and not stage.has_changes()
+
+
+def test_an_edit_made_during_the_trial_survives_the_confirm(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    applied = stage.staged_path.read_text()
+    client.post("/changes/apply", data={"csrf": csrf})
+    stage_hostname(client, stage, "later-edit")
+    r = client.post("/changes/confirm", data={"csrf": csrf}, follow_redirects=False)
+    assert r.status_code == 303
+    assert running.read_text() == applied                         # the applied change is what runs
+    cfg, _ = config.loads(running.read_text())
+    assert cfg.system.hostname != "later-edit"
+    assert stage.staged_path.exists() and stage.has_changes() and not stage.moved()
+    assert stage.base_text() == running.read_text()               # the later edit is now a change to what runs
+    diff = "\n".join(stage.diff())
+    assert "later-edit" in diff and "lan6" not in diff            # only the later edit is pending
+    assert "later-edit" in client.get("/changes").text
+
+
+def test_the_edit_that_survived_can_be_applied_next(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    client.post("/changes/apply", data={"csrf": csrf})
+    stage_hostname(client, stage, "later-edit")
+    client.post("/changes/confirm", data={"csrf": csrf})
+    r = client.post("/changes/apply", data={"csrf": csrf}, follow_redirects=False)
+    assert r.status_code != 409 and priv.calls.count("apply") == 2
+    client.post("/changes/confirm", data={"csrf": csrf})
+    assert "later-edit" in running.read_text() and not stage.staged_path.exists()
+
+
+def test_an_edit_that_reverts_to_the_applied_text_leaves_nothing_staged(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    applied = stage.staged_path.read_text()
+    client.post("/changes/apply", data={"csrf": csrf})
+    stage_hostname(client, stage, "later-edit")
+    stage.staged_path.write_text(applied)
+    client.post("/changes/confirm", data={"csrf": csrf})
+    assert not stage.staged_path.exists() and not stage.base_path.exists()
+
+
+def test_a_rollback_keeps_the_staged_copy_with_the_later_edit(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    before = running.read_text()
+    client.post("/changes/apply", data={"csrf": csrf})
+    stage_hostname(client, stage, "later-edit")
+    staged = stage.staged_path.read_text()
+    client.post("/changes/rollback", data={"csrf": csrf})
+    assert running.read_text() == before
+    assert stage.staged_path.read_text() == staged                # nothing is lost
+    assert stage.has_changes() and not stage.moved()
+    diff = "\n".join(stage.diff())
+    assert "later-edit" in diff and "lan6" in diff                # the rolled-back part is pending again, with it
+    assert "later-edit" in client.get("/changes").text
+
+
+def test_a_copy_equal_to_the_running_config_starts_over_at_its_next_edit(env):
+    client, csrf, stage, priv, running = env
+    stage_port(client, csrf)
+    running.write_text(stage.staged_path.read_text())             # confirmed from a shell: the copy is spent
+    stage_hostname(client, stage, "later-edit")
+    assert stage.base_text() == running.read_text() and not stage.moved()
+
+
 # --- Apply -----------------------------------------------------------------------------------------------
 
 def test_apply_is_refused_when_the_running_config_moved(env):

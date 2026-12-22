@@ -55,6 +55,10 @@ class FakePriv:
         self.upload: dict = {"configured": False, "active": False, "state": "inactive",
                              "substate": "dead", "restarts": 0, "lines": [], "error": None}
         self.flows_fail = self.upload_fail = False
+        self.upnp: dict = {"running": True, "mappings": []}      # what upnp-mappings answers
+        self.multiwan: dict | None = {"enabled": False, "running": None, "stale": False, "age": None, "uplinks": [],
+                                      "mode": None, "all_down": False, "errors": []}     # what multiwan-status answers
+        self.upnp_fail: str | None = None                          # what upnp-remove answers when it refuses
         self.bl: dict = {}
         self.bl_fail: str | None = None
         self.geo: dict = {}
@@ -164,6 +168,11 @@ class FakePriv:
         self.cert_fail: str | None = None
         self.cert_secret_silent = False      # the helper refuses without saying why
         self.cert_renew: dict = {"ok": True, "action": "issued", "error": None}
+        # The Dynamic DNS page. The updater's own logic is swirlgate/ddns.py's (tests/test_ddns.py).
+        self.ddns: dict = {"enabled": False, "secret_set": False, "state": {}, "name": None, "provider": None,
+                           "local": None, "problem": None}
+        self.ddns_fail: str | None = None
+        self.ddns_update_state: dict = {"ok": True, "address": "198.51.100.7", "action": "updated", "checked_at": 1900000000}
 
     def __call__(self, verb, *args, input=None):
         # What the real socket does with the request before the helper sees it (verb known and the console's, its
@@ -218,6 +227,19 @@ class FakePriv:
             except pppoe_secret.SecretError as e:
                 return 2, {"error": str(e)}
             self.pppoe["password_set"] = True
+            return 0, {"set": True, "restarted": False}
+        if verb == "pppoe-network-password":
+            from swirlgate import pppoe_secret
+            line, refused = self._secret(verb, input)
+            if refused:
+                return refused
+            try:
+                pppoe_secret.check(line)
+            except pppoe_secret.SecretError as e:
+                return 2, {"error": str(e)}
+            for x in self.pppoe.get("sessions", []):
+                if x["network"] == args[0]:
+                    x["password_set"] = True
             return 0, {"set": True, "restarted": False}
         if verb == "pppoe-status":
             return 0, self.pppoe
@@ -330,6 +352,12 @@ class FakePriv:
             if self.cs_unban_fail:
                 return 2, {"error": self.cs_unban_fail}
             return 0, self.cs_unban
+        if verb == "multiwan-status":
+            return (2, {"error": "the helper died"}) if self.multiwan is None else (0, self.multiwan)
+        if verb == "upnp-mappings":
+            return (2, {"error": "the helper died"}) if self.upnp is None else (0, self.upnp)
+        if verb == "upnp-remove":
+            return (2, {"ok": False, "error": self.upnp_fail}) if self.upnp_fail else (0, {"ok": True})
         if verb == "netflow-status":
             return (2, {"error": "the helper died"}) if self.flows_fail else (0, self.flows)
         if verb == "journal-status":
@@ -433,6 +461,27 @@ class FakePriv:
                 return 2, {"error": str(e)}
             self.cert["secret_set"], self.cert["secret_provider"] = True, args[0]
             return 0, {"set": True, "provider": args[0]}
+        if verb == "ddns-status":
+            return (2, {"error": self.ddns_fail}) if self.ddns_fail else (0, self.ddns)
+        if verb == "ddns-secret":
+            from swirlgate import ddns_secret
+            token, refused = self._secret(verb, input)
+            if refused:
+                return refused
+            if token == "":
+                self.ddns["secret_set"] = False
+                return 0, {"set": False, "removed": True}
+            try:
+                ddns_secret.check(token)
+            except ddns_secret.SecretError as e:
+                return 2, {"error": str(e)}
+            self.ddns["secret_set"] = True
+            return 0, {"set": True}
+        if verb == "ddns-update":
+            if not self.ddns["enabled"]:
+                return 2, {"error": "no dynamic DNS is applied: apply the [ddns] settings first"}
+            self.ddns["state"] = self.ddns_update_state
+            return 0, self.ddns
         if verb == "cert-renew":
             return (0, self.cert_renew) if self.cert_renew.get("ok") else (2, self.cert_renew)
         if verb == "brain-model-key":
@@ -515,16 +564,22 @@ class FakePriv:
             if self.apply_answer:
                 return self.apply_answer
             self.state = {"state": "pending", "deadline": 10**10, "started": 1}
+            if self.staged_path is not None and self.staged_path.exists():
+                self.on_trial = self.staged_path.read_text()        # what the helper puts on trial
             return 0, {"state": "pending", "deadline": 10**10, "failures": []}
         if verb == "confirm":
             if getattr(self, "confirm_refused", None):          # the root helper refused: the state is as it was
                 return 2, {"error": self.confirm_refused}
             self.state = {"state": "idle", "confirmed": 5}
+            if getattr(self, "on_trial", None) is not None and self.running_path is not None:
+                self.running_path.write_text(self.on_trial)          # a confirm makes the trial the running file
+            self.on_trial = None
             if getattr(self, "confirm_failures", None):        # kept, but the initramfs rebuild failed
                 return 1, {"state": "idle", "failures": self.confirm_failures}
             return 0, {"state": "idle", "failures": []}
         if verb == "rollback":
             self.state = {"state": "idle", "rolled_back": 6}
+            self.on_trial = None                                      # the running file was never touched
             return 0, {"state": "idle"}
         if verb in self.unanswered:
             return 2, {"error": "?"}

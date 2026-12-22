@@ -25,6 +25,12 @@ allowed_ips = ["10.13.14.2/32"]
 preshared_key = true         # optional: a second secret for this peer
 ```
 
+A peer reaches this box at the uplink's address; on a line whose address changes, [Dynamic DNS](ddns.md) gives
+that address a name the peer can use as its endpoint. With [several uplinks](multiwan.md) the peer can use either address:
+the box answers on the uplink the peer's packets came in on, so a peer that dials the second line's address gets its replies
+from that line. A tunnel the box dials out to an outside endpoint leaves by the box's best healthy uplink and moves with it
+when that one fails; the peer may need its next handshake to pick the new path.
+
 ## Editing in the console
 
 On the WireGuard page the interface's name opens a form for its address, zone and listen port, and a peer's

@@ -16,8 +16,9 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import sshkeys, users
+from swirlgate import db, sshkeys, users
 from swirlgate.config import Config, SshKey
+from swirlgate.web import pages_canary
 from swirlgate.web.pages import FormError, editor
 
 NO_LOGIN = ("nologin", "false", "sync", "halt", "shutdown")
@@ -50,6 +51,19 @@ def register(app: FastAPI) -> None:
             return {"checks": out["checks"], "error": None}
         return {"checks": [], "error": (out or {}).get("error") or "the root helper did not answer"}
 
+    def canary_card(cfg: Config) -> dict:
+        """The canary's state and its latest hits (the reader writes `canary.hit` audit rows)."""
+        conn = db.connect(app.state.state_dir)
+        try:
+            rows = conn.execute("SELECT at, detail FROM audit WHERE action = 'canary.hit' "
+                                "ORDER BY id DESC LIMIT 20").fetchall()
+        except sqlite3.Error:
+            rows = []
+        finally:
+            conn.close()
+        return {"state": pages_canary.state_of(stage, cfg), "now": pages_canary.summary(cfg.canary),
+                "hits": [{"at": r["at"], "detail": r["detail"]} for r in rows]}
+
     def security_page(request: Request, session: users.Session, status_code: int = 200,
                       error: str | None = None, form_key: str = "", doctor_error: str | None = None):
         cfg, _ = stage.load()
@@ -61,7 +75,7 @@ def register(app: FastAPI) -> None:
                 keys.append({"i": i, "user": k.user, "type": "?", "fingerprint": "invalid key", "comment": ""})
         return page(request, "security.html", session, status_code, doctor=checks(), keys=keys,
                     accounts=login_users(app.state.sys_root), error=error, form_key=form_key,
-                    doctor_error=doctor_error)
+                    doctor_error=doctor_error, canary=canary_card(cfg))
 
     @app.get("/security", response_class=HTMLResponse)
     def security_view(request: Request, session: users.Session = Depends(current)):

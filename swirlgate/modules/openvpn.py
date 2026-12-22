@@ -239,6 +239,10 @@ def server_conf(st: Settings) -> str:
          "verb 3"]
     if st.proto == "udp":
         L.append("explicit-exit-notify 1")
+        # A UDP socket bound to every address answers from whichever address the route to the client picks. On a
+        # box with several uplinks that is the best uplink's address, also for a client that dialled another one,
+        # and the client drops the answer. With multihome each answer leaves from the address the packet came to.
+        L.append("multihome")
     for r in st.routes:
         n = ipaddress.IPv4Network(r)
         L.append(f'push "route {n.network_address} {n.netmask}"')

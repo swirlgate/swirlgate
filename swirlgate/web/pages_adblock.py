@@ -27,17 +27,23 @@ def register(app: FastAPI) -> None:
     check_csrf, back = h["check_csrf"], h["back"]
     edit = editor(app)
 
-    def adblock_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None):
+    def adblock_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None,
+                     editing: str | None = None, draft: DnsPolicy | None = None):
+        """`editing`: the policy whose name was opened from the table; the form under the table then holds it (or
+        `draft`, what a refused save had in it) and saves in place."""
         cfg, _ = stage.load()
+        held = None
+        if editing is not None and session.user.is_admin:
+            held = draft or next((p for p in cfg.dns.policy if p.name == editing), None)
         return page(request, "adblock.html", session, status_code, dns=cfg.dns, networks=cfg.networks, dhcp=cfg.dhcp,
-                    bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error)
+                    bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error, editing=held)
 
     def fail(request, session):
         return lambda e: adblock_page(request, session, 400, e)
 
     @app.get("/adblock", response_class=HTMLResponse)
-    def adblock_view(request: Request, session: users.Session = Depends(current)):
-        return adblock_page(request, session)
+    def adblock_view(request: Request, edit: str | None = None, session: users.Session = Depends(current)):
+        return adblock_page(request, session, editing=edit)
 
     @app.post("/adblock/allow", dependencies=[Depends(check_origin)])
     def allow_save(request: Request, csrf: str = Form(""), allow: str | None = Form(None),
@@ -92,22 +98,23 @@ def register(app: FastAPI) -> None:
 
     @app.post("/adblock/policy/add", dependencies=[Depends(check_origin)])
     def policy_add(request: Request, csrf: str = Form(""), name: str = Form(""), networks: list[str] = Form([]),
-                   feeds: list[str] = Form([]), session: users.Session = Depends(admin),
-                   conn: sqlite3.Connection = Depends(get_conn)):
+                   feeds: list[str] = Form([]), block: str = Form(""),
+                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
             n = name.strip()
             if any(p.name == n for p in cfg.dns.policy):
                 raise FormError(f"a policy named '{n}' already exists")
             if not networks:
                 raise FormError("tick at least one network")
-            cfg.dns.policy.append(DnsPolicy(name=n, networks=list(networks), feeds=list(feeds)))
+            cfg.dns.policy.append(DnsPolicy(name=n, networks=list(networks), feeds=list(feeds),
+                                       block=[d.lower() for d in _list(block)]))
         return edit(request, session, conn, csrf, "dns.policy.add", fn, "/adblock", fail(request, session))
 
     @app.post("/adblock/policy/{name}/edit", dependencies=[Depends(check_origin)])
     def policy_edit(request: Request, name: str, csrf: str = Form(""), networks: list[str] = Form([]),
-                    feeds: list[str] = Form([]), session: users.Session = Depends(admin),
-                    conn: sqlite3.Connection = Depends(get_conn)):
-        """A policy's networks and feeds, changed in place (new feeds could only
+                    feeds: list[str] = Form([]), block: str = Form(""),
+                    session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        """A policy's networks, feeds and own names, changed in place (new feeds could only
         reach a policy by deleting it and adding it again). The name stays: it names the instance."""
         def fn(cfg: Config):
             pol = next((p for p in cfg.dns.policy if p.name == name), None)
@@ -116,7 +123,14 @@ def register(app: FastAPI) -> None:
             if not networks:
                 raise FormError("tick at least one network")
             pol.networks, pol.feeds = list(networks), list(feeds)
-        return edit(request, session, conn, csrf, "dns.policy.edit", fn, "/adblock", fail(request, session))
+            pol.block = [d.lower() for d in _list(block)]
+
+        def refused(e):                 # the form comes back as it was sent, still on this policy
+            cfg, _ = stage.load()
+            known = any(p.name == name for p in cfg.dns.policy)
+            draft = DnsPolicy(name=name, networks=list(networks), feeds=list(feeds), block=_list(block)) if known else None
+            return adblock_page(request, session, 400, e, editing=name if known else None, draft=draft)
+        return edit(request, session, conn, csrf, "dns.policy.edit", fn, "/adblock", refused)
 
     @app.post("/adblock/policy/{name}/delete", dependencies=[Depends(check_origin)])
     def policy_delete(request: Request, name: str, csrf: str = Form(""),

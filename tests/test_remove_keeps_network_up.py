@@ -17,7 +17,7 @@ TRIGGERS = {u for u in UNITS if u.endswith((".timer", ".path", ".socket"))}
 SERVICES = {u for u in UNITS if u.endswith(".service") and "@." not in u}
 INSTANCE = "swirlgate-priv@3-1000.service"
 PRERM_REMOVE = ["swirlgate-web.service", "swirlgate-priv.socket", "swirlgate-priv-ro.socket",
-                "swirlgate-uplink-dns.path", "swirlgate-brain-wake.path", "swirlgate-issue.path"]
+                "swirlgate-uplink-dns.path", "swirlgate-brain-wake.path", "swirlgate-issue.path", "swirlgate-ddns.path"]
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -161,7 +161,7 @@ def test_remove_then_install_again_stops_nothing_and_records_the_units_again(box
     assert "systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service" in postinst
 
 
-@pytest.mark.parametrize("args", [("upgrade", "0.0.61"), ("failed-upgrade", "0.0.59"),
+@pytest.mark.parametrize("args", [("upgrade", "0.0.62"), ("failed-upgrade", "0.0.59"),
                                   ("deconfigure", "in-favour", "x", "1")])
 def test_an_upgrade_stops_nothing(box, args):
     calls = box.run("prerm", *args) + box.run("postrm", args[0], *args[1:])
@@ -169,13 +169,18 @@ def test_an_upgrade_stops_nothing(box, args):
     assert (box.root / "var/lib/swirlgate/package-units").exists()
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", True), ("0.0.59", True), ("0.0.61~pre1", False),
-                                              ("0.0.61", False), ("0.0.62", False)])
+LOOK = "systemctl disable --now swirlgate-actions-look.timer"
+DDNS = "systemctl disable --now swirlgate-ddns.timer swirlgate-ddns.path"
+CANARY = "systemctl disable --now swirlgate-canary.timer"
+
+
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY]), ("0.0.59", [LOOK, DDNS, CANARY]),
+                                              ("0.0.61~pre1", [DDNS, CANARY]), ("0.0.61", [DDNS, CANARY]),
+                                              ("0.0.62~pre1", []), ("0.0.62", []), ("0.0.63", [])])
 def test_a_downgrade_disables_the_timers_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []
-    assert [c for c in calls if "disable" in c] == (["systemctl disable --now swirlgate-actions-look.timer"]
-                                                   if disabled else [])
+    assert [c for c in calls if "disable" in c] == disabled
 
 
 def test_abort_remove_stops_nothing(box):

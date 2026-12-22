@@ -104,8 +104,14 @@ def test_a_policy_is_edited_in_place(env):
     for n in ("big", "small"):
         client.post("/adblock/feeds/add", data={"csrf": csrf, "name": n, "url": f"https://{n}.example/list"})
     client.post("/adblock/policy/add", data={"csrf": csrf, "name": "strict", "networks": ["iot"], "feeds": ["big"]})
-    page = client.get("/adblock").text
+    listed = client.get("/adblock").text
+    assert 'href="/adblock?edit=strict#policy-form"' in listed and 'action="/adblock/policy/add"' in listed
+    assert 'action="/adblock/policy/strict/edit"' not in listed and "<details><summary>Edit" not in listed
+    page = client.get("/adblock?edit=strict").text
     assert 'action="/adblock/policy/strict/edit"' in page and 'value="big" checked' in page
+    assert 'value="iot" checked' in page and 'value="small" checked' not in page
+    assert 'action="/adblock/policy/add"' not in page and "Edit policy strict" in page and 'name="name"' not in page.split('id="policy-form"')[1].split("</section>")[0]
+    assert 'action="/adblock/policy/add"' in client.get("/adblock?edit=nope").text          # an unknown name: the add form
     r = client.post("/adblock/policy/strict/edit", data={"csrf": csrf, "networks": ["iot"],
                                                           "feeds": ["big", "small"]}, follow_redirects=False)
     assert r.status_code == 303, r.text
@@ -113,3 +119,133 @@ def test_a_policy_is_edited_in_place(env):
     assert (pol.name, pol.networks, pol.feeds) == ("strict", ["iot"], ["big", "small"])
     assert client.post("/adblock/policy/strict/edit", data={"csrf": csrf, "feeds": ["big"]}).status_code == 400
     assert client.post("/adblock/policy/nope/edit", data={"csrf": csrf, "networks": ["iot"]}).status_code == 400
+
+
+BLOCK = '\n[[dns.policy]]\nname = "own"\nnetworks = ["iot"]\nfeeds = []\nblock = ["chat.example.org", "assistant.example.net"]\n'
+
+
+def test_own_names_validate_and_round_trip():
+    cfg = load(BLOCK)
+    assert cfg.dns.policy[0].block == ["chat.example.org", "assistant.example.net"]
+    again = config.loads(config.dumps(cfg))
+    assert again[1] == [] and again[0].dns.policy == cfg.dns.policy
+    assert 'block = [' in config.dumps(cfg)
+    base = EXAMPLE.read_text() + FEEDS
+    for bad, why in (('["Chat.example.org"]', "upper case"), ('["example"]', "a bare label"),
+                     ('["192.0.2.1"]', "an address"), ('["localhost"]', "never blocked"),
+                     ('["local"]', "never blocked"), ('["a.example.org", "a.example.org"]', "twice"),
+                     ('["bad name.example.org"]', "a space"), ('"chat.example.org"', "not a list"),
+                     ('[1]', "not a string"), ('["' + "a" * 64 + '.example.org"]', "a label over 63"),
+                     ('[' + ", ".join(f'"n{i}.example.org"' for i in range(257)) + ']', "too many")):
+        errors = config.loads(base + f'\n[[dns.policy]]\nname = "x"\nnetworks = ["iot"]\nblock = {bad}\n')[1]
+        assert any("dns.policy[0].block" in str(e) for e in errors), (why, [str(e) for e in errors])
+
+
+def test_an_empty_own_list_is_not_written():
+    cfg = load()
+    assert cfg.dns.policy[0].block == []
+    assert "block" not in config.dumps(cfg).split("[[dns.policy]]")[1]
+    cfg2 = load(BLOCK.replace('block = ["chat.example.org", "assistant.example.net"]', "block = []"))
+    assert "block" not in config.dumps(cfg2).split("[[dns.policy]]")[1]
+
+
+def test_own_names_only_block_exactly_those(tmp_path):
+    cfg = load(BLOCK)
+    out = tmp_path / "pol"
+
+    def no_network(url):
+        raise AssertionError("nothing is fetched")
+    assert blocklist.policies(cfg, out, tmp_path / "c", no_network, fetch=False) == ["own"]
+    text = (out / "own/blocklist.conf").read_text()
+    assert text.splitlines()[1:] == ["local=/assistant.example.net/", "local=/chat.example.org/"]
+    assert blocklist.policies(cfg, out, tmp_path / "c", no_network, fetch=True) == []
+
+
+def test_own_names_join_the_feeds_and_a_name_below_a_listed_one_is_absorbed(tmp_path):
+    cfg = load(POL.replace('feeds = ["big", "small"]', 'feeds = ["small"]\nblock = ["x.ads.example", "y.example.com"]'))
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "small.names").write_text("ads.example\n")
+    blocklist.policies(cfg, tmp_path / "pol", cache, lambda u: "", fetch=False)
+    text = (tmp_path / "pol/strict/blocklist.conf").read_text()
+    assert text.splitlines()[1:] == ["local=/ads.example/", "local=/y.example.com/"]
+
+
+def test_an_own_name_the_allow_list_covers_is_refused_with_both_settings_named():
+    for allow, name in (("example.org", "example.org"), ("example.org", "chat.example.org")):
+        cfg = load(POL.replace('feeds = ["big", "small"]', f'feeds = []\nblock = ["{name}", "b.example.net"]'))
+        cfg.dns.allow = [allow]
+        assert [(e.path, e.message) for e in config.validate(cfg)] == [
+            ("dns.policy[0].block[0]", f"'{name}' cannot be blocked: [dns] allow lists '{allow}', which is never "
+                                       "blocked with everything below it; take one of the two out")]
+
+
+def test_an_allowed_name_below_an_own_name_is_no_contradiction():
+    cfg = load(POL.replace('feeds = ["big", "small"]', 'feeds = []\nblock = ["example.org"]'))
+    cfg.dns.allow = ["ok.example.org"]
+    assert config.validate(cfg) == []
+
+
+def test_the_build_leaves_an_allowed_name_out_of_own_names_as_it_does_for_feeds(tmp_path):
+    cfg = load(POL.replace('feeds = ["big", "small"]', 'feeds = []\nblock = ["a.example.org", "b.example.net"]'))
+    cfg.dns.allow = ["example.org"]
+    blocklist.policies(cfg, tmp_path / "pol", tmp_path / "c", lambda u: "", fetch=False)
+    assert (tmp_path / "pol/strict/blocklist.conf").read_text().splitlines()[1:] == ["local=/b.example.net/"]
+
+
+def test_without_own_names_the_rendered_list_is_what_it_was(tmp_path):
+    cfg = load()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "big.names").write_text("t.example\n")
+    (cache / "small.names").write_text("ads.example\n")
+    blocklist.policies(cfg, tmp_path / "pol", cache, lambda u: "", fetch=False)
+    assert (tmp_path / "pol/strict/blocklist.conf").read_text() == (
+        "# Generated by swirlgate from [[dns.policy]] strict. Rebuilt daily by swirlgate-blocklist.timer.\n"
+        "local=/ads.example/\nlocal=/t.example/\n")
+
+
+def test_the_own_names_are_in_the_policy_list_and_not_in_the_default_one(tmp_path):
+    cfg = load(BLOCK)
+    cache = tmp_path / "c"
+    cache.mkdir()
+    (cache / "small.names").write_text("ads.example\n")
+    blocklist.update(cfg, tmp_path / "main.conf", get=lambda u: "", log=lambda m: None, cache=cache,
+                     state=tmp_path / "s.json", fetch=False)
+    assert (tmp_path / "main.conf").read_text().splitlines()[1:] == ["local=/ads.example/"]
+
+
+def test_the_console_adds_edits_and_shows_own_names(env):
+    client, csrf, stage, *_ = env
+    r = client.post("/adblock/policy/add", data={"csrf": csrf, "name": "own", "networks": ["iot"],
+                                                  "block": "Chat.Example.org  assistant.example.net\nchat.example.org"},
+                    follow_redirects=False)
+    assert r.status_code == 400 and "listed twice" in r.text
+    r = client.post("/adblock/policy/add", data={"csrf": csrf, "name": "own", "networks": ["iot"],
+                                                  "block": "Chat.Example.org  assistant.example.net"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert stage.load()[0].dns.policy[0].block == ["chat.example.org", "assistant.example.net"]
+    page = client.get("/adblock?edit=own").text
+    assert '<textarea name="block"' in page and "chat.example.org\nassistant.example.net" in page
+    assert "<td>2</td>" in page
+    r = client.post("/adblock/policy/own/edit", data={"csrf": csrf, "networks": ["iot"], "block": "new.example.com"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert stage.load()[0].dns.policy[0].block == ["new.example.com"]
+    r = client.post("/adblock/policy/own/edit", data={"csrf": csrf, "networks": ["iot"], "block": "localhost"})
+    assert r.status_code == 400 and "never blocked" in r.text
+    client.post("/adblock/policy/own/edit", data={"csrf": csrf, "networks": ["iot"], "block": ""})
+    assert stage.load()[0].dns.policy[0].block == []
+
+
+def test_a_refused_policy_save_comes_back_on_that_policy_with_what_was_sent(env):
+    client, csrf, stage, *_ = env
+    for n in ("big", "small"):
+        client.post("/adblock/feeds/add", data={"csrf": csrf, "name": n, "url": f"https://{n}.example/list"})
+    client.post("/adblock/policy/add", data={"csrf": csrf, "name": "strict", "networks": ["iot"], "feeds": ["big"]})
+    r = client.post("/adblock/policy/strict/edit", data={"csrf": csrf, "feeds": ["small"], "block": "ads.example.org"})
+    assert r.status_code == 400 and "tick at least one network" in r.text
+    form = r.text.split('id="policy-form"')[1].split("</section>")[0]
+    assert 'action="/adblock/policy/strict/edit"' in form and 'value="small" checked' in form and 'value="big" checked' not in form
+    assert "ads.example.org</textarea>" in form and 'value="iot" checked' not in form

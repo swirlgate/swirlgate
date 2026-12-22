@@ -1,0 +1,8 @@
+#!/bin/sh
+# swirlgate: with several uplinks ([multiwan]) the box's own lookups ask its own resolver, and Debian's
+# /etc/ppp/ip-up.d/0000usepeerdns (and its ip-down twin) rewrite /etc/resolv.conf with the provider's servers at every
+# redial. This runs after them (run-parts sorts the names: 0000... first) and puts the file back at once. Installed as
+# /etc/ppp/ip-up.d/swirlgate-resolv and /etc/ppp/ip-down.d/swirlgate-resolv; it does nothing unless [multiwan] is applied
+# (swirlgate/multiwan.py renders the settings file only then).
+[ -f /run/swirlgate/multiwan-settings.json ] || exit 0
+exec /usr/bin/python3 -m swirlgate.multiwan resolver

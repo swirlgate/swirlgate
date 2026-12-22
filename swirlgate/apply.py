@@ -207,6 +207,9 @@ class Paths:
             # - the uplink's DNS servers (uplink_dns.OUT, kept by swirlgate-uplink-dns) and pppd's
             #   ip-up hook files: swept on every apply, a DHCP or PPPoE uplink without DoH would lose
             #   its DNS until the next lease.
+            # - the per-uplink servers file (uplink_dns.SERVERS) that dnsmasq's config names with servers-file=, and the
+            #   multi-uplink service's state: swept, dnsmasq would be left pointing at a file nobody makes again until
+            #   an uplink's servers change.
             # - storage.json, written by logs-tune (the facts it read).
             # - the egress chains' ifindex record and their lock (swirlgate/egress.py): swept, every
             #   apply (a no-op too) would leave the doctor unable to prove a chain that is still bound.
@@ -214,11 +217,11 @@ class Paths:
             #   swept, every apply would cost a cold start of up to 512 MiB and lose the rows only it held.
             # - the CrowdSec Central API answer the page keeps: swept, every apply would cost one more
             #   CAPI login.
-            from swirlgate import egress, storage, uplink_dns
+            from swirlgate import egress, multiwan, storage, uplink_dns
             from swirlgate.addons import crowdsec_status, suricata_alerts
             keep_dir = self._p(str(uplink_dns.PPP_DIR))
             index = suricata_alerts.INDEX
-            keep = [self._p(str(k)) for k in (uplink_dns.OUT, storage.STATE, egress.BOUND, egress.LOCK, index,
+            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, index,
                                               index.with_name(index.name + ".lock"), crowdsec_status.CAPI_CACHE)]
 
             def kept(p: Path) -> bool:
@@ -394,7 +397,7 @@ def check(files: dict[Path, str], run: Run, progress: Callable[..., None] = lamb
                 if missing:
                     raise ApplyError("the certificate for the console needs " + ", ".join(missing)
                                      + ": apt install " + " ".join(missing))
-            elif path.name == "pppoe.options":
+            elif path.name == "pppoe.options" or (path.name.startswith("pppoe-") and path.name.endswith(".options")):
                 # Debian's cloud kernel has no PPP at all: pppd would only loop on "Couldn't open the
                 # /dev/ppp device". Refuse before anything is installed.
                 try:
@@ -431,6 +434,13 @@ def install(files: dict[Path, str], paths: Paths, keep: frozenset[Path] = frozen
         target = paths.real(path)
         if target.exists() and target.read_text() == text:
             continue
+        # A tuning file suricata-update reads by its default name may be the administrator's own: the one
+        # that is always written (disable.conf) keeps their copy before the first overwrite.
+        if path == suricata.CONF["disable"] and target.is_file():
+            old = target.read_text()
+            aside = target.with_name(target.name + ".before-swirlgate")
+            if not old.startswith(suricata.GENERATED) and not aside.exists():
+                fsio.atomic_write(aside, old)
         fsio.atomic_write(target, text)
         changed.add(path)
     wanted = {paths.real(p) for p in files} | {paths.real(p) for p in keep}

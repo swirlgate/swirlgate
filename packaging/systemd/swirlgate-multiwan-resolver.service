@@ -1,0 +1,11 @@
+# Puts /etc/resolv.conf back to the box's own resolver while [multiwan] is applied. Run outside the multi-uplink service's
+# sandbox, which sees only the /etc/resolv.conf it started with and not a file a hook has replaced since. Started by the
+# ppp hooks' own call (swirlgate-resolv), by the multi-uplink service's start, and by that service when it finds the file
+# rewritten.
+[Unit]
+Description=swirlgate: the box's own lookups ask its own resolver (several uplinks)
+ConditionPathExists=/run/swirlgate/multiwan-settings.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.multiwan resolver

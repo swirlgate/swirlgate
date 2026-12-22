@@ -1,0 +1,14 @@
+# Starts the PPPoE sessions of a box with several PPPoE uplinks at boot: one swirlgate-pppoe@<network>.service per
+# /run/swirlgate/pppoe-<network>.options. Idle with one session or none, as the glob below keeps it down.
+[Unit]
+Description=swirlgate: start the PPPoE sessions
+After=network.target swirlgate-render.service systemd-networkd.service
+ConditionPathExistsGlob=/run/swirlgate/pppoe-*.options
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for f in /run/swirlgate/pppoe-*.options; do [ -f "$$f" ] || continue; n=$$(basename "$$f" .options); n=$${n#pppoe-}; systemctl --no-block start "swirlgate-pppoe@$$n.service"; done'
+
+[Install]
+WantedBy=multi-user.target

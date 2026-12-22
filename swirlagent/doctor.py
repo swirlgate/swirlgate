@@ -27,6 +27,7 @@ import ipaddress
 import json
 import pwd
 import re
+import socket
 import subprocess
 import time
 from dataclasses import asdict, dataclass
@@ -669,11 +670,66 @@ def agent_state() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def check_model() -> Check:
+def _resolve(host: str) -> list[str]:
+    """The addresses a name gives, in the order a client tries them (the system resolver, as the agent's own
+    probe uses). Empty when it does not resolve."""
+    try:
+        found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return []
+    return list(dict.fromkeys(str(f[4][0]).split("%", 1)[0] for f in found))
+
+
+def model_path(pairing: dict | None, entry: str | None, host: str | None) -> tuple[str, str]:
+    """Which way the kernel sends this box's traffic to the model: (`local`, ``) for a model on this box, (`link`, dev)
+    when it leaves over the interface toward the firewall, (`other`, dev) when it leaves over another one on a direct
+    link (round the firewall), (`via`, dev) on a shared network, where any interface is as good as another, and
+    (`unknown`, why) when it cannot be told. Only `ip route get` and the resolver are asked: nothing is sent to
+    the model."""
+    if entry == "localhost":
+        return "local", ""
+    if pairing is None:
+        return "unknown", "not paired"
+    word = host if entry == "any" else entry
+    if not word:
+        return "unknown", "the model's host is not recorded"
+    try:
+        literal = str(ipaddress.ip_address(_bare(word)))
+    except ValueError:
+        literal = None
+    if literal is None:
+        found = _resolve(word)
+        if not found:
+            return "unknown", "the name does not resolve"
+        literal = found[0]
+    if is_loopback(literal):
+        return "local", ""
+    from .allow import firewall_address
+    fw = firewall_address(pairing["url"])
+    toward = _json(["ip", "-j", "route", "get", literal])
+    if not isinstance(toward, list) or not toward or not isinstance(toward[0], dict) or not toward[0].get("dev"):
+        return "unknown", "ip could not show the route"
+    dev = str(toward[0]["dev"])
+    if toward[0].get("type") == "local" or dev == "lo":
+        return "local", ""                      # one of this box's own addresses
+    link = _json(["ip", "-j", "route", "get", fw]) if fw else None
+    addrs = _json(["ip", "-j", "addr", "show"])
+    if not isinstance(link, list) or not link or not isinstance(link[0], dict) or not isinstance(addrs, list):
+        return "unknown", "ip could not show the route to the firewall"
+    on_link = next((a for a in addrs if isinstance(a, dict) and a.get("ifname") == link[0].get("dev")), None)
+    direct = any(i.get("prefixlen") in (30, 31) for i in (on_link or {}).get("addr_info", []) if i.get("family") == "inet")
+    if not direct:
+        return "via", dev
+    return ("link" if dev == link[0].get("dev") else "other"), dev
+
+
+def check_model(pairing: dict | None = None, routes: Check | None = None) -> Check:
     """What the agent itself last saw of its model, never a request of the doctor's own: the doctor runs as root,
     outside the unit's address allow-list, and the model's URL is the firewall's choice. Whether it answers is the
     daemon's last probe (`model_ok` in state.json); where it is comes from the word the agent wrote for its
-    allow-list (`allow-request`). No probe result yet: skip."""
+    allow-list (`allow-request`). No probe result yet: skip. The way the kernel would send traffic to that address
+    (`ip route get`, a name through the resolver) is named in the line; on a direct link a model reached over
+    another interface than the one toward the firewall is never OK."""
     from .allow import dropin_allows, read_request
     st = agent_state()
     answers = st.get("model_ok")
@@ -683,15 +739,33 @@ def check_model() -> Check:
     entry = read_request()
     where = where_of(entry)
     host = "a host name" if entry == "any" else (entry or "an unknown address")
+    kind, dev = model_path(pairing, entry, st.get("model_host") if isinstance(st.get("model_host"), str) else None)
+
+    def done(level: str, detail: str, fix: str = "") -> Check:
+        """The rating of what the probe and the address say, with the way it went: an answer over another interface
+        than the link is never plain OK, and is as bad as `routes` says the box's way out is."""
+        if kind == "other":
+            worse = "fail" if routes is not None and routes.level == "fail" else "warn"
+            level = worse if LEVELS.index(worse) > LEVELS.index(level) else level
+            note = f"over {dev}, round the firewall: see routes"
+            return Check("model", level, f"the model answers, but {note} ({detail})" if answers else f"{detail}; {note}",
+                         (fix + "; " if fix else "") + "fix what `routes` names: the brain's traffic to the model must leave over "
+                         "the interface toward the firewall")
+        if kind in ("link", "via"):
+            detail += f" (reached via {dev})"
+        elif level == "ok" and kind == "unknown":
+            detail += f" (path not checked: {dev})"
+        return Check("model", level, detail, fix)
+
     if answers is False and entry and dropin_allows(entry) is False:
         # Not the model's fault: the unit's allow-list does not let the agent reach it
-        return Check("model", "warn", f"the agent may not reach its model ({host}): the unit's allow-list "
+        return done("warn", f"the agent may not reach its model ({host}): the unit's allow-list "
                                       "(10-addresses.conf) does not hold the model's address, so the brain runs "
                                       "without words and acts only by rule",
                      "sudo systemctl restart swirlagent (at its start the agent asks for the address again); if it "
                      "stays: sudo rm /var/lib/swirlagent/allow-request, then sudo systemctl restart swirlagent")
     if answers is False:
-        return Check("model", "warn", f"the model ({host}) did not answer the agent's last probe: the brain runs "
+        return done("warn", f"the model ({host}) did not answer the agent's last probe: the brain runs "
                                       "without words and acts only by rule",
                      "start the model server; on this box: is it listening where the URL on Add-ons → Brain → Model "
                      "says? journalctl -u swirlagent")
@@ -699,21 +773,21 @@ def check_model() -> Check:
     if isinstance(unlisted, str) and unlisted:          # it answers, but its list does not name the model
         name = "".join(c for c in unlisted if c.isprintable())[:64]
         outside = ", and it is outside your network: what the brain is shown goes there" if where == "external" else ""
-        return Check("model", "warn", f"the model endpoint ({host}) answers, but does not list {name}: calls may fail "
+        return done("warn", f"the model endpoint ({host}) answers, but does not list {name}: calls may fail "
                                       f"or reach another model{outside}",
                      "check the model name on Add-ons → Brain → Model against what the server serves "
                      "(curl <url>/models); a server that ignores the name or lists an alias is fine"
                      + ("; run the model on the brain or on your network" if outside else ""))
     if where == "external":
-        return Check("model", "warn", f"the model is at {host}, outside your network: what the brain is shown goes there",
+        return done("warn", f"the model is at {host}, outside your network: what the brain is shown goes there",
                      "run the model on the brain or on your network, or take devices, dns and traffic out of the "
                      "modes' groups on Add-ons → Brain")
     if where == "on-brain":
-        return Check("model", "ok", "the model is on this box and answers: nothing leaves this box")
+        return done("ok", "the model is on this box and answers: nothing leaves this box")
     if where == "private":
-        return Check("model", "ok", f"the model is on your network ({host}) and answers: what the brain is shown stays "
+        return done("ok", f"the model is on your network ({host}) and answers: what the brain is shown stays "
                                     "on your network")
-    return Check("model", "ok", "the model answers (where it is: no allow-list request yet)")
+    return done("ok", "the model answers (where it is: no allow-list request yet)")
 
 
 def _firewall_time(answer: dict) -> float | None:
@@ -750,9 +824,10 @@ def run_all(root: Path = Path("/"), now: float | None = None) -> list[Check]:
         pairing, error = None, str(e)
     unit = check_unit()
     chan, answer = check_channel(pairing, stopped=unit.level == "fail" and unit.detail.endswith(STOPPED))
-    return [check_pairing(pairing, error), chan, unit, check_listen(), check_routes(pairing),
+    routes = check_routes(pairing)
+    return [check_pairing(pairing, error), chan, unit, check_listen(), routes,
             check_ssh(root), check_sudo(root), check_updates(root, now, pairing), check_agent_updates(pairing), check_disk(),
-            check_model(), check_clock(answer, now)]
+            check_model(pairing, routes), check_clock(answer, now)]
 
 
 def worst(checks: list[Check]) -> str:

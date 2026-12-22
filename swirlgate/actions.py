@@ -425,6 +425,13 @@ def live(conn: sqlite3.Connection, now: float, mono: float | None = None, boot: 
         for a in out:
             a.left = left_of[a.id]
             a.ceiling = f"{a.id}:{a.created_at}" not in named
+            if a.ceiling:
+                # No look counts it, so its whole length is all the ledger can promise; its own end on the wall clock
+                # is a closer upper bound whenever that clock puts the end inside the length (never above the length,
+                # and a clock that says it is over leaves the length: only a look or the kernel ends an action).
+                by_dates = int(a.expires_at - now)
+                if 0 < by_dates < a.left:
+                    a.left = by_dates
     return out
 
 

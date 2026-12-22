@@ -107,7 +107,7 @@ so these are the steps that were tested, on Proxmox's Debian 13 cloud image (`ge
 2. Install the standard kernel and remove the cloud one: `sudo apt install linux-image-amd64`, then
    `sudo apt purge linux-image-cloud-amd64 'linux-image-*-cloud-amd64'` and reboot. The cloud kernel has no PPP; the ISO
    install uses the standard one.
-3. `sudo apt install ./swirlgate_<version>_all.deb` (the [package](../install.md#on-an-existing-debian-13)).
+3. `sudo DEBIAN_FRONTEND=noninteractive apt install ./swirlgate_<version>_all.deb` (the [package](../install.md#on-an-existing-debian-13)).
 4. **Take the uplink NIC away from cloud-init.** The image's network is written by cloud-init into netplan. Left in
    place, the first apply cuts the SSH session: Swirlgate names its ports by MAC (`uplink`, `inference`, ...) but a NIC
    is renamed **only at the next boot**, and until then the firewall's rules name an interface that does not exist yet.

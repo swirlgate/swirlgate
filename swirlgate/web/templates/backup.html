@@ -3,7 +3,7 @@
 {% block title %}{% trans %}Backup · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Backup{% endtrans %}</h1>
-{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if error %}<p class="error">{{ error|reason }}</p>{% endif %}
 <p class="muted">{% trans %}Every night at about 03:10 swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) into a directory you provide, such as a mounted USB disk or share. swirlgate never mounts anything; if the directory is missing the run fails. The newest archives are kept, older ones deleted. The archives hold secrets: protect the directory. An archive right now: <code>sudo swirlgate backup</code>.{% endtrans %}</p>
 {% if me.is_admin %}
 <form method="post" action="/backup" class="narrow">

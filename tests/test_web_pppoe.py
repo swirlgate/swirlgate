@@ -90,3 +90,53 @@ def test_the_networks_page_shows_the_session_by_what_the_helper_says_not_by_an_o
     assert "Connected" not in client.get("/networks").text
     priv.pppoe = {"password_set": True, "device": "ppp-wan", "up": True, "address": "198.51.100.2", "peer": None}
     assert "Connected" in client.get("/networks").text
+
+
+# ---- several PPPoE uplinks ---------------------------------------------------------------------------------------------
+
+def _two_sessions(env):
+    client, csrf, stage, priv, running = env
+    running.write_text(running.read_text()
+                       + '\n[[port]]\nname = "lan7"\nmac = "02:00:00:00:00:07"\n[[port]]\nname = "lan8"\nmac = "02:00:00:00:00:08"\n'
+                       + '[[network]]\nname = "wana"\nports = ["lan7"]\nproto = "pppoe"\nusername = "a@isp.example"\nzone = "wan"\n'
+                       + '[[network]]\nname = "wanb"\nports = ["lan8"]\nproto = "pppoe"\nusername = "b@isp.example"\nzone = "wan"\n'
+                       + "[multiwan]\n")
+    priv.pppoe = {"password_set": True, "device": "ppp-wana", "up": True, "address": "203.0.113.17", "peer": None,
+                  "sessions": [{"network": "wana", "device": "ppp-wana", "password_set": True, "up": True,
+                                "address": "203.0.113.17", "peer": None},
+                               {"network": "wanb", "device": None, "password_set": False, "up": False,
+                                "address": None, "peer": None}]}
+    return client, csrf, stage, priv
+
+
+def test_each_pppoe_network_has_its_own_password_form_and_state(env):
+    client, csrf, stage, priv = _two_sessions(env)
+    page = client.get("/networks").text
+    assert "PPPoE (wana)" in page and "PPPoE (wanb)" in page
+    assert page.count('action="/networks/pppoe-password"') == 2
+    assert 'name="network" value="wanb"' in page and "not set" in page
+    assert "Connected" in page and "Ports</a> page" in page
+
+
+def test_a_password_for_one_session_goes_to_the_session_verb_with_its_network(env):
+    client, csrf, stage, priv = _two_sessions(env)
+    priv.calls.clear()
+    r = client.post("/networks/pppoe-password", data={"csrf": csrf, "password": "s3cret", "network": "wanb"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert ("pppoe-network-password", "wanb") in priv.calls and "pppoe-password" not in priv.calls
+    assert priv.inputs[-1] == ("pppoe-network-password", "s3cret\n")
+    bad = client.post("/networks/pppoe-password", data={"csrf": csrf, "password": "x", "network": "lan"})
+    assert bad.status_code == 400 and "no PPPoE network named" in bad.text
+
+
+def test_the_password_in_the_add_form_of_a_second_session_is_stored_under_its_network(env):
+    client, csrf, stage, priv, running = env
+    running.write_text(running.read_text()
+                       + '\n[[port]]\nname = "lan7"\nmac = "02:00:00:00:00:07"\n[[network]]\nname = "wana"\nports = ["lan6"]\n'
+                       + 'proto = "pppoe"\nusername = "a@isp.example"\nzone = "wan"\n[multiwan]\n')
+    priv.calls.clear()
+    r = client.post("/networks/add", data={"csrf": csrf, "name": "wanb", "zone": "wan", "port": "lan7", "proto": "pppoe",
+                                           "username": "b@isp.example", "password": "pw-for-b"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert ("pppoe-network-password", "wanb") in priv.calls and "pppoe-password" not in priv.calls

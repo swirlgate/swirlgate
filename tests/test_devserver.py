@@ -57,6 +57,10 @@ def test_bench_tool_takes_the_same_pictures():
     pages = next(ast.literal_eval(n.value) for n in ast.walk(tree)
                  if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PAGES")
     assert pages == dev.DOCS_PAGES
+    scroll = next(ast.literal_eval(n.value) for n in ast.walk(tree)
+                  if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SCROLL")
+    assert scroll == dev.DOCS_SCROLL
+    assert set(scroll) <= set(pages)
 
 
 def test_every_docs_page_renders(demo):

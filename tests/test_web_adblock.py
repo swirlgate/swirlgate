@@ -77,6 +77,16 @@ def test_add_feed_by_preset(env):
     assert "StevenBlack" in client.get("/adblock").text
 
 
+def test_the_ai_preset_adds_a_builtin_feed_and_the_page_says_it_is_best_effort(env):
+    client, csrf, stage, *_ = env
+    r = client.post("/adblock/feeds/add", data={"csrf": csrf, "preset": "ai-services"}, follow_redirects=False)
+    assert r.status_code == 303
+    f = stage.load()[0].dns.feed[-1]
+    assert f.name == "ai-services" and f.url == "builtin:ai-services"
+    page = client.get("/adblock").text
+    assert "Block AI services (best effort)" in page and "block_doh" in page
+
+
 def test_viewer_sees_feeds_read_only(viewer):
     client, csrf, stage = viewer
     page = client.get("/adblock")
@@ -118,3 +128,15 @@ def test_update_now(env):
     priv.bl_fail = "the update unit failed"
     r = client.post("/adblock/update", data={"csrf": csrf})
     assert r.status_code == 400 and "update unit failed" in r.text
+
+
+def test_a_feed_rows_two_buttons_share_one_line(env):
+    """Turn off and Remove sit in one `.actions` group, the shape every other table's row buttons have: as two
+    stacked forms they made each feed row two buttons tall."""
+    client, csrf, *_ = env
+    client.post("/adblock/feeds/add", data={"csrf": csrf, "name": "main", "url": "https://lists.example/a.txt"})
+    page = client.get("/adblock").text
+    cell = page[page.index('<div class="actions">'):page.index("/adblock/feeds/main/delete")]
+    assert "/adblock/feeds/main/toggle" in cell and "</div>" not in cell and "</td>" not in cell
+    assert 'action="/adblock/feeds/main/toggle" class="inline"' in page
+    assert 'action="/adblock/feeds/main/delete" class="inline"' in page

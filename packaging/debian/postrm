@@ -139,6 +139,13 @@ if [ "$1" = purge ]; then
     systemctl unmask --runtime avahi-daemon.service avahi-daemon.socket >/dev/null 2>&1 || true
     systemctl disable swirlgate-mdns.service >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-mdns.service
+    # and the port-mapping unit; Debian's miniupnpd.service, which swirlgate masked, is given back (a --runtime mask
+    # of an older swirlgate too). A remove leaves the mask where it is, the way it leaves dnscrypt-proxy's.
+    systemctl unmask miniupnpd.service >/dev/null 2>&1 || true
+    systemctl unmask --runtime miniupnpd.service >/dev/null 2>&1 || true
+    systemctl disable swirlgate-upnp.service >/dev/null 2>&1 || true
+    systemctl disable swirlgate-multiwan.service swirlgate-pppoe-sessions.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-upnp.service
     # The brain's update proxy. Debian's squid.service stays masked: squid was installed for this proxy
     # alone, and unmasked it would come up at the next boot with /etc/squid's own config on every address.
     systemctl disable swirlgate-brain-proxy.service >/dev/null 2>&1 || true

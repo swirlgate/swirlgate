@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 
 from swirlgate import actions as actions_mod
+from swirlgate import backup as backup_files
 from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
 from swirlgate.mcp_tokens import Client
 from swirlgate.modules import brain_proxy
@@ -327,9 +328,7 @@ def _backup(ctx: Context, args: dict) -> dict:
                  "last_success_at": None, "last_success_age_s": None, "last_error": None}
     newest = None
     try:
-        files = [p for p in (ctx.sys_root / b.dir.lstrip("/")).glob("swirlgate-*.tar.gz") if p.is_file()]
-        out["kept"] = len(files)
-        newest = max((p.stat().st_mtime for p in files), default=None)
+        out["kept"], newest = backup_files.newest_archive(ctx.sys_root / b.dir.lstrip("/"))
     except OSError:
         out["readable"] = False        # the console may not read that directory; the nightly run still can
     if newest is not None:

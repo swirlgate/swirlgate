@@ -328,11 +328,30 @@ def written_without_a_record(box, minutes, kernel_left, n=1):
 
 def test_the_look_gives_a_row_without_a_record_the_kernels_time(box):
     row = written_without_a_record(box, 30, 1500)
-    assert box.left()[row] == 1800                            # before: the whole length
+    assert box.left()[row] == 1500                            # before: what its own dates leave, flagged as a ceiling
     actions.look(box.conn, box.wall, box.mono, box.boot, run=box)
     assert abs(box.left()[row] - 1500) <= 1 and box.sets["act_isolate"][MAC % 1] == 1500
     box.advance(60)
     assert abs(box.left()[row] - 1440) <= 1 and box.odd() == []
+
+
+def test_a_row_no_look_names_shows_what_its_dates_leave_not_its_whole_length(box):
+    """The minutes between the new code being unpacked and the package's own look: the list must not show a whole
+    length that reads like an estimate of the time left."""
+    row = written_without_a_record(box, 30, 1721)             # 79 s into a 30 minute action
+    shown = {a.id: a for a in actions.live(box.conn, box.wall)}[row]
+    assert shown.ceiling and shown.left == 1721
+    assert shown.as_dict(box.wall)["seconds_left"] == 1721 and shown.as_dict(box.wall)["time_is_a_ceiling"] is True
+    box.advance(7)
+    assert box.left()[row] == 1714
+
+
+def test_a_row_no_look_names_keeps_its_length_when_its_dates_say_it_is_over_or_are_ahead(box):
+    row = written_without_a_record(box, 30, 1500)
+    box.step(2 * 3600)                                        # the clock says it ended long ago
+    assert box.left()[row] == 1800
+    box.step(-4 * 3600)                                       # the clock says it has not started: never above the length
+    assert box.left()[row] == 1800
 
 
 def test_the_look_gives_an_action_whose_record_was_lost_the_kernels_time(box):
@@ -376,7 +395,7 @@ def test_a_look_that_cannot_list_the_sets_ends_nothing(box):
     row = written_without_a_record(box, 30, 1500)
     gone = lambda argv, input=None: subprocess.CompletedProcess(argv, 1, "", "no ruleset")
     actions.look(box.conn, box.wall, box.mono, box.boot, run=gone)
-    assert row in box.left() and box.left()[row] == 1800
+    assert row in box.left() and box.left()[row] == 1500
 
 
 def test_a_look_ends_an_unnamed_row_only_when_the_set_no_longer_holds_it(box):

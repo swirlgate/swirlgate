@@ -6,13 +6,14 @@ subdomains) and names already covered by a listed parent, and writes
 /var/lib/swirlgate/dns-block.d/blocklist.conf as `local=/name/` lines: dnsmasq answers NXDOMAIN for the name
 and everything under it. The dhcp module adds `conf-dir=` for that directory when a feed is enabled.
 The fetched text is untrusted: only well-formed hostnames survive parsing.
+A feed whose url is `builtin:<name>` is a list that ships with the package (swirlgate/data/<name>.txt):
+it is read from that file at every build, needs no network, and changes when the package does.
 
     python3 -m swirlgate.blocklist update     (what the timer runs)
 """
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import time
@@ -28,10 +29,10 @@ STATE_DIR = Path("/var/lib/swirlgate/dns-block")          # never inside dns-blo
 CACHE_DIR = STATE_DIR / "cache"
 STATE = STATE_DIR / "state.json"
 POLICY_DIR = Path("/var/lib/swirlgate/dns-policy.d")      # <policy>/blocklist.conf, one dir per instance
+DATA_DIR = Path(__file__).resolve().parent / "data"       # the lists that ship with the package
 MAX_BYTES = 50 * 1024 * 1024
-LABEL = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
-NAME_RE = re.compile(rf"^(?:{LABEL}\.)+[a-z][a-z0-9-]{{0,62}}\Z")
-NEVER = {"localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost", "ip6-loopback"}
+NAME_RE = config.BLOCK_NAME_RE
+NEVER = config.NEVER_BLOCK
 
 # Curated feeds the console offers as a starting point. Only lists in a format parse() handles
 # (hosts, plain domains or ||domain^): no EasyList (rule-based) and no `*.` wildcard exports.
@@ -42,6 +43,8 @@ PRESETS = {
     "stevenblack": ("StevenBlack hosts", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"),
     "oisd-small": ("OISD Small", "https://small.oisd.nl/domainswild2"),
     "1hosts-lite": ("1Hosts Lite", "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/hosts.txt"),
+    # Ours, not a third party's: the names of the AI chat services, shipped in the package.
+    "ai-services": ("Block AI services (best effort)", config.BUILTIN_PREFIX + "ai-services"),
 }
 
 # Addresses that now answer 404 because upstream moved the list (see the note above PRESETS).
@@ -60,6 +63,21 @@ def moved(url: str) -> tuple[str, str] | None:
         if old.strip().rstrip("/") == key:
             return PRESETS[preset]
     return None
+
+
+def is_builtin(url: str) -> bool:
+    return url.startswith(config.BUILTIN_PREFIX)
+
+
+def read_builtin(url: str, data_dir: Path | None = None) -> tuple[set[str], int]:
+    """(names, modification time of the file) of a `builtin:<name>` list. The time is when the package
+    put the file there, which is the truth about "last update" for a list that comes with it.
+    Raises ValueError for a name config does not list and OSError when the file is missing."""
+    name = url[len(config.BUILTIN_PREFIX):]
+    if name not in config.BUILTIN_FEEDS:
+        raise ValueError(f"{url}: not a built-in list")
+    path = (data_dir or DATA_DIR) / f"{name}.txt"
+    return parse(path.read_text()), int(path.stat().st_mtime)
 
 
 def parse(text: str) -> set[str]:
@@ -175,6 +193,18 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
         if not config.FEED_NAME_RE.match(feed.name):     # a name is also a cache file name
             log(f"blocklist: '{feed.name}': not a feed name; skipping")
             continue
+        if is_builtin(feed.url):
+            try:
+                names, stamp = read_builtin(feed.url)
+            except (OSError, ValueError) as e:       # a damaged install: this feed has no names to give
+                seen[feed.name] = {"url": feed.url, "fetched_at": None, "entries": 0, "error": str(e),
+                                   "from_cache": False, "builtin": True}
+                log(f"blocklist: {feed.url}: {e}; skipping this feed")
+                continue
+            seen[feed.name] = {"url": feed.url, "fetched_at": stamp, "entries": len(names), "error": None,
+                               "from_cache": False, "builtin": True}
+            lists.append(names)
+            continue
         cf = _cache_file(cache, feed.name)
         cached = _read_cache(cf)
         names = None
@@ -256,6 +286,12 @@ def policies(cfg: config.Config, out_dir: Path = POLICY_DIR, cache: Path = CACHE
             feed = feeds.get(name)
             if feed is None or not config.FEED_NAME_RE.match(name):
                 continue
+            if is_builtin(feed.url):
+                try:
+                    lists.append(read_builtin(feed.url)[0])
+                except (OSError, ValueError) as e:
+                    log(f"blocklist: policy {pol.name}: {feed.url}: {e}")
+                continue
             cf = _cache_file(cache, name)
             if fetch and not feed.enabled:
                 try:
@@ -269,6 +305,8 @@ def policies(cfg: config.Config, out_dir: Path = POLICY_DIR, cache: Path = CACHE
                         why += f"; this address moved upstream — use {mv[0]}: {mv[1]}"
                     log(f"blocklist: policy {pol.name}: {feed.url}: {why}")
             lists.append(_read_cache(cf))
+        if pol.block:                      # the policy's own names go through the same build: `allow` wins here too
+            lists.append(set(pol.block))
         text = build(lists, cfg.dns.allow).replace("[[dns.feed]]", f"[[dns.policy]] {pol.name}", 1)
         out = out_dir / pol.name / "blocklist.conf"
         if out.exists() and out.read_text() == text:

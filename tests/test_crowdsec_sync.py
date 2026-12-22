@@ -649,3 +649,21 @@ def test_an_apply_whose_bouncer_registration_fails_reports_it(tmp_path):
     run = ApplyRun(paths, Fake(bouncers=(), fail=("cscli --error bouncers add",)))
     out = apply.activate(cfg, paths, run, modules=[cs_module.MODULE])
     assert any("registering the firewall bouncer" in p for p in out)
+
+
+def test_a_missing_cscli_is_one_plain_line_not_a_traceback(monkeypatch, capsys):
+    def gone(**kw):
+        raise FileNotFoundError(2, "No such file or directory", "cscli")
+    monkeypatch.setattr(cs, "sync", gone)
+    assert cs.main(["--engine", "--bouncer"]) == 1
+    err = capsys.readouterr().err.strip().splitlines()
+    assert len(err) == 1 and err[0].startswith("the CrowdSec add-on is not installed")
+    assert "addon-install crowdsec" in err[0]
+
+
+def test_another_missing_program_is_named_in_one_line(monkeypatch, capsys):
+    def gone(**kw):
+        raise FileNotFoundError(2, "No such file or directory", "nft")
+    monkeypatch.setattr(cs, "sync", gone)
+    assert cs.main([]) == 1
+    assert capsys.readouterr().err.strip() == "nft is not installed"

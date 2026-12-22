@@ -46,12 +46,16 @@ ADMIN, PASSWORD = "admin", "swirlgate-dev"
 # The docs' console pictures (tools/website-shots.py --docs; tools/screenshots.py keeps the same list):
 # NAME -> the page. tests/test_devserver.py renders each from the seeded demo.
 DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns": "/dns",
-              "adblock": "/adblock", "wireguard": "/wireguard", "changes": "/changes",
+              "adblock": "/adblock", "adblock-policy-edit": "/adblock?edit=kids",
+              "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/security/canary",
+              "sqm": "/networks/sqm", "wireguard": "/wireguard", "changes": "/changes",
               "updates": "/updates", "snapshots": "/snapshots", "wizard": "/welcome/3",
               "feeds": "/firewall/feeds", "brain": "/brain", "mcp-tokens": "/mcp-tokens",
               "notifications": "/notifications", "actions": "/firewall/actions", "crowdsec": "/crowdsec",
               "certificate": "/certificate", "logs": "/logs",
               "suricata": "/suricata", "zeek": "/zeek"}
+# Pictures of a part further down a page: NAME -> the heading scrolled to the top (tools/screenshots.py keeps the same list).
+DOCS_SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 BRAIN = "brain"                # the demo brain's name; its actions and reports are `brain:brain`
 ADDON_VERSIONS = {"suricata": "1:7.0.10-1", "suricata-update": "1.3.4-1", "zeek-lts-core": "9.0.1-0",
                   "zeekctl-lts": "9.0.1-0", "crowdsec": "1.6.8-2", "crowdsec-firewall-bouncer-nftables": "0.0.31-1"}
@@ -166,6 +170,8 @@ LEASES = [
     ("02:00:00:00:10:06", "192.168.6.6", "web"),
     ("02:00:00:00:10:03", "192.168.6.3", "nas"),
     ("02:00:00:00:50:31", "192.168.5.104", "guest-phone"),
+    ("02:00:5e:00:53:20", "192.168.4.120", "game-console"),
+    ("02:00:5e:00:53:21", "192.168.4.121", "media-pc"),
 ]
 
 
@@ -178,6 +184,8 @@ DEMO_NET_BYTES = {
     "guestv": (912_337_465, 96_910_228),
 }
 DEMO_DEVICE_SENT = {
+    "game-console": (704_118_220, 912_330),
+    "media-pc": (431_907_615, 388_042),
     "camera-door": (2_871_340_512, 2_118_904),
     "nas": (1_963_402_117, 1_452_771),
     "laptop": (1_204_881_930, 1_087_215),
@@ -472,6 +480,36 @@ class DemoPriv:
             return 0, notify_status(self.cfg, now)
         if verb == "cert-status":
             return 0, cert_status(self.cfg, now)
+        if verb == "multiwan-status":
+            ups = config.uplinks(self.cfg) if config.multiwan_on(self.cfg) else []
+            return 0, {"enabled": bool(ups), "running": True, "stale": False, "age": 2, "mode": "balance",
+                       "all_down": False, "errors": [], "updated": now - 2,
+                       "rules": [{"name": r.name, "uplink": config.multiwan_rule_uplinks(r)[0],
+                                  "uplinks": config.multiwan_rule_uplinks(r), "fallback": config.multiwan_rule_fallback(r),
+                                  "state": "active", "using": config.multiwan_rule_uplinks(r)[0], "since": 0,
+                                  "connections": 37 * (i + 1) + 5, "addresses": 14 if r.domains else None}
+                                 for i, r in enumerate(self.cfg.multiwan.rule)],
+                       "uplinks": [{"name": n.name, "device": n.device, "state": "up", "since": now - 86_400 * (3 + i),
+                                    "reason": "answering", "address": n.address.split("/")[0],
+                                    "weight": n.weight or 1,
+                                    "share": round(100 * (n.weight or 1) / sum(u.weight or 1 for u in ups)),
+                                    "good": 5, "bad": 0,
+                                    "probe": {"ok": True, "target": n.gateway, "method": "icmp",
+                                              "rtt_ms": (4.2, 11.8)[i % 2], "at": now - 2},
+                                    "connections": (480, 160)[i % 2], "rx_bytes": (96_000_000_000, 31_000_000_000)[i % 2],
+                                    "tx_bytes": (8_300_000_000, 2_700_000_000)[i % 2]} for i, n in enumerate(ups)]}
+        if verb == "upnp-mappings":
+            return 0, {"running": self.cfg.upnp is not None, "mappings": [
+                {"proto": "udp", "external": 27015, "address": "192.168.4.120", "internal": 27015, "left": 5_400,
+                 "description": "Game server"},
+                {"proto": "tcp", "external": 32400, "address": "192.168.4.121", "internal": 32400, "left": None,
+                 "description": "Media server"}]}
+        if verb == "ddns-status":
+            d = self.cfg.ddns
+            return 0, {"enabled": d is not None, "secret_set": True, "name": d.name if d else None,
+                       "provider": d.provider if d else None, "local": "198.51.100.2" if d else None, "problem": None,
+                       "state": {"ok": True, "address": "198.51.100.2", "action": "unchanged",
+                                 "checked_at": now - 1_800, "name": d.name, "provider": d.provider} if d else {}}
         if verb == "journal":
             return 0, journal_log.status(journal_run(now), *args)
         if verb == "actions-status":

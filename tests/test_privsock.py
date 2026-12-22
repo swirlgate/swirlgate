@@ -137,12 +137,15 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "brain-proxy-install",                    # squid for a direct link's update proxy, no argument (admin, audited)
         "actions-status", "action-add", "action-release",   # timed actions (the helper validates again)
         "wg-status", "ntp-status", "doh-status", "netflow-status", "journal-status",
+        "multiwan-status",                         # the uplinks used together: each one's state (read-only)
+        "upnp-mappings", "upnp-remove",            # the open port mappings (read-only), and the admin's removal of one
         "services-status",                         # the brain tools' `services`
         "neighbours",                              # the brain tools' `neighbours` (read-only)
         "neighbour-probe",                         # one ARP/NDP probe of an inside address (read-only)
+        "ddns-status", "ddns-secret", "ddns-update",   # dynamic DNS: the page's read, the token as input only, update now
         "cert-status", "acme-secret", "cert-renew",   # the certificate page's read, the token as input only, renew now
         "backup-download",                        # the console's backup download (admin, password again, audited)
-        "blocklist-update", "pppoe-password", "pppoe-status", "addon-install", "addon-remove",
+        "blocklist-update", "pppoe-password", "pppoe-network-password", "pppoe-status", "addon-install", "addon-remove",
         "addon-data", "addon-remove-data"}                # the data an add-on's removal would delete; and the removal with it
 
 

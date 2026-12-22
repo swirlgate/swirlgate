@@ -73,13 +73,15 @@ disk question again.
 
 Add the project's apt repository and install from it — the key, its fingerprint check and the source file
 are in [OS updates](guides/updates.md#where-swirlgate-itself-comes-from) (the key's fingerprint is
-`EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D`) — then `sudo apt install swirlgate`;
-new versions then appear on System → Updates.
+`EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D`) — then `sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`;
+new versions then appear on System → Updates. `DEBIAN_FRONTEND=noninteractive` keeps the packages swirlgate depends on
+from stopping the install with questions of their own (the port-mapping engine asks three, and swirlgate configures it
+itself); without it, the default answer to each is fine.
 
 Without the repository, install the `.deb` from the
 [release page](https://github.com/swirlgate/swirlgate/releases/latest)
-(`sudo apt install ./swirlgate_<version>_all.deb`); that box then gets no new swirlgate until the source is
-added.
+(`sudo DEBIAN_FRONTEND=noninteractive apt install ./swirlgate_<version>_all.deb`); that box then gets no new swirlgate
+until the source is added.
 
 `systemd-networkd` must be enabled first; the package says so when it is not. On a cloud image, where cloud-init
 writes the NIC's network, take the NIC away from cloud-init first (before the apply in step 4): the two commands are in
@@ -251,7 +253,7 @@ setup code. The network is down, so put the `.deb` on the box first (a USB stick
 machine). On the box's own screen:
 
 ```
-sudo apt install ./swirlgate_<version>_all.deb
+sudo DEBIAN_FRONTEND=noninteractive apt install ./swirlgate_<version>_all.deb
 swirlgate factory-config --mgmt nic0 --keymap us | sudo tee /etc/swirlgate/swirlgate.toml >/dev/null
 sudo swirlgate validate
 sudo reboot

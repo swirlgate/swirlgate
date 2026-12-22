@@ -20,7 +20,7 @@ def load(extra: str):
 def test_golden():
     cfg, errors = load(ON)
     assert errors == []
-    assert_same(suricata.MODULE.render(cfg), golden("suricata", "/run/swirlgate/suricata"))
+    assert_same(suricata.MODULE.render(cfg), golden("suricata", "/"))
 
 
 def home_net_of(include: str) -> str:
@@ -129,7 +129,7 @@ def test_ids_render_is_unchanged_and_carries_af_packet_and_capture(monkeypatch):
     """The ids render matches the golden tree byte for byte."""
     monkeypatch.setattr(suricata, "cpu_count", lambda: 4)
     out = suricata.MODULE.render(load(ON)[0])
-    assert_same(out, golden("suricata", "/run/swirlgate/suricata"))
+    assert_same(out, golden("suricata", "/"))
     assert "af-packet:" in out[suricata.PATH] and "nfq:" not in out[suricata.PATH]
     assert out[suricata.ENV].endswith("CAPTURE=--af-packet\n")
 
@@ -193,7 +193,7 @@ def test_ips_sets_the_exception_policies_through_the_command_line(monkeypatch):
 
 def test_ips_golden(monkeypatch):
     monkeypatch.setattr(suricata, "cpu_count", lambda: 4)
-    assert_same(suricata.MODULE.render(load(IPS)[0]), golden("suricata_ips", "/run/swirlgate/suricata"))
+    assert_same(suricata.MODULE.render(load(IPS)[0]), golden("suricata_ips", "/"))
 
 
 def test_ids_renders_no_exception_policy():
@@ -325,10 +325,18 @@ def test_a_matcher_in_both_drop_and_disable_is_refused():
                                              'drop = [2024279, "re:SCAN"]\ndisable = ["2024279", "re:SCAN"]\n')[1])
     assert "suricata.disable: 2024279 is in both drop and disable" in errors
     assert "suricata.disable: re:SCAN is in both drop and disable" in errors
-    # enable beside either is the owner's call, not a contradiction (suricata-update reads enable first)
+    # enable beside drop is the same wish twice, and beside another matcher of disable it is the owner's call
     _, errors = load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
-                     'drop = [2024279]\nenable = [2024279, "group:local"]\ndisable = ["group:local"]\n')
+                     'drop = [2024279]\nenable = [2024279, "group:local"]\ndisable = ["group:other"]\n')
     assert errors == []
+
+
+def test_a_matcher_in_both_enable_and_disable_is_refused_naming_both():
+    errors = " | ".join(str(e) for e in load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+                                             'enable = [2210020, "group:stream-events.rules"]\n'
+                                             'disable = ["2210020", "group:stream-events.rules"]\n')[1])
+    assert "suricata.disable: 2210020 is in both enable and disable" in errors
+    assert "suricata.disable: group:stream-events.rules is in both enable and disable" in errors
 
 
 def test_an_unknown_key_is_still_refused():
@@ -365,15 +373,16 @@ def test_a_list_that_becomes_empty_leaves_a_header_only_file():
     """An empty list is not "say nothing": the file is rendered with just its header, so a drop the
     owner removed cannot keep cutting traffic from an old line on disk."""
     out = suricata.MODULE.render(load('\n[suricata]\nenabled = true\nnetworks = ["iot"]\ndrop = []\ndisable = []\n')[0])
-    for key in ("drop", "disable"):
-        text = out[suricata.CONF[key]]
-        assert [l for l in text.splitlines() if not l.startswith("#")] == []
+    text = out[suricata.CONF["drop"]]
+    assert [l for l in text.splitlines() if not l.startswith("#")] == []
+    # disable.conf keeps the product's default even when the owner's list is empty
+    assert [l for l in out[suricata.CONF["disable"]].splitlines() if not l.startswith("#")] == [suricata.STREAM_GROUP]
     assert suricata.CONF["enable"] not in out      # a key the config never names: not our file
 
 
 def test_a_section_with_no_lists_renders_no_conf_file():
     out = suricata.MODULE.render(load(ON)[0])
-    assert set(out) == {suricata.PATH, suricata.ENV}
+    assert set(out) == {suricata.PATH, suricata.ENV, suricata.CONF["disable"]}     # disable.conf: the product's default
 
 
 def test_a_changed_list_updates_the_ruleset_then_reloads_the_engine():
@@ -728,3 +737,89 @@ def test_check_creates_the_local_rules_file_before_the_first_test(tmp_path, monk
         return subprocess.CompletedProcess(argv, 0, "", "")
     apply.check({suricata.PATH: "x"}, run)
     assert seen == [True] and local.read_text() == ""
+
+
+# --- Suricata's stream-engine event rules are off unless the owner turns them on ----------------------
+
+SEC = '\n[suricata]\nenabled = true\nnetworks = ["iot"]\n'
+
+
+def lines(cfg_text):
+    text = suricata.MODULE.render(load(cfg_text)[0])[suricata.CONF["disable"]]
+    return [l for l in text.splitlines() if not l.startswith("#")]
+
+
+def test_the_stream_group_is_off_by_default_in_both_modes():
+    assert lines(SEC) == [suricata.STREAM_GROUP] == ["group:stream-events.rules"]
+    assert lines(SEC + 'mode = "ips"\n') == [suricata.STREAM_GROUP]
+    cfg = load(SEC)[0]
+    assert "disable" not in cfg.extra["suricata"]            # the default is not in the owner's config
+
+
+def test_the_owners_disable_follows_the_default_without_repeating_it():
+    assert lines(SEC + 'disable = [2024554, "group:stream-events.rules"]\n') == [
+        suricata.STREAM_GROUP, "2024554"]
+
+
+def test_enabling_the_group_leaves_nothing_off_by_default():
+    assert lines(SEC + 'enable = ["group:stream-events.rules"]\n') == []
+    assert lines(SEC + 'enable = ["group:stream-events.rules"]\ndisable = [2024554]\n') == ["2024554"]
+
+
+def test_enabling_one_sid_writes_the_group_out_as_its_sids_without_that_one():
+    got = lines(SEC + "enable = [2210020]\n")
+    assert "2210020" not in got and "2210000" in got and "2210999" in got and len(got) == 999
+    assert suricata.STREAM_GROUP not in got
+    assert "2210020" not in lines(SEC + 'enable = ["2210020"]\n')         # a SID in quotes means the same
+
+
+def test_an_enable_outside_the_stream_block_changes_nothing():
+    assert lines(SEC + "enable = [2024279]\n") == [suricata.STREAM_GROUP]
+
+
+def test_a_drop_of_a_stream_rule_turns_it_on_and_it_is_dropped():
+    for mode in ('', 'mode = "ips"\n'):
+        text = SEC + mode + "drop = [2210045]\n"
+        out = suricata.MODULE.render(load(text)[0])
+        assert "2210045" not in lines(text) and len(lines(text)) == 999
+        assert out[suricata.CONF["drop"]].splitlines()[-1] == "2210045"
+    assert lines(SEC + 'drop = ["group:stream-events.rules"]\n') == []
+
+
+def test_a_drop_of_a_stream_rule_is_not_a_contradiction_with_the_default():
+    assert load(SEC + 'mode = "ips"\ndrop = [2210045]\n')[1] == []
+
+
+def test_the_default_does_not_touch_what_ips_mode_drops_by_itself():
+    """The stream engine's inline policy is engine settings (--set), not rules: the default of the alert
+    rules leaves EXCEPTIONS, the include and the env file as they were."""
+    base = suricata.MODULE.render(load(SEC + 'mode = "ips"\n')[0])
+    on = suricata.MODULE.render(load(SEC + 'mode = "ips"\nenable = ["group:stream-events.rules"]\n')[0])
+    assert base[suricata.PATH] == on[suricata.PATH] and base[suricata.ENV] == on[suricata.ENV]
+    assert suricata.CONF["drop"] not in base                 # no drop list, so no default turns a rule into a drop
+
+
+def test_disable_conf_header_says_the_first_lines_are_the_default():
+    text = suricata.MODULE.render(load(SEC)[0])[suricata.CONF["disable"]]
+    assert "off by default" in text
+    assert "off by default" not in suricata.MODULE.render(
+        load(SEC + 'enable = ["group:stream-events.rules"]\n')[0])[suricata.CONF["disable"]]
+
+
+def test_a_changed_default_reloads_through_the_update_unit():
+    assert suricata.MODULE.reload({suricata.CONF["disable"]}) == [["systemctl", "start", suricata.UPDATE_UNIT]]
+
+
+def test_a_hand_written_disable_conf_is_kept_aside_before_it_is_replaced(tmp_path):
+    from swirlgate import apply
+    paths = apply.Paths(tmp_path)
+    own = tmp_path / "etc/suricata/disable.conf"
+    own.parent.mkdir(parents=True)
+    own.write_text("2010935\n")
+    files = suricata.MODULE.render(load(SEC)[0])
+    apply.install(files, paths)
+    assert (tmp_path / "etc/suricata/disable.conf.before-swirlgate").read_text() == "2010935\n"
+    assert own.read_text() == files[suricata.CONF["disable"]]
+    own.write_text(files[suricata.CONF["disable"]] + "2\n")      # swirlgate's own file changed later: no new copy
+    apply.install(files, paths)
+    assert (tmp_path / "etc/suricata/disable.conf.before-swirlgate").read_text() == "2010935\n"

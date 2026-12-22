@@ -625,3 +625,66 @@ def test_a_size_under_a_kibibyte_is_not_printed_as_a_fraction():
     from swirlgate.web.app import TEMPLATES
     size = TEMPLATES.env.filters["bytes"]
     assert (size(0), size(10), size(1023), size(1024), size(1536)) == ("0 B", "10 B", "1023 B", "1.0 KiB", "1.5 KiB")
+
+
+# --- the capture's missed-packet share over the last hour ---------------------------------------------
+
+def stats_at(t, packets, drops):
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S.000000%z", time.localtime(t))
+    return json.dumps({"timestamp": ts, "event_type": "stats",
+                       "stats": {"capture": {"kernel_packets": packets, "kernel_drops": drops}}}) + "\n"
+
+
+def run_stats(tmp_path, records, st=None, last=None):
+    eve = tmp_path / "eve.json"
+    with eve.open("a") as w:
+        w.write("".join(stats_at(t, p, d) for t, p, d in records))
+    st = {} if st is None else st
+    return A.suricata(st, last or records[-1][0], eve, tmp_path), st
+
+
+def test_the_capture_share_is_the_difference_over_the_window_not_since_start(tmp_path):
+    out, _ = run_stats(tmp_path, [(NOW - 3000, 1_000_000, 50_000), (NOW - 1500, 2_000_000, 52_000),
+                                  (NOW, 3_000_000, 54_000)])
+    assert out["capture"] == {"at": int(NOW), "window_s": 3000, "packets": 2_000_000, "missed": 4000, "pct": 0.2}
+
+
+def test_a_burst_an_hour_ago_still_shows_while_it_is_inside_the_window_and_then_goes(tmp_path):
+    recs = [(NOW - 3500, 0, 0), (NOW - 3400, 1_000_000, 30_000)] + [(NOW - 3400 + 60 * i, 1_000_000 + 1000 * i, 30_000)
+                                                                    for i in range(1, 50)]
+    out, st = run_stats(tmp_path, recs)
+    assert out["capture"]["missed"] == 30_000 and out["capture"]["pct"] > 2.5
+    later = A.suricata(st, NOW + 4000, tmp_path / "eve.json", tmp_path)     # nothing new: the burst ages out of the window
+    assert "capture" not in later
+
+
+def test_a_restart_makes_no_negative_numbers(tmp_path):
+    out, _ = run_stats(tmp_path, [(NOW - 120, 5_000_000, 100_000), (NOW - 60, 5_100_000, 100_100),
+                                  (NOW, 20_000, 10)])      # Suricata restarted: its counters start again
+    c = out["capture"]
+    assert c["packets"] == 100_000 + 20_000 and c["missed"] == 100 + 10 and c["pct"] >= 0
+
+
+def test_one_record_is_not_a_window_and_the_inline_mode_has_no_capture_counters(tmp_path):
+    out, st = run_stats(tmp_path, [(NOW, 1000, 0)])
+    assert "capture" not in out
+    eve = tmp_path / "eve.json"
+    with eve.open("a") as w:
+        w.write(json.dumps({"event_type": "stats", "stats": {"ips": {"accepted": 10, "blocked": 1}}}) + "\n")
+    out = A.suricata(st, NOW + 60, eve, tmp_path)
+    assert "capture" not in out and "cap" not in st
+
+
+def sur_with(at, packets=1_000_000, missed=7000, pct=0.7, window=3000):
+    return {"capture": {"at": int(at), "window_s": window, "packets": packets, "missed": missed, "pct": pct}}
+
+
+def test_capture_view_warns_above_the_threshold_only_with_enough_packets_and_a_fresh_reading():
+    v = A.capture_view(sur_with(NOW - 5), NOW)
+    assert v["warn"] and v["minutes"] == 50 and v["enough"]
+    assert not A.capture_view(sur_with(NOW - 5, pct=A.CAPTURE_WARN_PCT), NOW)["warn"]       # the limit itself is fine
+    assert not A.capture_view(sur_with(NOW - 5, packets=A.CAPTURE_MIN_PACKETS - 1, pct=50.0), NOW)["warn"]
+    assert A.capture_view(sur_with(NOW - A.CAPTURE_FRESH - 1), NOW) is None
+    assert A.capture_view({}, NOW) is None and A.capture_view(None, NOW) is None
+    assert A.capture_view(sur_with(NOW, pct=-1), NOW) is None
+    assert A.capture_view({"capture": {"at": NOW, "packets": "x"}}, NOW) is None

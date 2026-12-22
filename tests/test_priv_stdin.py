@@ -21,6 +21,11 @@ NOTIFY = '\n[[notify]]\nname = "phone"\nkind = "telegram"\nchat = "100200300"\n'
 TUNNEL = ('\n[[ipsec]]\nname = "office"\nzone = "lab"\nremote = "203.0.113.9"\n'
           'local_subnets = ["192.168.40.0/24"]\nremote_subnets = ["10.20.0.0/24"]\n')
 MODEL = '\n[brain.model]\napi = "anthropic"\nurl = "https://api.example.net/v1"\nmodel = "big-one"\nallow_external = true\n'
+PPPOE = ('\n[[port]]\nname = "lan7"\nmac = "02:00:00:00:00:07"\n'
+         '\n[[port]]\nname = "lan8"\nmac = "02:00:00:00:00:08"\n'
+         '\n[[network]]\nname = "wana"\nports = ["lan7"]\nproto = "pppoe"\nusername = "a@isp.example"\nzone = "wan"\n'
+         '\n[[network]]\nname = "wanb"\nports = ["lan8"]\nproto = "pppoe"\nusername = "b@isp.example"\nzone = "wan"\n'
+         '\n[multiwan]\n')
 PROVIDER = next(iter(config.ACME_PROVIDERS))
 
 # verb → (arguments, a value the verb stores)
@@ -28,8 +33,10 @@ SECRET_VERBS = {
     "notify-secret": (["phone"], "123456:FAKE-token_for-tests"),
     "brain-model-key": ([], "test-key-NOT-a-real-secret-0123"),
     "acme-secret": ([PROVIDER], "token-for-tests-0123456"),
+    "ddns-secret": ([], "ddns-token-for-tests-0123456"),
     "ipsec-psk": (["office"], "a-long-enough-pre-shared-key-2026"),
     "pppoe-password": ([], "pw-for-tests"),
+    "pppoe-network-password": (["wanb"], "pw-for-tests"),
     "suricata-source-secret": (["et/pro"], "https://example.com/activate/AbC123"),
     "crowdsec-enroll": ([], "enrollment-key-for-tests"),
 }
@@ -47,7 +54,7 @@ class Runner:
 def box(tmp_path):
     p = Paths(root=tmp_path)
     p.running.parent.mkdir(parents=True)
-    p.running.write_text(LAN_BRAIN + GRANTS + MODEL + NOTIFY + TUNNEL)
+    p.running.write_text(LAN_BRAIN + GRANTS + MODEL + NOTIFY + TUNNEL + PPPOE)
     return p
 
 
@@ -295,3 +302,16 @@ def test_the_socket_carries_the_input_of_every_marked_verb():
             argv = [name, *(["x"] * v.args)]
             assert privsock.check_request(json.dumps({"argv": argv, "input": "i\n"}).encode(),
                                           read_only=v.read_only)[1] == "i\n"
+
+
+def test_a_session_password_is_refused_for_a_network_that_is_not_one_of_several(box, monkeypatch, capsys):
+    """pppoe-network-password is for a box that runs several PPPoE sessions: a name that is no PPPoE network, and any
+    name on a box with one session, are refused and nothing is stored."""
+    for name in ("wan", "nosuch"):
+        monkeypatch.setattr("sys.stdin", io.StringIO("pw-for-tests\n"))
+        code = priv.main(["pppoe-network-password", name], paths=box, run=Runner())
+        assert code == 2 and "no PPPoE network of that name" in capsys.readouterr().out
+    box.running.write_text(LAN_BRAIN + GRANTS + MODEL + NOTIFY + TUNNEL)
+    monkeypatch.setattr("sys.stdin", io.StringIO("pw-for-tests\n"))
+    assert priv.main(["pppoe-network-password", "wana"], paths=box, run=Runner()) == 2
+    assert not list((box.root / "etc/swirlgate").glob("pppoe-*.secret"))

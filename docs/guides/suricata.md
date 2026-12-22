@@ -48,6 +48,9 @@ severity, when the newest came, the rules loaded and the share of packets the ca
 added to `eve.json` since its last run, once a minute, so the card costs nothing per page load. The
 card shows counts only; the alerts themselves are on the Suricata page.
 
+When the capture missed more than half a percent of the packets of the last hour, the card says the alert count
+may be incomplete and turns amber ([below](#when-suricata-misses-packets)).
+
 ## ips: in the path, through a queue
 
 `mode = "ips"` puts Suricata in the path instead of beside it. There is no second port to bridge a
@@ -353,6 +356,47 @@ One alert is worth acting on rather than silencing: *ET INFO Observed … DNS ov
 a device does its own encrypted DNS and skips the box's block lists. The Status card says so; the
 fix is [Block DoH](firewall.md#blocking-encrypted-dns-doh) on the zone.
 
+### Off by default: Suricata's stream-engine event rules
+
+The rules of Suricata's own `stream-events.rules` (`SURICATA STREAM …`, SIDs 2210000 to 2210999: *packet out of
+window*, *invalid ack*, *3way handshake wrong seq* …) are notes of the stream tracker about the packets it was
+handed, not attack signatures. On a busy link that loses packets in the capture, every later packet of a stream
+with a hole looks out of window, and these rules then raise alerts by the hundred thousand and bury the real
+ones. So swirlgate leaves them out of the ruleset it builds, unless you turn them on.
+
+The default is the product's, not a line of your `disable`: your `swirlgate.toml` does not carry it, and the
+Suricata page shows it as a row of **Turned-off rules** marked *off by default*. To get them back press **Turn on**
+on that row (it stages `enable = ["group:stream-events.rules"]`), or write that line yourself. While they are on as a
+group, the page says so under the rules table, with **Turn them off again**, which takes that entry out. Naming one of the
+SIDs in `enable`, or in `drop`, turns just that rule on: a rule you drop is on, and drops. A rule is never both in
+`enable` and in `disable`: swirlgate refuses that config and names both.
+
+Turning the alert rules off changes nothing about what ips mode drops by itself: the stream engine's own inline
+handling ([What ips mode drops](#what-ips-mode-drops)) is engine settings, not these rules. Alerts of these rules
+that were raised before the change stay counted on the page and the Status card for their 24 hours.
+
+`disable.conf` is now always written, with the default in front of your own list. A `/etc/suricata/disable.conf`
+you wrote by hand is replaced at the first apply; swirlgate keeps a copy as `disable.conf.before-swirlgate` once.
+Move its lines into `disable` in `[suricata]`.
+
+### When Suricata misses packets
+
+In ids mode Suricata reads a copy of the traffic. If the box is too busy for it (too much traffic, too many
+rules, too few cores), the capture misses packets, and the numbers say so: the Suricata page shows *Suricata
+missed N% of packets in the last M minutes* above the alert table, the Status card adds *alerts may be missing*
+to its alert count, and `swirlgate doctor` has the check `suricata-drops`.
+
+The share is Suricata's own count of packets the capture did not get (`kernel_drops` against `kernel_packets` in
+the `stats` records of `eve.json`), over the last hour, so a burst stays visible for an hour after it. A restart of
+Suricata starts the counters again; the share does not go wrong over it. The check warns above 0.5%, once at least
+10,000 packets were seen in the hour; a tenth or two of a percent is the normal noise of a busy capture. In ips mode
+(a queue, no capture) there are no such counters: the check is skipped, and `suricata-ips` reports what the queue
+dropped.
+
+What a warning means: alerts may be missing, and the stream rules, if you turned them on, misfire. What to do: watch
+fewer networks (only the internal ones, not the uplink), use fewer rule sources, or run ids on a faster box
+([Hardware](../explanation/hardware.md) says what a box carries).
+
 ## From ids to ips, on the console
 
 The Suricata page has the mode next to the networks: **IDS: watch a copy, alert only** and **IPS: in
@@ -430,12 +474,13 @@ Three things to know:
 - **A matcher has to hit a rule that exists.** `drop = [2024279]` does nothing if no loaded source
   carries that SID; `suricata-update` reports the ones it could not match, and
   `journalctl -u swirlgate-suricata-update` is where that shows.
-- **`drop` and `disable` may not name the same rule** (swirlgate refuses the config); `enable` beside
-  either is allowed and wins, the way suricata-update reads the files.
+- **`drop` and `disable` may not name the same rule, nor `enable` and `disable`** (swirlgate refuses the
+  config and names both). `enable` beside `drop` is the same wish twice.
 
 An empty list writes a header-only file, so removing an entry really removes it; a key the config
 never names leaves the file alone — a `drop.conf` you wrote yourself is yours (swirlgate only
-removes a file that carries its own header).
+removes a file that carries its own header). `disable.conf` is the exception: it always carries the product's
+default ([Off by default](#off-by-default-suricatas-stream-engine-event-rules)).
 
 ## What it costs
 

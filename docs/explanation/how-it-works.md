@@ -47,6 +47,11 @@ router — the network units, the nftables ruleset, dnsmasq, the VPNs, the add-o
    timer cannot be armed at all, the failure is written to the journal and sent as an urgent notification that says
    to run `sudo swirlgate rollback` or `sudo swirlgate confirm`.
 
+   Edits made in the console while a change is on trial are staged as usual and are not part of the trial. A confirm
+   removes the staged copy only when it is the config that was on trial; a copy edited after the apply stays, and the
+   Changes page then lists only those later edits as pending, against the config you just confirmed. A rollback leaves
+   the staged copy as it is, so the rolled-back change and the later edits are pending together again.
+
 Apply, confirm and rollback are rows in **System → Audit** (`changes.apply`, `changes.confirm`,
 `changes.rollback`), whether they come from the console or from `sudo swirlgate apply`, `confirm` and `rollback` at
 a shell, or `sudo swirlgate priv apply`, `confirm` and `rollback`, which ask the root helper the way the console
@@ -91,7 +96,7 @@ shell, ahead of any staged record, is never swept.
 One rule decides whether a stored secret may go, whoever asks: it stays while the running configuration, the change on
 trial or the staged copy has its record, or the list names it. So a confirm of some other change, a CLI apply or the
 re-render after a package upgrade does not delete the secret of a record that is only staged; and when one of those
-files cannot be read, nothing is removed. A discard, and a confirm that empties the staged copy, settle the list
+files cannot be read, nothing is removed. A discard, and a confirm that leaves nothing staged, settle the list
 afterwards; if that cleaning fails the console says so and the audit log has the reason.
 
 Nothing changes on an upgrade: secrets stored by an earlier version stay where they are, there is no list until a

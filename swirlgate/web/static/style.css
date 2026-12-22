@@ -326,7 +326,7 @@ footer {
   border-radius: var(--radius);
   background: var(--panel);
 }
-.panel h2 { margin: 0 0 var(--space-2); }
+.panel h2, .panel h3 { margin: 0 0 var(--space-2); }
 .panel.wide { max-width: none; }
 
 .panel[role="alert"] { border-color: var(--alert-line); background: var(--alert-bg); }
@@ -395,7 +395,9 @@ table { border-collapse: collapse; width: 100%; font-size: var(--text-md); }
 th, td { padding: var(--space-3) var(--space-4); text-align: left; vertical-align: middle; }
 
 td form.row { margin: 0; }
-td > form + form { margin-top: var(--space-3); }             /* two forms stacked in one cell */
+/* Two forms stacked in one cell keep a gap. The selector names the class so it outweighs the rule above: without
+   it `td form.row` won and the two buttons touched. */
+td > form + form, td > form.row + form.row, td > form.row + form, td > form + form.row { margin-top: var(--space-3); }
 
 thead th {
   background: var(--panel-2);
@@ -413,15 +415,18 @@ tbody tr:hover { background: var(--row-hover); }
 td.num, td:last-child { font-variant-numeric: tabular-nums; }
 /* The Suricata page's two rule tables (on, turned off): the same columns at the same widths, so a
    rule that moves from one to the other lines up, and a button that does not break in two. */
-table.rules { table-layout: fixed; }
+/* The fixed columns need a floor: below it the table scrolls sideways in its wrap, so the rule's name keeps a column. */
+table.rules { table-layout: fixed; min-width: 62rem; }
 table.rules col.sid { width: 7rem; }
 table.rules col.kind { width: 22%; }
 table.rules col.sev { width: 4.5rem; }
 table.rules col.count { width: 6rem; }
 table.rules col.last { width: 10rem; }
-table.rules col.act { width: 8rem; }
+table.rules col.act { width: 13.5rem; }
 table.rules td { overflow-wrap: anywhere; }
 table.rules button { white-space: nowrap; }
+/* The column is a fixed width, so a row's buttons wrap under each other on a narrow screen: they are never cut off. */
+table.rules td > .actions { flex-wrap: wrap; }
 
 .matrix td, .matrix thead th { text-align: center; }
 .matrix thead th:first-child { text-align: left; }
@@ -475,6 +480,13 @@ label.check > input { margin-top: 0; flex: none; }
 form.row, form.inline { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
 form.inline { margin: 0; }
 .actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
+/* A row's buttons stay on one line: wrapped, they make every row of the table two lines tall. */
+td > .actions { margin: 0; flex-wrap: nowrap; gap: var(--space-3); }
+td > .actions form.inline { flex-wrap: nowrap; gap: var(--space-3); }
+td > .actions button { white-space: nowrap; }
+/* A form that follows its table, and the link that leaves a form next to its button. */
+.table-wrap + .panel { margin-top: var(--space-4); }
+form button + a { margin-left: var(--space-3); }
 form.row label { margin: 0; }
 form.row input, form.row select { margin-top: 0; width: auto; }
 
@@ -589,6 +601,8 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 .edit { color: var(--accent); }
 
 .countdown { font-family: var(--mono); font-size: var(--text-2xl); color: var(--warn); }
+/* The step an apply is at: a sentence, not a clock, so it takes the page heading's size and stays regular. */
+.countdown.step { font-size: var(--text-xl); font-weight: var(--weight-regular); line-height: var(--leading-tight); }
 .days { color: var(--muted); }
 
 /* A pager under a long table (Suricata's recent alerts): numbers, the current one marked. */
