@@ -33,12 +33,26 @@ name = "guest"
 port = "nic5"
 id = 20
 
+[[vlan]]
+name = "isp2"
+port = "nic0"
+id = 835
+
 [[network]]
 name = "wan"
 ports = ["nic0"]
 address = "198.51.100.2/30"
 gateway = "198.51.100.1"
 zone = "wan"
+weight = 3
+
+[[network]]
+name = "wan2"
+ports = ["isp2"]
+address = "203.0.113.2/30"
+gateway = "203.0.113.1"
+zone = "wan"
+weight = 1
 
 [[network]]
 name = "iot"
@@ -240,6 +254,12 @@ allow = ["example.org"]
 name = "main"
 url = "https://adblock.example.org/hosts.txt"
 
+[[dns.policy]]
+name = "kids"
+networks = ["guestv"]
+feeds = ["main"]
+block = ["ads.example.net"]
+
 [[dns_record]]
 name = "nas.example"
 ip = "192.168.6.3"
@@ -258,6 +278,47 @@ network = "wan"
 download = 940
 upload = 74
 overhead = 44
+
+[[sqm.also]]
+network = "wan2"
+download = 450
+upload = 45
+overhead = 44
+
+[upnp]
+networks = ["home"]
+network = "wan"
+ports = "20000-40000"
+protocols = ["upnp", "natpmp"]
+
+[ddns]
+name = "gateway.example.org"
+provider = "cloudflare"
+network = "wan"
+
+[canary]
+address = "192.168.4.250"
+tcp_ports = "23,3389"
+udp_ports = "5060"
+networks = ["home"]
+
+[multiwan]
+mode = "balance"
+
+[[multiwan.rule]]
+name = "nas_backup"
+host = "nas"
+uplink = "wan2"
+
+[[multiwan.rule]]
+name = "partner_vpn"
+dest = "192.0.2.10, 192.0.2.11"
+uplink = "wan"
+
+[[multiwan.rule]]
+name = "video_calls"
+domains = ["calls.example.org", "meet.example.net"]
+uplink = ["wan2", "wan"]
 
 [suricata]
 enabled = true

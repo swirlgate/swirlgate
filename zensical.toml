@@ -28,6 +28,7 @@ nav = [
   ] },
   { "Guides" = [
     { "Internet uplink" = "guides/uplink.md" },
+    { "Several uplinks (Multi-WAN)" = "guides/multiwan.md" },
     { "Networks and VLANs" = "guides/networks.md" },
     { "Firewall" = [
       { "Quick start" = "guides/firewall-quick.md" },
@@ -37,7 +38,10 @@ nav = [
     { "DNS" = "guides/dns.md" },
     { "IPv6" = "guides/ipv6.md" },
     { "Block countries" = "guides/geoip.md" },
+    { "Canary: decoy address and ports" = "guides/canary.md" },
+    { "UPnP, NAT-PMP and PCP" = "guides/upnp.md" },
     { "WireGuard" = "guides/wireguard.md" },
+    { "Dynamic DNS" = "guides/ddns.md" },
     { "OpenVPN" = "guides/openvpn.md" },
     { "IPsec site-to-site" = "guides/ipsec.md" },
     { "CrowdSec" = [
@@ -84,6 +88,8 @@ nav = [
   { "How it works" = [
     { "Apply and rollback" = "explanation/how-it-works.md" },
     { "Hardening" = "explanation/hardening.md" },
+    { "Security test: 0.0.60 release candidate" = "explanation/security-tests/lan-0.0.60.md" },
+    { "Security test: 0.0.61 development build" = "explanation/security-tests/lan-0.0.61.md" },
     { "Hardware" = "explanation/hardware.md" },
     { "How it is built and tested" = "explanation/how-it-is-built.md" },
     { "Threat model: prompt injection" = "explanation/threat-model.md" },
@@ -92,6 +98,7 @@ nav = [
     { "Brand and logos" = "brand/README.md" },
   ] },
   { "Release notes" = [
+    { "0.0.62" = "releases/0.0.62.md" },
     { "0.0.61" = "releases/0.0.61.md" },
     { "0.0.60" = "releases/0.0.60.md" },
   ] },

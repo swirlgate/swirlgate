@@ -39,7 +39,7 @@ Suites: stable
 Components: main
 Signed-By: /usr/share/keyrings/swirlgate.gpg</pre>
 <pre>sudo apt update
-sudo apt install swirlgate</pre>
+sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate</pre>
 <p>The same fingerprint is published in the project's <a href="https://github.com/swirlgate/swirlgate/blob/main/SECURITY.md">SECURITY.md</a> and in the documentation. The source uses plain HTTP on purpose: apt verifies every package against the signed index, and HTTPS works too.</p>
 
 <h2>Read more</h2>

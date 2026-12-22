@@ -231,6 +231,11 @@ still arrive, because `notify` has its own limit.
 A report or a message dated after the firewall's clock (the clock was set back since) does not count toward these
 limits, so a wrong clock does not hold them shut; a flood still does, because its entries are dated now.
 
+While you try the brain out the limit is easy to reach: each time you switch the brain offline and online again it
+sends a catch-up checkup and a digest, and a dozen switches in an hour use the 30 up. The firewall then notes that
+it refused the brain several times, which reads like a fault and is not one: wait for the hour to pass, and the
+waiting reports go out as described below.
+
 Incident reports of severity warn or urgent are tried
 again after 5 minutes, then 10, then every 20 (not every poll round: each try is an audit row); checkups, digests
 and info reports wait an hour and then go out (a newer checkup replaces a waiting one). The signals-only reports

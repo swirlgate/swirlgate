@@ -1,0 +1,54 @@
+[Unit]
+Description=swirlgate: keep the dynamic DNS name at the uplink's address ([ddns])
+After=network.target
+ConditionPathExists=/run/swirlgate/ddns.json
+# No stored token: the run is skipped here, quietly (a missing LoadCredential= source would fail the unit at start,
+# every five minutes). `swirlgate doctor` and the console say the token is missing.
+ConditionPathExists=/etc/swirlgate/ddns.secret
+# Started by the timer, by swirlgate-ddns.path when the uplink's address may have changed, by an apply that changed
+# [ddns] and by the console's "Update now". Most runs end without a request: the address on the uplink is compared with
+# the last one sent first (swirlgate/ddns.py). A path event can come in bursts, so the start limit is off.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=swirlgate
+Group=swirlgate
+# The token file is root-only: systemd copies it into the unit's credentials directory, readable by this user alone.
+LoadCredential=ddns-token:/etc/swirlgate/ddns.secret
+ExecStart=/usr/bin/python3 -m swirlgate.ddns update
+TimeoutStartSec=60
+Nice=10
+# The updater reads /run/swirlgate/ddns.json and the token from $CREDENTIALS_DIRECTORY, asks the kernel for
+# the uplink's address (`ip`, a netlink socket), speaks HTTPS to the provider and writes its own state directory:
+# no root, no devices, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swirlgate/ddns
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# `ip` gives up its capabilities as it starts (capset, one of @privileged) and ends with an error and no output
+# when that call is refused: the updater then read "no IPv4 address" on every uplink. With an empty bounding set
+# the call can only drop.
+SystemCallFilter=capset
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+RemoveIPC=yes
+UMask=0027

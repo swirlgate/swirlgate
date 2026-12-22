@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlgate: read the canary's hits, every minute (nothing to do without a [canary] section)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=60
+AccuracySec=10
+
+[Install]
+WantedBy=timers.target

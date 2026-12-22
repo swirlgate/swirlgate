@@ -84,9 +84,10 @@ form in this language and the slack sits at its end, not in the middle. -#}
 <h2>{% trans %}Inspection{% endtrans %}</h2>
 <div class="cards">
   {% if ids_on %}
-  <div class="card{% if sur and not sur.running %} crit{% elif sur.drop_pct %} warn{% endif %}">
+  <div class="card{% if sur and not sur.running %} crit{% elif sur.drop_pct or sur.capture_warn %} warn{% endif %}">
     <div class="label"><a href="/suricata">Suricata</a></div>
     <div class="value">{% call(w) steady() %}{% trans n=("99999" if w else (sur.alerts_24h if sur else "—")) %}{{ n }} alerts / 24 h{% endtrans %}{% endcall %}</div>
+    {% if sur.capture_warn %}<div class="sub">{% trans pct=sur.capture_warn.pct %}alerts may be missing: Suricata missed {{ pct }}% of packets{% endtrans %}</div>{% endif %}
     {% if sur.alerts_24h %}<div class="sub">{% trans high=sur.high, medium=sur.medium, low=sur.low %}{{ high }} high · {{ medium }} medium · {{ low }} low{% endtrans %}</div>
     <div class="sub">{% trans at=(sur.get("last_alert") | int | ts) %}latest {{ at }}{% endtrans %}</div>{% endif %}
     {% if sur and not sur.running %}<div class="sub">{% trans %}not running{% endtrans %}</div>
@@ -127,6 +128,9 @@ form in this language and the slack sits at its end, not in the middle. -#}
     <div class="label">{{ t.name }}</div>
     <div class="value">{% call(w) steady() %}↓ {{ "999.9 Mb/s" if w else (rate[0] | bps if rate else "—") }} ↑ {{ "999.9 Mb/s" if w else (rate[1] | bps if rate else "—") }}{% endcall %}</div>
     <div class="sub"><code>{{ t.device }}</code></div>
+    {% if t.name in uplink_state %}{% set u = uplink_state[t.name] %}
+    <div class="sub"><a href="/multiwan">{% if u.state == "up" %}{% trans %}up{% endtrans %}{% elif u.state == "down" %}<span class="error">{% trans %}down{% endtrans %}</span>{% else %}{% trans %}not seen yet{% endtrans %}{% endif %} · {{ u.share }}%</a></div>
+    {% endif %}
     {% if t.down_points or t.up_points %}
     <svg class="spark" width="120" height="24" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
       {% if t.down_points %}<polyline class="down" points="{{ t.down_points }}"/>{% endif %}

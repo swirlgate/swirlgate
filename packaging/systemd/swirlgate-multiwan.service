@@ -1,0 +1,53 @@
+# Several uplinks used together ([multiwan], swirlgate/multiwan.py): probes each uplink through itself, keeps the
+# routing policy, the PPPoE tables, the main table's defaults and the nft table `ip swirlgate_multiwan` right as
+# uplinks come and go, and writes /run/swirlgate/multiwan.json. Idle without the settings file apply renders.
+#
+# Its state is not part of an apply: the unit rebuilds it from the settings file at every start. ExecStopPost removes
+# what it made only when the settings file is gone (the section was removed); a restart for an apply keeps the
+# kernel's rules and marks until the new run has rewritten them.
+[Unit]
+Description=swirlgate: probe the uplinks and keep multi-uplink routing right
+After=swirlgate-render.service swirlgate-firewall.service systemd-networkd.service swirlgate-pppoe.service
+Wants=swirlgate-render.service
+ConditionPathExists=/run/swirlgate/multiwan-settings.json
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m swirlgate.multiwan run
+# the servers file dnsmasq reads is this unit's too: made when it starts (and again whenever the uplinks' servers change)
+ExecStartPre=+/usr/bin/python3 -m swirlgate.uplink_dns
+ExecStartPre=+/usr/bin/python3 -m swirlgate.multiwan resolver
+ExecStopPost=+/usr/bin/python3 -m swirlgate.multiwan cleanup
+Restart=always
+RestartSec=5
+# Routes, rules and nft need CAP_NET_ADMIN; the probe's raw ICMP socket and SO_BINDTODEVICE need CAP_NET_RAW. It runs
+# `ip`, `nft` and `conntrack` and spools notices (/var/lib/swirlgate/notify), and nothing else.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+# /etc/resolv.conf: with several uplinks the box's own lookups ask its own dnsmasq. The unit only reads the file: a ppp hook
+# replaces it, and the unit's view of /etc is read-only for a file it did not start with. The writing is done outside
+# the sandbox: by `+` steps at start and stop, by the ppp hooks, and by swirlgate-multiwan-resolver.service, which this unit
+# asks to run when it finds the file rewritten. The old content is kept in the state directory until the section goes.
+StateDirectory=swirlgate/multiwan
+ReadWritePaths=/run/swirlgate -/var/lib/swirlgate/notify
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+SystemCallArchitectures=native
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

@@ -5,6 +5,7 @@ URGENT "NOT isolated <address> … its MAC is not known … a person should isol
 So the isolate keeps the addresses it flushed (settings `isolate_addrs:<id>`), and the firewall treats such an
 address as held while that isolation runs, only where nothing else ties the address. End to end: the real Pipeline,
 the firewall's real notify, isolate, ledger and NOT-done notice."""
+import dataclasses
 import json
 import subprocess
 import sys
@@ -364,16 +365,26 @@ def test_two_refusals_at_once_send_one_notice(conn, sent, tmp_path, monkeypatch)
     errs = []
 
     def one():
+        # A request of the console has a connection of its own: one connection is not safe to read from two threads
+        # at once (a read can come back empty), so each thread opens its own on the same database.
+        own = db.connect()
         try:
-            run_tool("block_ip", b.ctx, address=SRC, reason="20251204-001: rule")
+            run_tool("block_ip", dataclasses.replace(b.ctx, conn=own), address=SRC, reason="20251204-001: rule")
         except mcp.ToolError as e:
             errs.append(str(e))
+        except BaseException as e:                            # noqa: BLE001 — shown by the assertion below
+            errs.append(f"{type(e).__name__}: {e}")
+        finally:
+            own.close()
     ts = [threading.Thread(target=one) for _ in range(2)]
     for t in ts:
         t.start()
     for t in ts:
         t.join(90)
     assert not any(t.is_alive() for t in ts)
-    assert len(errs) == 2, errs
-    assert conn.execute("SELECT COUNT(*) FROM audit WHERE action = 'brain.notify.notdone' AND detail LIKE ?",
-                        (f"block {SRC} |%",)).fetchone()[0] == 1       # a block_ip's key
+    notices = [(r[0], r[1]) for r in conn.execute(
+        "SELECT action, detail FROM audit WHERE action = 'brain.notify.notdone'")]
+    sent_notices = [m[2] for m in sent.msgs if f"NOT blocked {SRC}" in m[2]]
+    assert len(errs) == 2 and all("actions an hour" in e for e in errs), errs
+    assert len([n for n in notices if n[1].startswith(f"block {SRC} |")]) == 1, (notices, sent_notices, errs)
+    assert len(sent_notices) == 1, (sent_notices, notices)

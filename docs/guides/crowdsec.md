@@ -502,6 +502,10 @@ the engine running), and the parser and scenario themselves under
 `/usr/share/swirlgate/crowdsec/`, linked into `/etc/crowdsec/parsers/s01-parse/` and
 `/etc/crowdsec/scenarios/`.
 
+An apply with `[crowdsec]` on and the add-on not installed puts the firewall configuration in as usual, and its
+CrowdSec step answers `the CrowdSec add-on is not installed` with exit status 1, as a reload that failed does;
+`swirlgate validate` names the missing add-on beforehand, with the command that installs it.
+
 Nothing else about CrowdSec is edited: the hub's items (except that one parser kept out), its database
 and its credentials stay the vendor's. The engine's drop-in also runs `python3 -m swirlgate.crowdsec_sync
 --hub --no-reload` before every start, and the hub updater's runs `--hub` after every run (it reloads the

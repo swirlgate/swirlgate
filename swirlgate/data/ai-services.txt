@@ -1,0 +1,128 @@
+# AI services: names of the chat and assistant services of the large AI providers.
+#
+# This list ships with swirlgate and is read from the package, never fetched. It is the source behind
+# the `ai-services` preset of the Adblock page (`url = "builtin:ai-services"` in a [[dns.feed]]), so it
+# can be switched on for the whole box or for the networks of one [[dns.policy]].
+#
+# One name per line. A name blocks itself and every name below it. A whole domain is listed only
+# where all of it belongs to the service; where the domain is shared with other things, only the
+# service's own host is listed.
+#
+# To block a name this list lacks without waiting for an update, give the policy its own names:
+# `block = ["name.example.org"]` in the [[dns.policy]], or **Own names** on the Adblock page.
+#
+# Best effort: a device with its own DNS-over-HTTPS, a VPN or a hard-coded address does not ask this
+# box. Setting `block_doh` on the zone narrows the first of these.
+#
+# A name that is missing or wrong: open an issue or a pull request at
+# https://github.com/swirlgate/swirlgate with the name and a line on who runs it.
+
+# ChatGPT, OpenAI
+openai.com
+chatgpt.com
+oaistatic.com
+oaiusercontent.com
+sora.com
+
+# Claude, Anthropic
+anthropic.com
+claude.ai
+claude.com
+
+# Gemini (Google's own AI front ends, NotebookLM and the Gemini API only)
+gemini.google.com
+aistudio.google.com
+notebooklm.google.com
+generativelanguage.googleapis.com
+
+# Microsoft Copilot
+copilot.microsoft.com
+copilot.cloud.microsoft
+
+# Perplexity
+perplexity.ai
+perplexity.com
+pplx.ai
+
+# DeepSeek
+deepseek.com
+
+# Grok, xAI
+x.ai
+grok.com
+
+# Mistral (Le Chat and the API)
+mistral.ai
+
+# Character.AI
+character.ai
+
+# Meta AI
+meta.ai
+
+# Poe
+poe.com
+
+# You.com
+you.com
+
+# Pi, Inflection
+pi.ai
+
+# Kimi, Moonshot AI
+kimi.com
+kimi.ai
+moonshot.cn
+moonshot.ai
+
+# Qwen and Tongyi Qianwen, Alibaba (the assistants and the model API only)
+qwen.ai
+tongyi.com
+qianwen.com
+tongyi.aliyun.com
+qianwen.aliyun.com
+dashscope.aliyuncs.com
+
+# Doubao, ByteDance
+doubao.com
+
+# Ernie (Wenxin Yiyan), Baidu
+yiyan.baidu.com
+wenxin.baidu.com
+
+# Zhipu (ChatGLM, Z.ai and the API)
+chatglm.cn
+zhipuai.cn
+bigmodel.cn
+z.ai
+
+# Yuanbao, Tencent
+yuanbao.tencent.com
+
+# MiniMax (and Hailuo)
+minimaxi.com
+minimax.io
+hailuoai.com
+
+# Baichuan
+baichuan-ai.com
+
+# StepFun
+stepfun.com
+
+# Spark, iFlytek
+xinghuo.xfyun.cn
+
+# 01.AI
+lingyiwanwu.com
+01.ai
+
+# Manus
+manus.im
+
+# Coze, ByteDance
+coze.com
+coze.cn
+
+# Metaso
+metaso.cn

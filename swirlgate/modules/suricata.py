@@ -26,6 +26,12 @@ nothing but ET Open blocks nothing (docs/guides/suricata.md). `drop`, `disable` 
 lists suricata-update reads (SID, `group:<file>`, `re:<regex>`); they are accepted in ids mode too, where a
 `drop` rule only alerts and bites once the mode is ips.
 
+Suricata's own stream-engine event rules (`stream-events.rules`, SIDs 2210000-2210999: "SURICATA STREAM …")
+are off unless the config turns them on: they are the stream tracker's consistency notes, not attack
+signatures, and on a link that loses packets in capture they bury every real alert. The default is the
+product's, not a line of the admin's `disable`: see `default_off`. An `enable` entry for the group or for one
+of its SIDs, or a `drop` entry for one, turns them on.
+
 `sources` picks the rule sources `suricata-update` enables. Absent means the tool with nothing enabled of
 its own, which is ET Open alone. A paid source (`et/pro`, any `scwx/*`) needs a secret code from the vendor;
 that code is never in swirlgate.toml but in a root-0600 file under `/etc/swirlgate/sources/suricata/`,
@@ -70,6 +76,11 @@ HELPER = "/usr/lib/swirlgate/suricata-sources"
 # The three tuning lists, in the order their files are written. Each is a list of matchers: an int
 # SID, "group:<file name>" or "re:<regex>" — the shapes suricata-update's own matchers take.
 TUNING = ("drop", "disable", "enable")
+# Off by default: Suricata's stream-engine event rules. The group is the name of the rule file as
+# suricata-update reports it (the ET Open tarball ships it next to the engine's other event files), and the SIDs
+# 2210000-2210999 are the block Suricata reserves for the stream engine.
+STREAM_GROUP = "group:stream-events.rules"
+STREAM_SIDS = range(2210000, 2211000)
 GROUP_NAME = re.compile(r"[A-Za-z0-9_.-]+\Z")
 # suricata-update reads these three by default, from /etc/suricata. They are its files as much as ours, so
 # a hand-written one is only ours once the config names the list (see render).
@@ -198,12 +209,41 @@ def matchers(cfg: Config, key: str) -> list[str]:
     return [str(m) for m in got]
 
 
-def conf_text(key: str, got: list[str]) -> str:
+def _sid(m: str) -> int | None:
+    return int(m) if m.isascii() and m.isdigit() else None
+
+
+def default_off(cfg: Config) -> list[str]:
+    """The matchers the product turns off when the admin has not asked for them: Suricata's stream-engine event
+    rules, as `group:stream-events.rules`. Empty once the admin's `enable` or `drop` names that group. When
+    they name single SIDs of it, the group is written out as its SIDs without those: a rule the admin enabled
+    or drops must not sit in disable.conf, and which of enable and disable suricata-update applies last is
+    not something this product relies on. (A `re:` entry of the admin's is not looked into: it is theirs.)"""
+    wanted = set(matchers(cfg, "enable")) | set(matchers(cfg, "drop"))
+    if STREAM_GROUP in wanted:
+        return []
+    on = {sid for sid in map(_sid, wanted) if sid in STREAM_SIDS}
+    if not on:
+        return [STREAM_GROUP]
+    return [str(sid) for sid in STREAM_SIDS if sid not in on]
+
+
+def disable_list(cfg: Config) -> list[str]:
+    """What disable.conf holds: the product's defaults, then the admin's own `disable` (an entry already
+    among the defaults is not written twice)."""
+    out = default_off(cfg)
+    return out + [m for m in matchers(cfg, "disable") if m not in out]
+
+
+def conf_text(key: str, got: list[str], default: bool = False) -> str:
     """One of suricata-update's three tuning files: the header swirlgate always writes, then the
-    matchers one per line. An empty list still writes the header, so an old entry cannot linger in a
-    file that is now meant to hold nothing."""
+    matchers one per line (with `default`, the first ones are the product's own, and the header says so). An empty
+    list still writes the header, so an old entry cannot linger in a file that is now meant to hold nothing."""
     head = (f"{GENERATED} Do not edit: changes are lost on the next apply.\n"
             f"{CONF_WHY[key]}\n")
+    if default:
+        head += ("# The first lines are off by default (Suricata's stream-engine event rules): `enable` in [suricata] "
+                 "turns them on.\n")
     return head + ("\n".join(got) + "\n" if got else "")
 
 
@@ -322,12 +362,15 @@ def _tuning_errors(s: dict) -> list[ConfigError]:
             if problem:
                 e.append(ConfigError(f"suricata.{key}", f"{m!r}: {problem}"))
         lists[key] = {str(m) for m in got if _matcher_problem(m) is None}
-    # drop and disable are the one pair that contradicts itself: the same rule cannot be both
-    # switched to drop and turned off. enable next to either is allowed (enable wins in
-    # suricata-update, which reads enable before it reads the other two).
+    # Two pairs contradict themselves: the same matcher cannot be both switched to drop and turned off,
+    # nor both turned off and turned on. Neither is settled by an order the tool happens to read in.
+    # (enable next to drop is the same wish twice, and a drop of a rule that is off by default turns it on.)
     for m in sorted(lists.get("drop", set()) & lists.get("disable", set())):
         e.append(ConfigError("suricata.disable",
                              f"{m} is in both drop and disable: a rule cannot be dropped and off"))
+    for m in sorted(lists.get("enable", set()) & lists.get("disable", set())):
+        e.append(ConfigError("suricata.disable",
+                             f"{m} is in both enable and disable: a rule cannot be on and off"))
     return e
 
 
@@ -424,8 +467,12 @@ class Suricata:
         # is not written at all: a hand-written /etc/suricata/drop.conf stays the administrator's
         # (and is not swept, see apply.Paths.managed).
         for key in TUNING:
-            if key in s:
+            if key != "disable" and key in s:
                 out[CONF[key]] = conf_text(key, matchers(cfg, key))
+        # disable.conf is always written: it carries the product's defaults (default_off) in front of the
+        # admin's own list, so a hand-written one is replaced (apply keeps a copy of it, see apply.install).
+        dflt = default_off(cfg)
+        out[CONF["disable"]] = conf_text("disable", disable_list(cfg), bool(dflt))
         # The wanted sources, the same rule as the tuning files: written only when the config names
         # `sources`, so a box that never mentions it keeps whatever suricata-update's own state was.
         # An empty list is still written (no names means "nothing wanted" and the helper clears the

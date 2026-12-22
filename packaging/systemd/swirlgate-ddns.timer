@@ -1,0 +1,10 @@
+[Unit]
+Description=swirlgate: dynamic DNS, every five minutes (the run compares the uplink's address first; the provider is asked only when it changed, after a failure, and every few hours)
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=300
+AccuracySec=15
+
+[Install]
+WantedBy=timers.target

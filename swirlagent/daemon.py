@@ -214,6 +214,7 @@ class Daemon:
         args = dict(self.beat_args())
         self.state["model_ok"] = args.get("model_ok")     # the agent's own last probe, for `swirlagent doctor`
         self.state["model_unlisted"] = args.pop("model_unlisted", None)   # for the doctor only, not sent
+        self.state["model_host"] = args.pop("model_host", None)           # the same: which way the doctor checks the path
         try:
             out = self.channel.call("heartbeat", {**args, "agent_version": __version__})
         except PinMismatch as e:

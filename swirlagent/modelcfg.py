@@ -139,5 +139,7 @@ class ModelState:
             self._probe()
 
     def heartbeat_args(self) -> dict:
-        """The heartbeat's arguments; `model_unlisted` is the daemon's (state.json, for the doctor) and is not sent."""
-        return {"model_ok": self.model_ok, "model_unlisted": self.model_unlisted}
+        """The heartbeat's arguments; `model_unlisted` and `model_host` are the daemon's (state.json, for the doctor)
+        and are not sent."""
+        return {"model_ok": self.model_ok, "model_unlisted": self.model_unlisted,
+                "model_host": allow.host_of(self.model.url) if self.model else None}

@@ -1,12 +1,34 @@
 {% extends "base.html" %}
-{# cake, tc-cake(8), bufferbloat and the ifb device's name are the tools' own names; the rates' units print as they
+{# cake, tc-cake(8), and bufferbloat are the tools' own names; the rates' units print as they
    are. #}
 {% block title %}{% trans %}SQM · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}SQM (smart queueing){% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-<p class="muted">{% trans device="ifb-<network>", rates="90–95%" %}cake keeps the line responsive under load (no bufferbloat): it shapes the uplink a little below the line's real speed, upload on the port and download through an <code>{{ device }}</code> device. On a PPPoE uplink it sits on the port below the ppp device. Set the rates to about {{ rates }} of what a speed test shows.{% endtrans %}</p>
+<p class="muted">{% trans rates="90–95%" %}cake keeps the line responsive under load (no bufferbloat). Set the rates to about {{ rates }} of what a speed test shows.{% endtrans %}</p>
+<p class="muted">{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if multi %}
+{% if unshaped %}<p class="warn">{% trans names=unshaped | join(", ") %}Not shaped: {{ names }}. A line left out queues under load, and a speed test spread over both lines is judged by it.{% endtrans %}</p>{% endif %}
 {% if me.is_admin %}
+<form method="post" action="/networks/sqm/uplinks" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for r in uplink_rows %}{% set n = r.net %}{% set q = r.sqm %}
+  <fieldset>
+    <legend>{{ n.name }} <span class="muted">({{ n.device }})</span></legend>
+    <p class="muted">{% if q %}{% trans down=q.download, up=q.upload %}Shaped: {{ down }}/{{ up }} Mbit/s.{% endtrans %}{% else %}{% trans %}Not shaped.{% endtrans %}{% endif %}</p>
+    <label class="check"><input type="checkbox" name="enabled_{{ n.name }}" value="on"{% if q %} checked{% endif %}> {% trans %}Shape this uplink{% endtrans %}</label>
+    <label>{% trans %}Download, Mbit/s{% endtrans %} <input name="download_{{ n.name }}" value="{{ q.download if q else '' }}" inputmode="numeric" placeholder="940"></label>
+    <label>{% trans %}Upload, Mbit/s{% endtrans %} <input name="upload_{{ n.name }}" value="{{ q.upload if q else '' }}" inputmode="numeric" placeholder="74"></label>
+    <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead_{{ n.name }}" value="{{ q.overhead if q and q.overhead is not none else '' }}" inputmode="numeric"></label>
+  </fieldset>
+  {% endfor %}
+  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line. E.g. fibre or Ethernet 44, VDSL with PPPoE 34 (26 without), cable (DOCSIS) 22 below 760 Mbit/s and 42 from there up; if unsure, 44 (see tc-cake(8)).{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+{% for r in uplink_rows %}<p>{% if r.sqm %}{% trans network=r.net.name, down=r.sqm.download, up=r.sqm.upload, overhead=(r.sqm.overhead if r.sqm.overhead is not none else gettext("cake's conservative")) %}On {{ network }}: {{ down }}/{{ up }} Mbit/s, overhead {{ overhead }}.{% endtrans %}{% else %}{{ r.net.name }}: {% trans %}Not shaped.{% endtrans %}{% endif %}</p>{% endfor %}
+{% endif %}
+{% elif me.is_admin %}
 <form method="post" action="/networks/sqm" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label class="check"><input type="checkbox" name="enabled" value="on"{% if sqm %} checked{% endif %}> {% trans %}Shape the uplink{% endtrans %}</label>
@@ -16,7 +38,7 @@
   <label>{% trans %}Download, Mbit/s{% endtrans %} <input name="download" value="{{ sqm.download if sqm else '' }}" inputmode="numeric" placeholder="940"></label>
   <label>{% trans %}Upload, Mbit/s{% endtrans %} <input name="upload" value="{{ sqm.upload if sqm else '' }}" inputmode="numeric" placeholder="74"></label>
   <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead" value="{{ sqm.overhead if sqm and sqm.overhead is not none else '' }}" inputmode="numeric"></label>
-  <p class="muted">{% trans %}empty = cake's conservative setting; set it if you know your line (see tc-cake(8)).{% endtrans %}</p>
+  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line. E.g. fibre or Ethernet 44, VDSL with PPPoE 34 (26 without), cable (DOCSIS) 22 below 760 Mbit/s and 42 from there up; if unsure, 44 (see tc-cake(8)).{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}

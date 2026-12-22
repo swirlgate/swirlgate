@@ -212,9 +212,19 @@ class Staging:
     def write_text(self, text: str, restart: bool = False, base: str | None = None) -> None:
         """Stage `text`. The first write of a staged copy (or `restart`) keeps the running config it starts from:
         `base` when the caller read it already (what it worked from), else the file as it is now."""
-        if restart or not self.staged_path.exists():
+        if restart or not self.staged_path.exists() or not self.has_changes():
             fsio.atomic_write(self.base_path, self.running_text() if base is None else base, mode=0o640)
         fsio.atomic_write(self.staged_path, text, mode=0o640)
+
+    def settle_after_confirm(self) -> bool:
+        """A change was confirmed, so the running config is what was on trial. A staged copy that is that same
+        config is spent and goes; a staged copy that differs was edited after the apply: it stays, now a change
+        to the config just confirmed. True when it stayed."""
+        if self.has_changes():
+            fsio.atomic_write(self.base_path, self.running_text(), mode=0o640)
+            return True
+        self.discard()
+        return False
 
     def discard(self) -> None:
         self.staged_path.unlink(missing_ok=True)

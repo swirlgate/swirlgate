@@ -60,6 +60,9 @@ EXPECTED_LISTEN = {
     ("udp", 5053): {"dnscrypt-proxy"},
     ("udp", 546): {"systemd-network"},         # networkd's DHCPv6 client on a dhcpv6 uplink
     ("udp", 5353): {"avahi-daemon"},           # the [mdns] reflector (avahi is only a Suggests)
+    ("udp", 1900): {"miniupnpd"},              # the [upnp] engine: discovery,
+    ("tcp", 5000): {"miniupnpd"},              # its description and control port,
+    ("udp", 5351): {"miniupnpd"},              # and NAT-PMP / PCP
     ("tcp", 8080): {"crowdsec"},               # CrowdSec's local API (loopback unless [crowdsec] remote)
     ("tcp", config.BRAIN_PROXY_PORT): {"squid", "squid-gnutls"},   # the brain's update proxy (its address: brain-updates)
     ("tcp", 6060): {"crowdsec"},               # its Prometheus metrics, loopback
@@ -229,7 +232,8 @@ def check_packages(root: Path, run: Run, is_root: bool = False) -> Check:
 PACKAGE_TIMERS = ("swirlgate-blocklist.timer", "swirlgate-addon-keys.timer", "swirlgate-backup.timer",
                   "swirlgate-blockfeed.timer", "swirlgate-logtrim.timer", "swirlgate-addon-summary.timer",
                   "swirlgate-notify.timer", "swirlgate-watch.timer", "swirlgate-brain-watch.timer",
-                  "swirlgate-cert.timer", "swirlgate-actions-look.timer")
+                  "swirlgate-cert.timer", "swirlgate-actions-look.timer", "swirlgate-ddns.timer",
+                  "swirlgate-canary.timer")
 
 
 def check_units(run: Run) -> Check:
@@ -614,6 +618,8 @@ def check_listen(run: Run, is_root: bool, root: Path = Path("/")) -> Check:
             continue                                # zeekctl's control/broker ports, any port
         if proto == "udp" and proc == "dnsmasq" and port >= first_ephemeral and port not in DNSMASQ_PORTS:
             continue                                # a query dnsmasq forwarded and still waits on (`ss -l` lists only unconnected sockets)
+        if proto == "udp" and proc == "miniupnpd" and port >= first_ephemeral:
+            continue                                # the socket the engine's discovery announcements leave from (a random port per listed network)
         if proto == "udp" and proc in SQUID_PROCS:
             continue                                # the update proxy's own DNS client socket (a random port)
         if proc in EXPECTED_LOOPBACK.get((proto, port), ()) and _loopback(addr):
@@ -1166,6 +1172,48 @@ def check_ssh_failures(root: Path, now: float | None = None) -> Check:
                  else "read")
 
 
+CAPTURE_DOCS = "docs/guides/suricata.md#when-suricata-misses-packets"
+
+
+def check_suricata_drops(root: Path, now: float | None = None) -> Check:
+    """Suricata in ids mode says how many packets its capture missed; a capture that misses packets makes
+    alerts go missing and the stream engine's own rules misfire (every later packet of a stream with a hole looks
+    out of window). The share is the last hour of the engine's own counters (addon_summary.CAPTURE_WINDOW),
+    from the summary the minute timer keeps: no second reader of eve.json. Inline mode (NFQUEUE) has no capture
+    counters at all, so this check covers ids mode only; the suricata-ips check reports what the queue dropped."""
+    import time
+    now = time.time() if now is None else now
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("suricata-drops", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("suricata-drops", "skip", "the config does not parse (apply refuses it)")
+    if not cfg.extra.get("suricata", {}).get("enabled"):
+        return Check("suricata-drops", "skip", "[suricata] is off")
+    if suricata.ips_on(cfg):
+        return Check("suricata-drops", "skip",
+                     "inline (ips) mode has no capture counters: this check covers ids mode only; "
+                     "suricata-ips reports the packets dropped inline")
+    sur = addon_summary.read(root / addon_summary.SUMMARY.relative_to("/")).get("suricata")
+    view = addon_summary.capture_view(sur, now)
+    if view is None:
+        return Check("suricata-drops", "skip", "no recent Suricata statistics yet (they come every minute)")
+    line = (f"Suricata's capture missed {view['pct']}% of packets ({view['missed']} of {view['packets']}) "
+            f"in the last {view['minutes']} min")
+    if not view["enough"]:
+        return Check("suricata-drops", "ok", f"too few packets in the last {view['minutes']} min to say "
+                     f"({view['packets']}; at least {addon_summary.CAPTURE_MIN_PACKETS} are needed)")
+    if view["warn"]:
+        return Check("suricata-drops", "warn",
+                     f"{line}: alerts may be missing, and Suricata's stream rules (if on) misfire on streams "
+                     "with holes",
+                     "Watch fewer networks, use fewer rule sources, or run IDS on a faster box "
+                     f"(docs/explanation/hardware.md says what a box can carry). See {CAPTURE_DOCS}")
+    return Check("suricata-drops", "ok", line)
+
+
 def check_suricata_sources(root: Path) -> Check:
     """Every source `[suricata] sources` names is fetchable.
 
@@ -1619,6 +1667,178 @@ def check_ipsec(root: Path, run: Run) -> Check:
     return Check("ipsec", "ok", f"{len(st['tunnels'])} tunnel(s), {up} up")
 
 
+def _upnp_config(root: Path, name: str) -> tuple[config.Config | None, Check | None]:
+    """The config when [upnp] is in it, else the Check that says why not (skip: nothing to look at)."""
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return None, Check(name, "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return None, Check(name, "skip", "the config does not parse (apply refuses it)")
+    if cfg.upnp is None:
+        return None, Check(name, "skip", "no [upnp] on this box")
+    return cfg, None
+
+
+def check_upnp(root: Path) -> Check:
+    """[upnp] lets any device on the listed networks open a port to itself from the internet. Nothing is wrong
+    with that when it is wanted, so it is a warning that names the networks and counts the open mappings, for
+    whoever turned it on to accept (swirlgate.accepted) and for whoever did not to see."""
+    from swirlgate import upnp_mappings
+    from swirlgate.modules import upnp
+    cfg, skip = _upnp_config(root, "upnp")
+    if cfg is None:
+        return skip
+    lease_file = root / upnp.LEASES.relative_to("/")
+    try:
+        counted = f"{len(upnp_mappings.parse(lease_file.read_text(errors='replace')))} mapping(s) open now"
+    except FileNotFoundError:
+        counted = "0 mapping(s) open now"
+    except OSError:                     # the lease directory is root's: a doctor run by anyone else cannot count
+        counted = "the open mappings are counted when doctor runs as root"
+    nets = ", ".join(cfg.upnp.networks)
+    return Check("upnp", "warn", f"[upnp] is on: any device on {nets} can open a port to itself from the internet; "
+                                 f"{counted}",
+                 "remove [upnp] (Network, UPnP) if no device needs it; the page lists the open mappings with Remove",
+                 key="networks:" + ",".join(cfg.upnp.networks))
+
+
+def _ipv4_of(run: Run, device: str) -> ipaddress.IPv4Address | None:
+    r = _run(run, ["ip", "-4", "-o", "addr", "show", "dev", device])
+    for m in re.finditer(r"\binet (\d+\.\d+\.\d+\.\d+)", r.stdout if r is not None and r.returncode == 0 else ""):
+        try:
+            return ipaddress.IPv4Address(m[1])
+        except ValueError:
+            continue
+    return None
+
+
+# Addresses nobody on the internet can reach: private, shared (carrier-grade NAT), link-local, loopback.
+NOT_PUBLIC = tuple(ipaddress.IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+                                                       "169.254.0.0/16", "127.0.0.0/8"))
+
+
+def check_upnp_engine(root: Path, run: Run) -> Check:
+    """The engine runs, and the uplink has an address a mapping can be reached through: a private one (a modem
+    that does its own NAT, a provider's carrier-grade NAT) makes every mapping useless, and nothing else says so."""
+    from swirlgate.modules import upnp
+    cfg, skip = _upnp_config(root, "upnp-engine")
+    if cfg is None:
+        return skip
+    state = (_run(run, ["systemctl", "is-active", "--value", upnp.UNIT]) or
+             subprocess.CompletedProcess([], 1, "", "")).stdout.strip()
+    if state != "active":
+        return Check("upnp-engine", "warn", f"[upnp] is configured but {upnp.UNIT} is {state or 'unknown'}",
+                     f"journalctl -u {upnp.UNIT}; is /usr/sbin/miniupnpd there (package miniupnpd-nftables, a dependency of swirlgate)? "
+                     "The unit stays down while /run/swirlgate/miniupnpd.conf is missing: apply the config first")
+    up = upnp.uplink(cfg)
+    addr = _ipv4_of(run, up.device) if up is not None else None
+    if up is None or addr is None:
+        return Check("upnp-engine", "warn", "the uplink has no IPv4 address now: a mapping cannot be reached",
+                     "networkctl status; journalctl -u swirlgate-pppoe.service")
+    if any(addr in n for n in NOT_PUBLIC):
+        return Check("upnp-engine", "warn", f"the uplink's address {addr} is not a public one: mappings cannot be "
+                                            "reached from the internet",
+                     "the modem or the provider does its own NAT: put the modem in bridge mode, or ask the provider "
+                     "for a public address")
+    return Check("upnp-engine", "ok", f"{upnp.UNIT} is active and the uplink has the public address {addr}")
+
+
+def check_multiwan(root: Path, run: Run | None = None, now: float | None = None) -> Check:
+    """With `[multiwan]` applied: each uplink judged on its own, from the service's state (swirlgate/multiwan.py).
+    A warning names every uplink that is down and why; a failure when none is up; a warning when the service is not
+    running or its state is old (the figures are then not current), and when the shaper covers some uplinks and not
+    others. Quiet without `[multiwan]`."""
+    from swirlgate import multiwan_status
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("multiwan", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("multiwan", "skip", "the config does not parse (apply refuses it)")
+    if not config.multiwan_on(cfg):
+        return Check("multiwan", "skip", "no [multiwan] on this box")
+    st = multiwan_status.status(root, (lambda argv: _run(run, argv)) if run is not None else None, now)
+    ups = st.get("uplinks") or []
+    problems: list[str] = []
+    fixes: list[str] = []
+    if not st["enabled"] or not ups:
+        problems.append("the service has not written the state of the uplinks")
+        fixes.append("systemctl status swirlgate-multiwan; journalctl -u swirlgate-multiwan")
+    elif st.get("running") is False or st["stale"]:
+        problems.append("swirlgate-multiwan.service is not running or has stopped writing its state: "
+                        "new connections are balanced by the last state it left, and a failing uplink is not noticed")
+        fixes.append("systemctl status swirlgate-multiwan; journalctl -u swirlgate-multiwan")
+    if st.get("restricted_only"):
+        problems.append(f"the box is on its restricted uplink: only the traffic of {st.get('restricted_rules', 0)} rule(s) passes and "
+                        "everything else is refused at once; this is not an outage of the firewall, an ordinary uplink is down")
+        fixes.append("restricted: check the ordinary uplink (its cable and modem); swirlgate uplinks shows why it is down and which rules still pass")
+    named = {u for r in cfg.multiwan.rule for u in config.multiwan_rule_uplinks(r)} | {n.uplink for n in cfg.networks if n.uplink}
+    for n in config.uplinks(cfg):
+        if n.restricted and n.name not in named:
+            problems.append(f"the restricted uplink {n.name} is named by no rule and no pin: it carries nothing, not even when "
+                            "the others are down")
+            fixes.append("add a [[multiwan.rule]] that lists it as a backup, or take `restricted` off")
+    down = [u for u in ups if u["state"] != "up"]
+    if ups and len(down) == len(ups):
+        return Check("multiwan", "fail", "every uplink is down: " + "; ".join(f"{u['name']} ({u['reason']})" for u in down),
+                     "Check the cables and the modems, then the uplinks one by one: swirlgate uplinks; "
+                     "journalctl -u swirlgate-pppoe -u swirlgate-multiwan")
+    if down:
+        problems.append("down: " + "; ".join(f"{u['name']} ({u['reason']})" for u in down) + ": new connections use the others")
+        fixes.append("swirlgate uplinks shows the probe results; journalctl -u swirlgate-multiwan")
+    # The box's own lookups (apt, certificates, dynamic DNS, list downloads) read /etc/resolv.conf. A PPPoE provider's
+    # servers there are asked by the main default route, which may be the other uplink: they do not answer it.
+    resolv = _read(root / "etc/resolv.conf") or ""
+    first = next((ln.split()[1] for ln in resolv.splitlines() if ln.startswith("nameserver") and len(ln.split()) > 1), None)
+    if cfg.dhcp and first != "127.0.0.1":
+        problems.append(f"the box's own lookups ask {first or 'no server'} (/etc/resolv.conf), not its own resolver: with "
+                        "several uplinks a provider's server does not answer a query that leaves by the other one")
+        fixes.append("systemctl restart swirlgate-multiwan (it takes /etc/resolv.conf over); journalctl -u swirlgate-multiwan")
+    elif not cfg.dhcp:
+        problems.append("no DHCP network, so no resolver of the box's own: its lookups ask what /etc/resolv.conf names "
+                        f"({first or 'nothing'}), by the best uplink")
+        fixes.append("name resolvers that answer from every uplink in /etc/resolv.conf (a public resolver), or add a DHCP network")
+    for r in st.get("rules") or []:
+        if r.get("state") == "blocking" and r.get("since") and (now or time.time()) - r["since"] > 300:
+            problems.append(f"rule {r['name']} has refused its connections for {int(((now or time.time()) - r['since']) // 60)} minutes: "
+                            f"its uplink {r['uplink']} is down and the rule says block")
+            fixes.append(f"bring {r['uplink']} back, or set fallback = \"any\" on the rule if another line will do")
+        elif r.get("state") == "active" and r.get("addresses") == 0 and r.get("since") \
+                and (now or time.time()) - r["since"] > 600:
+            problems.append(f"rule {r['name']} names domains and its set of addresses is empty: no lookup has gone through "
+                            "the box's resolver for them (a device with its own DNS-over-HTTPS, or a dnsmasq built without nftset)")
+            fixes.append("point the devices at the box's DNS (block_doh on their zone narrows the others); `dnsmasq --version` lists nftset")
+    for later, earlier in config.multiwan_rule_shadows(cfg):
+        problems.append(f"rule {later} is never reached: rule {earlier} names the same or less and comes first")
+        fixes.append("move the narrower rule up (Network, Multi-WAN) or remove the one that never matches")
+    pppoe = [n.name for n in cfg.networks if n.proto == "pppoe"]
+    if len(pppoe) > 1:
+        from swirlgate import pppoe_secret
+        lacking = [n for n in pppoe if not pppoe_secret.is_set(root, n)]
+        if lacking:
+            problems.append("no PPPoE password is stored for " + ", ".join(lacking) + ": that session cannot dial")
+            fixes.extend(f"sudo swirlgate pppoe-password --network {n}" for n in lacking)
+    shaped = {cfg.sqm.network} if cfg.sqm is not None else set()
+    shaped |= {x.network for x in getattr(cfg.sqm, "also", [])} if cfg.sqm is not None else set()
+    names = [n.name for n in config.uplinks(cfg)]
+    if shaped and set(names) - shaped:
+        problems.append("the shaper (SQM) covers " + ", ".join(sorted(shaped & set(names))) + " but not "
+                        + ", ".join(n for n in names if n not in shaped)
+                        + ": the unshaped line queues under load, and a speed test spread over both is judged by it")
+        fixes.append("add the other uplink's rates under [sqm] (Network, SQM), or leave it unshaped on purpose and accept this")
+    if problems:
+        # the most important first: an uplink that is down, then a service that is not watching, then the rest
+        problems.sort(key=lambda t: 0 if t.startswith(("down:", "the box is on its restricted")) else 1 if ("swirlgate-multiwan.service" in t or "has not written" in t) else 2)
+        fixes.sort(key=lambda t: 0 if t.startswith("restricted:") else 1 if t.startswith("swirlgate uplinks") else 2)
+        return Check("multiwan", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)),
+                     key="multiwan:" + ",".join(sorted(u["name"] for u in down)) + (":stale" if st["stale"] else "")
+                     + (":sqm" if shaped and set(names) - shaped else ""))
+    return Check("multiwan", "ok", "; ".join(f"{u['name']} up, {u.get('share', 0)}%" for u in ups))
+
+
 def check_dns_servers(root: Path, run: Run | None = None) -> Check:
     """With no [dns] upstream and no DoH, the box's DNS forwards to the servers the uplink learnt
     (swirlgate/uplink_dns.py). An uplink that is down, or a DHCP server or ISP that hands out none,
@@ -1637,6 +1857,8 @@ def check_dns_servers(root: Path, run: Run | None = None) -> Check:
         return _check_doh_servers(cfg, run)
     if cfg.dns.upstream:
         return Check("dns-servers", "ok", "[dns] upstream: " + " ".join(cfg.dns.upstream))
+    if config.multiwan_on(cfg):
+        return _check_uplink_servers(cfg, root, uplink_dns)
     text = _read(root / uplink_dns.OUT.relative_to("/")) or ""
     found = [ln.split()[1] for ln in text.splitlines() if ln.startswith("nameserver ")]
     if found:
@@ -1645,6 +1867,46 @@ def check_dns_servers(root: Path, run: Run | None = None) -> Check:
                                         "names outside the box do not resolve",
                  "set [dns] upstream (the DNS page), or bring the uplink up: networkctl status, "
                  "journalctl -u swirlgate-pppoe.service")
+
+
+def _check_uplink_servers(cfg, root: Path, uplink_dns) -> Check:
+    """Several uplinks: every server is asked through the uplink it was learnt on, so each uplink needs its own. One that
+    learnt none leaves the names that would have gone through it to the others' servers only while they answer."""
+    text = _read(root / uplink_dns.SERVERS.relative_to("/"))
+    if text is None:
+        held = uplink_dns.per_uplink(root)
+        if held:
+            return Check("dns-servers", "warn", "the per-uplink DNS servers file (" + str(uplink_dns.SERVERS) + ") is missing, "
+                         "though the uplinks hold servers: the resolver keeps the servers it had until it restarts, then "
+                         "has none", "python3 -m swirlgate.uplink_dns (as root) writes it again; systemctl restart swirlgate-multiwan")
+        text = ""
+    by_dev: dict[str, list[str]] = {}
+    for ln in text.splitlines():
+        if ln.startswith("server=") and "@" in ln:
+            addr, _, dev = ln[len("server="):].partition("@")
+            by_dev.setdefault(dev, []).append(addr)
+    names = {n.device: n.name for n in config.uplinks(cfg)}
+    # what the uplinks' own files hold against what the file dnsmasq reads carries: a server the resolver was not given
+    held: dict[str, list[str]] = {}
+    for dev, addr in uplink_dns.per_uplink(root):
+        if dev in names and addr not in held.setdefault(dev, []):
+            held[dev].append(addr)
+    behind = {dev: [a for a in addrs if a not in by_dev.get(dev, [])] for dev, addrs in held.items()}
+    behind = {dev: a for dev, a in behind.items() if a}
+    if behind:
+        said = "; ".join(f"{names[dev]}'s servers ({' '.join(a)})" for dev, a in behind.items())
+        return Check("dns-servers", "warn", f"the resolver was not given {said}: the file it reads "
+                     f"({uplink_dns.SERVERS}) is older than what the uplinks learnt, and names that would have gone "
+                     "through that uplink are asked of the others",
+                     "python3 -m swirlgate.uplink_dns (as root) writes the file and tells dnsmasq; it is run again by "
+                     "the ppp hook and by swirlgate-uplink-dns.service")
+    none = [name for dev, name in names.items() if dev not in by_dev]
+    if none:
+        return Check("dns-servers", "warn", "[dns] upstream is empty and " + ", ".join(none) + " learnt no DNS server: "
+                     "its names are asked of the other uplinks' servers, which may refuse the query from another provider",
+                     "set [dns] upstream (the DNS page), or bring the uplink up: swirlgate uplinks, journalctl -u swirlgate-pppoe.service")
+    return Check("dns-servers", "ok", "learnt from the uplinks, each asked through its own: "
+                 + "; ".join(f"{names[d]}: {' '.join(a)}" for d, a in by_dev.items() if d in names))
 
 
 def _check_doh_servers(cfg, run: Run | None) -> Check:
@@ -1971,22 +2233,154 @@ def check_console_name(root: Path, run: Run) -> Check:
     return Check("console-name", "ok", f"{c.name} resolves to this box ({', '.join(sorted(seen & own))})")
 
 
+def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
+    """Dynamic DNS ([ddns]): the name should follow the uplink's address. Warns when the stored token is missing,
+    when the uplink has no public address to publish, when the last update failed, and when the address the
+    provider was last given is not the one on the uplink now (the updater runs every five minutes and on every
+    address change, so a difference older than a quarter of an hour is not a blip). Quiet when [ddns] is off."""
+    import time
+    from swirlgate import ddns
+    st = ddns.status(root, run)
+    if not st["enabled"]:
+        return Check("ddns", "skip", "no [ddns] applied")
+    t = time.time() if now is None else now
+    last = st["state"]
+    problems: list[str] = []
+    fixes: list[str] = []
+    if not st["secret_set"]:
+        problems.append("no API token is stored")
+        fixes.append("System -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
+    if st["problem"]:
+        problems.append(f"{st['name']} cannot be kept: {st['problem']}")
+        fixes.append("publish the name from a box that has the public address, or ask the ISP for a public address")
+    elif st["local"] is None:
+        problems.append("the uplink has no IPv4 address to publish")
+    elif last.get("ok") is False and last.get("error") and not st["problem"]:
+        problems.append("the last update failed: " + str(last["error"]))
+        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+    elif (last.get("address") and last["address"] != st["local"]
+          and t - float(last.get("attempt_at") or last.get("checked_at") or 0) > 900):
+        problems.append(f"{st['name']} was last set to {last['address']}, the uplink has {st['local']}")
+        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+    if problems:
+        return Check("ddns", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+    if not last.get("address"):
+        return Check("ddns", "ok", f"{st['name']}: no update has run yet")
+    return Check("ddns", "ok", f"{st['name']} -> {last['address']}")
+
+
+def check_backup(root: Path, run: Run, now: float | None = None) -> Check:
+    """The nightly backup ([backup]): its directory has to be there and writable (a disk or share that is not mounted
+    leaves the run failing rather than writing to the box's own disk), the newest archive has to be recent, and the
+    last run must not have failed. Quiet when there is no [backup]."""
+    import time
+    from swirlgate import backup
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("backup", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("backup", "skip", "the config does not parse (apply refuses it)")
+    if cfg.backup is None:
+        return Check("backup", "skip", "no [backup] configured")
+    directory = root / cfg.backup.dir.lstrip("/")
+    if not directory.is_dir():
+        return Check("backup", "warn", f"{cfg.backup.dir} does not exist, so the nightly backup fails",
+                     "mount the disk or share there (swirlgate never mounts anything), or change `dir` in [backup]")
+    problems, fixes = [], []
+    if not os.access(directory, os.W_OK):
+        problems.append(f"{cfg.backup.dir} is not writable")
+        fixes.append("mount it read-write, or fix its owner and mode; the nightly run is root's")
+    try:
+        kept, newest = backup.newest_archive(directory)
+    except OSError:
+        if problems:
+            return Check("backup", "warn", "; ".join(problems), "; ".join(fixes))
+        return Check("backup", "skip", f"{cfg.backup.dir} cannot be read by this user (run doctor as root)")
+    t = time.time() if now is None else now
+    age = None if newest is None else max(0, int(t - newest))
+    if age is None:
+        problems.append("no backup archive exists yet")
+        fixes.append("sudo systemctl start swirlgate-backup.service and read journalctl -u swirlgate-backup")
+    elif age > backup.STALE_AFTER_S:
+        problems.append(f"the newest backup is {age // 86400} days old")
+        fixes.append("systemctl status swirlgate-backup.timer; sudo systemctl start swirlgate-backup.service")
+    r = _run(run, ["systemctl", "is-failed", "swirlgate-backup.service"])
+    if r is not None and r.stdout.strip() == "failed":
+        problems.append("the last backup run failed")
+        fixes.append("journalctl -u swirlgate-backup says why")
+    if problems:
+        return Check("backup", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+    hours = age // 3600
+    return Check("backup", "ok", f"{kept} archive(s) in {cfg.backup.dir}, the newest {hours} hour(s) old")
+
+
+def check_canary(root: Path, run: Run) -> Check:
+    """The decoys of [canary] are only worth anything while nothing real uses them. warn: the decoy address has
+    become a live device's (a DHCP lease, or a neighbour entry the box learned by talking to it), or a decoy port is
+    now answered by a listening service. Quiet when there is no [canary]."""
+    from swirlgate import canary, neighbours, status
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("canary", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("canary", "skip", "the config does not parse (apply refuses it)")
+    if cfg.canary is None:
+        return Check("canary", "skip", "no [canary] configured")
+    problems, fixes = [], []
+    a = canary.decoy_address(cfg)
+    if a is not None:
+        live = [f"a DHCP lease of {l.hostname or l.mac}" for l in status.leases(root, cfg) if l.ip == str(a)]
+        r = _run(run, ["ip", "-j", "neigh", "show"])
+        if r is not None and r.returncode == 0:
+            live += [f"a neighbour entry ({n['mac']}, {n['state']})" for n in neighbours.parse(r.stdout)
+                     if n["address"] == str(a) and n["state"] != "noarp"]
+        if live:
+            problems.append(f"the decoy address {a} is in use: {', '.join(live)}")
+            fixes.append("pick another unused address for [canary] address, or take the device off it")
+    nets = canary.port_networks(cfg)
+    if nets:
+        mine = {str(n.interface.ip) for n in nets if n.interface is not None}
+        r = _run(run, ["ss", "-H", "-lntu"])
+        if r is not None and r.returncode == 0:
+            taken = set()
+            for proto, addr, port, _ in parse_ss(r.stdout):
+                spec = cfg.canary.tcp_ports if proto == "tcp" else cfg.canary.udp_ports if proto == "udp" else None
+                if addr.strip("[]") not in ("*", "0.0.0.0", "::") and addr not in mine:
+                    continue
+                if any(lo <= port <= hi for lo, hi in canary._spec_ranges(spec)):
+                    taken.add(f"{proto}/{port}")
+            if taken:
+                problems.append(f"a service listens on decoy port(s) {', '.join(sorted(taken))}")
+                fixes.append("take those ports out of [canary] tcp_ports / udp_ports, or stop the service")
+    if problems:
+        return Check("canary", "warn", "; ".join(problems), "; ".join(fixes), key="canary:" + ",".join(problems))
+    parts = ([f"decoy address {a}"] if a is not None else []) + (["decoy ports"] if nets else [])
+    return Check("canary", "ok", " and ".join(parts) + " unused")
+
+
 def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None = None) -> list[Check]:
     run = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=30))
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
     return [check_sysctl(root), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_packages(root, run, is_root), check_units(run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
-            check_listen(run, is_root, root), check_netflow(root, run), check_suricata_ips(root, run),
+            check_listen(run, is_root, root), check_netflow(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),
             check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
-            check_console_cert(root, run), check_console_name(root, run),
+            check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),
             check_crowdsec_console_management(root),
+            check_canary(root, run),
+            check_backup(root, run),
             check_openvpn(root, run),
             check_ipsec(root, run),
+            check_upnp(root), check_upnp_engine(root, run), check_multiwan(root, run),
             check_zeek(root, run, is_root),
             check_crowdsec(root, run, is_root),
             check_ssh_keys(root, run, is_root),

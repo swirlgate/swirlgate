@@ -30,6 +30,7 @@ import json
 import re
 from pathlib import Path
 
+from swirlgate import config as _config
 from swirlgate.config import (MAC_RE, Config, ConfigError, Network, Port, Vlan, Wireguard, WireguardPeer,
                               ipsec_device)
 from swirlgate.modules import ipsec, wireguard_keys
@@ -238,15 +239,26 @@ def _online(net: Network) -> str:
     return "no"
 
 
+def _uplink_table(cfg: Config, net: Network) -> int | None:
+    """The routing table this network's default route goes to when several uplinks are used together ([multiwan]):
+    the lease's routes of a DHCP uplink, the gateway of a static one. None for every other network, and for every
+    box without the section, whose units stay exactly as they were. A PPPoE uplink's table is the runtime service's
+    (swirlgate/multiwan.py): the session is pppd's, the device and its address come and go."""
+    if not _config.multiwan_on(cfg) or net.name not in {u.name for u in _config.uplinks(cfg)}:
+        return None
+    return _config.uplink_table(cfg, net.name)
+
+
 def _network_unit(cfg: Config, net: Network, routes: list[tuple[str, str]], vlans: list[Vlan] = ()) -> str:
     """The L3 unit: address / DHCP on the network's device, then the routes that leave by it.
     `vlans`: the VLANs riding on this device (a single-port network whose port is also a trunk).
     Section order: Match, Link, Network, DHCPv6, IPv6AcceptRA, DHCPPrefixDelegation, IPv6SendRA,
     IPv6Prefix, Route."""
     extra: list[tuple[str, list[str]]] = []
+    table = _uplink_table(cfg, net)
     if net.proto == "static":
         keys = [f"Address={net.address}"]
-        if net.gateway:
+        if net.gateway and table is None:
             keys.append(f"Gateway={net.gateway}")
         keys += ["ConfigureWithoutCarrier=yes", "IPv4Forwarding=yes"]
     elif net.proto == "dhcp":
@@ -255,6 +267,10 @@ def _network_unit(cfg: Config, net: Network, routes: list[tuple[str, str]], vlan
             # the last-resort network (swirlgate/lifeline.py) is for reaching the console, which needs no router:
             # a default route from the server would give the box a way out that its minimal ruleset does not restrict
             extra.append(("DHCPv4", ["UseRoutes=false", "UseGateway=false"]))
+        elif table is not None:
+            # the lease's routes (default included) go to this uplink's own table, and stay right at every
+            # renewal; the main table's default is the runtime service's (swirlgate/multiwan.py)
+            extra.append(("DHCPv4", [f"RouteTable={table}"]))
     else:                                        # none: carrier and LLA only, no addresses
         keys = ["ConfigureWithoutCarrier=yes"]
 
@@ -311,6 +327,10 @@ def _network_unit(cfg: Config, net: Network, routes: list[tuple[str, str]], vlan
                 ("Link", [*_clone_keys(cfg, net.link), f"RequiredForOnline={_online(net)}"]),
                 ("Network", keys)]
     sections += extra
+    if table is not None and net.gateway:
+        # on-link: the table holds no connected route of its own, and the kernel need not look one up
+        sections.append(("Route", ["Destination=0.0.0.0/0", f"Gateway={net.gateway}", f"Table={table}",
+                                "GatewayOnLink=yes"]))
     sections += [("Route", [f"Destination={target}", f"Gateway={via}"])
                  for target, via in routes]
     return _unit(sections)

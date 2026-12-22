@@ -48,9 +48,10 @@ def parse(line: str) -> tuple[str, bytes, str]:
         raise SshKeyError("empty")
     if len(line) > MAX_LINE:
         raise SshKeyError(f"longer than {MAX_LINE} characters")
-    if "\n" in line.strip() or "\r" in line:
+    line = line.strip()            # a browser sends the line end of a pasted key as CR LF: it is no second line
+    if "\n" in line or "\r" in line:
         raise SshKeyError("one key per line")
-    parts = line.strip().split(None, 2)
+    parts = line.split(None, 2)
     if parts[0] not in TYPES:
         if any(parts[0].startswith(o) for o in ("command=", "from=", "no-", "restrict", "permit",
                                                  "environment=", "principals=", "tunnel=", "expiry-time=")):

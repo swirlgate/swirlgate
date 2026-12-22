@@ -221,6 +221,8 @@ def test_uncached_dead_feed_is_skipped_except_on_upgrade(tmp_path):
 
 def test_presets_have_fixtures_that_parse():
     for key, (title, url) in blocklist.PRESETS.items():
+        if blocklist.is_builtin(url):
+            continue                                       # ships in the package: tested below
         assert title and url.startswith("https://")
         assert blocklist.parse((FIX / f"{key}.txt").read_text()), key
 
@@ -310,3 +312,99 @@ def test_failed_moved_feed_error_names_new_address(tmp_path):
     assert d["feeds"]["f0"]["error"] == (f"HTTP Error 404: Not Found; this address moved upstream — "
                                          f"use {label}: {new}")
     assert d["feeds"]["f1"]["error"] is None              # a working feed is left alone
+
+
+# ---- the list that ships with the package ----
+
+AI = Path(blocklist.__file__).resolve().parent / "data" / "ai-services.txt"
+SHARED = {"google.com", "googleapis.com", "microsoft.com", "bing.com", "x.com", "twitter.com", "apple.com",
+          "cloudflare.com", "amazonaws.com", "github.com", "meta.com", "facebook.com", "huggingface.co",
+          "azure.com", "live.com", "office.com", "gstatic.com", "akamai.net", "fastly.net"}
+
+
+def ai_lines():
+    return [ln.strip() for ln in AI.read_text().splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+def test_the_ai_preset_is_a_builtin_source_that_needs_no_network():
+    label, url = blocklist.PRESETS["ai-services"]
+    assert label and url == "builtin:ai-services" and blocklist.is_builtin(url)
+    names, stamp = blocklist.read_builtin(url)
+    assert {"openai.com", "claude.ai", "gemini.google.com"} <= names and stamp > 0
+
+
+def test_every_line_of_the_ai_list_is_a_name_the_parser_keeps_and_none_is_shared():
+    lines = ai_lines()
+    assert len(lines) == len(set(lines)) > 10
+    assert blocklist.parse(AI.read_text()) == set(lines)          # each line passes the parser's name check
+    for name in lines:
+        assert name == name.lower() and blocklist.NAME_RE.match(name), name
+        assert name not in SHARED, name
+    assert not any(c in name for name in lines for c in ("*", "/", " "))
+    head = AI.read_text().splitlines()[:20]
+    assert any("best effort" in ln.lower() for ln in head) and any("pull request" in ln for ln in head)
+
+
+def test_the_ai_list_is_in_the_package_the_build_copies():
+    build = (Path(__file__).resolve().parent.parent / "packaging" / "build-deb.sh").read_text()
+    rsync = next(ln for ln in build.splitlines() if ln.startswith("rsync") and " swirlgate " in ln)
+    assert "--exclude '*.txt'" not in rsync and "--exclude data" not in rsync
+    assert AI.parent.parent.name == "swirlgate"                    # under the tree the rsync copies
+
+
+def test_a_builtin_feed_renders_globally_without_fetching(tmp_path):
+    out = tmp_path / "blocklist.conf"
+    cfg = cfg_with([])
+    cfg.dns.feed = [config.Feed(name="ai-services", url="builtin:ai-services")]
+
+    def no_network(url):
+        raise AssertionError("the built-in list must not be fetched")
+    st = tmp_path / "state.json"
+    assert blocklist.update(cfg, out, get=no_network, log=lambda m: None, cache=tmp_path / "c", state=st) is True
+    text = out.read_text()
+    assert "local=/openai.com/" in text and "local=/gemini.google.com/" in text
+    assert "local=/google.com/" not in text
+    rec = json.loads(st.read_text())["feeds"]["ai-services"]
+    assert rec["entries"] == len(ai_lines()) and rec["error"] is None and rec["builtin"] is True
+    assert rec["fetched_at"] == int(AI.stat().st_mtime) and rec["from_cache"] is False
+    assert blocklist.update(cfg, out, get=no_network, log=lambda m: None, cache=tmp_path / "c",
+                            state=st, fetch=False) is False
+
+
+def test_a_builtin_feed_renders_into_a_policy_even_when_it_is_off(tmp_path):
+    cfg = cfg_with([])
+    cfg.dns.feed = [config.Feed(name="ai-services", url="builtin:ai-services", enabled=False),
+                    config.Feed(name="other", url="https://lists.example/a")]
+    net = cfg.networks[0].name
+    cfg.dns.policy = [config.DnsPolicy(name="kids", networks=[net], feeds=["ai-services"])]
+
+    def no_network(url):
+        raise AssertionError("nothing is fetched")
+    changed = blocklist.policies(cfg, out_dir=tmp_path / "pol", cache=tmp_path / "c", get=no_network,
+                                 log=lambda m: None)
+    assert changed == ["kids"]
+    text = (tmp_path / "pol" / "kids" / "blocklist.conf").read_text()
+    assert "local=/claude.ai/" in text and "lists.example" not in text
+
+
+def test_a_missing_builtin_file_is_one_error_line_and_the_other_feeds_still_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(blocklist, "DATA_DIR", tmp_path / "nope")
+    cfg = cfg_with(["https://lists.example/a"])
+    cfg.dns.feed.append(config.Feed(name="ai-services", url="builtin:ai-services"))
+    st = tmp_path / "state.json"
+    blocklist.update(cfg, tmp_path / "o.conf", get=lambda u: LIST, log=lambda m: None, cache=tmp_path / "c", state=st)
+    d = json.loads(st.read_text())["feeds"]
+    assert d["ai-services"]["error"] and d["ai-services"]["entries"] == 0 and d["f0"]["entries"] == 6
+
+
+def test_config_accepts_a_known_builtin_and_refuses_an_unknown_one():
+    cfg = cfg_with([])
+    cfg.dns.feed = [config.Feed(name="ai-services", url="builtin:ai-services")]
+    assert not [e for e in config.validate(cfg) if "dns.feed" in str(e)]
+    again, errors = config.loads(config.dumps(cfg))                # a saved and restored config keeps it
+    assert errors == [] and [(f.name, f.url) for f in again.dns.feed] == [("ai-services", "builtin:ai-services")]
+    cfg.dns.feed = [config.Feed(name="x", url="builtin:nothing-of-the-kind")]
+    errs = [str(e) for e in config.validate(cfg)]
+    assert any(e.startswith("dns.feed[0].url:") and "builtin:ai-services" in e for e in errs)
+    cfg.dns.feed = [config.Feed(name="x", url="builtin:")]
+    assert any(e.startswith("dns.feed[0].url:") for e in map(str, config.validate(cfg)))

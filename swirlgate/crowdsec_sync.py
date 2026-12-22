@@ -324,6 +324,20 @@ def sync(run: Run = _run, engine_changed: bool = False, bouncer_changed: bool = 
 
 
 def main(argv: list[str] | None = None) -> int:
+    """A tool that is not there (the add-on's package was removed, or never installed) is one plain line and a
+    failure status, never a traceback in apply's output."""
+    try:
+        return _main(argv)
+    except FileNotFoundError as e:
+        if e.filename in ("cscli", "crowdsec", "crowdsec-firewall-bouncer"):
+            print("the CrowdSec add-on is not installed: install it with `sudo swirlgate priv addon-install "
+                  "crowdsec`, then apply again", file=sys.stderr)
+        else:
+            print(f"{e.filename or 'a program'} is not installed", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if "--hub" in args:
         problems = hub(reload="--no-reload" not in args)

@@ -1,12 +1,19 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-brain-wake.path swirlgate-issue.path >/dev/null 2>&1 || true
+    systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-brain-wake.path swirlgate-issue.path swirlgate-ddns.path >/dev/null 2>&1 || true
 fi
 # A downgrade runs the installed version's prerm with `upgrade <the older version>`. A timer that only the
 # newer version ships has no unit file in the older one, so its enablement link would be left naming a unit
 # that does not exist (a failed "not-found" unit). `0.0.61~~` sorts before every 0.0.61 pre-release.
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.61~~; then
     systemctl disable --now swirlgate-actions-look.timer >/dev/null 2>&1 || true
+fi
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.62~~; then
+    systemctl disable --now swirlgate-ddns.timer swirlgate-ddns.path >/dev/null 2>&1 || true
+fi
+# The same for the canary's timer, which a version without its unit file leaves enabled.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.62~~; then
+    systemctl disable --now swirlgate-canary.timer >/dev/null 2>&1 || true
 fi
 exit 0

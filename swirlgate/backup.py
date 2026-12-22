@@ -173,6 +173,18 @@ def prune(directory: Path, host: str, keep: int) -> list[Path]:
     return gone
 
 
+# The nightly timer runs once a day, so an archive older than this means more than one night was missed. The brain's
+# checkup (swirlagent/checkup.py, a separate package) keeps the same number; tests/test_doctor.py holds them equal.
+STALE_AFTER_S = 3 * 86400
+
+
+def newest_archive(directory: Path) -> tuple[int, float | None]:
+    """How many archives `directory` holds and the modification time of the newest (None when there is none).
+    Raises OSError when the directory cannot be read. The console's backup tool and `swirlgate doctor` both use it."""
+    files = [p for p in directory.glob(f"{PREFIX}*{SUFFIX}") if p.is_file()]
+    return len(files), max((p.stat().st_mtime for p in files), default=None)
+
+
 def scheduled(root: Path = Path("/"), now: float | None = None) -> dict:
     """The nightly run: [backup] as rendered into /run/swirlgate/backup.json."""
     try:

@@ -72,6 +72,10 @@ Shape (OpenWrt fw4, simplified):
                              about what is allowed. `delete table` resets them on every apply: the
                              figures are "since the last apply". Per device only the upload side is
                              countable in forward (the source MAC of a download is the router's).
+  upnp                       with [upnp] (modules/upnp.py): three empty chains for the engine's per-mapping rules,
+                             jumped to from dstnat, srcnat and forward for traffic of the uplink only (forward:
+                             only for translated connections); the engine's ports open to the listed networks
+                             and refused to every other interface
   dstnat                     DNS forcing (force_dns) and the port forwardings ([[redirect]])
   srcnat                     masquerade out of zones with masquerade = true (only if any)
   mangle_forward             TCP MSS clamped to the route MTU on a PPPoE device (only with PPPoE): its
@@ -88,6 +92,7 @@ from pathlib import Path
 from swirlgate import brain_model
 from swirlgate import config as _config
 from swirlgate.config import Config, ConfigError, Rule, Zone
+from swirlgate.modules import upnp as _upnp
 
 PATH = Path("/run/swirlgate/nftables.nft")
 # Which feeds the rendered sets hold, for `swirlgate.blockfeed load`. Read from here, not from
@@ -368,6 +373,9 @@ class Firewall:
         console_cap = [f"tcp dport {_config.CONSOLE_PORT} ct state new add @console_conn_v{v} "
                        f"{{ {fam} saddr ct count over {cap} }} reject with tcp reset "
                        'comment "console: connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+        from swirlgate import canary
+        if canary.needs_inet(cfg):
+            L += canary.set_lines()
         eg = brain_model.egress(cfg)
         if eg is not None and eg.by_name:
             L += [f"\tset {brain_model.SET_V4} {{", "\t\ttype ipv4_addr", "\t\tflags timeout", "\t}", ""]
@@ -496,19 +504,37 @@ class Firewall:
             ups = openvpn.uplinks(cfg)
             where = f"iifname {_ifset(ups)} " if ups else ""
             ovpn_in = [f'{where}{ovpn.proto} dport {ovpn.port} accept comment "openvpn"']
+        # [upnp] (modules/upnp.py): the engine listens on every address (its HTTP and discovery sockets are not
+        # bound to one), so any interface but the listed networks' is refused its ports here, ahead of every
+        # zone. A mapping's accept rule is the engine's own, in a chain of this table; only connections that came
+        # in on the uplink and were translated are sent to it.
+        upnp_nets = _upnp.listed(cfg)
+        upnp_devs = {z.name: [n.device for n in upnp_nets if n.zone == z.name] for z in cfg.zones}
+        upnp_up = _upnp.uplink_devices(cfg) if cfg.upnp is not None else []
+        upnp_in, upnp_fwd = [], []
+        if upnp_nets and upnp_up:
+            only = f"iifname != {_ifset([n.device for n in upnp_nets])}"
+            upnp_in = [f'{only} tcp dport {_upnp.HTTP_PORT} drop comment "upnp"',
+                       f'{only} udp dport {{ {_upnp.SSDP_PORT}, {_upnp.NATPMP_PORT} }} drop comment "upnp"']
+            upnp_fwd = [f'iifname {_ifset(upnp_up)} ct status dnat meta nfproto ipv4 jump {_upnp.FORWARD_CHAIN} '
+                        'comment "upnp"']
         chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo,
                         "ct state established,related accept", "ct state invalid drop",
-                        *console_cap, *brain_in, *v6_in, *ipsec_in, *policy_in, *ovpn_in, *dispatch("input", "iifname")],
+                        *console_cap, *brain_in, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in,
+                        *dispatch("input", "iifname")],
               "type filter hook input priority filter; policy drop;")
         chain("forward", [*quarantine_fwd, *block_fwd, *geo, *geo_out, *brain_fwd, *count_rules,
-                          "ct state established,related accept",
-                          "ct state invalid drop", *v6_fwd, *dispatch("forward", "iifname")],
+                          *canary.forward_rules(cfg), "ct state established,related accept",
+                          "ct state invalid drop", *v6_fwd, *upnp_fwd, *dispatch("forward", "iifname")],
               "type filter hook forward priority filter; policy drop;")
         chain("output", [*brain_out, 'oif "lo" accept', *geo_out, "ct state established,related accept",
                          *dispatch("output", "oifname")],
               "type filter hook output priority filter; policy accept;")
         chain("reject_any", ["meta l4proto tcp reject with tcp reset",
                              "reject with icmpx type port-unreachable"])
+        if upnp_nets and upnp_up:
+            for name in _upnp.CHAINS:       # the engine fills these, one rule per mapping
+                chain(name, [])
 
         # Suricata inline (ips mode): a separate base chain at priority filter + 10, so only packets the
         # forward chain accepted reach the queue. One rule per direction over the listed networks'
@@ -532,13 +558,18 @@ class Firewall:
                  + [_config.ipsec_device(t.name) for t in cfg.ipsec])
         if ovpn is not None:
             spoof.append(openvpn.DEVICE)
+        # With several uplinks ([multiwan]) the way back to an address depends on the connection's mark, which the
+        # table `ip swirlgate_multiwan` (swirlgate/multiwan.py) has already restored at an earlier priority: a reply on
+        # the second uplink is looked up with its mark, through that uplink's table. Without the mark the lookup
+        # would use the main table's one default and drop every reply that came in on the other uplink.
+        fib = "fib saddr . mark . iif oif" if _config.multiwan_on(cfg) else "fib saddr . iif oif"
         if spoof:
             chain("antispoof", [
                 'ip saddr 0.0.0.0 udp sport 68 udp dport 67 accept comment "dhcp discover"',
                 'udp sport 67 udp dport 68 accept comment "dhcp server reply"',
                 'udp sport 547 udp dport 546 accept comment "dhcpv6 server reply"',
                 'ip6 saddr :: icmpv6 type { nd-neighbor-solicit, mld2-listener-report } accept comment "ipv6 dad"',
-                f"iifname {_ifset(spoof)} fib saddr . iif oif missing drop comment \"antispoof\"",
+                f"iifname {_ifset(spoof)} {fib} missing drop comment \"antispoof\"",
             ], "type filter hook prerouting priority mangle; policy accept;")
 
         redirect_zones = {r.src for r in cfg.redirects}
@@ -563,9 +594,16 @@ class Firewall:
                     if mdns_devs[z.name] else [])
             lapi = ([f'iifname {_ifset(lapi_devs[z.name])} tcp dport 8080 accept comment "crowdsec lapi"']
                     if lapi_devs.get(z.name) else [])
+            upnp = []
+            if upnp_devs[z.name] and upnp_up:
+                udp = [_upnp.SSDP_PORT] + ([_upnp.NATPMP_PORT] if "natpmp" in _upnp.protocols(cfg) else [])
+                where = f"iifname {_ifset(upnp_devs[z.name])}"
+                upnp = [f'{where} tcp dport {_upnp.HTTP_PORT} accept comment "upnp"',
+                        f'{where} udp dport {udp[0] if len(udp) == 1 else "{ " + ", ".join(map(str, udp)) + " }"} '
+                        'accept comment "upnp"']
             scan = (['limit rate 20/second burst 50 packets log prefix "swirlgate-drop " level info comment "crowdsec portscan"']
                     if z.name in scan_zones and z.input != "accept" else [])
-            chain(f"input_{z.name}", [*forced, *ntp, *self._rules(cfg, z, devs, dest=False), *mdns, *lapi,
+            chain(f"input_{z.name}", [*canary.input_rules(cfg, z.name), *forced, *ntp, *self._rules(cfg, z, devs, dest=False), *mdns, *lapi, *upnp,
                                       *scan, _verdict(z.input)])
             fwd = ['tcp dport 853 jump reject_any comment "force_dns: no DNS-over-TLS"'] if z.force_dns else []
             if z.block_doh:
@@ -587,7 +625,9 @@ class Firewall:
         # force_dns on the zone, queries to any other server too. These come before the zone's own
         # force_dns line, which would otherwise send them to the main instance.
         from swirlgate.modules.dhcp import policy_port
-        dnat = []
+        # A mapping's DNAT rule (modules/upnp.py) comes first: its chain only ever holds rules of the engine.
+        dnat = ([f'iifname {_ifset(upnp_up)} meta nfproto ipv4 jump {_upnp.DNAT_CHAIN} comment "upnp"']
+                if upnp_nets and upnp_up else [])
         for i, pol in enumerate(cfg.dns.policy):
             pdevs = [cfg.network(n).device for n in pol.networks if cfg.network(n)]
             forced = [cfg.network(n).device for n in pol.networks
@@ -606,9 +646,12 @@ class Firewall:
         if dnat:
             chain("dstnat", dnat, "type nat hook prerouting priority dstnat; policy accept;")
         masq = [d for z in cfg.zones if z.masquerade for d in devs[z.name]]
-        if masq or brain_nat:
+        upnp_snat = ([f'meta nfproto ipv4 oifname {_ifset(upnp_up)} jump {_upnp.SNAT_CHAIN} comment "upnp"']
+                     if upnp_nets and upnp_up else [])
+        if masq or brain_nat or upnp_snat:
             # meta nfproto ipv4: masquerade on IPv6 would be NAT66, which swirlgate does not do.
-            chain("srcnat", [*brain_nat, *([f"meta nfproto ipv4 oifname {_ifset(masq)} masquerade"] if masq else [])],
+            chain("srcnat", [*brain_nat, *upnp_snat,
+                             *([f"meta nfproto ipv4 oifname {_ifset(masq)} masquerade"] if masq else [])],
                   "type nat hook postrouting priority srcnat; policy accept;")
         ppp = [n.device for n in cfg.networks if n.proto == "pppoe"]
         if ppp:
@@ -623,6 +666,9 @@ class Firewall:
         if egress_networks(cfg):
             L += ["", *_netdev_table(cfg, mac_feed)]
         out = {PATH: "\n".join(L) + "\n", EGRESS: _egress_file(cfg, mac_feed)}
+        arp = canary.render_file(cfg)
+        if arp is not None:
+            out[canary.FILE] = arp
         if feeds or cfg.geoip is not None:
             from swirlgate import brain_host
             from swirlgate.blockfeed import own_networks
@@ -656,7 +702,13 @@ class Firewall:
         # then the timed actions that are still running (from their ledger, swirlgate/actions.py),
         # then the egress chains of the single-port networks, which the replacement removed.
         # All in one transaction (swirlgate/egress.py reload): never a moment without them.
-        return [["python3", "-m", "swirlgate.egress", "reload"]] if PATH in changed or EGRESS in changed else []
+        cmds = [["python3", "-m", "swirlgate.egress", "reload"]] if PATH in changed or EGRESS in changed else []
+        # The ARP table is a file of its own (swirlgate/canary.py): an inet ruleset cannot see ARP. `changed` also holds
+        # a file that is gone: `load` then removes the table
+        from swirlgate import canary
+        if canary.FILE in changed:
+            cmds.append(["python3", "-m", "swirlgate.canary", "load"])
+        return cmds
 
 
 MODULE = Firewall()

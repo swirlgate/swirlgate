@@ -27,6 +27,13 @@ RULE_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}\Z")   # lands in nft comments:
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 PORTRANGE_RE = re.compile(r"^\d{1,5}(-\d{1,5})?\Z")
+ZERO_LED_PORT_RE = re.compile(r"(?<![0-9])0[0-9]")
+ZERO_LED_PORT = 'write a port without a leading zero ("443", not "0443"): nft reads a number that starts with 0 as octal'
+
+
+def zero_led_port(spec) -> bool:
+    """A port spec with a number written with a leading zero ("0443", "80,0090"): nft would read it as octal."""
+    return isinstance(spec, str) and ZERO_LED_PORT_RE.search(spec) is not None
 
 
 def unicast_mac(mac) -> bool:
@@ -59,6 +66,8 @@ NOTIFY_EVENTS = ("system", "actions", "brain")
 NOTIFY_SEVERITIES = ("info", "warn", "urgent")    # lowest first
 NOTIFY_MAX = 8
 FEED_NAME_RE = re.compile(r"^[a-z0-9-]{1,32}\Z")   # also keys the cache file name: keep it path-safe
+BUILTIN_FEEDS = ("ai-services",)     # lists that ship with the package: a feed's url is `builtin:<name>`
+BUILTIN_PREFIX = "builtin:"
 # An IANA zone name as under /usr/share/zoneinfo: Area/Location, sometimes three levels. The shape is
 # only a guard; whether it is a zone is decided by the file on this box (ZONE_DIR below).
 # `+` is allowed because tzdata has Etc/GMT+3 (which is UTC-3: POSIX signs are inverted) and GMT+0.
@@ -80,6 +89,12 @@ DOH_PATH_MAX = 250
 # iCloud Private Relay) step aside. A local record for one of them would undo that.
 DOH_CANARIES = ("use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com")
 DOMAIN_RE = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\Z")
+# A name a block list may hold (feeds, a policy's own names): at least two labels and a TLD that starts with a
+# letter, which keeps a bare label or an address out. NEVER_BLOCK are the names no list may take.
+_BLOCK_LABEL = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
+BLOCK_NAME_RE = re.compile(rf"^(?:{_BLOCK_LABEL}\.)+[a-z][a-z0-9-]{{0,62}}\Z")
+NEVER_BLOCK = frozenset({"localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost",
+                         "ip6-loopback"})
 ENDPOINT_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}:\d{1,5}\Z")
 LEASE_RE = re.compile(r"^(?:\d+[mhd]|infinite)\Z")
 # The export feeds' collector: an IPv4 address or a DNS name, and a port. An address keeps working
@@ -164,6 +179,18 @@ class Network:
     # Drop packets whose source address would not be routed back out of this network (strict reverse
     # path, both families). false only for asymmetric routing the admin knows about.
     antispoof: bool = True
+    # Several uplinks ([multiwan]). On an uplink: `weight` is its share of the new connections in balance mode (0 =
+    # standby: used only when no uplink with a weight is up) and `priority` its place in failover (lower first; also
+    # the order of standby uplinks and of the box's own traffic). On an inside network: `uplink` pins its new
+    # connections to that uplink, `fallback` says what happens while the uplink is down ("any": the other uplinks
+    # take them, "block": they are refused).
+    weight: int | None = None
+    priority: int | None = None
+    uplink: str | None = None
+    fallback: str | None = None
+    # A restricted uplink (a metered mobile line behind a fibre one) takes no part in the weights or the failover order:
+    # a connection leaves by it only when a rule (or a pin) names it. Nothing else does, the box's own traffic included.
+    restricted: bool | None = None
 
     @property
     def link(self) -> str:
@@ -329,7 +356,8 @@ class Host:
 
 @dataclass
 class Feed:
-    """One blocklist source: a named https URL, can be switched off without deleting it."""
+    """One blocklist source: a named https URL, or `builtin:<name>` for a list that ships with the
+    package (BUILTIN_FEEDS). Can be switched off without deleting it."""
     name: str
     url: str
     enabled: bool = True
@@ -351,6 +379,7 @@ class DnsPolicy:
     name: str
     networks: list[str]
     feeds: list[str] = field(default_factory=list)
+    block: list[str] = field(default_factory=list)   # names of its own, blocked with everything below them
 
 
 @dataclass
@@ -385,14 +414,25 @@ class Ntp:
 
 
 @dataclass
+class SqmLine:
+    """The same shaper for one more uplink ([[sqm.also]], only with [multiwan]): each line has its own rates."""
+    network: str
+    download: int                       # Mbit/s
+    upload: int                         # Mbit/s
+    overhead: int | None = None
+
+
+@dataclass
 class Sqm:
     """Smart queue management (cake) on the uplink: egress shaped on the network's port, ingress
-    through ifb-<network>. Rates a little under the line's real speed."""
+    through ifb-<network>. Rates a little under the line's real speed. With several uplinks ([multiwan]) `also`
+    adds the others, each with its own rates."""
     network: str
     download: int                       # Mbit/s
     upload: int                         # Mbit/s
     overhead: int | None = None         # bytes per packet the line adds; None = cake's own
                                         # `conservative` (packaging/lib/sqm), not someone's line
+    also: list[SqmLine] = field(default_factory=list)
 
 
 @dataclass
@@ -413,6 +453,31 @@ class Mdns:
     finds a sender on another. At least two networks; never a network in the zone the IPv4 default route
     leaves by (that would reflect onto the uplink)."""
     networks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Canary:
+    """A decoy address and decoy ports that no device has a reason to touch (swirlgate/canary.py). Nothing
+    listens on them: nftables log rules only, and the box's own policy still answers. `address`: an unused
+    address inside one of the networks. `tcp_ports` / `udp_ports` ("23", "23,3389", "5000-5010"): ports on the
+    box's own address in each of `networks`, which no service of the box uses."""
+    address: str | None = None
+    tcp_ports: str | None = None
+    udp_ports: str | None = None
+    networks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Upnp:
+    """Port mapping for the devices of the listed networks: UPnP IGD, and NAT-PMP with PCP (miniupnpd). A device
+    asks the box to forward an external port to itself and no other address; the box refuses ports outside
+    `ports` and ports it serves itself. Off unless the section exists. IPv4 only. `protocols` names what answers:
+    `upnp`, and `natpmp`, which is NAT-PMP and PCP together (the engine has one switch for both)."""
+    networks: list[str] = field(default_factory=list)
+    ports: str = "1024-65535"                     # the external ports a device may ask for: one port or "low-high"
+    max_lifetime: int = 86400                     # seconds a PCP mapping may last (120 to 86400)
+    protocols: list[str] = field(default_factory=lambda: ["upnp"])
+    network: str | None = None                    # the uplink mappings are made on; required with several uplinks
 
 
 @dataclass
@@ -746,6 +811,83 @@ class Console:
     allowed_hosts: list[str] = field(default_factory=list)   # more names the console answers to (a proxy's)
 
 
+@dataclass(frozen=True)
+class DdnsProvider:
+    """One provider the dynamic DNS updater can talk to (swirlgate/ddns.py has the client for each key)."""
+    title: str
+
+
+DDNS_PROVIDERS = {
+    "cloudflare": DdnsProvider("Cloudflare"),
+}
+
+
+@dataclass
+class Ddns:
+    """Keeps one public name pointed at the uplink's own IPv4 address, through `provider`'s API; the API token
+    is not here but in /etc/swirlgate/ddns.secret. `zone`: the provider's zone when it is not simply the
+    name's registrable suffix (found by asking the provider otherwise). `network`: which uplink's address is
+    published; it may be left out when the box has exactly one uplink."""
+    name: str
+    provider: str = "cloudflare"
+    zone: str | None = None
+    network: str | None = None
+
+
+MULTIWAN_MODES = ("balance", "failover")
+MULTIWAN_FALLBACKS = ("any", "block")
+# Public anycast resolvers by address: reachable from every provider, and never a name that needs DNS to resolve.
+MULTIWAN_PROBE_TARGETS = ("1.1.1.1", "9.9.9.9", "8.8.8.8")
+MULTIWAN_INTERVAL = (1, 60)           # seconds between probe rounds
+MULTIWAN_ROUNDS = (1, 20)             # failed / good rounds in a row before an uplink changes state
+MULTIWAN_MAX_UPLINKS = 8
+
+
+MULTIWAN_RULE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,23}\Z")       # also the name of an nft counter and set
+MULTIWAN_MAX_RULES = 64
+MULTIWAN_MAX_DOMAINS = 256
+
+
+@dataclass
+class MultiwanRule:
+    """Which uplink a new connection takes, by who starts it and where it goes ([[multiwan.rule]]). Rules are
+    tried in file order, after the networks' own pins; the first that matches decides, and a connection no rule
+    matches is shared by weight. A rule has at most one source (`network`, `host`, `src_mac` or `src_ip`) and any of a
+    destination (`dest`, an address or network, or `domains`) and a service (`proto`, `dest_port`); what it names is
+    ANDed. `fallback` is what happens while `uplink` is down: "any" lets the next rule or the weights decide, "block"
+    refuses the connection at once. Unset it is "block" for a rule with a destination (an address that accepts one exit
+    address is of no use from another) and "any" for the others (a game PC is better on the other line than off)."""
+    name: str
+    uplink: str | list[str]             # one uplink, or a list: the first that is up (the rest are its backups)
+    fallback: str | None = None
+    network: str | None = None          # an inside network
+    host: str | None = None             # a [[host]] by name: its MAC (and its address) at render time
+    src_mac: str | None = None
+    src_ip: str | None = None           # an address or a network
+    dest: str | None = None             # an address or a network
+    domains: list[str] = field(default_factory=list)      # names, and everything below them
+    proto: str | None = None
+    dest_port: str | None = None
+
+
+@dataclass
+class Multiwan:
+    """Several uplinks used together (swirlgate/multiwan.py). `mode = "balance"`: each new connection leaves by an
+    uplink chosen by weight, and stays on it; `"failover"`: new connections use the first uplink by priority that is
+    up. `sticky`: all connections of one client to one destination address use the same uplink (a site that ties a
+    session to one source address); off, connections spread one by one, which is what makes a multi-connection
+    transfer add the uplinks up. The probe asks `probe_targets` through each uplink every `probe_interval` seconds;
+    an uplink is down after `down_after` failed rounds in a row and up again after `up_after` good ones."""
+    mode: str = "balance"
+    sticky: bool = False
+    probe_targets: list[str] = field(default_factory=lambda: list(MULTIWAN_PROBE_TARGETS))
+    probe_interval: int = 3
+    down_after: int = 3
+    up_after: int = 5
+    restricted_probe_interval: int = 30       # seconds between probe rounds of a restricted uplink while another one carries
+    rule: list[MultiwanRule] = field(default_factory=list)
+
+
 @dataclass
 class Ipv6:
     """Box-wide IPv6 settings. ula_prefix: a ULA /48 (fd00::/8); every ipv6 = "delegated" network
@@ -772,11 +914,15 @@ class Config:
     sqm: Sqm | None = None
     netflow: Netflow | None = None
     mdns: Mdns | None = None
+    canary: Canary | None = None
+    upnp: Upnp | None = None
     journal_export: JournalExport | None = None
     geoip: Geoip | None = None
     actions: Actions | None = None
     backup: Backup | None = None
     console: Console | None = None
+    ddns: Ddns | None = None
+    multiwan: Multiwan | None = None
     brain: Brain | None = None
     quarantine: list[Quarantine] = field(default_factory=list)
     redirects: list[Redirect] = field(default_factory=list)
@@ -955,8 +1101,9 @@ _LISTS = {"port": "ports", "vlan": "vlans", "network": "networks", "route": "rou
           "ipsec": "ipsec",
           "dns_record": "dns_records", "ssh_key": "ssh_keys", "block_feed": "block_feeds",
           "notify": "notify"}
-_KNOWN = set(_TABLES) | {"system", "ipv6", "dhcp", "dns", "ntp", "sqm", "netflow", "mdns",
-                         "journal_export", "geoip", "actions", "backup", "brain", "console"}
+_KNOWN = set(_TABLES) | {"system", "ipv6", "dhcp", "dns", "ntp", "sqm", "netflow", "mdns", "upnp",
+                         "canary", "journal_export", "geoip", "actions", "backup", "brain", "console", "ddns",
+                         "multiwan"}
 
 
 _TYPE_WORDS = {"str": "text (a quoted string)", "int": "a whole number", "bool": "true or false", "list[str]": "a list of quoted strings",
@@ -1100,11 +1247,23 @@ def _parse(data: dict) -> tuple[Config, list[ConfigError]]:
     if "ntp" in data:
         cfg.ntp = _build(Ntp, data["ntp"], "ntp", errors) or Ntp()
     if "sqm" in data:
-        cfg.sqm = _build(Sqm, data["sqm"], "sqm", errors)
+        raw_sqm = data["sqm"]
+        also = raw_sqm.pop("also", []) if isinstance(raw_sqm, dict) else []
+        cfg.sqm = _build(Sqm, raw_sqm, "sqm", errors)
+        if cfg.sqm is not None:
+            if not isinstance(also, list):
+                errors.append(ConfigError("sqm.also", "must be an array of tables ([[sqm.also]])"))
+                also = []
+            cfg.sqm.also = [x for x in (_build(SqmLine, raw, f"sqm.also[{i}]", errors)
+                                        for i, raw in enumerate(also)) if x is not None]
     if "netflow" in data:
         cfg.netflow = _build(Netflow, data["netflow"], "netflow", errors)
     if "mdns" in data:
         cfg.mdns = _build(Mdns, data["mdns"], "mdns", errors)
+    if "canary" in data:
+        cfg.canary = _build(Canary, data["canary"], "canary", errors)
+    if "upnp" in data:
+        cfg.upnp = _build(Upnp, data["upnp"], "upnp", errors)
     if "journal_export" in data:
         cfg.journal_export = _build(JournalExport, data["journal_export"], "journal_export", errors)
     if "geoip" in data:
@@ -1115,6 +1274,18 @@ def _parse(data: dict) -> tuple[Config, list[ConfigError]]:
         cfg.backup = _build(Backup, data["backup"], "backup", errors)
     if "console" in data:
         cfg.console = _build(Console, data["console"], "console", errors)
+    if "ddns" in data:
+        cfg.ddns = _build(Ddns, data["ddns"], "ddns", errors)
+    if "multiwan" in data:
+        raw_mw = dict(data["multiwan"]) if isinstance(data["multiwan"], dict) else data["multiwan"]
+        rules = raw_mw.pop("rule", []) if isinstance(raw_mw, dict) else []
+        cfg.multiwan = _build(Multiwan, raw_mw, "multiwan", errors)
+        if cfg.multiwan is not None:
+            if not isinstance(rules, list):
+                errors.append(ConfigError("multiwan.rule", "must be an array of tables ([[multiwan.rule]])"))
+                rules = []
+            cfg.multiwan.rule = [r for r in (_build(MultiwanRule, raw, f"multiwan.rule[{i}]", errors)
+                                             for i, raw in enumerate(rules)) if r is not None]
     if "brain" in data:
         cfg.brain = _build(Brain, data["brain"], "brain", errors)
         if cfg.brain is not None and cfg.brain.grants is not None:
@@ -1202,6 +1373,15 @@ def _ip(value, version_ok=(4,)) -> ipaddress.IPv4Address | None:
     return a if a.version in version_ok else None
 
 
+def multiwan_dests(value) -> list[str] | None:
+    """`dest` of a [[multiwan.rule]] as its addresses and networks: one, or several separated by commas (a space after a
+    comma is allowed). None when any part is not a plain IPv4 address or network."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    parts = [x.strip(" ") for x in value.split(",")]
+    return parts if all(_net(x) is not None for x in parts) else None
+
+
 def _net(value, version_ok=(4,)) -> ipaddress.IPv4Network | None:
     try:
         if not netparse.is_plain(value):
@@ -1249,6 +1429,169 @@ def zone_ok(name, root: Path = Path("/")) -> bool:
         return (Path(root) / ZONE_DIR / name).is_file()
     except OSError:                       # a name too long for the file system is not a zone
         return False
+
+
+UPNP_PROTOCOLS = ("upnp", "natpmp")
+UPNP_LIFETIME = (120, 86400)         # what the engine accepts for max_lifetime, in seconds
+UPNP_FIRST_PORT = 1024
+
+
+def upnp_ports(spec) -> list[tuple[int, int]] | None:
+    """`ports` of [upnp] as (low, high) spans, sorted and merged: single ports and ranges separated by commas
+    ("27015", "27000-27999", "1050,1051,2000-65000"; a space after a comma is allowed), nothing below 1024, plain
+    digits only. None for anything else."""
+    if not isinstance(spec, str) or not spec.strip():
+        return None
+    spans = []
+    for part in spec.split(","):
+        m = re.fullmatch(r"([1-9][0-9]{0,4})(?:-([1-9][0-9]{0,4}))?", part.strip(" "))
+        if m is None:
+            return None
+        lo = int(m[1])
+        hi = int(m[2]) if m[2] is not None else lo
+        if lo < UPNP_FIRST_PORT or hi > 65535 or lo > hi:
+            return None
+        spans.append((lo, hi))
+    out: list[tuple[int, int]] = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], hi))
+        else:
+            out.append((lo, hi))
+    return out
+
+
+def uplink_networks(cfg: Config) -> list[Network]:
+    """The networks the IPv4 default route leaves by: the one with a gateway, a PPPoE one (which has one by
+    definition), and, when nothing claims the default route, a dhcp network (networkd takes the server's routes)."""
+    claimed = [n for n in cfg.networks if n.gateway or n.proto == "pppoe"]
+    return claimed or [n for n in cfg.networks if n.proto == "dhcp"]
+
+
+def uplinks(cfg: Config) -> list[Network]:
+    """Every network the box reaches the internet through, in file order: a PPPoE session, a DHCP client, a static
+    network with a gateway. `uplink_networks` above is the older, narrower reading (the networks holding "the" default
+    route); with `[multiwan]` this is the list that counts."""
+    return [n for n in cfg.networks
+            if n.proto in ("pppoe", "dhcp") and not getattr(n, "management_only", False) or n.gateway]
+
+
+def wan_uplinks(cfg: Config) -> list[Network]:
+    """The uplinks a setting that names "the uplink" chooses among: every uplink with `[multiwan]`, else the older
+    reading of `uplink_networks` (which keeps what a box without the section has always been told)."""
+    return uplinks(cfg) if cfg.multiwan is not None else uplink_networks(cfg)
+
+
+def multiwan_on(cfg: Config) -> bool:
+    """Several uplinks are used together: a [multiwan] section and at least two uplinks (validation refuses the
+    section with fewer, so a rendered config that has it has them)."""
+    return cfg.multiwan is not None and len(uplinks(cfg)) >= 2
+
+
+def uplink_table(cfg: Config, name: str) -> int:
+    """The routing table of an uplink: 100 + its place among the uplinks, counted from 1."""
+    return 100 + 1 + [n.name for n in uplinks(cfg)].index(name)
+
+
+def uplink_mark(cfg: Config, name: str) -> int:
+    """The connection mark of an uplink: its place among the uplinks, counted from 1, in bits 16-23."""
+    return (1 + [n.name for n in uplinks(cfg)].index(name)) << 16
+
+
+MULTIWAN_MASK = 0x00FF0000
+MULTIWAN_BLOCK_MARK = 0xFF << 16
+
+
+def uplink_weight(n: Network) -> int:
+    return 1 if n.weight is None else n.weight
+
+
+def uplink_order(cfg: Config) -> list[Network]:
+    """The uplinks by priority (an unset priority is its place in the file after those that have one)."""
+    ups = uplinks(cfg)
+    return sorted(ups, key=lambda n: (n.priority if n.priority is not None else 10_000 + ups.index(n)))
+
+
+def _port_spans(spec) -> list[tuple[int, int]]:
+    """A port spec ("80,443", "8000-9000") as ranges; what is not one is skipped (its own key names it)."""
+    out = []
+    for part in str(spec or "").split(","):
+        lo, _, hi = part.strip().partition("-")
+        if lo.isascii() and lo.isdigit() and (not hi or (hi.isascii() and hi.isdigit())):
+            a, b = int(lo), int(hi or lo)
+            if 0 < a <= b <= 65535:
+                out.append((a, b))
+    return out
+
+
+def upnp_admin_ports(cfg: Config) -> list[tuple[int, int, str]]:
+    """The external ports the administrator's own settings use on the uplink, each with the setting that uses it:
+    [[redirect]] and [[rule]] of the uplink's zone, a WireGuard listen port, the OpenVPN server's port."""
+    wan = {n.zone for n in (wan_uplinks(cfg))}
+    out = []
+    for r in cfg.redirects:
+        if r.src in wan:
+            out += [(a, b, f"[[redirect]] '{r.name}' (src_dport {r.src_dport})") for a, b in _port_spans(r.src_dport)]
+    for r in cfg.rules:
+        if r.src in wan and r.proto in ("any", "tcp", "udp"):
+            out += [(a, b, f"[[rule]] '{r.name}' (dest_port {r.dest_port})") for a, b in _port_spans(r.dest_port)]
+    for w in cfg.wireguard:
+        if isinstance(w.listen_port, int) and not isinstance(w.listen_port, bool):
+            out.append((w.listen_port, w.listen_port, f"[[wireguard]] '{w.name}' (listen_port {w.listen_port})"))
+    ovpn = cfg.extra.get("openvpn")
+    if isinstance(ovpn, dict):
+        port = ovpn.get("port", 1194)
+        if isinstance(port, int) and not isinstance(port, bool):
+            out.append((port, port, f"[openvpn] (port {port})"))
+    return out
+
+
+def _validate_upnp(cfg: Config, err) -> None:
+    """[upnp]: the listed networks are inside networks with an address of their own, the one uplink is known,
+    and the values are ones the engine takes."""
+    u = cfg.upnp
+    if not isinstance(u.networks, list) or not u.networks or any(not isinstance(x, str) for x in u.networks):
+        err("upnp.networks", "a non-empty list of network names")
+    else:
+        wan = {n.zone for n in (wan_uplinks(cfg))}
+        for name in u.networks:
+            net = cfg.network(name)
+            if net is None:
+                err("upnp.networks", f"no network named '{name}'")
+            elif net.proto != "static" or net.interface is None or net.gateway:
+                err("upnp.networks", f"network '{name}' is not an inside network with an address of its own: "
+                                     "devices ask for a mapping on the address swirlgate answers from")
+            elif net.zone in wan:
+                err("upnp.networks", f"network '{name}' is in zone '{net.zone}', which the default route leaves by: "
+                                     "the uplink cannot be a place where devices ask for mappings")
+        if len(set(u.networks)) != len(u.networks):
+            err("upnp.networks", "a network is listed twice")
+        if cfg.brain is not None and cfg.brain.network in u.networks:
+            err("upnp.networks", "the brain's network cannot ask for mappings")
+    ups = wan_uplinks(cfg)
+    if not ups:
+        err("upnp", "needs an uplink: no network holds the default route, so there is no external address to map")
+    elif len(ups) > 1 and cfg.multiwan is None:
+        err("upnp", "needs exactly one uplink: more than one network holds the default route")
+    spans = upnp_ports(u.ports)
+    if zero_led_port(u.ports):
+        err("upnp.ports", ZERO_LED_PORT)
+    elif spans is None:
+        err("upnp.ports", f'ports and ranges separated by commas, such as "{UPNP_FIRST_PORT}-65535" or '
+                          f'"27015,27016,30000-40000"; nothing below {UPNP_FIRST_PORT}')
+    else:
+        # two settings of the administrator's that cannot both hold: refused, naming both, never settled in silence
+        for a, b, what in upnp_admin_ports(cfg):
+            if any(a <= hi and b >= lo for lo, hi in spans):
+                err("upnp.ports", f'"{u.ports}" overlaps {what}: narrow the range to leave that port out, '
+                                  "or remove the other setting")
+    lo, hi = UPNP_LIFETIME
+    if isinstance(u.max_lifetime, bool) or not isinstance(u.max_lifetime, int) or not lo <= u.max_lifetime <= hi:
+        err("upnp.max_lifetime", f"a number of seconds from {lo} to {hi}")
+    if not isinstance(u.protocols, list) or not u.protocols or any(x not in UPNP_PROTOCOLS for x in u.protocols):
+        err("upnp.protocols", 'a non-empty list of "upnp" and "natpmp" ("natpmp" is NAT-PMP and PCP together)')
+    elif len(set(u.protocols)) != len(u.protocols):
+        err("upnp.protocols", "a protocol is listed twice")
 
 
 def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
@@ -1461,12 +1804,15 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
             err("backup.keep", "1-365")
     if cfg.console is not None:
         _validate_console(cfg.console, err)
+    if cfg.ddns is not None:
+        _validate_ddns(cfg, cfg.ddns, err)
     if cfg.brain is not None:
         _validate_brain(cfg, vlan_names, trunks, err)
     gateways = [n.name for n in cfg.networks if n.gateway or n.proto == "pppoe"]
-    if len(gateways) > 1:
+    if len(gateways) > 1 and cfg.multiwan is None:
         err("network", f"only one network may have a gateway (default route; a PPPoE network has one): "
                        f"{', '.join(gateways)}")
+    _validate_multiwan(cfg, err)
 
     for i, r in enumerate(cfg.routes):
         target, via = _net(r.target, BOTH), _ip(r.via, BOTH)
@@ -1516,6 +1862,8 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if r.dest_port is not None:
             if r.proto not in ("tcp", "udp"):
                 err(f"{p}.dest_port", "needs proto tcp or udp")
+            elif zero_led_port(r.dest_port):
+                err(f"{p}.dest_port", ZERO_LED_PORT)
             elif not isinstance(r.dest_port, str) or not PORTSPEC_RE.match(r.dest_port) \
                     or any(not 1 <= int(x) <= 65535 for x in re.split(r"[,-]", r.dest_port)):
                 err(f"{p}.dest_port", "ports 1-65535 like \"443\", \"80,443\" or \"8000-8100\"")
@@ -1573,8 +1921,11 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         p = f"dns.feed[{i}]"
         if not isinstance(f.name, str) or not FEED_NAME_RE.match(f.name):
             err(f"{p}.name", "lowercase letters, digits and dashes, up to 32")
-        if not isinstance(f.url, str) or not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?/\S*\Z", f.url):
-            err(f"{p}.url", "an https:// URL")
+        if isinstance(f.url, str) and f.url.startswith(BUILTIN_PREFIX):
+            if f.url[len(BUILTIN_PREFIX):] not in BUILTIN_FEEDS:
+                err(f"{p}.url", f"a built-in list is one of: {', '.join(BUILTIN_PREFIX + n for n in BUILTIN_FEEDS)}")
+        elif not isinstance(f.url, str) or not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?/\S*\Z", f.url):
+            err(f"{p}.url", "an https:// URL, or a built-in list such as " + BUILTIN_PREFIX + BUILTIN_FEEDS[0])
         if not isinstance(f.enabled, bool):
             err(f"{p}.enabled", "true or false")
     for name in _dupes(cfg.dns.feed, lambda f: f.name):
@@ -1617,6 +1968,26 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
                     in_policy[x] = d.name
         if not isinstance(d.feeds, list) or any(f not in feed_names for f in d.feeds):
             err(f"{p}.feeds", f"names of [[dns.feed]]: {', '.join(sorted(feed_names)) or 'none defined'}")
+        if not isinstance(d.block, list) or len(d.block) > 256:
+            err(f"{p}.block", "a list of at most 256 names")
+        else:
+            for j, name in enumerate(d.block):
+                if isinstance(name, str) and name in NEVER_BLOCK:
+                    err(f"{p}.block[{j}]", f"'{name}' is never blocked")
+                elif not isinstance(name, str) or not BLOCK_NAME_RE.match(name) or len(name) > 253:
+                    err(f"{p}.block[{j}]", "a lower-case name like ads.example.org")
+            for name in _dupes([n for n in d.block if isinstance(n, str)], lambda n: n):
+                err(f"{p}.block", f"'{name}' listed twice")
+            # [dns] allow wins over every block list, so a name it covers would be accepted here and never blocked:
+            # two settings that say opposite things are refused with both named, not settled in silence
+            allowed = [a.lower().rstrip(".") for a in cfg.dns.allow if isinstance(a, str)]
+            for j, name in enumerate(d.block):
+                if isinstance(name, str):
+                    for a in allowed:
+                        if a and (name == a or name.endswith("." + a)):
+                            err(f"{p}.block[{j}]", f"'{name}' cannot be blocked: [dns] allow lists '{a}', which is "
+                                                   "never blocked with everything below it; take one of the two out")
+                            break
     if not isinstance(cfg.dns.log_queries, bool):
         err("dns.log_queries", "true or false")
     if not isinstance(cfg.dns.rebind_localhost_ok, bool):
@@ -1686,6 +2057,25 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if q.overhead is not None:
             if isinstance(q.overhead, bool) or not isinstance(q.overhead, int) or not 0 <= q.overhead <= 256:
                 err("sqm.overhead", "whole bytes 0-256, or leave the key out for cake's conservative")
+        if q.also and cfg.multiwan is None:
+            err("sqm.also", "only with a [multiwan] section: one shaper is for one uplink")
+        seen = {q.network}
+        for i, x in enumerate(q.also):
+            p = f"sqm.also[{i}]"
+            if cfg.network(x.network) is None:
+                err(f"{p}.network", f"no network named '{x.network}'")
+            elif x.network in seen:
+                err(f"{p}.network", f"'{x.network}' is shaped twice (also by [sqm] or an earlier [[sqm.also]])")
+            elif cfg.multiwan is not None and x.network not in {n.name for n in uplinks(cfg)}:
+                err(f"{p}.network", f"'{x.network}' is not an uplink")
+            seen.add(x.network)
+            for attr in ("download", "upload"):
+                v = getattr(x, attr)
+                if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 10000:
+                    err(f"{p}.{attr}", "Mbit/s, 1-10000")
+            if x.overhead is not None and (isinstance(x.overhead, bool) or not isinstance(x.overhead, int)
+                                           or not 0 <= x.overhead <= 256):
+                err(f"{p}.overhead", "whole bytes 0-256, or leave the key out for cake's conservative")
     if cfg.netflow is not None:
         nf = cfg.netflow
         problem = _collector_problem(nf.collector)
@@ -1747,6 +2137,12 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
                 if net is not None and net.zone in wan_zones:
                     err("mdns.networks", f"network '{name}' is in zone '{net.zone}', which the default "
                                          "route leaves by: the reflector would carry mDNS onto the uplink")
+    if cfg.canary is not None:
+        from swirlgate import canary
+        for path, msg in canary.problems(cfg):
+            err(path, msg)
+    if cfg.upnp is not None:
+        _validate_upnp(cfg, err)
     if cfg.journal_export is not None:
         m = EXPORT_URL_RE.match(cfg.journal_export.url if isinstance(cfg.journal_export.url, str) else "")
         if m is None:
@@ -1832,7 +2228,9 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
             v = getattr(r, attr)
             if v is None and attr == "dest_port":
                 continue
-            if not isinstance(v, str) or not PORTRANGE_RE.match(v) \
+            if zero_led_port(v):
+                err(f"{p}.{attr}", ZERO_LED_PORT)
+            elif not isinstance(v, str) or not PORTRANGE_RE.match(v) \
                     or any(not 1 <= int(x) <= 65535 for x in v.split("-")):
                 err(f"{p}.{attr}", "a port or a range like \"8000-8100\"")
             elif not _ranges_ascend(v):
@@ -1975,6 +2373,308 @@ def _validate_console(c: Console, err) -> None:
         for key in ("cert", "key"):
             if getattr(c, key) is not None:
                 err(f"console.{key}", 'only for tls = "file"')
+
+
+def _int_in(value, lo: int, hi: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
+
+
+def _validate_multiwan(cfg: Config, err) -> None:
+    """[multiwan] and the keys that only mean something with it. Two settings that cannot both hold are refused with
+    both named; nothing is settled by guessing."""
+    ups = uplinks(cfg)
+    up_names = {n.name for n in ups}
+    mw = cfg.multiwan
+    keys = (("weight", "weight"), ("priority", "priority"), ("uplink", "uplink"), ("fallback", "fallback"),
+            ("restricted", "restricted"))
+    for i, n in enumerate(cfg.networks):
+        p = f"network[{i}]"
+        if mw is None:
+            for attr, label in keys:
+                if getattr(n, attr) is not None:
+                    err(f"{p}.{label}", "only with a [multiwan] section")
+            continue
+        is_up = n.name in up_names
+        if n.weight is not None:
+            if not is_up:
+                err(f"{p}.weight", f"'{n.name}' is not an uplink (proto dhcp or pppoe, or a gateway): a weight is an uplink's share")
+            elif not _int_in(n.weight, 0, 100):
+                err(f"{p}.weight", "0-100 (0: a standby uplink, used only when no uplink with a weight is up)")
+            elif mw.mode == "failover":
+                err(f"{p}.weight", f'[multiwan] mode is "failover", which orders uplinks by priority; '
+                                   f'a weight on network \'{n.name}\' only means something with mode = "balance"')
+        if n.priority is not None:
+            if not is_up:
+                err(f"{p}.priority", f"'{n.name}' is not an uplink: a priority orders the uplinks")
+            elif not _int_in(n.priority, 1, 99):
+                err(f"{p}.priority", "1-99, lower first")
+        if n.restricted is not None:
+            if not is_up:
+                err(f"{p}.restricted", f"'{n.name}' is not an uplink")
+            elif not isinstance(n.restricted, bool):
+                err(f"{p}.restricted", "true or false")
+            elif n.restricted:
+                for key in ("weight", "priority"):
+                    if getattr(n, key) is not None:
+                        err(f"{p}.{key}", f"'{n.name}' is restricted: it takes no part in the weights or the failover order, "
+                                          f"so a {key} means nothing")
+                if n.v6_uplink:
+                    err(f"{p}.restricted", f"'{n.name}' has IPv6: IPv6 is not restricted, and traffic over it would reach the "
+                                           "internet whatever the rules say")
+        if n.uplink is not None:
+            if is_up:
+                err(f"{p}.uplink", f"'{n.name}' is an uplink itself: only an inside network is pinned to an uplink")
+            elif not isinstance(n.uplink, str) or n.uplink not in up_names:
+                err(f"{p}.uplink", "the name of an uplink" + (": " + ", ".join(n.name for n in ups) if ups else ""))
+            elif cfg.brain is not None and cfg.brain.network == n.name:
+                err(f"{p}.uplink", f"'{n.name}' is the brain's link: it is not pinned to an uplink")
+        if n.fallback is not None:
+            if n.uplink is None:
+                err(f"{p}.fallback", f"only with uplink: network '{n.name}' is not pinned to an uplink")
+            elif n.fallback not in MULTIWAN_FALLBACKS:
+                err(f"{p}.fallback", " | ".join(f'"{f}"' for f in MULTIWAN_FALLBACKS))
+    if cfg.upnp is not None and cfg.upnp.network is not None:
+        if not isinstance(cfg.upnp.network, str) or cfg.upnp.network not in up_names:
+            err("upnp.network", "the name of an uplink" + (": " + ", ".join(n.name for n in ups) if ups else ""))
+    if mw is None:
+        return
+    if len(ups) < 2:
+        err("multiwan", "needs at least two uplinks (networks with proto dhcp or pppoe, or a gateway); this box has "
+                        f"{len(ups)}")
+    elif len(ups) > MULTIWAN_MAX_UPLINKS:
+        err("multiwan", f"at most {MULTIWAN_MAX_UPLINKS} uplinks")
+    zones = {n.zone: n.name for n in reversed(ups)}
+    if len(zones) > 1:
+        first = ups[0]
+        other = next(n for n in ups if n.zone != first.zone)
+        err("multiwan", f"uplinks are in different zones ('{first.name}' in '{first.zone}', '{other.name}' in "
+                        f"'{other.zone}'): a connection is balanced to any of them, and the zone's rules and "
+                        "forwardings would then differ per line; put them in one zone")
+    free = [n for n in ups if not n.restricted]
+    if ups and not free:
+        err("multiwan", "every uplink is restricted: one has to carry what no rule names")
+    if not _int_in(mw.restricted_probe_interval, 3, 3600):
+        err("multiwan.restricted_probe_interval", "3-3600 seconds")
+    for what, nn in (("ddns", cfg.ddns.network if cfg.ddns is not None else None),
+                     ("upnp", cfg.upnp.network if cfg.upnp is not None else None)):
+        if nn is not None and any(n.name == nn and n.restricted for n in ups):
+            err(f"{what}.network", f"'{nn}' is restricted: a metered line is not for a name's address or for port mappings")
+    if mw.mode not in MULTIWAN_MODES:
+        err("multiwan.mode", " | ".join(f'"{m}"' for m in MULTIWAN_MODES))
+    if not isinstance(mw.sticky, bool):
+        err("multiwan.sticky", "true or false")
+    elif mw.sticky and mw.mode == "failover":
+        err("multiwan.sticky", 'mode is "failover", which sends every connection to one uplink anyway: '
+                               'sticky only means something with mode = "balance"')
+    if not _int_in(mw.probe_interval, *MULTIWAN_INTERVAL):
+        err("multiwan.probe_interval", "%d-%d seconds" % MULTIWAN_INTERVAL)
+    for key in ("down_after", "up_after"):
+        if not _int_in(getattr(mw, key), *MULTIWAN_ROUNDS):
+            err(f"multiwan.{key}", "%d-%d rounds" % MULTIWAN_ROUNDS)
+    targets = mw.probe_targets
+    if not isinstance(targets, list) or any(not isinstance(t, str) for t in targets):
+        err("multiwan.probe_targets", "a list of IPv4 addresses")
+    else:
+        if len(targets) < 2 or len(targets) > 8:
+            err("multiwan.probe_targets", "two to eight addresses: one target alone would decide for the whole line")
+        if len(set(targets)) != len(targets):
+            err("multiwan.probe_targets", "an address is listed twice")
+        own = [n.interface.network for n in cfg.networks if n.interface is not None]
+        for t in targets:
+            ip = _ip(t)
+            if ip is None or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+                err("multiwan.probe_targets", f"'{t}' is not a usable IPv4 address (an address the line can reach)")
+            elif any(ip in net for net in own):
+                err("multiwan.probe_targets", f"'{t}' is inside network {next(n for n in own if ip in n)}: "
+                                              "a probe must cross the uplink")
+    if mw.mode == "balance" and ups and all(uplink_weight(n) == 0 for n in ups):
+        err("multiwan", 'mode is "balance" and every uplink has weight 0: nothing would carry a new connection; '
+                        "give at least one uplink a weight")
+    prios = [(n.priority, n.name) for n in ups if n.priority is not None]
+    for pr in {p for p, _ in prios}:
+        names = [nm for p, nm in prios if p == pr]
+        if len(names) > 1:
+            err("multiwan", f"uplinks {' and '.join(names)} have the same priority ({pr}): the order would be a guess")
+    v6 = [n.name for n in ups if n.v6_uplink]
+    if len(v6) > 1:
+        err("multiwan", f"IPv6 on more than one uplink ({' and '.join(v6)}): IPv6 is not balanced; give "
+                        "ipv6 to one uplink only, its traffic follows that line")
+    for i, r in enumerate(cfg.routes):
+        t = _net(r.target)
+        if t is not None and t.prefixlen == 0:
+            err(f"route[{i}].target", f"a default route ({r.target}) and [multiwan] cannot both hold: the routing policy "
+                                      "sends every connection by its uplink's table and leaves the main table's defaults "
+                                      "out of its way, so this route would be ignored; remove it, or remove [multiwan]")
+    _validate_multiwan_rules(cfg, ups, err)
+    if cfg.upnp is not None and len(ups) > 1 and cfg.upnp.network is None:
+        err("upnp.network", "several uplinks: name the one mappings are made on (" + ", ".join(n.name for n in ups) + ")")
+
+
+def multiwan_rule_uplinks(r: MultiwanRule) -> list[str]:
+    """The uplinks a rule may use, in order of preference."""
+    return [r.uplink] if isinstance(r.uplink, str) else [u for u in (r.uplink or []) if isinstance(u, str)]
+
+
+def multiwan_rule_fallback(r: MultiwanRule) -> str:
+    """What a rule does while its uplink is down: what it says, else "block" for a rule with a destination and "any"."""
+    return r.fallback or ("block" if r.dest or r.domains else "any")
+
+
+def multiwan_rule_shadows(cfg: Config) -> list[tuple[str, str]]:
+    """(later, earlier) for each rule that an earlier rule always catches first: the earlier one names the same or less
+    (its source, destination and service each unset, equal, or wider), so the later one decides nothing. Order is
+    the administrator's tool, so this is for the doctor to say, not for validation to refuse."""
+    rules = cfg.multiwan.rule if cfg.multiwan is not None else []
+
+    def source(r):
+        mac = (r.src_mac or next((h.mac for h in cfg.hosts if h.name == r.host), None) or "").lower() or None
+        return r.network, mac, r.src_ip
+
+    def covers(a: MultiwanRule, b: MultiwanRule) -> bool:
+        sa, sb = source(a), source(b)
+        for x, y, net_ok in zip(sa, sb, (False, False, True)):
+            if x is not None and x != y:
+                if not (net_ok and y is not None and _net(x) is not None and _net(y) is not None and _net(y).subnet_of(_net(x))):
+                    return False
+        if a.dest is not None:
+            na, nb = _net(a.dest), _net(b.dest) if b.dest else None
+            if na is None or nb is None or not nb.subnet_of(na):
+                return False
+        if a.domains:
+            if not b.domains or not all(any(d == e or d.endswith("." + e) for e in a.domains) for d in b.domains):
+                return False
+        if a.proto is not None and a.proto != b.proto:
+            return False
+        if a.dest_port is not None:
+            sp, sq = _port_spans(a.dest_port), _port_spans(b.dest_port) if b.dest_port else []
+            if not sq or not all(any(lo <= x and y <= hi for lo, hi in sp) for x, y in sq):
+                return False
+        return True
+
+    out = []
+    for j, later in enumerate(rules):
+        for earlier in rules[:j]:
+            if covers(earlier, later):
+                out.append((later.name, earlier.name))
+                break
+    return out
+
+
+def _rule_sources(r: MultiwanRule) -> list[str]:
+    return [k for k in ("network", "host", "src_mac", "src_ip") if getattr(r, k) is not None]
+
+
+def _validate_multiwan_rules(cfg: Config, ups: list[Network], err) -> None:
+    rules = cfg.multiwan.rule
+    if len(rules) > MULTIWAN_MAX_RULES:
+        err("multiwan.rule", f"at most {MULTIWAN_MAX_RULES} rules")
+    if sum(len(r.domains) for r in rules if isinstance(r.domains, list)) > MULTIWAN_MAX_DOMAINS:
+        err("multiwan.rule", f"at most {MULTIWAN_MAX_DOMAINS} domain names over all rules")
+    up_names = {n.name for n in ups}
+    inside = [n for n in cfg.networks if n.name not in up_names]
+    own_nets = [(n, n.interface.network) for n in cfg.networks if n.interface is not None]
+    seen: dict[str, int] = {}
+    keys: dict[tuple, int] = {}
+    for i, r in enumerate(rules):
+        p = f"multiwan.rule[{i}]"
+        if not isinstance(r.name, str) or not MULTIWAN_RULE_NAME_RE.match(r.name):
+            err(f"{p}.name", "1-24 chars: a-z, 0-9, '_', starting with a letter")
+        elif r.name in seen:
+            err(f"{p}.name", f"'{r.name}' is the name of multiwan.rule[{seen[r.name]}] too")
+        else:
+            seen[r.name] = i
+        named = multiwan_rule_uplinks(r)
+        if not named or len(named) != (1 if isinstance(r.uplink, str) else len(r.uplink)) or any(u not in up_names for u in named):
+            err(f"{p}.uplink", "the name of an uplink, or a list of them (the first that is up): "
+                              + ", ".join(n.name for n in ups))
+        elif len(set(named)) != len(named):
+            err(f"{p}.uplink", "an uplink is listed twice")
+        if r.fallback is not None and r.fallback not in MULTIWAN_FALLBACKS:
+            err(f"{p}.fallback", " | ".join(f'"{f}"' for f in MULTIWAN_FALLBACKS))
+        if not isinstance(r.domains, list) or any(not isinstance(d, str) for d in r.domains):
+            err(f"{p}.domains", "a list of names such as example.org")
+            continue
+        sources = _rule_sources(r)
+        if len(sources) > 1:
+            err(f"{p}.{sources[1]}", f"a rule has one source: {sources[0]} is set as well")
+        if not sources and not r.dest and not r.domains and not r.proto and r.dest_port is None:
+            err(p, "names nothing to match: give a source, a destination or a service, or pin a whole network with "
+                   "`uplink` on the network")
+        if r.network is not None:
+            if cfg.network(r.network) is None:
+                err(f"{p}.network", f"no network named '{r.network}'")
+            elif r.network in up_names:
+                err(f"{p}.network", f"'{r.network}' is an uplink: a source is an inside network")
+        if r.host is not None and not any(h.name == r.host for h in cfg.hosts):
+            err(f"{p}.host", f"no [[host]] named '{r.host}'" + (": " + ", ".join(h.name for h in cfg.hosts) if cfg.hosts else ""))
+        if r.src_mac is not None and (not isinstance(r.src_mac, str) or not MAC_RE.match(r.src_mac.lower())):
+            err(f"{p}.src_mac", "must look like aa:bb:cc:dd:ee:ff")
+        if r.src_ip is not None:
+            n = _net(r.src_ip) if isinstance(r.src_ip, str) else None
+            if n is None:
+                err(f"{p}.src_ip", "an IPv4 address or network, e.g. 192.168.10.20 or 192.168.10.0/28")
+            elif not any(n.subnet_of(o) for nw, o in own_nets if nw.name in {x.name for x in inside}):
+                err(f"{p}.src_ip", "is not inside any of the box's inside networks")
+        if r.dest is not None:
+            parts = multiwan_dests(r.dest)
+            if parts is None:
+                err(f"{p}.dest", "IPv4 addresses or networks separated by commas, e.g. 203.0.113.9 or "
+                                 "203.0.113.9, 198.51.100.0/24 (names are `domains`)")
+            else:
+                if len(set(parts)) != len(parts):
+                    err(f"{p}.dest", "an address is listed twice")
+                for part in parts:
+                    n = _net(part)
+                    hit = next(((net, o) for net, o in own_nets if n.overlaps(o)), None)
+                    if hit is not None:
+                        err(f"{p}.dest", f"{part} is inside network '{hit[0].name}' ({hit[1]}): that never leaves by an uplink")
+            if r.domains:
+                err(f"{p}.domains", "dest is set as well: a rule has an address or names, not both")
+        for d in r.domains:
+            if not DOMAIN_RE.match(d) or "." not in d:
+                err(f"{p}.domains", f"'{d}' is not a name such as example.org")
+        if r.domains and not any(n.name in cfg.dhcp for n in cfg.networks):
+            err(f"{p}.domains", "names are learnt from the box's resolver, which runs only with a DHCP network ([dhcp.<name>]); "
+                               "there is none")
+        if r.proto is not None and r.proto not in ("tcp", "udp"):
+            err(f"{p}.proto", '"tcp" or "udp"')
+        if r.dest_port is not None:
+            if r.proto is None:
+                err(f"{p}.dest_port", "needs proto (tcp or udp)")
+            elif zero_led_port(r.dest_port):
+                err(f"{p}.dest_port", ZERO_LED_PORT)
+            elif not isinstance(r.dest_port, str) or not r.dest_port.strip() \
+                    or len(_port_spans(r.dest_port)) != len(r.dest_port.split(",")):
+                err(f"{p}.dest_port", 'ports such as "443", "80,443" or "10000-20000"')
+        key = (r.network, r.host, r.src_mac and r.src_mac.lower(), r.src_ip, r.dest, tuple(sorted(r.domains)), r.proto,
+               r.dest_port)
+        if key in keys and multiwan_rule_uplinks(rules[keys[key]]) != multiwan_rule_uplinks(r):
+            err(f"{p}.uplink", f"multiwan.rule[{keys[key]}] has the same matchers and names "
+                               f"'{', '.join(multiwan_rule_uplinks(rules[keys[key]]))}': this one could never match")
+        keys.setdefault(key, i)
+
+
+def _validate_ddns(cfg: "Config", d: Ddns, err) -> None:
+    """[ddns]: the name, the provider, and which uplink's address is published."""
+    if not isinstance(d.name, str) or len(d.name) > 253 or not FQDN_RE.match(d.name):
+        err("ddns.name", "a lower-case fully qualified name such as home.example.org")
+    if d.provider not in DDNS_PROVIDERS:
+        err("ddns.provider", " | ".join(f'"{p}"' for p in DDNS_PROVIDERS))
+    if d.zone is not None:
+        if not isinstance(d.zone, str) or len(d.zone) > 253 or not FQDN_RE.match(d.zone):
+            err("ddns.zone", "a lower-case zone name such as example.org, or leave it out")
+        elif isinstance(d.name, str) and d.name != d.zone and not d.name.endswith("." + d.zone):
+            err("ddns.zone", f"'{d.name}' is not inside the zone '{d.zone}'")
+    ups = wan_uplinks(cfg)
+    if d.network is not None:
+        if not isinstance(d.network, str) or not any(n.name == d.network for n in ups):
+            err("ddns.network", "the name of an uplink network (one with a gateway, a PPPoE session or DHCP)"
+                                + (": " + ", ".join(n.name for n in ups) if ups else ""))
+    elif not ups:
+        err("ddns.network", "this box has no uplink network whose address could be published")
+    elif len(ups) > 1:
+        err("ddns.network", "more than one uplink: name the one whose address is published ("
+                            + ", ".join(n.name for n in ups) + ")")
 
 
 def _validate_brain_modes(b: Brain, err) -> None:
@@ -2352,6 +3052,7 @@ def dumps(cfg: Config) -> str:
         data["ntp"] = {"servers": list(cfg.ntp.servers), "serve": list(cfg.ntp.serve)}
     if cfg.sqm is not None:
         data["sqm"] = _clean(cfg.sqm)
+        data["sqm"].pop("also", None)          # written as [[sqm.also]] tables below, like [[dns.feed]]
     if cfg.netflow is not None:
         nf = _clean(cfg.netflow)
         for key, default in (("version", 9), ("max_flows", 16384), ("maxlife", 300)):
@@ -2360,6 +3061,14 @@ def dumps(cfg: Config) -> str:
         data["netflow"] = nf
     if cfg.mdns is not None:
         data["mdns"] = {"networks": list(cfg.mdns.networks)}
+    if cfg.canary is not None:
+        data["canary"] = {k: v for k, v in _clean(cfg.canary).items() if k != "networks" or v}
+    if cfg.upnp is not None:
+        up = _clean(cfg.upnp)
+        for key, default in (("ports", "1024-65535"), ("max_lifetime", 86400), ("protocols", ["upnp"])):
+            if up.get(key) == default:
+                del up[key]
+        data["upnp"] = up
     if cfg.journal_export is not None:
         data["journal_export"] = _clean(cfg.journal_export)
     if cfg.geoip is not None:
@@ -2374,6 +3083,17 @@ def dumps(cfg: Config) -> str:
                              ("allowed_hosts", [])):
             if data["console"].get(key) == default:
                 del data["console"][key]
+    if cfg.ddns is not None:
+        data["ddns"] = _clean(cfg.ddns)
+        if data["ddns"].get("provider") == "cloudflare":
+            del data["ddns"]["provider"]
+    if cfg.multiwan is not None:
+        data["multiwan"] = _clean(cfg.multiwan)
+        data["multiwan"].pop("rule", None)         # written as [[multiwan.rule]] tables below, like [[sqm.also]]
+        for key, default in (("mode", "balance"), ("sticky", False), ("probe_targets", list(MULTIWAN_PROBE_TARGETS)),
+                             ("probe_interval", 3), ("down_after", 3), ("up_after", 5)):
+            if data["multiwan"].get(key) == default:
+                del data["multiwan"][key]             # the defaults stay out of the file
     if cfg.brain is not None:
         data["brain"] = _clean(cfg.brain)
         for key, default in (("may_enter", "defense"), ("defense_minutes", 60), ("fallback", "act"), ("digest_hour", 7),
@@ -2395,11 +3115,20 @@ def dumps(cfg: Config) -> str:
     for key, table in cfg.extra.items():
         data[key] = table
     text = tomli_w.dumps(data)
+    for r in (cfg.multiwan.rule if cfg.multiwan is not None else []):
+        rd = _clean(r)
+        if not rd.get("domains"):
+            rd.pop("domains", None)
+        text += "\n[[multiwan.rule]]\n" + tomli_w.dumps(rd)
+    for x in (cfg.sqm.also if cfg.sqm is not None else []):
+        text += "\n[[sqm.also]]\n" + tomli_w.dumps(_clean(x))
     for f in feeds:                           # tomli_w writes inline arrays; this file uses tables
         text += "\n[[dns.feed]]\n" + tomli_w.dumps(f)
     for d in doh:
         text += "\n[[dns.doh]]\n" + tomli_w.dumps(d)
     for d in policies:
+        if not d.get("block"):
+            d.pop("block", None)              # no names of its own: the key stays out of the file
         text += "\n[[dns.policy]]\n" + tomli_w.dumps(d)
     return text
 

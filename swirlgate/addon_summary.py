@@ -149,6 +149,20 @@ INLINE_FRESH = 900          # seconds: a sample older than this describes a Suri
 INLINE_WARN_PCT = 1.0       # share of packets dropped without a rule that the doctor calls a warning
 INLINE_MIN_PACKETS = 1000   # fewer packets than this in the interval say nothing about a share
 
+# Packets the capture missed (ids mode: the kernel's `kernel_drops` of `kernel_packets`), over the last
+# CAPTURE_WINDOW seconds of the stats records, not since Suricata started (the counters only ever grow until a
+# restart) and not between two records (a minute of traffic is a poor sample). An hour: a burst that dropped
+# packets stays visible for that long after it is over. A tenth of a percent or two is the normal noise of
+# a busy AF_PACKET capture; Suricata's own guidance treats a share of a few tenths of a percent upward as
+# a capture that needs attention, so the product says so from half a percent. With fewer packets in the window than
+# CAPTURE_MIN_PACKETS a share means nothing. A reading older than CAPTURE_FRESH seconds describes a Suricata
+# that is no longer reporting.
+CAPTURE_WINDOW = 3600
+CAPTURE_WARN_PCT = 0.5
+CAPTURE_MIN_PACKETS = 10000
+CAPTURE_FRESH = 600
+CAPTURE_KEEP = 130          # samples kept: an hour of one record a minute, with room
+
 
 # `stats.ips.drop_reason` of Suricata 7: why each blocked packet was dropped. The names are Suricata's; a
 # reason this table does not know is counted as "other", so a newer Suricata cannot break the numbers.
@@ -260,6 +274,24 @@ def _inline(state: dict, run: dict) -> None:
     state["inline"] = out
 
 
+def _capture_window(samples: list, now: float) -> dict | None:
+    """The packets seen and missed by the capture over the samples [t, packets, drops] of the last
+    CAPTURE_WINDOW seconds, or None while there are fewer than two. Between two samples the difference
+    counts; a counter that went down means Suricata restarted, and the new sample's own value is then what
+    happened since that start (never a negative number)."""
+    pts = [x for x in samples if now - x[0] <= CAPTURE_WINDOW]
+    if len(pts) < 2:
+        return None
+    seen = missed = 0
+    for a, b in zip(pts, pts[1:]):
+        if b[1] < a[1] or b[2] < a[2]:
+            seen, missed = seen + b[1], missed + min(b[2], b[1])
+        else:
+            seen, missed = seen + (b[1] - a[1]), missed + (b[2] - a[2])
+    return {"at": int(pts[-1][0]), "window_s": int(pts[-1][0] - pts[0][0]), "packets": seen, "missed": missed,
+            "pct": round(100.0 * min(missed, seen) / seen, 2) if seen else 0.0}
+
+
 def suricata(state: dict, now: float, eve: Path = EVE, root: Path = Path("/")) -> dict:
     lines, state["cur"] = read_appended(eve, state.get("cur", {}))
     hours = {int(k): v for k, v in state.get("hours", {}).items()}
@@ -295,6 +327,12 @@ def suricata(state: dict, now: float, eve: Path = EVE, root: Path = Path("/")) -
                 "packets": cap.get("kernel_packets"), "drops": cap.get("kernel_drops"),
                 "rules": engines[0].get("rules_loaded")}
             _ips_record(state, run, _ts(ev.get("timestamp")) or now, s)
+            if _whole(cap.get("kernel_packets")) is not None and _whole(cap.get("kernel_drops")) is not None:
+                t = _ts(ev.get("timestamp")) or now
+                state["cap"] = [x for x in state.get("cap", []) if now - x[0] <= CAPTURE_WINDOW][-CAPTURE_KEEP:] + \
+                    [[t, cap["kernel_packets"], cap["kernel_drops"]]]
+            else:                      # ips mode (a queue, no capture) or stats without the capture block
+                state.pop("cap", None)
     if run["seen"]:
         _inline(state, run)
     hours = {h: v for h, v in hours.items() if h * 3600 > now - DAY}
@@ -319,7 +357,27 @@ def suricata(state: dict, now: float, eve: Path = EVE, root: Path = Path("/")) -
            "drop_pct": drop, "rules": b.get("rules"), "by_rule": by_rule}
     if state.get("inline"):
         out["inline"] = state["inline"]
+    cap_window = _capture_window(state.get("cap", []), now)
+    if cap_window:
+        out["capture"] = cap_window
     return out
+
+
+def capture_view(sur: dict | None, now: float) -> dict | None:
+    """The capture's missed-packet share of a summary's suricata section, ready to show, or None while there is
+    none (ips mode, no stats yet, or a reading too old to describe the box now). `warn` is set when the share
+    passes CAPTURE_WARN_PCT with at least CAPTURE_MIN_PACKETS packets behind it."""
+    raw = (sur or {}).get("capture")
+    if not isinstance(raw, dict) or _whole(raw.get("at")) is None or now - raw["at"] > CAPTURE_FRESH:
+        return None
+    nums = [_whole(raw.get(k)) for k in ("packets", "missed", "window_s")]
+    pct = raw.get("pct")
+    if None in nums or not isinstance(pct, (int, float)) or isinstance(pct, bool) or pct < 0:
+        return None
+    enough = nums[0] >= CAPTURE_MIN_PACKETS
+    return {"packets": nums[0], "missed": nums[1], "window_s": nums[2], "pct": float(pct),
+            "minutes": max(1, round(nums[2] / 60)), "enough": enough,
+            "warn": enough and pct > CAPTURE_WARN_PCT}
 
 
 def inline_view(sur: dict | None, now: float) -> dict | None:

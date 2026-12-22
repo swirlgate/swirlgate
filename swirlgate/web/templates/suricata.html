@@ -83,6 +83,10 @@
 <p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole. In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
 
 <h2>{% trans %}Alerts by rule, last 24 hours{% endtrans %}</h2>
+{% if capture and capture.enough %}
+<p{% if capture.warn %} class="warn"{% endif %}>{% trans pct=capture.pct, mins=capture.minutes %}Suricata missed {{ pct }}% of packets in the last {{ mins }} minutes.{% endtrans %}
+  {% if capture.warn %}{% trans %}Alerts may be missing. Watch fewer networks, use fewer rule sources, or run IDS on a faster box.{% endtrans %}{% endif %}</p>
+{% endif %}
 <p class="help">{% trans %}Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does. Turn off the ones you have looked at and do not need. Once applied on the <a href="/changes">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below.{% endtrans %}</p>
 {% macro rule_table(rows, turn_on) %}
 <div class="table-wrap"><table class="rules">
@@ -92,8 +96,8 @@
   {% for r in rows %}
   <tr>
     <td>{% if r.sid is not none %}<a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a>{% else %}—{% endif %}</td>
-    <td>{{ r.signature or (r.matcher if r.sid is none else "—") }}</td>
-    <td>{{ gettext(r.kind) if r.kind else "—" }}</td>
+    <td>{% if r.default %}<span title="{{ r.matcher }}">{% trans %}Suricata's stream-engine event rules{% endtrans %}</span>{% else %}{{ r.signature or (r.matcher if r.sid is none else "—") }}{% endif %}</td>
+    <td>{% if r.default %}{% trans %}Off by default: notes of Suricata's stream tracker, not attack signatures{% endtrans %}{% else %}{{ gettext(r.kind) if r.kind else "—" }}{% endif %}</td>
     <td>{{ r.severity if r.severity is defined else "—" }}</td>
     <td>{{ r.count if r.count is defined else 0 }}</td>
     <td>{{ r.last | int | ts if r.last is defined else "—" }}</td>
@@ -111,6 +115,12 @@
 </table></div>
 {% endmacro %}
 {{ rule_table(rules, false) }}
+
+{% if stream_on %}
+<p>{% trans %}Suricata's stream-engine event rules are on: they report what its stream tracker notices in a connection, and a fast transfer can bring thousands of them.{% endtrans %}
+  {% if me.is_admin %}<form method="post" action="/suricata/rules/stream-off" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="small">{% trans %}Turn them off again{% endtrans %}</button></form>{% endif %}</p>
+{% endif %}
 
 {% if disabled %}
 <details>

@@ -1,25 +1,30 @@
 #!/bin/sh
-# swirlgate-sqm: cake on the uplink (see swirlgate/modules/sqm.py). start reads /run/swirlgate/sqm.env and
-# remembers it in /run/swirlgate-sqm.active; stop undoes what that file says.
+# swirlgate-sqm: cake on the uplink (see swirlgate/modules/sqm.py). start reads /run/swirlgate/sqm.env (and, with
+# several uplinks, a sqm-<network>.env for each further one) and remembers it in /run/swirlgate-sqm.active; stop
+# undoes what those files say.
 # The two paths can be pointed elsewhere by the environment so the tests can run this script against
 # a fake tc/ip in a temp directory; production leaves both alone.
 set -u
 ACTIVE=${SWIRLGATE_SQM_ACTIVE:-/run/swirlgate-sqm.active}
 ENVFILE=${SWIRLGATE_SQM_ENV:-/run/swirlgate/sqm.env}
 
+# One shaper per env file: the primary one (ENVFILE, remembered in ACTIVE) and, with several uplinks, one more per
+# `sqm-<network>.env` beside it (remembered in `<ACTIVE minus .active>-<network>.active`).
 stop() {
-    [ -f "$ACTIVE" ] || return 0
-    . "$ACTIVE"
-    tc qdisc del dev "$DEV" root 2>/dev/null
-    tc qdisc del dev "$DEV" ingress 2>/dev/null
-    ip link del "$IFB" 2>/dev/null
-    rm -f "$ACTIVE"
+    for a in "$ACTIVE" "${ACTIVE%.active}"-*.active; do
+        [ -f "$a" ] || continue
+        ( . "$a"
+          tc qdisc del dev "$DEV" root 2>/dev/null
+          tc qdisc del dev "$DEV" ingress 2>/dev/null
+          ip link del "$IFB" 2>/dev/null )
+        rm -f "$a"
+    done
 }
 
-start() {
-    . "$ENVFILE"
-    stop
-    set -e
+start_one() {
+    env=$1
+    act=$2
+    . "$env"
     ip link show "$IFB" >/dev/null 2>&1 || ip link add "$IFB" type ifb
     ip link set "$IFB" up
     # An empty OVERHEAD means the config left the key out: let cake pick the overhead itself instead
@@ -35,7 +40,19 @@ start() {
     tc filter add dev "$DEV" parent ffff: matchall action mirred egress redirect dev "$IFB"
     tc qdisc replace dev "$IFB" root cake bandwidth "${DOWN}mbit" besteffort triple-isolate nat wash \
         ingress split-gso "$@"
-    cp "$ENVFILE" "$ACTIVE"
+    cp "$env" "$act"
+}
+
+start() {
+    stop
+    set -e
+    start_one "$ENVFILE" "$ACTIVE"
+    for e in "${ENVFILE%.env}"-*.env; do
+        [ -f "$e" ] || continue
+        n=${e##*/sqm-}
+        n=${n%.env}
+        start_one "$e" "${ACTIVE%.active}-$n.active"
+    done
 }
 
 case "${1:-}" in

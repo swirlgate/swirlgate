@@ -65,6 +65,17 @@ pd_length = "The size of the prefix to ask the provider for (`dhcpv6`); unset is
 subnet_id = "Which /64 of the delegated prefix this network takes (`delegated`); unset lets the box pick."
 antispoof = """Drop packets whose source address would not be routed back out of this network (strict reverse
 path, both families). `false` only for asymmetric routing you know about."""
+weight = """An uplink's share of the new connections with `[multiwan]` and `mode = "balance"`: 0 to 100, unset is 1. 0 makes it a
+standby, used only while no uplink with a weight is up. Refused on a network that is not an uplink, and with `mode = "failover"`."""
+priority = """An uplink's place with `[multiwan]`, 1 to 99, lower first: the order of failover, of standby uplinks, and of the
+line the box's own traffic uses. Unset, the uplinks follow the file's order after those that have one. Two uplinks cannot share one."""
+uplink = """An inside network's pin with `[multiwan]`: its new connections leave by this uplink. Refused on an uplink and on the
+brain's link."""
+restricted = """With `[multiwan]`, on an uplink: a metered line (a mobile one behind a fibre line) that takes no part in the weights or the
+failover order, and carries a connection only when a rule or a pin names it. Nothing else leaves by it, the box's own traffic included
+(its own resolvers and its probes excepted). Not with `weight` or `priority`; at least one uplink must not be restricted."""
+fallback = """With `uplink`: what happens to the pinned network's new connections while that uplink is down. `any` (the default)
+lets the other uplinks carry them, `block` refuses them at once."""
 
 [route]
 _ = "A static IPv4 route."
@@ -136,7 +147,7 @@ note = "Why it is there."
 _ = """A list of addresses fetched from a URL and enforced without an apply. `ip` feeds are dropped in both
 directions; `mac` feeds join the quarantine."""
 name = "The feed's name (lower case letters, digits, `-`)."
-url = "Where the list comes from (`https://`)."
+url = "Where the list comes from: `https://…`, or `builtin:ai-services` for the list of AI chat services that ships with the package."
 kind = "`ip` (IPv4/IPv6 addresses and prefixes) or `mac`."
 every = "How often it is fetched, from `1m` to `7d`."
 enabled = "`false` keeps the feed in the config but stops using it."
@@ -193,6 +204,7 @@ _ = "Networks whose DNS uses other block lists than the default: a second resolv
 name = "The policy's name."
 networks = "The networks it applies to."
 feeds = "The `[[dns.feed]]` names it blocks with; `[]` blocks nothing."
+block = "Names of its own that it blocks for its networks, each with everything below it, in addition to its feeds; a name that `[dns] allow` covers is refused. Up to 256 names; omit it for none."
 
 [dns_record]
 _ = "A name the box answers itself, never asking upstream."
@@ -214,6 +226,14 @@ serve = "The networks whose devices may ask the box for the time. On the brain's
 _ = """Smart queue management (cake) on the uplink: keeps latency low when the line is full. Set the rates
 a little under the line's real speed."""
 network = "The uplink network to shape."
+download = "Download rate, Mbit/s."
+upload = "Upload rate, Mbit/s."
+overhead = "Bytes per packet the line adds; unset is cake's `conservative`."
+also = "With `[multiwan]`: one `[[sqm.also]]` table per further uplink (its own section below), each with that line's rates. Refused without `[multiwan]`."
+
+["sqm.also"]
+_ = "The shaper of one more uplink when several are used together: the same cake setup as `[sqm]`, with this line's own rates."
+network = "The uplink network to shape; not the one `[sqm]` shapes, and not listed twice."
 download = "Download rate, Mbit/s."
 upload = "Upload rate, Mbit/s."
 overhead = "Bytes per packet the line adds; unset is cake's `conservative`."
@@ -259,6 +279,23 @@ key = "The public key line (`ssh-ed25519 AAAA… comment`). RSA from 3072 bits; 
 _ = "Carry mDNS/DNS-SD between networks, so a device on one finds a printer or a cast target on another."
 networks = "At least two networks; never one in the uplink's zone."
 
+[canary]
+_ = """A decoy address and decoy ports that no device has a reason to touch. Nothing listens on them: the firewall logs a touch, with the sender's address and MAC, and the console records it as a hit and tells the notification channels. The section is off until it is there; remove it to switch it off. [The guide](../guides/canary.md) says what it catches and what it cannot."""
+address = "An unused IPv4 address inside one of your networks (a static network that is not an uplink). Refused when it is the network or broadcast address, the box's own address, a static lease, in a DHCP pool, a port-forward target or a DNS record's address."
+tcp_ports = "TCP ports on the box's own address in each of `networks`, like `23,3389` or `5000-5010`. Refused when a service of the box uses one there (the console, SSH, DNS, DHCP, NTP, mDNS, a VPN listener, a port forwarding, a rule that accepts it)."
+udp_ports = "The same for UDP ports."
+networks = "The networks whose own address carries the decoy ports. Needed with `tcp_ports` or `udp_ports`, and only for them."
+
+[upnp]
+_ = """Let devices on the listed networks open their own ports on the uplink: UPnP, and NAT-PMP with PCP. A device
+maps a port to its own address only, inside `ports`, and never one the box serves or forwards itself. IPv4 only;
+the engine (`miniupnpd-nftables`) comes with swirlgate."""
+networks = "The inside networks whose devices may ask (static address, not the uplink's zone); at least one."
+ports = "The external ports a device may ask for: ports and ranges separated by commas, such as `27000-27999` or `27015,27016,30000-40000`; nothing below 1024. A device asks for TCP or UDP with each mapping, and the same ports are allowed for both."
+max_lifetime = "Seconds a PCP mapping may last, 120 to 86400. The engine applies it to PCP only; see the guide for UPnP and NAT-PMP."
+protocols = "`upnp`, `natpmp` or both. `natpmp` answers NAT-PMP and PCP together; the engine has one switch for them."
+network = "The uplink mappings are made on. Optional with one uplink; required with `[multiwan]` and several."
+
 [netflow]
 _ = "Export NetFlow v9 or IPFIX records of the traffic to a flow collector."
 collector = "`host:port` of the collector."
@@ -276,6 +313,55 @@ _ = """A nightly backup of the box's state (the config, its history, the secrets
 as one archive into a directory you provide. swirlgate never mounts anything."""
 dir = "Where the archives go: a mounted disk or share."
 keep = "How many archives to keep."
+
+[ddns]
+_ = """Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
+section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+`/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
+itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only."""
+name = "The name to keep up to date, such as `home.example.org`: a lower-case fully qualified name inside a zone the provider hosts. Required. The record is created when it is missing; no other record is touched."
+provider = "The DNS provider. `cloudflare` today."
+zone = "The provider's zone, such as `example.org`, when it is not the longest suffix of `name` that the token can see. Optional: left out, swirlgate asks the provider."
+network = "The uplink network whose address is published. Optional when the box has exactly one (a network with a gateway or a PPPoE session, or else a DHCP client); required to choose between several."
+
+[multiwan]
+_ = """Use several uplinks together. `balance` sends each new connection out by one uplink, chosen by weight, and keeps it
+there: the capacity adds up across connections (a multi-connection transfer), not within one. `failover` uses the first
+uplink by priority that is up. Replies always leave the way the request came. A small service probes each uplink through
+itself and moves new connections off one that stops answering. IPv4 only; see the guide for what this does and does not do.
+Without the section a box with several uplinks behaves as it always did."""
+mode = "`balance` (the default) or `failover`."
+sticky = """`true`: all connections of one client to one destination address use the same uplink, for sites that tie a session to
+one source address. It also puts a transfer from one client to one server on one line, which is why it is off by default.
+Only with `balance`."""
+probe_targets = """Two to eight IPv4 addresses asked through each uplink (an ICMP echo, then a connection to port 443). One that answers
+keeps the uplink up. Unset: `1.1.1.1`, `9.9.9.9` and `8.8.8.8`."""
+probe_interval = "Seconds between probe rounds, 1 to 60."
+down_after = "Failed rounds in a row before an uplink is marked down, 1 to 20."
+up_after = "Good rounds in a row before a down uplink is marked up again, 1 to 20."
+restricted_probe_interval = "Seconds between probe rounds of a restricted uplink while another uplink carries (3 to 3600; unset 30). While no ordinary uplink is up it is probed every `probe_interval`."
+rule = "`[[multiwan.rule]]` tables (their own section below): which uplink a new connection takes by who starts it, where it goes and what it is. Tried in file order, after the networks' pins."
+
+["multiwan.rule"]
+_ = """Policy rules for the uplinks. A rule names an uplink and what a new connection must be to take it: a source (one of
+`network`, `host`, `src_mac`, `src_ip`), a destination (`dest` or `domains`) and a service (`proto` with `dest_port`); what it
+names is ANDed. The first rule that matches decides; a connection no rule matches is shared by weight. A connection keeps
+its uplink for its life, and replies follow it. A source means nothing for the box's own connections, so a rule with one
+does not apply to them."""
+name = "The rule's name: 1 to 24 characters, `a-z`, `0-9` and `_`, starting with a letter. Used in the counters and the status table."
+uplink = "The uplink the rule gives a new connection: one name, or a list of names, the first that is up (the rest are its backups). A restricted uplink carries only what a rule or a pin names."
+fallback = """What happens to a connection the rule matches while its uplink is down: `any` (the next rule, then the weights, decide) or
+`block` (refused at once with an unreachable answer). Unset: `block` for a rule with a destination (an address that accepts one
+exit address is of no use from another) and `any` for the others."""
+network = "Source: an inside network, by name."
+host = "Source: a `[[host]]` by name. The rule matches its MAC address, so a new lease changes nothing."
+src_mac = "Source: a MAC address."
+src_ip = "Source: an IPv4 address or network inside one of the box's inside networks."
+dest = "Destination: an IPv4 address or network, or several separated by commas (`203.0.113.9, 198.51.100.0/24`), none inside one of the box's own networks."
+domains = """Destination: names, each with everything below it. The box learns the addresses as its resolver answers (dnsmasq's `nftset`),
+for IPv4. A device that does not ask the box's resolver is not seen. Needs a DHCP network."""
+proto = "Service: `tcp` or `udp`."
+dest_port = "Service: with `proto`, one port, a list or a range, such as `443`, `80,443` or `10000-20000`."
 
 [console]
 _ = """The certificate the console presents on port 8443, and the MCP endpoint with it. By default (no section) it
@@ -378,8 +464,8 @@ networks = { text = "The networks whose traffic it inspects.", type = "list of s
 mode = { text = "`ids` (a copy of the traffic: alerts only) or `ips` (in the path: can drop; fail-open). The Suricata page sets it (Mode).", type = "string", default = "`\"ids\"`" }
 sources = { text = "Rule sources as `suricata-update list-sources` names them; unset is ET Open alone.", type = "list of strings" }
 drop = { text = "Rules turned from alert into drop (ips mode): SIDs, `group:<file>` or `re:<text>`. The Suricata page adds a SID with Drop.", type = "list", default = "`[]`" }
-disable = { text = "Rules left out, same matchers.", type = "list", default = "`[]`" }
-enable = { text = "Rules a source ships off that are turned on, same matchers.", type = "list", default = "`[]`" }
+disable = { text = "Rules left out, same matchers. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here.", type = "list", default = "`[]`" }
+enable = { text = "Rules a source ships off that are turned on, same matchers; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused.", type = "list", default = "`[]`" }
 
 [zeek]
 _ = "Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on the networks you name."

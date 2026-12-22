@@ -82,7 +82,10 @@ printf '' > "$ROOT/usr/lib/swirlgate/upgrade.d/post/.keep"
 install -d "$ROOT/etc/ppp/ip-up.d"
 install -m 755 packaging/ppp/swirlgate-forwarding "$ROOT/etc/ppp/ip-up.d/swirlgate-forwarding"
 install -d "$ROOT/etc/ppp/ip-down.d"
+install -m 755 packaging/ppp/swirlgate-resolv "$ROOT/etc/ppp/ip-up.d/swirlgate-resolv"
+install -m 755 packaging/ppp/swirlgate-resolv "$ROOT/etc/ppp/ip-down.d/swirlgate-resolv"
 install -m 755 packaging/ppp/swirlgate-uplink-dns-up "$ROOT/etc/ppp/ip-up.d/swirlgate-uplink-dns"
+install -m 755 packaging/ppp/swirlgate-upnp "$ROOT/etc/ppp/ip-up.d/swirlgate-upnp"
 install -m 755 packaging/ppp/swirlgate-uplink-dns-down "$ROOT/etc/ppp/ip-down.d/swirlgate-uplink-dns"
 # Hardening: sysctls (vendor dir, admin overrides in /etc), the sshd drop-in postinst places only
 # when nobody can be locked out, and daily security updates (a conffile: the admin may tune it).
@@ -114,12 +117,19 @@ install -m 644 examples/example.toml "$ROOT/usr/share/doc/swirlgate/example.toml
 install -m 644 packaging/copyright "$ROOT/usr/share/doc/swirlgate/copyright"
 install -m 755 packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm \
     "$ROOT/DEBIAN/"
-printf '/etc/ppp/ip-up.d/swirlgate-forwarding\n/etc/ppp/ip-up.d/swirlgate-uplink-dns\n/etc/ppp/ip-down.d/swirlgate-uplink-dns\n/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades\n/etc/apt/apt.conf.d/53swirlgate-addon-services\n/etc/ssh/sshd_config.d/09-swirlgate-keys.conf\n' > "$ROOT/DEBIAN/conffiles"
+printf '/etc/ppp/ip-up.d/swirlgate-forwarding\n/etc/ppp/ip-up.d/swirlgate-uplink-dns\n/etc/ppp/ip-down.d/swirlgate-uplink-dns\n/etc/ppp/ip-up.d/swirlgate-resolv\n/etc/ppp/ip-down.d/swirlgate-resolv\n/etc/ppp/ip-up.d/swirlgate-upnp\n/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades\n/etc/apt/apt.conf.d/53swirlgate-addon-services\n/etc/ssh/sshd_config.d/09-swirlgate-keys.conf\n' > "$ROOT/DEBIAN/conffiles"
 # Suggests (not Recommends: apt installs those, and a firewall must not start announcing itself
 # over mDNS) avahi-daemon — it is only the mDNS reflector's program ([mdns], modules/mdns.py): a box that never
 # turns it on should not have gained a running avahi, and one that wants the reflector can
 # `apt install avahi-daemon` (the module's validate says exactly that when it is missing). The same goes
 # for certbot and its DNS plugin: only [console] tls = "acme" needs them, and apply says what to install.
+# miniupnpd-nftables is a Depends: port mapping ([upnp], modules/upnp.py) must work on every install without a
+# further apt run. Naming the nftables build (and not the arch-all `miniupnpd`, whose own dependency is
+# `miniupnpd-nftables | miniupnpd-iptables`) is what makes apt pick it: the nftables build depends on `miniupnpd`
+# and conflicts with the iptables one. The unit swirlgate runs needs only /usr/sbin/miniupnpd. postinst masks
+# Debian's own miniupnpd.service, so installing the package starts nothing.
+# conntrack is a Depends too: the multi-uplink service ends the connections of an uplink that went down with it
+# (swirlgate/multiwan.py), so clients start again at once instead of waiting for a timeout.
 # (no comments inside the control file: dpkg-deb refuses them)
 cat > "$ROOT/DEBIAN/control" <<CTRL
 Package: swirlgate
@@ -128,7 +138,8 @@ Architecture: all
 Maintainer: Swirlgate maintainers <packages@swirlgate.org>
 Depends: python3 (>= 3.13), python3-fastapi, python3-uvicorn, python3-jinja2, python3-python-multipart,
  python3-tomli-w, nftables, dnsmasq-base, dnscrypt-proxy, pmacct, systemd-journal-remote,
- systemd (>= 256), openssl, gpg, wireguard-tools, chrony, ppp, iproute2, unattended-upgrades, console-setup
+ systemd (>= 256), openssl, gpg, wireguard-tools, chrony, ppp, iproute2, unattended-upgrades, console-setup,
+ miniupnpd-nftables, conntrack
 Section: net
 Priority: optional
 Suggests: avahi-daemon, certbot, python3-certbot-dns-cloudflare

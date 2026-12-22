@@ -42,6 +42,7 @@ def records(cfg: config.Config | None) -> set[tuple[str, str]]:
         out.add((MODEL_KEY, ""))
     if any(n.proto == "pppoe" for n in cfg.networks):
         out.add((PPPOE, ""))
+    out |= {(PPPOE, n.name) for n in cfg.networks if n.proto == "pppoe"}      # one password per session (several uplinks)
     if cfg.console is not None and cfg.console.tls == "acme":
         out.add((ACME, cfg.console.provider))
     return out
@@ -141,7 +142,7 @@ def _remove(root: Path | str, kind: str, name: str) -> None:
     elif kind == MODEL_KEY:
         brain_model.path(root).unlink(missing_ok=True)
     elif kind == PPPOE:
-        (Path(root) / pppoe_secret.SECRET).unlink(missing_ok=True)
+        (Path(root) / pppoe_secret.secret_of(name or None)).unlink(missing_ok=True)
     elif kind == ACME:
         acme_secret.remove(root)
 

@@ -26,14 +26,14 @@
   {% for f in dns.feed %}
   <tr><td>{{ f.name }}</td><td><code>{{ f.url }}</code></td>
     <td>{% if f.enabled %}<span class="ok">{% trans %}on{% endtrans %}</span>{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
-    {% if me.is_admin %}<td>
-      <form method="post" action="/adblock/feeds/{{ f.name }}/toggle" class="row">
+    {% if me.is_admin %}<td><div class="actions">
+      <form method="post" action="/adblock/feeds/{{ f.name }}/toggle" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="small">{{ gettext("Turn off") if f.enabled else gettext("Turn on") }}</button>
       </form>
-      <form method="post" action="/adblock/feeds/{{ f.name }}/delete" class="row">
+      <form method="post" action="/adblock/feeds/{{ f.name }}/delete" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
-      </form></td>{% endif %}
+      </form></div></td>{% endif %}
   </tr>
   {% else %}<tr><td colspan="{{ 4 if me.is_admin else 3 }}" class="muted">{% trans %}None — nothing is blocked.{% endtrans %}</td></tr>
   {% endfor %}
@@ -44,52 +44,53 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <select name="preset" title="{% trans %}a well-known list; fills the URL{% endtrans %}">
     <option value="">{% trans %}custom URL{% endtrans %}</option>
-    {% for key, p in presets.items() %}<option value="{{ key }}">{{ p[0] }}</option>{% endfor %}
+    {% for key, p in presets.items() %}<option value="{{ key }}">{{ gettext(p[0]) }}</option>{% endfor %}
   </select>
   <input name="name" placeholder="{% trans %}Name{% endtrans %}" size="12">
   <input name="url" placeholder="{% trans %}https://… (hosts, plain domains or ||domain^ lists){% endtrans %}" size="40">
   <button class="small">{% trans %}Add{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Full EasyList is rule-based and cannot be offered here.{% endtrans %}</p>
+<p class="help">{% trans %}<em>AI services</em> is a list of the chat services of the large AI providers that comes with swirlgate and needs no download; it changes when swirlgate is updated. Use it in a policy to block AI on one network. It is best effort: a device with its own DNS-over-HTTPS goes around it, and <code>block_doh</code> on the zone narrows that.{% endtrans %}</p>
+<p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Browser blocker lists such as EasyList work with rules inside a page; only lists of domain names can be used here.{% endtrans %}</p>
 {% endif %}
 
 <h2>{% trans %}Policies{% endtrans %}</h2>
 <p class="muted">{% trans %}A policy gives some networks their own block list, e.g. a stricter one for IoT or guests, built from the feeds you pick here (an "off" feed is still fetched for a policy that uses it). These networks ask a second DNS server on this box; while it is down they have no DNS. A device with its own DNS-over-HTTPS goes around any DNS block list.{% endtrans %}</p>
 <div class="table-wrap"><table>
-  <thead><tr><th>{% trans %}Policy{% endtrans %}</th><th>{% trans %}Networks{% endtrans %}</th><th>{% trans %}Feeds{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>{% trans %}Policy{% endtrans %}</th><th>{% trans %}Networks{% endtrans %}</th><th>{% trans %}Feeds{% endtrans %}</th><th>{% trans %}Own names{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for p in dns.policy %}
-  <tr><td>{{ p.name }}</td><td>{{ p.networks | join(", ") }}</td><td>{% if p.feeds %}{{ p.feeds | join(", ") }}{% else %}{% trans %}none (only the local records){% endtrans %}{% endif %}</td>
+  <tr>
+    <td>{% if me.is_admin %}<a href="/adblock?edit={{ p.name | urlencode }}#policy-form">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td>
+    <td>{{ p.networks | join(", ") }}</td><td>{% if p.feeds %}{{ p.feeds | join(", ") }}{% else %}{% trans %}none (only the local records){% endtrans %}{% endif %}</td><td>{{ p.block | length }}</td>
     {% if me.is_admin %}<td>
-      <details><summary>{% trans %}Edit{% endtrans %}</summary>
-      <form method="post" action="/adblock/policy/{{ p.name }}/edit" class="narrow">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <fieldset><legend>{% trans %}Networks (with DHCP){% endtrans %}</legend>
-          {% for n in networks if n.name in dhcp %}<label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"{% if n.name in p.networks %} checked{% endif %}> {{ n.name }}</label>{% endfor %}
-        </fieldset>
-        <fieldset><legend>{% trans %}Feeds{% endtrans %}</legend>
-          {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"{% if f.name in p.feeds %} checked{% endif %}> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
-        </fieldset>
-        <button class="small">{% trans %}Save{% endtrans %}</button>
-      </form></details>
       <form method="post" action="/adblock/policy/{{ p.name }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}">
       <button class="small danger">{% trans %}Delete{% endtrans %}</button></form></td>{% endif %}</tr>
-  {% else %}<tr><td colspan="4" class="muted">{% trans %}No policies: every network uses the feeds that are on.{% endtrans %}</td></tr>
+  {% else %}<tr><td colspan="{{ 5 if me.is_admin else 4 }}" class="muted">{% trans %}No policy is applied: every network uses the feeds that are on. A policy added below makes the networks you choose use only the feeds it names.{% endtrans %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
 {% if me.is_admin %}
-<form method="post" action="/adblock/policy/add" class="narrow">
+{# One form: it adds a policy, or, opened from a policy's name in the table, changes that one where it is. #}
+<section class="panel wide" id="policy-form">
+{% set policy_name = editing.name if editing else "" %}
+<h3>{% if editing %}{% trans name=policy_name %}Edit policy {{ name }}{% endtrans %}{% else %}{% trans %}Add a policy{% endtrans %}{% endif %}</h3>
+<form method="post" action="{% if editing %}/adblock/policy/{{ editing.name }}/edit{% else %}/adblock/policy/add{% endif %}" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="16" pattern="[a-z0-9-]{1,16}" placeholder="strict"></label>
+  {% if not editing %}<label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="16" pattern="[a-z0-9-]{1,16}" placeholder="strict"></label>{% endif %}
   <fieldset><legend>{% trans %}Networks (with DHCP){% endtrans %}</legend>
-    {% for n in networks if n.name in dhcp %}<label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"> {{ n.name }}</label>{% endfor %}
+    {% for n in networks if n.name in dhcp %}<label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"{% if editing and n.name in editing.networks %} checked{% endif %}> {{ n.name }}</label>{% endfor %}
   </fieldset>
   <fieldset><legend>{% trans %}Feeds{% endtrans %}</legend>
-    {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
+    {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"{% if editing and f.name in editing.feeds %} checked{% endif %}> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
   </fieldset>
-  <button>{% trans %}Add policy{% endtrans %}</button>
+  <label>{% trans %}Own names{% endtrans %}
+    <textarea name="block" rows="3" placeholder="ads.example.org">{% if editing %}{{ editing.block | join('\n') }}{% endif %}</textarea></label>
+  <p class="help">{% trans %}Names this policy blocks in addition to its feeds, one per line, each with everything below it. A name the never-blocked list above covers is refused here: take it out of one of the two.{% endtrans %}</p>
+  {% if editing %}<button>{% trans %}Save{% endtrans %}</button>
+  <a href="/adblock#policy-form">{% trans %}Cancel{% endtrans %}</a>{% else %}<button>{% trans %}Add policy{% endtrans %}</button>{% endif %}
 </form>
+</section>
 {% endif %}
 
 <h2>{% trans %}Build status{% endtrans %}</h2>
@@ -107,7 +108,8 @@
   <tr><td>{{ f.name }}</td>
     <td>{{ s.fetched_at | ts if s and s.fetched_at else "—" }}</td>
     <td>{{ s.entries if s and s.entries is not none else "—" }}</td>
-    <td>{% if s and s.from_cache %}<span class="muted">{% trans %}from cache{% endtrans %}</span> {% endif %}
+    <td>{% if s and s.builtin %}<span class="muted">{% trans %}comes with the package{% endtrans %}</span> {% endif %}
+      {%- if s and s.from_cache %}<span class="muted">{% trans %}from cache{% endtrans %}</span> {% endif %}
       {%- if s and s.error %} <span class="error">{{ s.error }}</span>
       {%- elif not s %} <span class="muted">{% trans %}never fetched{% endtrans %}</span>{% endif %}</td>
   </tr>

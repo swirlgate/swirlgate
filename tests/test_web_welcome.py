@@ -321,6 +321,7 @@ def fresh(tmp_path):
     code = setup_code.ensure(tmp_path / "console")
     assert client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
                                        "password2": PASSWORD}, follow_redirects=False).status_code == 303
+    priv.running_path, priv.staged_path = running, stage.staged_path
     return client, csrf_of(client), stage, priv, running
 
 
@@ -974,6 +975,7 @@ def fresh_router(tmp_path):
     code = setup_code.ensure(tmp_path / "console")
     client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
                                 "password2": PASSWORD}, follow_redirects=False)
+    priv.running_path, priv.staged_path = running, stage.staged_path
     return client, csrf_of(client), stage, priv, running
 
 

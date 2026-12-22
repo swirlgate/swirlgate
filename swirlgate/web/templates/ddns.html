@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{# Stays English: the provider's name, host names and addresses, the action words in the state (created, updated), and what the
+   updater or the provider say (the last error). #}
+{% block title %}{% trans %}Dynamic DNS · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Dynamic DNS{% endtrans %}</h1>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
+<p class="muted">{% trans %}Keeps a public name pointed at this box's uplink address, for a line whose address changes (a WireGuard endpoint, a service you reach from outside). The address is read from the uplink itself, nothing asks an outside service for it. Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Update now act at once on what is applied.{% endtrans %}</p>
+
+{% if not st %}
+<p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
+{% else %}
+<div class="table-wrap"><table>
+  <tbody>
+  <tr><th>{% trans %}Applied settings{% endtrans %}</th>
+    <td>{% if st.enabled %}<code>{{ st.name }}</code> <span class="muted">({{ providers[st.provider].title if st.provider in providers else st.provider }})</span>{% else %}<span class="muted">{% trans %}nothing: dynamic DNS is off{% endtrans %}</span>{% endif %}</td></tr>
+  {% if st.enabled %}
+  <tr><th>{% trans %}Uplink address now{% endtrans %}</th>
+    <td>{% if st.local %}<code>{{ st.local }}</code>{% else %}<span class="error">{% trans %}the uplink has no IPv4 address{% endtrans %}</span>{% endif %}
+      {% if st.problem %}<br><span class="error"><code>{{ st.problem }}</code></span>
+        <br><span class="muted">{% trans %}The name cannot be kept: an address like this is not reachable from the internet, so it is not published.{% endtrans %}</span>{% endif %}</td></tr>
+  <tr><th>{% trans %}Published{% endtrans %}</th>
+    <td>{% if st.state.address %}<code>{{ st.name }}</code> → <code>{{ st.state.address }}</code>
+        {% if st.state.checked_at %}<span class="muted">{% trans when=st.state.checked_at | ts %}checked {{ when }}{% endtrans %}</span>{% endif %}
+        {% else %}<span class="muted">{% trans %}nothing sent yet{% endtrans %}</span>{% endif %}</td></tr>
+  {% if st.state.ok is sameas false %}
+  <tr><th>{% trans %}Last attempt{% endtrans %}</th>
+    <td><span class="error">{% trans when=st.state.attempt_at | ts %}Failed — {{ when }}{% endtrans %}</span><br><code>{{ st.state.error }}</code></td></tr>
+  {% endif %}
+  <tr><th>{% trans %}API token{% endtrans %}</th>
+    <td>{% if st.secret_set %}{% trans %}set{% endtrans %}{% else %}<span class="error">{% trans %}not set{% endtrans %}</span>{% endif %}</td></tr>
+  {% endif %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if me.is_admin %}
+<h2>{% trans %}Settings{% endtrans %}</h2>
+<form method="post" action="/ddns/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if ddns %} checked{% endif %}>
+    {% trans %}Keep a name pointed at the uplink's address{% endtrans %}</label>
+  <label>{% trans %}DNS provider{% endtrans %}
+    <select name="provider">{% for key, p in providers.items() %}<option value="{{ key }}"{% if ddns and ddns.provider == key %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></label>
+  <label>{% trans %}Name{% endtrans %}
+    <input name="name" value="{{ ddns.name if ddns else '' }}" placeholder="home.example.org" maxlength="253"></label>
+  <label>{% trans %}Zone (optional){% endtrans %}
+    <input name="zone" value="{{ ddns.zone or '' if ddns else '' }}" placeholder="example.org" maxlength="253"></label>
+  <p class="help">{% trans %}Leave the zone empty and swirlgate finds it by asking the provider; give it when the zone is not the longest suffix of the name that the token can see.{% endtrans %}</p>
+  <label>{% trans %}Uplink{% endtrans %}
+    <select name="network"><option value="">{% trans %}the only uplink{% endtrans %}</option>
+      {% for n in uplinks %}<option value="{{ n.name }}"{% if ddns and ddns.network == n.name %} selected{% endif %}>{{ n.name }}</option>{% endfor %}</select></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+
+<h2>{% trans %}API token{% endtrans %}</h2>
+<form method="post" action="/ddns/token" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Token{% endtrans %}
+    <input type="password" name="token" autocomplete="new-password" required maxlength="256"></label>
+  <button>{% if st and st.secret_set %}{% trans %}Replace token{% endtrans %}{% else %}{% trans %}Set token{% endtrans %}{% endif %}</button>
+</form>
+{% if st and st.secret_set %}
+<form method="post" action="/ddns/token/remove" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Remove token{% endtrans %}</button>
+</form>
+{% endif %}
+<p class="help">{% trans %}The token needs permission to read the zone and to edit its DNS records, and nothing else; restrict it to the one zone. It is stored on this box right away (/etc/swirlgate/ddns.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+
+<h2>{% trans %}Update now{% endtrans %}</h2>
+<form method="post" action="/ddns/update" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="help">{% trans %}Asks the provider what the name points at and changes it if it differs from the uplink's address. This is done by itself when the address changes and every few hours.{% endtrans %}</p>
+  <button>{% trans %}Update now{% endtrans %}</button>
+</form>
+{% endif %}
+{% endblock %}

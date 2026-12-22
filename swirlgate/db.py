@@ -141,6 +141,23 @@ MIGRATIONS = [
     """
     ALTER TABLE brain ADD COLUMN mode_from TEXT;
     """,
+    # The wait that grows after rounds of wrong passwords, per source address and form (swirlgate/web/signin_wait.py).
+    # The `until_*` columns are the end of the wait on the wall clock and on the monotonic clock of boot `boot`.
+    """
+    CREATE TABLE signin_wait (
+        source     TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        rounds     INTEGER NOT NULL,
+        wait       INTEGER NOT NULL,
+        until_wall REAL NOT NULL,
+        until_mono REAL NOT NULL,
+        boot       TEXT NOT NULL,
+        last_fail  REAL NOT NULL,
+        name       TEXT NOT NULL DEFAULT '',
+        mixed      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (source, kind)
+    );
+    """,
 ]
 
 

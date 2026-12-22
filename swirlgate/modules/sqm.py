@@ -1,5 +1,8 @@
 """sqm: [sqm] → /run/swirlgate/sqm.env for swirlgate-sqm.service (packaging/lib/sqm).
 
+With several uplinks ([multiwan]) `[[sqm.also]]` shapes each further one the same way, with its own rates: a
+`sqm-<network>.env` beside the first file, one shaper (and one ifb-<network>) each.
+
 The model: cake on the uplink network's layer-2 device (its port, or bridge) for upload, and the
 port's ingress redirected to ifb-<network> with a second cake for download. On a PPPoE uplink the
 port carries the PPPoE frames, so the shaper sits below ppp-<network>: it is there from boot and
@@ -30,15 +33,29 @@ class SqmModule:
         q = cfg.sqm
         if q is None or cfg.network(q.network) is None:
             return {}
-        net = cfg.network(q.network)
-        env = (f"DEV={net.link}\nIFB=ifb-{net.name}\nDOWN={q.download}\nUP={q.upload}\n"
-               f"OVERHEAD={'' if q.overhead is None else q.overhead}\n")
-        return {PATH: env}
+        out = {PATH: _env(cfg, q)}
+        # one more shaper per further uplink (swirlgate-sqm starts one for each sqm-<network>.env beside the first)
+        for x in q.also:
+            if cfg.network(x.network) is not None:
+                out[extra_path(x.network)] = _env(cfg, x)
+        return out
 
     def reload(self, changed: set[Path]) -> list[list[str]]:
         # restart = stop (from the remembered state) + start (skipped by the unit's condition when
-        # the section is gone).
-        return [["systemctl", "restart", UNIT]] if PATH in changed else []
+        # the section is gone); a further uplink's file changing or going away is the same restart.
+        mine = PATH in changed or any(p.parent == PATH.parent and p.name.startswith("sqm-") and p.suffix == ".env"
+                                      for p in changed)
+        return [["systemctl", "restart", UNIT]] if mine else []
+
+
+def extra_path(network: str) -> Path:
+    return PATH.parent / f"sqm-{network}.env"
+
+
+def _env(cfg: Config, q) -> str:
+    net = cfg.network(q.network)
+    return (f"DEV={net.link}\nIFB=ifb-{net.name}\nDOWN={q.download}\nUP={q.upload}\n"
+            f"OVERHEAD={'' if q.overhead is None else q.overhead}\n")
 
 
 MODULE = SqmModule()

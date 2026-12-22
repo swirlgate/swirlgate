@@ -9,7 +9,8 @@
   swirlgate setup-code        the code that unlocks the console's first account
   swirlgate users             the console's accounts, one per line
   swirlgate reset-password USER   a new password for an account; its sessions end
-  swirlgate pppoe-password  (root) the PPPoE password, asked for or from stdin
+  swirlgate signin-wait [clear [ADDRESS]]   the addresses the console makes wait after wrong passwords; let one (or all) in again
+  swirlgate pppoe-password  (root) the PPPoE password, asked for or from stdin; --network NAME for one of several
   swirlgate factory-config [--mgmt NIC] [--hostname H] [--keymap LAYOUT]   (installer) the first config, to stdout
   swirlgate doctor [--json]   (root) is the box still hardened the way swirlgate ships it
   swirlgate wg-psk IFACE PEER (root) print one peer's WireGuard preshared key, to hand to that peer
@@ -21,6 +22,7 @@
   swirlgate ipsec-psk NAME  (root) the pre-shared key of an IPsec tunnel, asked for or from stdin;
                              --generate makes a random one and prints it once (the peer needs it)
   swirlgate snapshots         (root or swirlgate) the btrfs root, snapper's snapshots, the space left
+  swirlgate uplinks           (root or swirlgate) the uplinks used together ([multiwan]): state, since when, address, probe, share
   swirlgate rollback N        (root) OS rollback to snapshot N; --cancel undoes a staged one, --yes
                              skips the question. A reboot finishes it; nothing here reboots.
   swirlgate addon-remove NAME   (root) remove an add-on; --delete-data also deletes its data (asks first, or --yes)
@@ -414,6 +416,19 @@ def _accounts(args, state, conn) -> int:
             return 2
         print(setup_code.ensure(state))
         return 0
+    if args.cmd == "signin-wait":
+        from swirlgate.web import signin_wait
+        ladder = signin_wait.Ladder(state)
+        if args.action == "clear":
+            n = ladder.clear(args.address)
+            print(f"{n} entr{'y' if n == 1 else 'ies'} cleared")
+            return 0
+        rows = ladder.waiting()
+        for source, kind, rounds, left in rows:
+            print(f"{source}  {kind}  round {rounds}  " + (f"waits {left} s more" if left else "may try again"))
+        if not rows:
+            print("no address is waiting")
+        return 0
     if args.cmd == "users":
         for row in conn.execute("SELECT username, role FROM users ORDER BY username"):
             print(f"{row['username']}  {row['role']}")
@@ -643,7 +658,15 @@ def build_parser() -> argparse.ArgumentParser:
     ap_reset = sub.add_parser("reset-password",
                               help="give an account a new password and sign it out everywhere")
     ap_reset.add_argument("user")
-    sub.add_parser("pppoe-password", help="(root) store the PPPoE password (asked for, or read from stdin)")
+    ap_wait = sub.add_parser("signin-wait",
+                             help="list the addresses the console makes wait after wrong passwords, or let them in again")
+    ap_wait.add_argument("action", nargs="?", choices=["list", "clear"], default="list",
+                         help="list (the default) or clear")
+    ap_wait.add_argument("address", nargs="?",
+                         help="clear: the address to let in (an IPv6 address stands for its /64); without it, every address")
+    ap_pw = sub.add_parser("pppoe-password", help="(root) store the PPPoE password (asked for, or read from stdin); "
+                                                  "--network NAME for one of several PPPoE uplinks")
+    ap_pw.add_argument("--network", default=None, help="the PPPoE network (only when several are used together)")
     sub.add_parser("crowdsec-enroll", help="(root) enroll this box in the CrowdSec Console "
                                            "(the key is asked for, or read from stdin)")
     sub.add_parser("crowdsec-reload", help="(root) reload crowdsec after the Console accepted this box")
@@ -679,6 +702,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap_ovpn = sub.add_parser("openvpn-profile", help="(root) print an OpenVPN client's inline .ovpn")
     ap_ovpn.add_argument("name", help="the client, as in [openvpn] clients")
     sub.add_parser("snapshots", help="the btrfs root, snapper's snapshots and the space left (read-only)")
+    sub.add_parser("uplinks", help="the uplinks used together ([multiwan]): each one's state, since when, address, "
+                                   "last probe and share of the new connections (read-only)")
     ap_backup = sub.add_parser("backup", help="(root) swirlgate.toml, history, secrets and accounts in one tar.gz")
     ap_backup.add_argument("--out", help="the archive to write (default ./swirlgate-<host>-<time>.tar.gz)")
     ap_backup.add_argument("--scheduled", action="store_true", help="the nightly run: into [backup] dir, keep pruned")
@@ -849,7 +874,8 @@ def _main(argv: list[str] | None = None) -> int:
             else:
                 password = sys.stdin.readline().rstrip("\n")
             try:
-                out = pppoe_secret.set_and_restart(Path("/"), password, apply.system_run)
+                out = (pppoe_secret.set_and_restart(Path("/"), password, apply.system_run, args.network)
+                       if args.network else pppoe_secret.set_and_restart(Path("/"), password, apply.system_run))
             except pppoe_secret.SecretError as e:
                 print(e, file=sys.stderr)
                 return 2
@@ -1038,6 +1064,18 @@ def _main(argv: list[str] | None = None) -> int:
             if not _need_root(args.cmd):
                 return 2
             return _action(args)
+        if args.cmd == "uplinks":
+            # Read-only, through the same helper verb the console's Multi-WAN page asks
+            from swirlgate import multiwan_status, privsock
+            code, out, err = privsock.request(["multiwan-status"])
+            sys.stderr.write(err)
+            if code != 0:
+                return code
+            try:
+                print(multiwan_status.table(json.loads(out)))
+            except ValueError:
+                sys.stdout.write(out)
+            return 0
         if args.cmd == "snapshots":
             # Read-only, and like the console it goes through the root helper's socket: snapper's
             # list needs root, and this way swirlgate asks the same verb the console would.
@@ -1220,7 +1258,7 @@ def _main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "brain" and not _is_console_user() and not _need_root(f"brain {args.verb}"):
             return 2
-        if args.cmd in ("setup-code", "users", "reset-password", "brain"):
+        if args.cmd in ("setup-code", "users", "reset-password", "signin-wait", "brain"):
             # Imported here, not at the top of the file: these account commands run on a box whose
             # console has nothing configured yet, and must not drag in the web dependencies.
             from swirlgate import db, users

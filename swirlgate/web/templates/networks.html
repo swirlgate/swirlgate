@@ -90,7 +90,7 @@
 </details>
 {% endif %}
 
-{% if pppoe %}
+{% for pppoe in pppoe %}
 <h2>{% trans name=pppoe.net.name %}PPPoE ({{ name }}){% endtrans %}</h2>
 <p>{% if not pppoe.applied %}<span class="muted">{% trans %}Not applied yet: apply the change on the <a href="/changes">Changes</a> page.{% endtrans %}</span>
   {% elif pppoe.up %}<span class="ok">{% trans %}Connected{% endtrans %}</span> {% trans device=pppoe.net.device, address=pppoe.address, tail=(gettext(", peer %(peer)s") | replace("%(peer)s", pppoe.peer)) if pppoe.peer else "" %}on <code>{{ device }}</code>: {{ address }}{{ tail }}.{% endtrans %}
@@ -99,10 +99,12 @@
 {% if me.is_admin %}
 <form method="post" action="/networks/pppoe-password" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if pppoe.own %}<input type="hidden" name="network" value="{{ pppoe.net.name }}">{% endif %}
   <input type="password" name="password" autocomplete="new-password" placeholder="{% trans %}PPPoE password{% endtrans %}" required>
   <button class="small">{% if pppoe.password_set %}{% trans %}Replace password{% endtrans %}{% else %}{% trans %}Store password{% endtrans %}{% endif %}</button>
 </form>
 <p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config, its history or a backup, and this page never shows it back. The login and the MTU are ordinary settings above.{% endtrans %}</p>
 {% endif %}
-{% endif %}
+{% endfor %}
+{% if pppoe %}<p class="help">{% trans %}A provider may only accept the MAC address of the router it knew before. Set the address the provider knows on the port's row of the <a href="/ports">Ports</a> page; it applies to this uplink's port like any other.{% endtrans %}</p>{% endif %}
 {% endblock %}

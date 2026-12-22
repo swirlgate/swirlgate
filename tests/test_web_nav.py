@@ -35,7 +35,8 @@ def test_docs_link_follows_the_page_and_opens_a_new_tab(env):
     client, *_ = env
     for path, target in (("/", "/docs/"), ("/traffic", "/docs/"), ("/firewall/rules", "/docs/guides/firewall/"),
                          ("/networks/ipv6", "/docs/guides/ipv6/"), ("/networks", "/docs/guides/networks/"),
-                         ("/changes", "/docs/explanation/how-it-works/"), ("/users", "/docs/")):
+                         ("/changes", "/docs/explanation/how-it-works/"), ("/users", "/docs/"),
+                         ("/security", "/docs/explanation/hardening/"), ("/security/canary", "/docs/guides/canary/")):
         head = header(client.get(path).text)
         assert f'<a class="docs-link" href="{target}" target="_blank" rel="noopener">' in head, path
 

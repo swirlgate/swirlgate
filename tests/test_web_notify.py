@@ -312,6 +312,30 @@ def test_two_tabs_cannot_overwrite_a_channel(env):
     assert client.post("/notifications/phone/edit", data={**mine, "was": ""}).status_code == 400
 
 
+def test_a_channels_forms_stay_folded_under_its_row(env):
+    client, csrf, stage, priv, _ = env
+    _stage_channels(stage, priv)
+    page = client.get("/notifications").text
+    rows = page.split('<tr class="edit">')[1:]
+    assert len(rows) == 2
+    for row in rows:
+        row = row.split("</tr>")[0]
+        folded = row.split("<details>")[1].split("</details>")[0]
+        assert "<details open" not in row and "<summary>Edit " in folded
+        assert folded.count('action="/notifications/') >= 2          # the settings and the secret
+        assert folded.count('type="password"') == 1                  # one place to type the secret
+
+
+def test_a_channels_two_buttons_share_one_line(env):
+    client, csrf, stage, priv, _ = env
+    _stage_channels(stage, priv)
+    page = client.get("/notifications").text
+    cell = page.split('action="/notifications/phone/test"')[0].rsplit("<td>", 1)[1]
+    assert '<div class="actions">' in cell
+    after = page.split('action="/notifications/phone/test"')[1].split("</td>")[0]
+    assert 'action="/notifications/phone/delete" class="inline"' in after
+
+
 def test_the_edit_forms_carry_the_digest(env):
     client, csrf, stage, priv, _ = env
     _stage_channels(stage, priv)

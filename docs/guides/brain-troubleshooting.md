@@ -68,7 +68,7 @@ is not OK, and exits **0** (all fine), **1** (a warning) or **2** (a failure). I
 | `updates` | security updates install by themselves, and a package source has answered within the last 14 days (on a direct link: through the firewall's update proxy) |
 | `agent-updates` | new `swirlagent` versions install by themselves from the package source that offers it |
 | `disk` | the disk is encrypted: the pairing token is on it |
-| `model` | the model answered the agent's own last probe (an endpoint that lists no model counts as not answering; one that answers but does not list the configured name is a warning), and it is on this box or on your network (outside your network is a warning, in the same words as the firewall's `brain-model` check). The doctor reads what the agent saw; it never calls the model itself |
+| `model` | the model answered the agent's own last probe (an endpoint that lists no model counts as not answering; one that answers but does not list the configured name is a warning), and it is on this box or on your network (outside your network is a warning, in the same words as the firewall's `brain-model` check), and on a direct link its traffic leaves over the interface toward the firewall (the line names it; over another interface it is a warning, *round the firewall: see `routes`*). The doctor reads what the agent saw and asks the kernel for the route; it never calls the model itself |
 | `clock` | this box's clock is within a minute of the firewall's |
 
 `swirlagent-doctor.timer` runs it as root about a minute after the agent starts (the timer adds up to five

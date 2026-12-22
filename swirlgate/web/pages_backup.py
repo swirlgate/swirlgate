@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from swirlgate import audit, users
 from swirlgate.config import Backup, Config
+from swirlgate.web import signin_wait
 from swirlgate.web.pages import FormError, editor
 
 FILE_NAME = re.compile(r"swirlgate-[A-Za-z0-9.-]{1,63}-\d{8}-\d{6}\.tar\.gz")
@@ -81,9 +82,12 @@ def register(app: FastAPI) -> None:
         gate = password_gate(request, session, conn, password, "backup")
         if gate != "ok":
             refuse(conn, session, "too many wrong passwords" if gate == "throttled" else "wrong password")
-            return backup_page(request, session, 429 if gate == "throttled" else 401,
-                               "Too many failed attempts. Wait a minute and try again." if gate == "throttled"
-                               else "Wrong password.")
+            if gate == "throttled":
+                wait = request.state.signin_wait
+                response = backup_page(request, session, 429, signin_wait.wait_saying(wait))
+                response.headers["Retry-After"] = str(wait)
+                return response
+            return backup_page(request, session, 401, "Wrong password.")
         code, out = stage.priv("backup-download")
         data, name = None, out.get("name") if isinstance(out, dict) else None
         if code == 0 and isinstance(out, dict) and isinstance(out.get("data"), str) \

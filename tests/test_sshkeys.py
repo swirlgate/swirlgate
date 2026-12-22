@@ -147,3 +147,13 @@ def test_the_doctor_verb_prints_one_json_line(monkeypatch, capsys):
     (check,) = json.loads(out)["checks"]
     assert {k: check[k] for k in ("name", "level", "detail", "fix")} == {"name": "x", "level": "warn", "detail": "d", "fix": "f"}
     assert check["key"] and check["accepted"] is None       # its finding key; nobody accepted it
+
+
+def test_a_key_pasted_with_its_line_end_is_one_key():
+    """A browser sends a textarea's line end as CR LF, and a key copied from a terminal usually ends with one."""
+    from tests.ssh_test_keys import ED
+    for end in ("\n", "\r\n", "\r\n\r\n", " \r\n"):
+        assert sshkeys.normalize(ED + end) == ED
+    for two in (ED + "\r\n" + ED, ED.replace(" ", "\r\n", 1)):
+        with pytest.raises(sshkeys.SshKeyError, match="one key per line"):
+            sshkeys.normalize(two)

@@ -62,11 +62,46 @@ def test_a_config_without_the_sections_needs_nothing(addon_files, ai_addon):
     assert msgs(cfg_of()) == []
 
 
+def changed(cfg):
+    """The same configuration with one unrelated thing different: a change staged on top of it."""
+    import copy
+    other = copy.deepcopy(cfg)
+    other.extra["unrelated"] = {"x": 1}
+    return other
+
+
 def test_a_running_config_that_already_lacks_zeek_or_crowdsec_does_not_hold_other_changes(addon_files):
     addon_files.missing = {"zeek", "crowdsec", "suricata"}
     running = cfg_of(ZEEK + CROWDSEC + SURICATA)
-    got = msgs(cfg_of(ZEEK + CROWDSEC + SURICATA), running=running)
+    got = msgs(changed(running), running=running)
     assert [m.split(":", 1)[0] for m in got] == ["suricata"]        # apply's own check refuses it on every run
+
+
+def test_the_running_config_itself_is_judged_in_full(addon_files):
+    """What a restore puts on a new box: the file in effect is the one being validated, so nothing is exempt."""
+    addon_files.missing = {"zeek", "crowdsec", "suricata"}
+    running = cfg_of(ZEEK + CROWDSEC + SURICATA)
+    got = msgs(cfg_of(ZEEK + CROWDSEC + SURICATA), running=running)
+    assert [m.split(":", 1)[0] for m in got] == ["suricata", "zeek", "crowdsec"]
+
+
+SECTIONS = {"suricata": SURICATA, "zeek": ZEEK, "crowdsec": CROWDSEC, "openvpn": OPENVPN}
+# add-ons whose refusal is not this table's: the AI add-on's marker (ai.config_errors) and strongSwan (its module)
+OWN_CHECK = {"ai", "ipsec"}
+
+
+def test_every_registered_addon_is_asked_for_or_has_its_own_check():
+    from swirlgate.addons import REGISTRY
+    assert set(REGISTRY) == set(needs.PROBES) | OWN_CHECK, "a new add-on needs a probe here, or its own check"
+    assert set(needs.PROBES) == set(needs.TITLES) == set(SECTIONS)
+
+
+@pytest.mark.parametrize("name", sorted(SECTIONS))
+def test_a_missing_addon_is_named_when_the_config_is_the_running_one(addon_files, name):
+    addon_files.missing = {name}
+    cfg = cfg_of(SECTIONS[name])
+    got = msgs(cfg, running=cfg)
+    assert len(got) == 1 and got[0].startswith(f"{name}: ") and f"addon-install {name}" in got[0]
 
 
 def test_the_real_probe_is_a_file_under_the_root(tmp_path):
@@ -170,7 +205,7 @@ def test_the_message_for_a_half_configured_add_on_names_the_package_and_the_way_
         assert "crowdsec is not fully installed" in got[0] or "package crowdsec is not fully installed" in got[0]
         assert "sudo dpkg --configure -a" in got[0] and "addon-install" not in got[0]
         # a running config that already had it is not held back by it, as for a missing package
-        assert not [e for e in fresh.errors(cfg_of(CROWDSEC), root=tmp_path, running=cfg_of(CROWDSEC))
+        assert not [e for e in fresh.errors(changed(cfg_of(CROWDSEC)), root=tmp_path, running=cfg_of(CROWDSEC))
                     if str(e).startswith("crowdsec")]
     finally:
         importlib.reload(needs)

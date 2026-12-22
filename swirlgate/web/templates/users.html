@@ -58,7 +58,7 @@
 
 <details class="own"{% if pw_error or pw_done %} open{% endif %}>
 <summary>{% trans %}Change password{% endtrans %}</summary>
-{% if pw_error %}<p class="error">{{ gettext(pw_error) }}</p>{% endif %}
+{% if pw_error %}<p class="error">{{ pw_error|reason }}</p>{% endif %}
 {% if pw_done %}<p class="ok">{% trans %}Password changed. Your other sessions were signed out.{% endtrans %}</p>{% endif %}
 <p class="help">{% trans %}Changing it signs out your other sessions; this one stays open.{% endtrans %}</p>
 <form method="post" action="/account/password" class="narrow">

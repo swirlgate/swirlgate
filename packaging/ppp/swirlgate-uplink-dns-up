@@ -13,3 +13,7 @@ mkdir -p "$d"
     [ -n "$DNS2" ] && echo "nameserver $DNS2"
     true
 } > "$d/.$PPP_IFACE.tmp" && mv -f "$d/.$PPP_IFACE.tmp" "$d/$PPP_IFACE"
+# Run the step after this write, whatever the path unit does: a change that lands while the step is running is not
+# started again by the path unit (systemd.path(5): only what happens after the service ends is looked at), so the
+# last writer starts it itself. `restart`, not `start`: a step that is running already would be a no-op.
+systemctl --no-block restart swirlgate-uplink-dns.service >/dev/null 2>&1 || true

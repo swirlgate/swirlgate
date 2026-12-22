@@ -210,6 +210,10 @@ def shoot(docs: bool, ui: bool) -> None:
                     prepare(path)
                     pg.goto(base + path)
                     pg.wait_for_load_state("networkidle")
+                    if name in dev.DOCS_SCROLL:
+                        pg.locator(dev.DOCS_SCROLL[name]).first.evaluate(
+                            "e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 84)")
+                        pg.wait_for_timeout(150)
                     pg.screenshot(path=str(DOCS_OUT / f"{name}{suffix}.png"))
                     print(scheme, "docs", name)
                 for name, (path, heading) in SCROLLED.items():

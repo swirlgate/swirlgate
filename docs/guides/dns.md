@@ -92,6 +92,60 @@ The same mechanism is already at work for three names when DoH is on: `use-appli
 `mask.icloud.com` and `mask-h2.icloud.com`, so a browser or iCloud Private Relay steps aside and uses
 swirlgate's DNS instead. Those are built in; `nxdomain` is yours.
 
+## Block AI services on one network
+
+The `ai-services` preset is a list of the names of the chat services of the large AI providers (ChatGPT and
+OpenAI, Claude, Gemini, Microsoft Copilot, Perplexity, DeepSeek, Grok, Mistral, Character.AI, the Chinese assistants (Kimi, Qwen, Doubao, Ernie and others) and a few more). It
+comes with swirlgate and is read from the package: nothing is downloaded, apply needs no network, and the list
+changes when swirlgate is updated. A name blocks itself and everything below it, and the list never holds a name
+that other things share (no `google.com`, `microsoft.com` or `x.com`).
+
+```toml
+[[dns.feed]]
+name = "ai-services"
+url = "builtin:ai-services"
+
+[[dns.policy]]
+name = "kids"
+networks = ["kids"]
+feeds = ["ai-services"]
+```
+
+On the console: Firewall → Adblock → **Feeds**, pick *Block AI services (best effort)* in the preset list and **Add**;
+then under **Policies** add a policy with the networks to cover and tick `ai-services`. The policy blocks
+that list and nothing else for those networks. A feed that is on blocks its names on every network that is in no
+policy. The Build status table shows the names it holds and says the list comes with the package; its
+date is the day the package put the file there.
+
+This is best effort. A device with its own DNS-over-HTTPS, or a VPN, never asks swirlgate and goes around it;
+`block_doh` on the zone ([DNS over HTTPS](#dns-over-https-that-reaches-no-server)) narrows the first. An assistant
+that lives under a name shared with other things is not blocked either, because a name cannot be split: Copilot for
+an account with a Microsoft 365 Copilot licence opens under `m365.cloud.microsoft`, the Microsoft 365 app's own
+name, and HuggingChat under `huggingface.co`. A service that is not in the list is not blocked: to propose a name, open an issue or a pull request for
+`swirlgate/data/ai-services.txt`.
+
+### Add a name the list does not have
+
+A policy can carry names of its own, blocked for its networks next to its feeds, with everything below each name:
+
+```toml
+[[dns.policy]]
+name = "kids"
+networks = ["kids"]
+feeds = ["ai-services"]
+block = ["chat.example.org", "assistant.example.net"]
+```
+
+On the console: Firewall → Adblock → **Policies**, the policy's name in the table, **Own names**, one name per line, then
+Save and apply; the policies table shows how many a policy has. `feeds = []` with only `block` blocks just those
+names. A name is a lower-case name with a top-level domain, like the names in a list; `localhost` and the like are
+refused. A name that `[dns] allow` covers (the name itself or one above it) is refused: the two settings say opposite
+things, and the error names both. For networks that are in no policy,
+`[dns] nxdomain` is the way to answer a name "does not exist"; it holds for every network, policy networks included.
+
+![Firewall → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit.png#gh-light-mode-only)
+![Firewall → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit-dark.png#gh-dark-mode-only)
+
 ## DNS over HTTPS that reaches no server
 
 With `[[dns.doh]]` set, the proxy (`swirlgate-doh.service`) can be running and still reach none of its servers, for

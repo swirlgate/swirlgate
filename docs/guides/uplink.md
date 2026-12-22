@@ -115,6 +115,60 @@ Measure the line's real speed without SQM first, then set both rates about 5–1
 high and the shaping does nothing; too low and you lose speed. The Networks → SQM page sets the same
 three values.
 
+### What the shaper does on a PPPoE uplink
+
+The egress cake sits on the Ethernet port, below the ppp device, and the port's ingress is redirected to `ifb-<network>`:
+it is there from boot and survives every redial, but it sees PPPoE frames. On the way out the packets have already been
+through the box's connection tracking, so `nat` can tell the devices behind the box apart; on the way in they have not (the
+session is decapsulated later), so on download the flows are isolated by their addresses as they arrive, without that
+help. Both are fine for fairness between connections.
+
+What deserves a measurement is the overhead. With no `overhead` set the shaper uses cake's `conservative`, which is
+`overhead 48` with **ATM cell** accounting: a safe guess for an unknown DSL line and wrong for fibre, where it makes cake count
+a full-size packet as about 15 % larger and a 66-byte acknowledgement as about 2.4 times larger, so the line carries that much
+less than the rate you set. On a fibre line set `overhead` to what the frame costs on the wire (cake's `ethernet` keyword is
+38, the preamble, the gap and the frame check; the PPPoE header adds 8 where the size cake sees does not include it) and
+set the rates by a measurement. A number without `atm` never turns ATM accounting on.
+
+Values to start from, as the OpenWrt SQM guide gives them for cake:
+
+| Line | `overhead` |
+|---|---|
+| Fibre, or plain Ethernet | 44 |
+| VDSL with PPPoE | 34 |
+| VDSL without PPPoE | 26 |
+| Cable (DOCSIS) below 760 Mbit/s | 22 |
+| Cable (DOCSIS) from 760 Mbit/s up | 42 |
+| ADSL (ATM cells) | leave it unset: `conservative` is the ATM setting |
+| Not known | 44 |
+
+A value that is a little too high costs a little rate; one that is too low lets the queue build in the modem again, which
+is what the shaper is there to prevent. So when in doubt take the larger number. To settle it on your line, take
+the upload and download of a multi-connection test with the shaper off, with the default, and with `overhead` set, and
+compare `tc -s qdisc show dev <port>` and `ifb-<network>` before and after (sent bytes, drops, backlog).
+
+Several uplinks, each with its own rates, are shaped one by one: the first under `[sqm]`, each further one as a
+`[[sqm.also]]` table with its own `network`, `download` and `upload` (only with `[multiwan]`; the console's SQM page
+keeps them when you save it). A line left out stays unshaped, and `swirlgate doctor` says so.
+
+```toml
+[[sqm.also]]
+network = "wan2"
+download = 480
+upload = 45
+```
+
+![Network → SQM: one block for each uplink, with its own rates](../images/console/sqm.png#gh-light-mode-only)
+![Network → SQM: one block for each uplink, with its own rates](../images/console/sqm-dark.png#gh-dark-mode-only)
+
+## Two or more uplinks
+
+A second line (a second provider, or the same one twice) is a second `[[network]]` in the same zone. Add a
+`[multiwan]` section and swirlgate uses them together: new connections are shared by weight, or the second line stands by
+for the first, and a line that stops answering is left out until it answers again. Without the section a box with two
+default routes keeps the first one and nothing watches the other. See
+[Several uplinks](multiwan.md). The wizard sets up one uplink; add the second on the Networks page.
+
 ## Check it
 
 **Status** shows the uplink's address, the default route and the link. `swirlgate ports` shows the

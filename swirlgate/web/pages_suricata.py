@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse
 
 from swirlgate import addon_summary, fsio, sysinfo, users
 from swirlgate.config import Config
+from swirlgate.modules import suricata as sur_module
 from swirlgate.modules.suricata import MODES
 from swirlgate.web.pages import FormError, editor
 
@@ -113,6 +114,22 @@ def inline_numbers(sys_root, now: float | None = None) -> dict | None:
     """What the inline verdicts were, for the block shown in ips mode; None while the summary has none."""
     s = addon_summary.read(sys_root / addon_summary.SUMMARY.relative_to("/")).get("suricata")
     return addon_summary.inline_view(s, time.time() if now is None else now)
+
+
+def capture_numbers(sys_root, now: float | None = None) -> dict | None:
+    """The capture's missed-packet share of the last hour, for the line under the alert heading; None while
+    the summary has none (ips mode, no stats yet, a reading too old)."""
+    s = addon_summary.read(sys_root / addon_summary.SUMMARY.relative_to("/")).get("suricata")
+    return addon_summary.capture_view(s, time.time() if now is None else now)
+
+
+def default_rows(cfg: Config) -> list[dict]:
+    """The rules the product has off unless the admin turns them on, as rows of the turned-off table: one
+    for Suricata's stream-engine event rules while the config does not turn them on. `default` marks it
+    (the table says "off by default"); its matcher is what Turn on stages as an `enable` entry."""
+    if not (cfg.extra.get("suricata") or {}).get("enabled") or not sur_module.default_off(cfg):
+        return []
+    return [{"sid": None, "matcher": sur_module.STREAM_GROUP, "default": True}]
 
 
 # The names of turned-off rules, for display only. A rule that is off raises no alert, so after a day it
@@ -270,6 +287,7 @@ def register(app: FastAPI) -> None:
         # turned off gets its name while it is still in the 24 h window.
         names = remember_names(stage.state, seen, {m for m in disable if isinstance(m, int)})
         on, off = rule_tables(seen, disable, names)
+        off = default_rows(cfg) + off
         drop_sids = {m for m in drops if isinstance(m, int)}
         on = [r | {"drops": r["sid"] in drop_sids} for r in on]
         signatures = {sid: n["signature"] for sid, n in names.items()} | {r["sid"]: r["signature"] for r in seen
@@ -279,11 +297,14 @@ def register(app: FastAPI) -> None:
         since = ids_since(app.state.sys_root) if mode == "ids" else None
         return page(request, "suricata.html", session, status_code,
                     installed=installed(), enabled=bool(s.get("enabled")), suricata_mode=mode,
+                    stream_on=sur_module.STREAM_GROUP in [str(m) for m in (s.get("enable") or [])],
                     ids_days=int((time.time() - since[0]) // 86400) if since else None,
                     ids_since=time.strftime("%Y-%m-%d", time.localtime(since[0])) if since else None,
                     ids_at_least=bool(since and since[1]),
                     ram_short=ram_too_small(app.state.sys_root),
                     inline=inline_numbers(app.state.sys_root) if mode == "ips" and s.get("enabled") else None,
+                    capture=capture_numbers(app.state.sys_root) if mode == "ids" and s.get("enabled") else None,
+                    capture_warn_pct=addon_summary.CAPTURE_WARN_PCT,
                     networks=[{"net": n, "watched": n.name in chosen} for n in cfg.networks],
                     alerts=alerts_page([a | {"block": block_target(a, own)} for a in alerts()],
                                        request.query_params.get("alerts"), request.query_params.get("sid")),
@@ -340,11 +361,42 @@ def register(app: FastAPI) -> None:
             section = cfg.extra.setdefault("suricata", {})
             if sid in (section.get("drop") or []):
                 raise FormError("that rule drops: set it back to alert only before turning it off")
-            off = list(section.get("disable") or [])
-            if sid not in off:
-                off.append(sid)
-            section["disable"] = off
+            # A rule the admin turned on is turned off again by taking it out of `enable` (a rule that is off
+            # by default is then off again); one that is on by itself goes into `disable`.
+            on = [m for m in (section.get("enable") or []) if str(m) != str(sid)]
+            if len(on) != len(section.get("enable") or []):
+                if on:
+                    section["enable"] = on
+                else:
+                    section.pop("enable", None)
+                if sid not in sur_module.STREAM_SIDS:
+                    off = list(section.get("disable") or [])
+                    if sid not in off:
+                        off.append(sid)
+                    section["disable"] = off
+            else:
+                off = list(section.get("disable") or [])
+                if sid not in off:
+                    off.append(sid)
+                section["disable"] = off
             remember_names(stage.state, by_rule(app.state.sys_root), {sid})
+        return edit(request, session, conn, csrf, "suricata.rule.off", fn, "/suricata", fail(request, session))
+
+    @app.post("/suricata/rules/stream-off", dependencies=[Depends(check_origin)])
+    def stream_off(request: Request, csrf: str = Form(""),
+                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        """The stream-engine event rules, turned on as a group, go back to the product's default: the group leaves
+        `enable`, and nothing is written into the admin's `disable`."""
+        def fn(cfg: Config):
+            section = cfg.extra.get("suricata") or {}
+            on = list(section.get("enable") or [])
+            keep = [m for m in on if str(m) != sur_module.STREAM_GROUP]
+            if len(keep) == len(on):
+                raise FormError("those rules are not turned on")
+            if keep:
+                section["enable"] = keep
+            else:
+                section.pop("enable", None)
         return edit(request, session, conn, csrf, "suricata.rule.off", fn, "/suricata", fail(request, session))
 
     @app.post("/suricata/rules/on", dependencies=[Depends(check_origin)])
@@ -355,6 +407,12 @@ def register(app: FastAPI) -> None:
             off = list(section.get("disable") or [])
             keep = [m for m in off if str(m) != matcher]
             if len(keep) == len(off):
+                # Not in the admin's list: it can still be off by default. Turning it on is an `enable`
+                # entry; the default stays the product's and is never written into the admin's `disable`.
+                if matcher == sur_module.STREAM_GROUP and sur_module.default_off(cfg):
+                    section = cfg.extra.setdefault("suricata", {})
+                    section["enable"] = list(section.get("enable") or []) + [matcher]
+                    return
                 raise FormError("that rule is not turned off")
             if keep:
                 section["disable"] = keep

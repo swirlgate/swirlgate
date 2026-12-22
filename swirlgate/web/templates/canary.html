@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{# Stays English: the network names, addresses and ports, the section's name, and what config validation says. #}
+{% block title %}{% trans %}Canary · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Canary{% endtrans %}</h1>
+<p class="muted">{% trans %}A decoy address or port that no device has a reason to touch. Nothing listens on it: the firewall only logs a touch, and the console records it as a hit and tells the notification channels. Changes are staged until you apply them on the <a href="/changes">Changes</a> page. The latest hits are on the <a href="/security">Security</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+<p>{% if state == "none" %}<span class="muted">{% trans %}Off: no decoy is set.{% endtrans %}</span>
+  {% elif state == "removal" %}{% trans %}Turning it off is staged: the decoys stay in place until you apply it.{% endtrans %}
+  {% elif state == "staged" %}{% trans %}Staged: the decoys below start to be watched when you apply them.{% endtrans %}
+  {% else %}{% trans %}On: the decoys below are being watched.{% endtrans %}{% endif %}</p>
+{% if now %}<ul>
+  {% if now.address %}<li>{% trans address=now.address %}Address <code>{{ address }}</code>{% endtrans %}</li>{% endif %}
+  {% if now.tcp %}<li>{% trans ports=now.tcp, networks=now.networks %}TCP ports <code>{{ ports }}</code> on {{ networks }}{% endtrans %}</li>{% endif %}
+  {% if now.udp %}<li>{% trans ports=now.udp, networks=now.networks %}UDP ports <code>{{ ports }}</code> on {{ networks }}{% endtrans %}</li>{% endif %}
+</ul>{% endif %}
+
+{% if me.is_admin %}
+<form method="post" action="/security/canary" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Decoy address{% endtrans %}
+    <input name="address" value="{{ values.address }}" placeholder="192.168.10.250" maxlength="15"></label>
+  <p class="help">{% trans %}An address inside one of your networks that no device has and that DHCP will not hand out: outside the pool, not a static lease, not the box's own address. The last addresses of a network are a common choice. Leave it empty to use ports only.{% endtrans %}</p>
+  {% if nets %}<ul class="muted">{% for n in nets %}
+    <li>{% if n.pool %}{% trans name=n.name, net=n.net, box=n.box, pool=n.pool, leases=n.leases %}{{ name }}: {{ net }}, the box is {{ box }}, DHCP pool {{ pool }}, static leases: {{ leases }}{% endtrans %}
+      {% else %}{% trans name=n.name, net=n.net, box=n.box, leases=n.leases %}{{ name }}: {{ net }}, the box is {{ box }}, no DHCP pool, static leases: {{ leases }}{% endtrans %}{% endif %}</li>{% endfor %}
+  </ul>{% endif %}
+  <label>{% trans %}TCP ports{% endtrans %}
+    <input name="tcp_ports" value="{{ values.tcp_ports }}" placeholder="23,3389" maxlength="120"></label>
+  <label>{% trans %}UDP ports{% endtrans %}
+    <input name="udp_ports" value="{{ values.udp_ports }}" placeholder="1900" maxlength="120"></label>
+  <p class="help">{% trans %}Ports nothing on your network speaks, like 23 (telnet) or 3389 (remote desktop), as a list or a range: <code>23,5000-5010</code>. They are watched on the box's own address in each network ticked below, and a port the box serves there is refused.{% endtrans %}</p>
+  <fieldset>
+    <legend>{% trans %}Networks for the ports{% endtrans %}</legend>
+    {% for n in nets %}
+    <label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"{% if n.name in values.networks %} checked{% endif %}>
+      {{ n.name }} <span class="muted">({{ n.box }})</span></label>
+    {% else %}<p class="muted">{% trans %}No network with devices behind it.{% endtrans %}</p>{% endfor %}
+  </fieldset>
+  <p class="help">{% trans %}Only networks with devices behind them are listed: an uplink has none. Needed with ports, and only then.{% endtrans %}</p>
+  <p class="help">{% trans %}An empty form turns the canary off.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% if now %}
+<form method="post" action="/security/canary/off" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Turn off{% endtrans %}</button>
+</form>
+{% endif %}
+{% else %}
+<p class="muted">{% trans %}Only an admin can change this.{% endtrans %}</p>
+{% endif %}
+{% endblock %}

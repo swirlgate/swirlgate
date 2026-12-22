@@ -51,7 +51,13 @@ def cfg_with(extra: str = ""):
 def test_udp_exact_text():
     text = openvpn.MODULE.render(cfg_with())[openvpn.CONF]
     assert text == openvpn.HEADER + "\nport 1194\nproto udp\n" + COMMON + \
-        "explicit-exit-notify 1\n" + 'push "dhcp-option DNS 10.9.0.1"\n'
+        "explicit-exit-notify 1\nmultihome\n" + 'push "dhcp-option DNS 10.9.0.1"\n'
+
+
+def test_a_udp_server_answers_from_the_address_it_was_dialled_on_and_a_tcp_one_needs_no_such_line():
+    """Without it a client that dials an uplink which is not the best one gets its answer from another address."""
+    assert "\nmultihome\n" in openvpn.MODULE.render(cfg_with())[openvpn.CONF]
+    assert "multihome" not in openvpn.MODULE.render(cfg_with('proto = "tcp"\nport = 443\n'))[openvpn.CONF]
 
 
 def test_tcp_full_tunnel_routes_no_dns():

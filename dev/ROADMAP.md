@@ -27,6 +27,31 @@ Shipped in 0.0.60:
 - Documentation in the repository, generated reference pages, served on the box and published.
 - Sizing: the measurement tooling (`tools/sizing/`) and the coefficients file `dev/sizing/coefficients.json`.
 
+## Next releases
+
+What each coming release is meant to carry. "Built in" is part of the swirlgate package: a config section and
+a console page. "Add-on" is an optional Debian package installed from the console, off until installed, like
+Suricata or Zeek. Every item comes in its narrowest form first.
+
+| Release | Item | Kind | Narrowest form |
+|---|---|---|---|
+| 0.0.63 | **Edit in place, the rest** | built in | A record's name is a link that opens its filled form, as firewall rules, port forwardings, VPN peers and static hosts already do: DNS records, DoH servers, block feeds, ad-blocking feeds, VLANs, and a quarantined device's name and note |
+| 0.0.63 | **Backup targets** | built in, NFS client as an add-on | System → Backup gets a target next to the box's own disk: an external USB disk or an NFS share. The box mounts the target itself, one way, for the backup only. The page warns that the archive holds secrets (WireGuard keys, the PPPoE password); doctor looks at "target mounted" and the last backup's age. Encrypting the archive with a passphrase follows; SMB later in the same shape |
+| 0.0.63 | **Nightly backup time** | built in | The hour of the nightly backup is a setting on the Backup page (`[backup]` has only the directory and how many to keep; the timer is fixed) |
+| 0.0.63 | **The brain proposes rules to silence** | built in, needs a paired brain | A button on the Suricata page: the brain's model reads "Alerts by rule, last 24 hours" and proposes rule ids for `[suricata] disable` as a staged change, a reason and a checkbox per rule. A person applies it; a rule of a severe class is never proposed; every proposal is in the audit log |
+| 0.0.63 | **Unbound** | add-on | A recursive, DNSSEC-validating resolver as dnsmasq's upstream: the alternative to DoH for a user who wants no upstream at all. dnsmasq stays in front (leases, records, feeds, policies) |
+| 0.0.63 | **UPS (NUT)** | add-on | A clean shutdown when the battery runs low, battery state on Status, a notification when power is lost and when it returns. A USB UPS on the box first; a NUT server on the LAN, with the box as its client, second |
+| 0.0.63 | **Prometheus metrics** | add-on | `prometheus-node-exporter` and a small swirlgate exporter (uplink state, cake, conntrack, DHCP leases, add-on health, doctor results): the "send it to your collector" pattern of NetFlow and journal export. It listens on chosen inside networks only, never on the WAN |
+| 0.0.63 | **Canary: CrowdSec scenario** | built in | A CrowdSec scenario that bans a WAN-side source that touches the decoy address or a decoy port. The inside decoys themselves (address, ports, hits, notification) are built in |
+| 0.0.64 | **Line quality** | built in | Continuous latency and loss to a few targets through each uplink, a 24-hour graph on Status, a doctor warning and a notification past a threshold. Evidence for SQM tuning and for the ISP; it tells the brain "the line is bad" apart from "an attack" |
+| 0.0.64 | **Adaptive SQM** | built in | The shaper's rate follows the line instead of one fixed number: on a line whose real rate moves (a provider whose upload limit comes and goes, LTE, a satellite link) a fixed rate either wastes capacity or stops shaping. The box already measures latency through each uplink (line quality above, and the probes of several uplinks); when latency rises under load the rate of that direction's cake steps down, and it climbs back slowly while the line is calm, between a floor and a ceiling the admin sets (`[sqm]` `download`/`upload` stay the ceiling; a new minimum and a target latency). One loop per uplink and direction, runtime state outside Apply and rollback, the current rate shown on the SQM page and in `swirlgate uplinks`. Works on a single uplink too. To settle by measurement before building: the step sizes and the damping, so the rate does not saw up and down |
+| 0.0.64 | **Tailscale** | add-on | For an uplink behind CGNAT, where nothing reaches WireGuard from outside. Subnet router and exit node, from the vendor's apt repository as Zeek is; the tailnet interface is a firewall zone like any VPN |
+| 0.0.64 | **AI use per device** | built in | The per-device summary and the Status card of "AI services: visibility" |
+
+Parked, for small and medium business, on demand: a captive portal with vouchers for a guest network;
+FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an ISP's IPTV; a 4G/5G modem as an uplink
+(under [Networking](#networking)).
+
 ## Console
 
 - **More languages.** Translate the remaining console pages into Turkish in batches; keep the pseudo-locale
@@ -37,12 +62,20 @@ Shipped in 0.0.60:
 
 ## Networking
 
-- **Multi-WAN.** Failover or balancing over two uplinks (for example fiber plus a 4G/5G modem) with
-  per-network policy routing. One routing table per uplink and an `ip rule from <its address>` so replies
-  leave the way they came; failover by metric, balancing by ECMP or a `ct mark` per connection; policy by
-  nft mark and `ip rule fwmark` with `fallback = any | block`. A small `swirlgate-multiwan.service` probes
-  each uplink from its own address with hysteresis; its state is runtime state outside Apply and rollback.
-  First version IPv4 only, with cake per uplink.
+- **A 4G/5G modem as an uplink, what is left.** A modem that shows up as an Ethernet device (cdc_ether, RNDIS, cdc_ncm) is
+  an ordinary DHCP uplink and can be `restricted`. Left: a modem that has to be dialled (ModemManager, QMI or MBIM: the
+  modem's own session, its APN and PIN), its signal and data-cap figures on the Status page, and a data cap that makes the line
+  restricted by itself.
+- **Multi-WAN rules, what is left.** Curated service presets by name (a file of names per service, in the style of the AI
+  list) and by address range (a provider's published ranges, for the media of conferencing services); IPv6 rules; named services
+  as a table of ports. Application recognition is not planned.
+- **Multi-WAN, what is left.** Several uplinks are built (balance or failover, per-network pins, a probe per uplink,
+  IPv4). To build: IPv6 across uplinks (a delegated prefix per uplink and routing by source prefix, no NAT66); more than
+  eight uplinks; a 4G/5G modem as an uplink (the modem's own management network, a data cap, a metered line that is
+  used only when the others are down); stickiness for a time window instead of by hash; an uplink key per tunnel the
+  box dials out; the wizard asking for a second uplink.
+  Not yet run on hardware: two PPPoE uplinks together, and a mobile modem as the restricted
+  uplink.
 - **FRR and HA.** OSPF/BGP through FRR (`vtysh --dryrun`, `frr-reload.py`, networkd
   `ManageForeignRoutes=no`) and VRRP with conntrackd. Neither is needed for a home or small office, so both
   come last, if at all.
@@ -96,11 +129,10 @@ bounded autonomy, a hardened channel) has its own plan in `brain/`.
   model only explains the result.
 - **Ask page.** An OpenAI-compatible `[assistant] endpoint` (private addresses only), no JavaScript, CSP
   unchanged.
-- **AI services: visibility and policy.** Built from parts that exist: an `ai-services` preset list
-  (ChatGPT/OpenAI, Claude, Gemini, Copilot, Perplexity, DeepSeek, Grok, Mistral, Character.ai) in the
-  ad-block policy presets, so AI can be blocked per network with no new mechanism; with `[dns] log_queries`
-  on, a per-device summary of service and count (not the queries) on the DNS page and as an MCP tool; an
-  optional Status card. A device with its own DoH bypasses it, so this is best effort.
+- **AI services: visibility.** The `ai-services` list is built in. Still to build, from parts that exist:
+  with `[dns] log_queries` on, a per-device summary of service and count (not the queries) on the DNS page and
+  as an MCP tool, using the names in that list; an optional Status card. A device with its own DoH bypasses it,
+  so this is best effort.
 - **An on-box model.** With a larger box (i5-class, 32 GB, NVMe, 2.5G ports) a CPU-capped model slice
   becomes possible, to be measured against forwarding first.
 - **Later:** device recognition, a config `lint`, an update advisor, a digest.
@@ -137,3 +169,7 @@ Measure first, then calculate: a calculator is only as good as the measurements 
   hardware coverage; the hardening items above narrow the reachable kernel surface inside Debian instead.
 - **Switching language.** Python stays; Rust would only ever be for `swirlgate-priv`, and Go would move
   security updates from apt to rebuilds.
+- **A reverse proxy on the firewall.** It would put an HTTP parser that faces the internet on the box that
+  guards everything else.
+- **AdGuard Home or Pi-hole.** A second source of truth beside dnsmasq's feeds and policies.
+- **ntopng.** Heavy and under a mixed licence; Zeek and the traffic counters cover most of it.

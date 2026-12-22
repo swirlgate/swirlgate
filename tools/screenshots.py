@@ -35,11 +35,15 @@ base, user = args.base, args.user
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns": "/dns",
-         "adblock": "/adblock", "wireguard": "/wireguard", "changes": "/changes", "updates": "/updates",
+         "adblock": "/adblock", "adblock-policy-edit": "/adblock?edit=kids",
+         "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/security/canary",
+         "sqm": "/networks/sqm", "wireguard": "/wireguard", "changes": "/changes", "updates": "/updates",
          "snapshots": "/snapshots", "wizard": "/welcome/3", "feeds": "/firewall/feeds", "brain": "/brain",
          "mcp-tokens": "/mcp-tokens", "notifications": "/notifications", "actions": "/firewall/actions",
          "crowdsec": "/crowdsec", "certificate": "/certificate", "logs": "/logs",
          "suricata": "/suricata", "zeek": "/zeek"}
+# Pictures of a part further down a page: name -> the heading scrolled to the top (DOCS_SCROLL in tools/devserver.py).
+SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 # The same list as DOCS_PAGES in tools/devserver.py (tests/test_devserver.py checks it). countries.png
 # is not in it: a test console blocks no country, and an empty list shows nothing; tools/website-shots.py
 # takes it from the demo console, which blocks "RU CN KP".
@@ -54,6 +58,10 @@ with sync_playwright() as p:
         for name, path in PAGES.items():
             r = pg.goto(base + path); pg.wait_for_load_state("networkidle")
             h1 = pg.locator("h1").first.inner_text() if pg.locator("h1").count() else "?"
+            if name in SCROLL:
+                pg.locator(SCROLL[name]).first.evaluate(
+                    "e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 84)")
+                pg.wait_for_timeout(150)
             pg.screenshot(path=str(out / f"{name}{suffix}.png"))
             print(scheme, name, r.status, h1)
         ctx.close()

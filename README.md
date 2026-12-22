@@ -121,7 +121,7 @@ Later changes go the same way: edit, review the diff on **Changes**, apply, conf
 
 On an existing Debian 13: add the project's apt repository, `apt.swirlgate.org`, as
 [OS updates](docs/guides/updates.md#where-swirlgate-itself-comes-from) shows, and
-`sudo apt install swirlgate`. The console then listens on every address until a config is applied
+`sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`. The console then listens on every address until a config is applied
 (`sudo systemctl stop swirlgate-web.service` holds it back). `swirlgate ports` lists the machine's wired NICs with
 their MACs, before any config exists; `swirlgate factory-config --mgmt <NIC>` prints a starting config for them
 (`<NIC>` is a current name, a MAC or `nic0`); check it with `swirlgate validate`, apply it, confirm, and reboot
@@ -147,7 +147,7 @@ in [`docs/`](docs/index.md) (`make docs` builds it).
 | **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) |
 | **Models and agents** | [MCP](docs/guides/mcp.md) · [For AI agents](docs/guides/agents.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
 | **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) |
-| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.61.md) |
+| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.62.md) |
 | **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |
 | **Before you trust it** | [How it is built and tested](docs/explanation/how-it-is-built.md) · [Threat model: prompt injection](docs/explanation/threat-model.md) · [Compared with OPNsense, VyOS and OpenWrt](docs/explanation/compared.md) |
 

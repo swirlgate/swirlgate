@@ -46,6 +46,12 @@ address = "192.168.10.1/24"   # the box is the gateway and the DNS server here
 zone = "lan"
 ```
 
+An **uplink** is a network that has a gateway, runs DHCP, or is a PPPoE session. A box with two of them can use them together:
+see [Several uplinks](multiwan.md). With `[multiwan]` an inside network can also be **pinned** to one uplink
+(`uplink = "wan2"`, with `fallback = "any"` or `"block"` for the time that line is down); the keys `weight` and
+`priority` on an uplink say how the lines share the traffic. Each key is refused without `[multiwan]`, on a
+network of the wrong kind, and when it contradicts another setting, naming both.
+
 ## Several ports as one switch (bridge)
 
 List more than one port and they are bridged (`br-lan`): one network, one address, devices on any of

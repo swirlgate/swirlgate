@@ -109,7 +109,10 @@ _ALL = (
     _admin("crowdsec-reload", "reload crowdsec after the Console accepted the instance"),
     # uplink, VPNs
     _admin("pppoe-password", "store the PPPoE password read from STDIN (never an argument)", stdin=STDIN_SECRET),
+    _admin("pppoe-network-password", "store the PPPoE password of one session (NETWORK on argv, the password on STDIN; "
+           "for several PPPoE uplinks)", "NETWORK", stdin=STDIN_SECRET),
     _ro("pppoe-status", "password stored?, ppp device up, address and peer"),
+    _ro("multiwan-status", "the uplinks used together ([multiwan]): each one's state, since when, address, last probe and share"),
     _ro("wg-status", "WireGuard public keys and peer state (never a private key)"),
     # root only: the console never asks for a preshared key
     Verb("wg-psk", "print that peer's preshared key (root only; not a console verb)", argnames=("IFACE", "PEER",)),
@@ -126,6 +129,13 @@ _ALL = (
     # a provider name; the DNS API token crosses as input, never argv
     _admin("acme-secret", "store the DNS API token for ACME read from STDIN (an empty line removes it)", "PROVIDER",
            stdin=STDIN_SECRET, clears=True),
+    # dynamic DNS: the applied name, the last update, the uplink's address now; the token only as set / not set
+    _ro("ddns-status", "dynamic DNS: the name, the last update, the uplink's address, the token only as set / not set"),
+    # the token crosses as input, never argv
+    _admin("ddns-secret", "store the DNS API token for dynamic DNS read from STDIN (an empty line removes it)",
+           stdin=STDIN_SECRET, clears=True),
+    # one provider round trip, two attempts of 10 s at most
+    _admin("ddns-update", "ask the provider now whether the name has to change, and change it", timeout=90),
     # get / renew / re-deploy now (a DNS-01 challenge takes up to a minute or two)
     _admin("cert-renew", "get or renew the console's certificate now and put it in front of the console", timeout=300),
     # put the applied certificate in front of the console now: root at a shell
@@ -150,6 +160,9 @@ _ALL = (
     _ro("neighbour-probe", "one ARP/NDP probe of an address on a network the box is on, then its entries", "ADDR"),
     _ro("counters", "the traffic counters (bytes per network, per device MAC)"),
     _ro("netflow-status", "each pmacctd: packets received and dropped by the kernel"),
+    _ro("upnp-mappings", "the port mappings devices asked for ([upnp]): is the engine up, and each mapping's ports, address and time left"),
+    # tcp:<port> or udp:<port>, the external port
+    _admin("upnp-remove", "remove one port mapping (PROTO:PORT, the external port): the engine restarts without it", "MAPPING"),
     _ro("journal-status", "the journal uploader: state, restarts, its last lines"),
     # the system
     # the Security page

@@ -1,0 +1,18 @@
+# One PPPoE session of several (a box that uses more than one PPPoE uplink, see swirlgate/modules/pppoe.py):
+# /run/swirlgate/pppoe-<network>.options, started at boot by swirlgate-pppoe-sessions.service and by apply. The
+# single-session unit (swirlgate-pppoe.service) is for a box with one.
+[Unit]
+Description=swirlgate: PPPoE uplink %i
+After=network.target swirlgate-render.service systemd-networkd.service
+Wants=network.target
+ConditionPathExists=/run/swirlgate/pppoe-%i.options
+ConditionPathExists=/etc/swirlgate/pppoe-%i.secret
+
+[Service]
+Type=simple
+# `nolog`: see swirlgate-pppoe.service
+ExecStart=/usr/sbin/pppd nodetach nolog file /run/swirlgate/pppoe-%i.options
+Restart=always
+# pppd exits 5 when a signal ends it: the clean way out, not a failure
+SuccessExitStatus=5
+RestartSec=10

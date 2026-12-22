@@ -705,6 +705,7 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
     texts += _dns_pages(client, csrf, stage, priv)
     texts += _adblock_pages(client, csrf, stage, tmp_path)
     texts += _mdns_pages(client, csrf, stage)
+    texts += _upnp_pages(client, csrf, stage, priv)
     texts += _ntp_pages(client, csrf, priv)
 
     texts += _wireguard_pages(client, csrf, stage, priv)   # its interfaces, peers and empty shapes
@@ -723,6 +724,8 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
     texts += _snapshots_pages(client, csrf, stage, priv)
     texts += _notify_pages(client, stage, priv)
     texts += _certificate_pages(client, csrf, stage, priv)
+    texts += _ddns_pages(client, csrf, stage, priv)
+    texts += _canary_pages(client, csrf, stage)
     texts += _actions_pages(client, csrf, tmp_path)
     texts += _edit_pages(client, csrf, stage, priv)       # the forms that open a record
     texts += _tr_coverage_pages(client, csrf, stage, priv, running)
@@ -890,6 +893,40 @@ def _notify_pages(client, stage, priv):
     priv.nt_fail = "the helper died"
     texts.append(client.get("/notifications").text)
     priv.nt_fail = None
+    return texts
+
+
+def _ddns_pages(client, csrf, stage, priv):
+    """The Network -> Dynamic DNS page in its shapes: off, applied and published, a failed attempt, a private uplink
+    address, no address at all, a token set, the helper not answering, and every sentence the routes put on it."""
+    base = dict(priv.ddns)
+    texts = [client.get("/ddns").text]
+    on = {"enabled": True, "name": "home.example.org", "provider": "cloudflare", "local": "203.0.113.9", "secret_set": True}
+    priv.ddns.update(on, state={"ok": True, "address": "203.0.113.9", "checked_at": 1795253471, "action": "updated"})
+    texts.append(client.get("/ddns").text)
+    priv.ddns["state"] = {"ok": False, "error": "Cloudflare refused the token (HTTP 403)", "attempt_at": 1795253500}
+    texts.append(client.get("/ddns").text)
+    priv.ddns.update(local="100.64.0.2", secret_set=False, problem="100.64.0.2 is a shared (carrier-grade NAT) address")
+    texts.append(client.get("/ddns").text)
+    priv.ddns.update(local=None, problem=None)
+    texts.append(client.get("/ddns").text)
+    texts.append(client.post("/ddns/settings", data={"csrf": csrf, "enabled": "on", "name": ""}).text)
+    texts.append(client.post("/ddns/settings", data={"csrf": csrf, "enabled": "on", "name": "Home"}).text)
+    texts.append(client.post("/ddns/token", data={"csrf": csrf, "token": ""}).text)
+    texts.append(client.post("/ddns/token", data={"csrf": csrf, "token": "has space"}).text)
+    texts.append(client.post("/ddns/token", data={"csrf": csrf, "token": "abcdefghij123"}).text)
+    texts.append(client.post("/ddns/token/remove", data={"csrf": csrf}).text)
+    priv.ddns_update_state = {"ok": True, "address": "203.0.113.9", "action": "unchanged", "checked_at": 1795253471}
+    texts.append(client.post("/ddns/update", data={"csrf": csrf}).text)
+    priv.ddns_update_state = {"ok": False, "error": "", "attempt_at": 1795253471}
+    texts.append(client.post("/ddns/update", data={"csrf": csrf}).text)
+    priv.ddns.update(enabled=False)
+    texts.append(client.post("/ddns/update", data={"csrf": csrf}).text)
+    priv.ddns_fail = "the helper died"
+    texts.append(client.get("/ddns").text)
+    priv.ddns_fail = None
+    priv.ddns.clear()
+    priv.ddns.update(base)
     return texts
 
 
@@ -1281,6 +1318,14 @@ def _suricata_rules_texts(client, csrf, priv, running, tmp_path) -> str:
     out += client.post("/suricata/rules/off", data={"csrf": csrf, "sid": "0"}).text
     out += client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": "999"}).text
     out += client.get("/suricata?sid=1").text          # recent alerts of one rule: the notice and its link
+    client.post("/suricata/rules/on", data={"csrf": csrf, "matcher": "group:stream-events.rules"})
+    out += client.get("/suricata").text                # the stream rules turned on as a group: the line that undoes it
+    client.post("/suricata/rules/stream-off", data={"csrf": csrf})
+    # the capture's missed share: the page's line and the card's qualifier, with a share that warns
+    import time
+    s.write_text(json.dumps({"suricata": {"running": True, "by_rule": rules, "capture": {
+        "at": int(time.time()), "window_s": 3000, "packets": 1_000_000, "missed": 37_000, "pct": 3.7}}}))
+    out += client.get("/suricata").text + client.get("/").text
     # the mode and the drop list: ips with nothing to drop, a rule marked Drop in ids and in ips,
     # a blocked alert, and the refusals of the mode radio and the two drop buttons
     out += client.post("/suricata", data={"csrf": csrf, "enabled": "on", "networks": ["home"], "mode": "x"}).text
@@ -1361,6 +1406,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     priv.confirm_refused = apply.NOT_CONFIRMABLE                         # a restart's trial, which no confirm keeps
     pages += client.post("/changes/confirm", data={"csrf": csrf}).text
     priv.confirm_refused = None
+    pages += "".join(_canary_card_pages(client, stage))
     pages += _unmatched_texts(client, csrf, stage, priv)
     pages += _inspection_texts(client, running, tmp_path)
     pages += _suricata_rules_texts(client, csrf, priv, running, tmp_path)
@@ -1400,8 +1446,52 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
                               {"name": "listen", "level": "warn", "detail": "unexpected: tcp 0.0.0.0:8123 python3",
                                "fix": "y", "key": "k2", "accepted": None}]}
     pages += client.get("/security").text                # an accepted warning, and one that can be accepted
+    pages += _multiwan_pages(client, csrf, stage, priv, running)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _multiwan_pages(client, csrf, stage, priv, running) -> str:
+    """The Multi-WAN page with one uplink, with two (off, then on), every state the table shows, and the UPnP page that
+    asks which uplink the ports are opened on."""
+    pages = client.get("/multiwan").text
+    stage.staged_path.unlink(missing_ok=True)                                # the pages show the staged config, if any
+    running.write_text(running.read_text() + '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n')
+    pages += client.get("/multiwan").text                                    # off, the helper says so
+    row = {"name": "wan", "device": "wan", "state": "up", "since": 1_900_000_000, "reason": "answering",
+           "address": "198.51.100.9", "weight": 1, "share": 50, "good": 5, "bad": 0,
+           "probe": {"ok": True, "target": "198.51.100.1", "method": "icmp", "rtt_ms": 4.2},
+           "connections": 12, "rx_bytes": 1_500_000, "tx_bytes": 90_000}
+    for extra in ({"state": "down", "reason": "no carrier", "share": 0, "probe": {"ok": False}},
+                  {"state": "unknown", "reason": "not seen yet", "probe": None, "address": None}):
+        priv.multiwan = {"enabled": True, "running": True, "stale": False, "age": 2, "mode": "balance", "all_down": False,
+                         "errors": ["nft refused the table"], "uplinks": [row, {**row, "name": "wan2", "device": "wan2"} | extra]}
+        pages += client.get("/multiwan").text
+    priv.multiwan["stale"], priv.multiwan["all_down"] = True, True
+    pages += client.get("/multiwan").text
+    client.post("/multiwan", data={"csrf": csrf, "enabled": "on", "mode": "balance"})      # staged: the section is on
+    pages += client.get("/upnp").text
+    client.post("/networks/sqm/uplinks", data={"csrf": csrf, "enabled_wan": "on", "download_wan": "900", "upload_wan": "90"})
+    pages += client.get("/networks/sqm").text                                # one uplink shaped, the other said not to be
+    client.post("/multiwan", data={"csrf": csrf, "enabled": "on", "mode": "balance"})
+    client.post("/multiwan/rules/add", data={"csrf": csrf, "name": "game_pc", "uplink": "wan", "network": "iot"})
+    client.post("/multiwan/rules/add", data={"csrf": csrf, "name": "bank", "uplink": "wan2", "dest": "203.0.113.9"})
+    priv.multiwan = {"enabled": True, "running": True, "stale": False, "age": 2, "mode": "balance", "all_down": False, "errors": [],
+                     "uplinks": [row, {**row, "name": "wan2", "device": "wan2"}],
+                     "rules": [{"name": "game_pc", "uplink": "wan", "fallback": "any", "state": "fallback", "since": 1, "connections": 2, "addresses": None},
+                               {"name": "bank", "uplink": "wan2", "fallback": "block", "state": "blocking", "since": 1, "connections": 0, "addresses": None}]}
+    pages += client.get("/multiwan").text + client.get("/multiwan?edit=bank").text
+    priv.multiwan["rules"][1]["state"] = "backup"
+    priv.multiwan["rules"][1]["using"] = "wan2"
+    priv.multiwan.update(restricted_only=True, restricted_rules=1)
+    pages += client.get("/multiwan").text
+    priv.multiwan["rules"][1]["state"] = "active"
+    pages += client.get("/multiwan").text
+    client.post("/multiwan/rules/add", data={"csrf": csrf, "name": "x", "uplink": "wan2", "host": "nobody"})
+    priv.multiwan = None                                                     # the helper does not answer
+    pages += client.get("/multiwan").text
+    client.post("/multiwan", data={"csrf": csrf, "enabled": "on", "mode": "balance", "weight_wan": "x"})   # a refused form
+    return pages
 
 
 # --- the own-account sections and the messages their routes hand over
@@ -1583,7 +1673,7 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
             asked.add(re.sub(r"\{\{\s*(\w+)\s*\}\}", r"%(\1)s", s))
     shown_elsewhere = {
         "The current password is wrong.", "The two new passwords differ.",
-        "Use at least 10 characters.", "Too many failed attempts. Wait a minute and try again.",
+        "Use at least 10 characters.", "Too many failed attempts. Wait %(minutes)s min and try again.",
         "Appearance: choose Auto, Light or Dark.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}
@@ -2341,7 +2431,7 @@ def test_a_tr_user_reads_the_sqm_page_in_turkish(env, real_tr):
     assert "Uplink'i şekillendir" in off_form and ">Kaydet<" in off_form
     for label in ("İndirme, Mbit/s", "Yükleme, Mbit/s", "Ek yük, bayt"):
         assert label in off_form
-    assert "cake hat yük altında akıcı tutar" in off_form and "hız testinin gösterdiğinin yaklaşık" in off_form
+    assert "cake hattı yük altında akıcı tutar" in off_form and "hız testinin gösterdiğinin yaklaşık" in off_form
     assert 'value="940"' in on_form and 'value="74"' in on_form and "checked" in on_form
     assert "indirme, yükleme ve ek yük tam sayı olmalı" in refused
     assert "download, upload and overhead are whole numbers" not in refused
@@ -2497,8 +2587,8 @@ def _dns_pages(client, csrf, stage, priv):
 def _adblock_stage(client, csrf):
     """The Adblock entries that print every one of the page's sentences — the never-block list,
     two feeds (one switched off, so `off` and `Turn on`), a policy that names a feed and one that
-    names none (`none (only the local records)`), and a third feed with no build state at all
-    (`never fetched`)."""
+    names none (`none (only the local records)`), a third feed with no build state at all
+    (`never fetched`), and the built-in list (`comes with the package`)."""
     client.post("/adblock/allow", data={"csrf": csrf, "allow": "cdn.example.com tracker.example"})
     client.post("/adblock/feeds/add", data={"csrf": csrf, "preset": "hagezi-multi",
                                             "name": "multi", "url": ""})
@@ -2510,6 +2600,7 @@ def _adblock_stage(client, csrf):
     client.post("/adblock/policy/add", data={"csrf": csrf, "name": "plain", "networks": "home"})
     client.post("/adblock/feeds/add", data={"csrf": csrf, "name": "no-state",
                                             "url": "https://lists.example/no-state.txt", "preset": ""})
+    client.post("/adblock/feeds/add", data={"csrf": csrf, "preset": "ai-services", "name": "", "url": ""})
 
 
 def _adblock_state(tmp_path, entries: int):
@@ -2524,7 +2615,9 @@ def _adblock_state(tmp_path, entries: int):
                             "entries": 41233, "error": None, "from_cache": True},
                   "extra": {"url": "https://lists.example/extra.txt", "fetched_at": None,
                             "entries": None, "error": "https://lists.example/extra.txt: 503",
-                            "from_cache": False}}}), encoding="utf-8")
+                            "from_cache": False},
+                  "ai-services": {"url": "builtin:ai-services", "fetched_at": 1700000000, "entries": 30,
+                                  "error": None, "from_cache": False, "builtin": True}}}), encoding="utf-8")
 
 
 def _adblock_pages(client, csrf, stage, tmp_path):
@@ -2543,6 +2636,7 @@ def _adblock_pages(client, csrf, stage, tmp_path):
     for entries in (41233, 412345):
         _adblock_state(tmp_path, entries)
         texts.append(client.get("/adblock").text)
+    texts.append(client.get("/adblock?edit=strict").text)  # the form under the table, holding a policy
     client.post("/users", data={"csrf": csrf, "username": "adb", "password": PASSWORD, "role": "viewer"})
     other = TestClient(client.app, base_url=str(client.base_url))
     other.post("/login", data={"username": "adb", "password": PASSWORD})
@@ -3465,11 +3559,11 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert "<th>Kaynak</th>" in page and "<th>Durum</th>" in page and "<th>Not</th>" in page
     assert "<th>Son indirme</th>" in page and "<th>Ad</th>" in page
     assert "Yok — hiçbir şey engellenmiyor." in page
-    assert "İlke yok: her ağ açık olan listeleri kullanır." in page
+    assert "Uygulanan ilke bulunmuyor: her ağ açık olan listeleri kullanır." in page
     assert "Engelleme listesi hiç üretilmedi." in page
     assert "Hiç engellenmeyecekler (alt alan adları dahil)" in page
     assert "swirlgate bu listelerdeki her ad için NXDOMAIN yanıtı verir" in page
-    for english in ("None — nothing is blocked.", "No policies: every network", "Build status",
+    for english in ("None — nothing is blocked.", "No policy is applied: every network", "Build status",
                     "Never block (subdomains included)", "custom URL"):
         assert english not in page
     staged = stage.text()
@@ -3481,12 +3575,14 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert ">Kaldır<" in page and ">Sil<" in page and ">Şimdi güncelle<" in page
     assert "yok (yalnızca yerel kayıtlar)" in page
     assert "Ağlar (DHCP olanlar)" in page and ">İlke ekle<" in page
+    editing = client.get("/adblock?edit=strict").text
+    assert "<h3>strict ilkesini düzenle</h3>" in editing and ">Vazgeç<" in editing and "Edit policy" not in editing
     assert "Son üretim:" in page and " ad." in page
     assert "300 000 adın üzerinde: küçük bir kutuda dnsmasq çok bellek ister" in page
     assert "önbellekten" in page and "hiç indirilmedi" in page
     assert "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır." in page
     assert "İki ya da üç liste genellikle yeter" in page
-    assert "kural tabanlıdır ve burada sunulamaz" in page
+    assert "burada yalnız alan adı listeleri kullanılabilir" in page
     assert "Kendi şifreli DNS" in page
     assert "Last build" not in page and "from cache" not in page and "never fetched" not in page
     stage.write_text(staged)
@@ -3518,7 +3614,7 @@ def test_the_adblock_page_wraps_its_own_words(env, pseudo_tr, tmp_path):
                                         "oisd", "small", "1hosts", "lite", "custom", "ad", "block", "http",
                                         "raw", "githubusercontent", "main", "no", "state", "wildcard",
                                         "onlydomains", "domainswild2",
-                                        "blocklists"}
+                                        "blocklists", "ai", "services", "builtin"}
                | set(re.split(r"[^A-Za-z0-9]+", BOX_WORDS)))
     pages = _adblock_pages(client, csrf, stage, tmp_path)
     for text in pages:
@@ -3750,6 +3846,64 @@ def test_the_zeek_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦Zeek is an add-on, and it is not on this box yet." in pages[0]
 
 
+def _canary_card_pages(client, stage):
+    """The Security page's Canary card: a section with no hit yet, the same with a hit, and a hit that outlived the
+    section. The row is put in the audit log and taken out again, so no other page carries it."""
+    from swirlgate import db
+    staged = stage.text()
+    stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\n')
+    texts = [client.get("/security").text]
+    stage.write_text(staged)
+    conn = db.connect(client.app.state.state_dir)
+    try:
+        conn.execute("INSERT INTO audit (at, actor, action, detail) VALUES (1700000000, 'canary', 'canary.hit', "
+                     "'192.0.2.50 02:00:5e:00:53:21 tcp/23')")
+        texts.append(client.get("/security").text)
+        stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\n')
+        texts.append(client.get("/security").text)
+        stage.write_text(staged)
+        conn.execute("DELETE FROM audit WHERE action = 'canary.hit'")
+    finally:
+        conn.close()
+    texts.append(client.get("/security").text)                       # no section, no hit: off
+    applied = staged + '\n[canary]\naddress = "192.168.30.250"\n'
+    stage.running.write_text(applied)
+    try:
+        stage.write_text(applied)
+        texts.append(client.get("/security").text)                   # applied: on
+        stage.write_text(staged)
+        texts.append(client.get("/security").text)                   # its removal staged
+    finally:
+        stage.running.write_text(staged)
+    return texts
+
+
+def _canary_pages(client, csrf, stage):
+    """The Canary page: off, a section staged, applied, its removal staged, a refused save with the values kept, and the
+    viewer's line is in the test beside it. The staged copy and the running config are put back afterwards."""
+    staged = stage.text()
+    texts = [client.get("/security/canary").text]
+    stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\ntcp_ports = "23"\nudp_ports = "1900"\n'
+                     'networks = ["iot"]\n')
+    texts.append(client.get("/security/canary").text)
+    stage.running.write_text(stage.text())
+    try:
+        texts.append(client.get("/security/canary").text)
+        stage.write_text(staged)
+        texts.append(client.get("/security/canary").text)
+    finally:
+        stage.running.write_text(staged)
+    texts.append(client.post("/security/canary", data={"csrf": csrf, "address": "192.168.30.1"}).text)
+    texts.append(client.post("/security/canary", data={"csrf": csrf, "tcp_ports": "23"}).text)
+    stage.write_text(staged.replace('[dhcp.iot]\nstart = 100\nlimit = 150\nlease = "12h"\n', ""))
+    texts.append(client.get("/security/canary").text)                  # a network with no DHCP pool
+    stage.write_text(staged)
+    from unittest import mock
+    with mock.patch("swirlgate.canary.inside_networks", return_value=[]):
+        texts.append(client.get("/security/canary").text)              # no network with devices behind it
+    return texts
+
+
 def _security_pages(client, csrf, stage, priv):
     """The Security page in its shapes — the box's two doctor checks and no key, the same table
     with a failed and a skipped check, the page of a helper that did not answer (the checks line),
@@ -3830,6 +3984,37 @@ def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
         assert _unmarked_words(body, allowed) == set(), body[:400]
     assert "⟦SSH keys⟧" in pages[0] and "⟦No keys set here.⟧" in pages[0]
     assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[3]
+
+
+def test_the_canary_card_wraps_its_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the Security page's Canary card: a section with no hit, the same with a hit,
+    and a hit that outlived the section. The hit's own text is the reader's."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", BOX_WORDS + " canary audit log sent hit"
+                                                   " swirlgate doctor ssh sysctl"))
+    pages = _canary_card_pages(client, stage)
+    for part in pages:
+        body = part.split("<h2>⟦Canary⟧</h2>")[1].split("<h2>")[0]
+        assert _unmarked_words(body, allowed | {"192", "0", "2", "50", "02", "5e", "00", "53", "21", "tcp", "23"}) == set(), body[:400]
+    assert "⟦Nothing has touched a decoy.⟧" in pages[0] and "⟦Hit⟧" in pages[2] and "⟦No " in pages[1]
+    assert "⟦Off: no decoy is set, so nothing is watched.⟧" in pages[3] and "⟦On: the decoys are being watched.⟧" in pages[4]
+
+
+def test_the_canary_page_wraps_its_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the Canary page in every shape _canary_pages builds. What may stay is
+    the network names, addresses and ports of the reference box and what config validation says."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", BOX_WORDS + " canary decoy address udp tcp"
+                                                   " dhcp the box is own network"
+                                                   " 192 168 30 250 1 23 1900 40 50 24 100 249 0 sqm"))
+    pages = _canary_pages(client, csrf, stage)
+    for part in pages[:5] + pages[7:]:
+        body = part.split("<main>")[1].split("</main>")[0]
+        left = _unmarked_words(body, {w.lower() for w in allowed} | PRODUCT_NAMES)
+        assert left == set(), left
+    assert "⟦Off: no decoy is set.⟧" in pages[0] and "⟦Networks for the ports⟧" in pages[0]
 
 
 def _addons_pages(client, csrf, stage, priv):
@@ -4388,6 +4573,33 @@ def test_the_certificate_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦the token is stored on this box⟧" in joined and "⟦type the token⟧" in joined
 
 
+def test_the_dynamic_dns_page_wraps_its_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the Dynamic DNS page in its shapes. What may stay outside the marks is the
+    box's own vocabulary: host names, addresses, the provider's name, the updater's and the provider's own lines."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    words = BOX_WORDS + " example org home api token cloudflare updated unchanged etc swirlgate ddns secret"
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
+    pages = _ddns_pages(client, csrf, stage, priv)
+    for part in pages:
+        body = part.split("<main>")[1].split("</main>")[0]
+        body = re.sub(r"<code>[^<]*</code>", " ", body)
+        body = _unmarked_error_lines(body)
+        assert _unmarked_words(body, allowed) == set(), body[:600]
+    joined = "".join(pages)
+    assert "⟦Update now⟧" in joined and "⟦Uplink address now⟧" in joined and "⟦the token is stored on this box⟧" in joined
+
+
+def test_a_tr_user_reads_the_dynamic_dns_page_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    page = client.get("/ddns").text
+    assert "<h1>Dinamik DNS</h1>" in page and "Uygulanan" in page and ">Kaydet<" in page
+    assert "Updated" not in page and ">Update now<" not in page and ">Save<" not in page
+    stored = client.post("/ddns/token", data={"csrf": csrf, "token": "abcdefghij123"}).text
+    assert "belirteç bu kutuda saklandı" in stored and "abcdefghij123" not in stored
+
+
 def test_a_tr_user_reads_the_certificate_page_in_turkish(env, real_tr):
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
@@ -4417,3 +4629,76 @@ def test_every_sentence_a_template_asks_for_is_in_the_tr_catalog():
             if asked is not None and asked not in have and asked != "Swirlgate":
                 missing.append((path.name, line, asked[:80]))
     assert missing == []
+
+
+# --- the UPnP page ---------------------------------------------------------------------------------
+
+def _upnp_pages(client, csrf, stage, priv):
+    """The UPnP page in its shapes: the reference box with no [upnp] (the off line), with it on and one mapping open (the
+    list, the Remove button), with it on and the engine down, and with it on and the helper not answering."""
+    texts = [client.get("/upnp").text]
+    staged = stage.text()
+    stage.write_text(staged + '\n[upnp]\nnetworks = ["iot"]\n')
+    priv.upnp = {"running": True, "mappings": [{"proto": "udp", "external": 27015, "address": "192.0.2.10",
+                                                 "internal": 27015, "left": 3725, "description": "console"}]}
+    texts.append(client.get("/upnp").text)
+    priv.upnp = {"running": True, "mappings": []}
+    texts.append(client.get("/upnp").text)
+    priv.upnp = {"running": False, "mappings": []}
+    texts.append(client.get("/upnp").text)
+    priv.upnp = None                                         # the helper answers with an error
+    texts.append(client.get("/upnp").text)
+    priv.upnp = {"running": True, "mappings": []}
+    stage.write_text('[system]\nhostname = "gw-test"\n')
+    texts.append(client.get("/upnp").text)                   # no inside network with an address
+    stage.write_text(staged)
+    return texts
+
+
+def test_a_tr_user_reads_the_upnp_page_in_turkish(env, real_tr):
+    """upnp.html: the heading, the warning, the form's legends and labels, the help line, and the list's headings and
+    lines. UPnP, NAT-PMP, PCP, tcp, udp, a network's name with its device and address, and a mapping's device,
+    ports and description are the box's own words or text a device sent."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    page = client.get("/upnp").text
+    assert "<h1>UPnP ve port eşleme</h1>" in page and "<title>UPnP · swirlgate</title>" in page
+    assert "Kapalı: hiçbir cihaz port açamaz." in page
+    assert "Bu ağlardaki cihazlar isteyebilir" in page and "Bir cihazın isteyebileceği dış portlar" in page
+    assert "apt install" not in page and ">Kaydet<" in page
+    for english in ("UPnP and port mapping", "Off: no device", "Devices on these networks", "External ports a device"):
+        assert english not in page
+    stage.write_text(stage.text() + '\n[upnp]\nnetworks = ["iot"]\n')
+    priv.upnp = {"running": True, "mappings": [{"proto": "udp", "external": 27015, "address": "192.0.2.10",
+                                                 "internal": 27015, "left": 3725, "description": "console"}]}
+    page = client.get("/upnp").text
+    assert "<strong>iot</strong> için açık." in page and "Açık eşlemeler" in page
+    assert "<th>Kalan süre</th>" in page and ">Kaldır<" in page
+    priv.upnp = {"running": True, "mappings": []}
+    assert "Hiçbir cihaz port istemedi." in client.get("/upnp").text
+    priv.upnp = {"running": False, "mappings": []}
+    assert "Motor çalışmıyor" in client.get("/upnp").text
+
+
+def test_a_tr_viewer_reads_the_upnp_page_in_turkish(viewer, real_tr):
+    client, csrf, stage, *_ = viewer
+    set_language(client, csrf, "tr")
+    page = client.get("/upnp").text
+    assert "Bunu yalnızca bir yönetici değiştirebilir." in page
+    assert 'name="networks"' not in page and ">Kaydet<" not in page
+
+
+def test_the_upnp_page_wraps_its_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the UPnP page, in every shape _upnp_pages builds."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    allowed = (PRODUCT_NAMES | UNITS | {"upnp", "nat", "pmp", "pcp", "tcp", "udp", "apt", "miniupnpd", "nftables",
+                                        "apply", "console", "pcp", "igd"}
+               | set(re.split(r"[^A-Za-z0-9]+", BOX_WORDS)))
+    pages = _upnp_pages(client, csrf, stage, priv)
+    for text in pages:
+        body = text.split("<main>")[1].split("</main>")[0]
+        left = _unmarked_words(body, {w.lower() for w in allowed} | PRODUCT_NAMES | {"UPnP", "NAT", "PMP", "PCP"})
+        assert left == set(), left
+    joined = "".join(pages)
+    assert "⟦UPnP and port mapping⟧" in joined and "⟦Remove⟧" in joined and "⟦Open mappings⟧" in joined

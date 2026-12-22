@@ -48,6 +48,14 @@ if [ "$1" = configure ]; then
     # secrets directory is read by the sender only.
     install -d -m 2770 -o root -g swirlgate /var/lib/swirlgate/notify /var/lib/swirlgate/notify/spool
     install -d -m 750 -o root -g swirlgate /etc/swirlgate/notify
+    # Dynamic DNS: the updater (user swirlgate) writes its state here; root's "Update now" leaves its marker here.
+    install -d -m 2770 -o root -g swirlgate /var/lib/swirlgate/ddns
+    # The DNS API token is root-only (systemd hands it to the updater): a file an earlier version left group-readable
+    # is tightened. Idempotent; quiet when there is none.
+    if [ -f /etc/swirlgate/ddns.secret ]; then
+        chown root:root /etc/swirlgate/ddns.secret && chmod 600 /etc/swirlgate/ddns.secret || \
+            echo "swirlgate: could not tighten /etc/swirlgate/ddns.secret to root-only" >&2
+    fi
     # MCP and the brain are the AI add-on (/var/lib/swirlgate/addons/ai). Once per box: a box that has an MCP token, a
     # paired brain or [brain] in its running config keeps it; any other box (a fresh install too) comes up with AI off.
     # Before the re-render below, which renders that config.
@@ -109,6 +117,7 @@ if [ "$1" = configure ]; then
         swirlgate-doh.service swirlgate-web.service swirlgate-pppoe.service swirlgate-sqm.service \
         swirlgate-issue.service >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's services (masked or failing); swirlgate doctor will show it" >&2
     systemctl enable swirlgate-uplink-dns.path >/dev/null 2>&1 || true
+    systemctl enable swirlgate-ddns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-brain-wake.path >/dev/null 2>&1 || true
     # the box's own screen follows a config change and the first console account (swirlgate-issue.path)
     systemctl enable swirlgate-issue.path >/dev/null 2>&1 || true
@@ -123,6 +132,21 @@ if [ "$1" = configure ]; then
     # masked here, and Debian's own avahi units are not masked either — avahi is only a Suggests,
     # and the mdns module masks them at apply time, only while the section is on.
     systemctl enable swirlgate-mdns.service >/dev/null 2>&1 || true
+    # Port mapping for [upnp]: inert by its condition (the rendered file). The engine, miniupnpd-nftables, is a
+    # dependency, and Debian's own miniupnpd.service reads /etc/miniupnpd and runs helper scripts that create and
+    # delete a table of their own, so it is masked here for good (the way dnscrypt-proxy's units are) and stopped
+    # if it runs. A --runtime mask from an older swirlgate is lifted,
+    # the persistent one covers it.
+    systemctl mask miniupnpd.service >/dev/null 2>&1 || true
+    systemctl unmask --runtime miniupnpd.service >/dev/null 2>&1 || true
+    systemctl stop miniupnpd.service >/dev/null 2>&1 || true
+    systemctl reset-failed miniupnpd.service >/dev/null 2>&1 || true
+    # The engine's lease file (its mappings, kept across a reboot) lives here: root only, and the unit's one writable path.
+    install -d -m 700 -o root -g root /var/lib/swirlgate/upnp
+    systemctl enable swirlgate-upnp.service >/dev/null 2>&1 || true
+    # Several uplinks ([multiwan], swirlgate/multiwan.py): the probe and routing service, and the starter of the PPPoE
+    # sessions of a box with more than one. Both are idle by their conditions until the section or the sessions exist.
+    systemctl enable swirlgate-multiwan.service swirlgate-pppoe-sessions.service >/dev/null 2>&1 || true
     # A direct-link brain's update proxy. Inert by its two conditions (the rendered file and squid's program):
     # squid is not a dependency, `swirlgate brain proxy-install` installs it with Debian's squid.service masked first.
     systemctl enable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
@@ -137,10 +161,11 @@ if [ "$1" = configure ]; then
     # Timers must also run before the next reboot.
     # (`enable --now` fails inside a chroot — the installer, image builds — so start separately, and
     # only when systemd is running.)
-    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
     if [ -d /run/systemd/system ]; then
-        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
         systemctl start swirlgate-uplink-dns.path swirlgate-uplink-dns.service >/dev/null 2>&1 || true
+        systemctl start swirlgate-ddns.path >/dev/null 2>&1 || true
         systemctl start swirlgate-brain-wake.path >/dev/null 2>&1 || true
         systemctl start swirlgate-issue.path >/dev/null 2>&1 || true
         # A remove leaves every timer of the package failed (the code it runs is gone), and the list above names only those
@@ -190,6 +215,12 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
             # again (and recorded) now; reactivate reloads them only on a change.
             timeout 60 /usr/bin/python3 -I -m swirlgate.egress attach >/dev/null 2>&1 || echo "swirlgate: attaching the egress chains after the upgrade reported a problem; see: sudo swirlgate doctor" >&2
         fi
+        # The uplink service is a long-running program: without this it goes on as the version that was unpacked over
+        # until the next apply or reboot. After the re-render above, so that it reads the settings file this version
+        # wrote (the re-render restarts it itself when the file changed; this covers the file that did not). A restart keeps
+        # the kernel's rules, tables and marks, so traffic is not cut; try-restart leaves a box that does not use several
+        # uplinks alone.
+        systemctl try-restart swirlgate-multiwan.service >/dev/null 2>&1 || true
         # On an upgrade: an apply that changes no CrowdSec file runs no sync, and the engine restarts only for a reason, so
         # an older hub parser (the private-address whitelist) would stay until the next boot. The hub step reloads the engine
         # only when the parser had to go.
