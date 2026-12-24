@@ -489,7 +489,7 @@ Exactly one of `dir` and `target`. The archives hold secrets and are not encrypt
 ## `[console]`
 
 The certificate the console presents on port 8443, and the MCP endpoint with it. By default (no section) it
-is the self-signed certificate made at install time. `acme` gets a trusted one from Let's Encrypt for `name`,
+is the box's own self-signed certificate, which names its host name and the addresses this config gives it. `acme` gets a trusted one from Let's Encrypt for `name`,
 proved through your DNS provider's API (the console stays LAN-only: nothing is opened on the WAN); `file` uses a
 certificate and key you supply from any CA, your own included. The DNS provider's API token is not here: set it
 on System → Certificate (it is kept in `/etc/swirlgate/acme.secret`, root only). The section also holds `docs_public`,
@@ -497,7 +497,7 @@ which is about the on-box documentation and not about the certificate, and `allo
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `tls` | string | `"self-signed"` | `self-signed` (the install-time certificate), `acme` (Let's Encrypt, DNS-01) or `file` (your own certificate and key). |
+| `tls` | string | `"self-signed"` | `self-signed` (the box's own certificate), `acme` (Let's Encrypt, DNS-01) or `file` (your own certificate and key). |
 | `name` | string | — | The console's fully qualified name, such as `swirlgate.example.net`. Required for `acme`; for `file` it is checked against what the certificate says (a warning, not a refusal). |
 | `provider` | string | `"cloudflare"` | `acme` only: the DNS provider that answers the challenge. `cloudflare` today. |
 | `staging` | boolean | `false` | `acme` only: use Let's Encrypt's staging CA (its certificates are not trusted by browsers; for trying a setup without hitting rate limits). |

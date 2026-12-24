@@ -36,15 +36,13 @@ fields carry untrusted text, and how calls are written to the audit log.
 
 4. **Trust the certificate.** The console's certificate is self-signed: trust its fingerprint (shown on the
    box's login screen) in the client, or give the console a [trusted certificate](certificate.md).
-5. **If the client refuses the certificate.** The self-signed certificate is made for the box's host name only
-   (`swirlgate` on a box from the installer; `hostname` on the box shows it) and carries no IP address. A client that
-   connects to `https://192.0.2.1:8443/mcp` fails the name check even when it trusts the certificate. Connect by the
-   name instead, `https://swirlgate:8443/mcp`, and make the client's machine resolve it: a line `<box address> swirlgate`
-   in its hosts file, or a `[[dns_record]]` on the box with that name and the box's LAN address
-   ([Local records](dns.md#local-records)), which every device that asks the box for DNS then resolves. Then trust
-   the certificate: copy the public file `/var/lib/swirlgate/console/tls.crt` from the box (`sudo cat` it; never the
-   `tls.key` next to it) to the client's machine and add it to the certificates the client trusts. With a
-   [trusted certificate](certificate.md) for a name of your own, use that name in the address and nothing else is needed.
+5. **If the client refuses the certificate.** Copy the public file `/var/lib/swirlgate/console/tls.crt` from the box
+   (`sudo cat` it; never the `tls.key` next to it) to the client's machine and add it to the certificates the client
+   trusts. The self-signed certificate names the box's host name and the addresses its config gives it (**System →
+   Certificate** lists them): connect to one of those, such as `https://192.0.2.1:8443/mcp`. An address the box gets from
+   outside (DHCP, PPPoE) is not among them. The certificate is made again when the host name or an address of the box
+   changes, so copy it again then. With a [trusted certificate](certificate.md) for a name of your own, use that name in
+   the address and nothing else is needed.
 
 Revoke a token on the same page.
 

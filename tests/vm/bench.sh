@@ -275,6 +275,11 @@
 #   bench.sh uplinkdns    no [dns] upstream → the DHCP lease's / PPPoE IPCP servers, a renewed lease
 #                followed without a dnsmasq restart, then back to no-resolv
 #   bench.sh mac          clone_mac on the uplink port: applied live, seen by the upstream, and gone again
+#   bench.sh console-names  the self-signed console certificate: after an apply that changes a LAN address it names the new
+#                address and not the old one, with the same public key; curl with the certificate as its trust anchor
+#                accepts that address without -k and no other; the console answers on it again after its delayed restart;
+#                the box's own screen shows the new fingerprint; an apply that changes no address leaves the certificate
+#                and the console alone; a rollback puts the names back. Needs the .deb and the console running.
 #   bench.sh acme         [console] tls = "acme" against Let's Encrypt STAGING and a test zone you own. NEEDS
 #                SWIRLGATE_BENCH_ACME_ZONE (a zone at the DNS provider, e.g. bench.example.net) and
 #                SWIRLGATE_BENCH_ACME_TOKEN_FILE (a file holding a Cloudflare token that may edit that zone's DNS);
@@ -4263,6 +4268,74 @@ mdns_test() {   # [mdns] — avahi reflects an announcement from iot to home, an
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+names_settle() {   # the certificate unit an apply started has run: once more by hand finds nothing to do
+    wait_for 30 "/usr/sbin/swirlgate-priv cert-renew | grep -q '\"action\": \"none\"'"
+}
+
+console_names_test() {   # the self-signed console certificate names the box's addresses and keeps its key
+    echo "== the names of the self-signed console certificate"
+    [ -f /usr/lib/systemd/system/swirlgate-cert.service ] || { echo "FAIL  install the .deb first (swirlgate-cert.service)"; return 1; }
+    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console is not running"; return 1; }
+    local C=/var/lib/swirlgate/console K=/var/lib/swirlgate/console-keys OLD=192.168.30.1 NEW=192.168.33.1 KEY CHG FP SINCE
+    peer() { echo | timeout 5 openssl s_client -connect 127.0.0.1:8443 2>/dev/null; }
+    named() { peer | openssl x509 -noout -ext subjectAltName | tr ',' '\n' | sed -n 's/^ *IP Address://p'; }
+    pub() { peer | openssl x509 -noout -pubkey; }
+    # by the address, with the certificate as the only trust anchor and every check on
+    trusted() { curl -s -o /dev/null --max-time 5 --cacert $BENCH/console.crt "https://$1:8443/"; }
+    teardown >/dev/null; setup >/dev/null; install_units
+    KEY=$(pub)
+    ok "the console serves a certificate to begin with" "[ -n '$KEY' ]"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  apply refused"; return 1; }
+    ok "the served certificate names the LAN address $OLD" "wait_for 30 \"named | grep -qx '$OLD'\""
+    ok "and the host name" "peer | openssl x509 -noout -ext subjectAltName | grep -qw \"DNS:$(hostname)\""
+    ok "it may not sign others" "peer | openssl x509 -noout -ext basicConstraints | grep -q CA:FALSE"
+    names_settle
+    cp $C/tls.crt $BENCH/console.crt
+    ok "a client that trusts it accepts $OLD without -k" "wait_for 15 trusted $OLD"
+
+    sed "s#$OLD/24#$NEW/24#" $BENCH/bench.toml > $BENCH/names.toml
+    no "the changed config differs from the first" "cmp -s $BENCH/bench.toml $BENCH/names.toml"
+    $CTL apply --window 300 $BENCH/names.toml >/dev/null || { echo "FAIL  apply refused"; FAILS=$((FAILS+1)); }
+    CHG=$(date +%s)
+    ok "after an apply that changes the address the served certificate names $NEW" "wait_for 30 \"named | grep -qx '$NEW'\""
+    echo "      served $(( $(date +%s) - CHG )) s after the apply returned"
+    $CTL confirm >/dev/null
+    no "and $OLD no more" "named | grep -qx '$OLD'"
+    eq "the public key is the one from before" "pub" "$KEY"
+    eq "the served pair is the console's own, the key for its user alone" "stat -c '%a %U' $C/tls.key $C/tls.crt | tr '\n' ' '" "600 swirlgate 644 swirlgate "
+    [ -f $K/selfsigned.crt ] && ok "the saved pair has the same certificate" "cmp $K/selfsigned.crt $C/tls.crt"
+    no "the certificate from before is not trusted for $NEW" "trusted $NEW"
+    cp $C/tls.crt $BENCH/console.crt
+    ok "the new one is, without -k" "trusted $NEW"
+    no "and not for an address it does not name" "trusted 127.0.0.1"
+    ok "the console is up" "systemctl is-active swirlgate-web.service"
+    FP=$(peer | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
+    ok "the box's own screen shows the new fingerprint" "wait_for 20 \"grep -rqF '$FP' /etc/issue /etc/issue.d /run/issue /run/issue.d\""
+
+    # nothing to do: nothing is written, and the console is not restarted
+    names_settle
+    SINCE=$(systemctl show swirlgate-web.service -p ActiveEnterTimestampMonotonic --value)
+    CHG=$(stat -c '%i %Y' $C/tls.crt)
+    { cat $BENCH/names.toml; printf '\n[[dns_record]]\nname = "names.example.net"\nip = "198.51.100.1"\n'; } > $BENCH/other.toml
+    $CTL apply --window 300 $BENCH/other.toml >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  apply refused"; FAILS=$((FAILS+1)); }
+    /usr/sbin/swirlgate-priv cert-renew >/dev/null
+    sleep 6
+    eq "an apply that changes no address leaves the certificate alone" "stat -c '%i %Y' $C/tls.crt" "$CHG"
+    eq "and does not restart the console" "systemctl show swirlgate-web.service -p ActiveEnterTimestampMonotonic --value" "$SINCE"
+
+    # A trial that is rolled back takes its names with it.
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null
+    ok "a change on trial is named" "wait_for 30 \"named | grep -qx '$OLD'\""
+    $CTL rollback >/dev/null
+    ok "and the rollback names the confirmed address again" "wait_for 30 \"named | grep -qx '$NEW'\""
+    eq "still the same key" "pub" "$KEY"
+    # back to the addresses of the other suites, which is how the box was found
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    wait_for 30 "named | grep -qx '$OLD'"; names_settle
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
 acme_test() {   # the console's certificate from Let's Encrypt STAGING (DNS-01, a zone and a token of the operator's)
     echo "== console certificate (acme, Let's Encrypt staging)"
     # Neither the zone nor the token belongs in this repository: both come from the environment.
@@ -4277,7 +4350,11 @@ acme_test() {   # the console's certificate from Let's Encrypt STAGING (DNS-01, 
         || { echo "FAIL  apt could not install certbot and its Cloudflare plugin"; return 1; }
     fp() { openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= -f2; }
     served() { echo | openssl s_client -connect 127.0.0.1:8443 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2; }
+    # The self-signed certificate names the box's addresses: let it settle on this config's before it is remembered.
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    names_settle
     local ORIG; ORIG=$(fp $C/tls.crt)
+    wait_for 30 "[ \"\$(served)\" = \"$ORIG\" ]"
     python3 - "$BENCH/bench.toml" "$NAME" > $BENCH/acme.toml <<'PY'
 import pathlib, sys
 from swirlgate import config
@@ -7270,6 +7347,7 @@ case "${1:-all}" in
     brain-caps) brain_caps_test ;;
     actions) actions_test ;;
     acme) acme_test ;;
+    console-names) console_names_test ;;
     backup) backup_test ;;
     suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
