@@ -6,6 +6,9 @@ them, so the unit file never changes and a failure anywhere leaves the previous 
 
   self-signed   the pair made at install time. The first time another mode replaces it, it is kept as
                 selfsigned.crt/.key in a directory only root can write (KEEP_DIR), and switching back restores it.
+                Its certificate names the box: the host name and the addresses the applied config gives it
+                (/run/swirlgate/console-names.json), so that a client that trusts it can check the address it
+                connects to. When those change it is made again from the same key (name_selfsigned).
   acme          certbot (Debian's package and its DNS plugin) signs a CSR made from the console's **own,
                 unchanged private key** (`certbot certonly --csr`), proved by DNS-01 with the API token in
                 /etc/swirlgate/acme.secret. The certificate is renewed here, 30 days before it ends, with a
@@ -16,7 +19,7 @@ them, so the unit file never changes and a failure anywhere leaves the previous 
 
 The applied `[console]` reaches this code as /run/swirlgate/console-tls.json (modules/console_tls.py); no
 file means self-signed. `renew` (the daily swirlgate-cert.timer, the console's "Renew now", and an apply
-that changed the section) gets the certificate if it is missing, renews it when fewer than 30 days are
+that changed the section or the box's names) gets the certificate if it is missing, renews it when fewer than 30 days are
 left, and `deploy`s the result: the pair is checked to belong together, compared with what is served, and
 only a different one is written. The console picks it up by a restart a few seconds later; its sessions
 are rows in its SQLite database, so nobody is signed out.
@@ -82,6 +85,21 @@ def settings(root: Path | str = "/") -> dict | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and data.get("tls") in ("acme", "file") else None
+
+
+def wanted_names(root: Path | str = "/") -> dict | None:
+    """{"host", "addresses"} a self-signed certificate is to name, as modules/console_tls.py rendered them; the box's
+    own host name when the config sets none. None when the file is missing or is not what is rendered."""
+    try:
+        data = json.loads(_p(root, str(NAMES).lstrip("/")).read_text())
+        host, addresses = data["host"], [ipaddress.ip_address(a) for a in data["addresses"]]
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if host is None:
+        host = socket.gethostname()
+    if not isinstance(host, str) or not host:
+        return None
+    return {"host": host, "addresses": list(dict.fromkeys(addresses))[:MAX_ADDRESSES]}
 
 
 def paths_of(root: Path | str = "/") -> tuple[Path, Path]:
@@ -427,6 +445,63 @@ def _deploy(root: Path | str, run: Run, st: dict | None, d: _Dirs) -> dict:
     return {"changed": True, "error": None}
 
 
+def _names_right(info: dict, want: dict) -> bool:
+    """Is this a server's certificate for exactly the wanted names? The order of the addresses does not count."""
+    return (not info["ca"] and [n.lower() for n in info["names"]] == [want["host"].lower()]
+            and {ipaddress.ip_address(a) for a in info["addresses"]} == set(want["addresses"]))
+
+
+def name_selfsigned(root: Path | str, run: Run) -> dict:
+    """Make the served self-signed certificate again, from its own key, when it does not name what the applied config
+    calls the box, or when it may sign other certificates. {"changed": bool, "error": str | None}.
+
+    Nothing happens when the names are not known, when the served files are not a matching pair (`ensure` repairs
+    those) or when the certificate is not self-signed. The key is never replaced: a paired brain pins it."""
+    want = wanted_names(root)
+    if want is None:
+        return {"changed": False, "error": None}
+    try:
+        with _Dirs(root) as d:
+            return _name_selfsigned(root, run, want, d)
+    except subprocess.TimeoutExpired:
+        return {"changed": False, "error": "cannot make a certificate: openssl did not finish in time"}
+    except OSError as e:
+        return {"changed": False, "error": f"cannot write the console's certificate: {e.strerror or e}"}
+
+
+def _name_selfsigned(root: Path | str, run: Run, want: dict, d: _Dirs) -> dict:
+    crt, key = d.served("tls.crt"), d.served("tls.key")
+    if crt is None or key is None or _pair_problem(crt, key, "tls") is not None:
+        return {"changed": False, "error": None}
+    with _scratch(d) as tmp:
+        # what is judged and what openssl signs with are root's copies: the console's user can swap its own files
+        have, own, new = Path(tmp) / "have.pem", Path(tmp) / "key.pem", Path(tmp) / "new.pem"
+        have.write_bytes(crt)
+        info = cert_info(have, run)
+        if info is None or not info["self_signed"] or _names_right(info, want):
+            return {"changed": False, "error": None}
+        own.touch(mode=0o600)
+        own.write_bytes(key)
+        names = ",".join([f"DNS:{want['host']}", *(f"IP:{a}" for a in want["addresses"])])
+        r = run(["openssl", "req", "-x509", "-new", "-key", str(own), "-days", "3650", "-subj", f"/CN={want['host']}",
+                 "-addext", f"subjectAltName={names}", *SELF_SIGNED_EXT, "-out", str(new)])
+        if r.returncode != 0:
+            return {"changed": False, "error": "cannot make a certificate: " + _tail(r, root)}
+        new_crt = new.read_bytes()
+        info = cert_info(new, run)
+    # A certificate that still did not say what is wanted would be made again, and the console restarted, every day.
+    if info is None or not _names_right(info, want) or _pair_problem(new_crt, key, "the new files") is not None:
+        return {"changed": False, "error": "cannot make a certificate: the one openssl made does not hold the names of the box"}
+    # The saved pair first: deploy() serves it whenever the two differ, so the other way round a failure in between
+    # would have the next run put the old names back.
+    kept = _kept_pair(d)
+    if kept is not None and kept[1] == key:
+        d.keep_file("selfsigned.crt", new_crt, 0o644)
+    d.serve("tls.crt", new_crt, 0o644)
+    schedule_web_restart(run)
+    return {"changed": True, "error": None}
+
+
 def schedule_web_restart(run: Run) -> None:
     """The console reads its certificate at start only. A restart keeps every session (they are rows in
     its SQLite database); it is delayed a few seconds so that the request that asked for it (an apply, the
@@ -474,7 +549,8 @@ def _wanted(st: dict) -> dict:
 def renew(root: Path | str, run: Run) -> dict:
     """The one thing the timer, the Renew button and an apply all do. {"ok", "action", "error", ...}:
     action is "issued", "renewed", "current" (nothing was due), "deployed" (a certificate someone else
-    renewed is now served), "none" (self-signed) or "failed"."""
+    renewed is now served), "renamed" (the self-signed certificate was made again for the box's names of now),
+    "none" (self-signed, nothing to do) or "failed"."""
     try:
         with fsio.locked(_p(root, LOCK), wait=False):
             return _renew(root, run)
@@ -493,6 +569,15 @@ def _renew(root: Path | str, run: Run) -> dict:
         res = deploy(root, run, None)       # a way back from acme/file: the install-time pair
         if res["error"]:
             return _fail(root, res["error"], None)
+        named = name_selfsigned(root, run)
+        if named["error"]:
+            return _fail(root, named["error"], None)
+        if named["changed"]:
+            _record(root, ok=True, action="renamed", error=None, mode="self-signed")
+            return {"ok": True, "action": "renamed", "error": None}
+        last = read_state(root)
+        if last.get("ok") is False and last.get("mode") == "self-signed":
+            _record(root, ok=True, action="none", error=None)       # what failed the last time is in order now
         return {"ok": True, "action": "none", "error": None}
     if st["tls"] == "file":
         res = deploy(root, run, st)

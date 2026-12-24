@@ -33,6 +33,14 @@ def test_every_file_the_screen_reads_for_its_text_is_one_the_unit_watches():
     assert state in script and f"PathChanged={state}" in path_unit
 
 
+def test_a_replaced_certificate_writes_the_screen_again():
+    """The screen shows the certificate's fingerprint, which a person compares with the browser's."""
+    from swirlgate import console_cert
+    crt = console_cert.paths_of("/")[0]
+    assert "$C/tls.crt -noout -fingerprint" in (REPO / "packaging/lib/issue").read_text()
+    assert f"PathChanged={crt}\n" in (REPO / "packaging/systemd/swirlgate-issue.path").read_text()
+
+
 def test_several_changes_in_a_row_do_not_stop_the_watching():
     """systemd counts the starts of the service and, past its limit, fails the path unit for good with it."""
     unit = (REPO / "packaging/systemd/swirlgate-issue.service").read_text()
