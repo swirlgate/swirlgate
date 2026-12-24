@@ -49,6 +49,8 @@ from swirlgate import acme_secret, config, fsio, safefs
 Run = Callable[[list[str]], subprocess.CompletedProcess]
 
 SETTINGS = Path("/run/swirlgate/console-tls.json")
+NAMES = Path("/run/swirlgate/console-names.json")   # the host name and addresses a self-signed certificate is to name
+MAX_ADDRESSES = 64                # of them at most: every client reads the whole certificate at every connection
 CONSOLE_DIR = "var/lib/swirlgate/console"
 STATE = "var/lib/swirlgate/console-cert.json"
 LOCK = "var/lib/swirlgate/console-cert.lock"
