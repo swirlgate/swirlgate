@@ -214,6 +214,22 @@ def test_doctor_stays_ok_and_counts_when_some_doh_servers_are_reachable(tmp_path
     assert c.level == "ok" and "1 of 2" in c.detail
 
 
+def test_a_proxy_that_waited_for_the_uplink_counts_the_servers_it_reached_afterwards(tmp_path):
+    """Started before the uplink was up: the proxy says it waits, then names each server it reaches and never
+    writes its "ready" line."""
+    late = (START + "[2026-01-01 00:00:00] [ERROR] Get \"https://doh-a.example/dns-query\": dial tcp 192.0.2.1:443: connect\n"
+            + WAIT + "[2026-01-01 00:00:10] [NOTICE] [a] OK (DoH) - rtt: 4ms\n")
+    c = _doctor(tmp_path, DOH % "none", late)
+    assert c.level == "ok" and "1 of 2" in c.detail
+    c = _doctor(tmp_path, DOH % "none", late + "[2026-01-01 00:00:10] [NOTICE] [b] OK (DoH) - rtt: 37ms\n"
+                + "[2026-01-01 00:00:10] [NOTICE] Server with the lowest initial latency: a (rtt: 4ms)\n")
+    assert c.level == "ok" and "2 of 2" in c.detail
+    # the same server reached twice is one server, and waiting again forgets what was reached before
+    again = late + "[2026-01-01 01:00:10] [NOTICE] [a] OK (DoH) - rtt: 5ms\n"
+    assert "1 of 2" in _doctor(tmp_path, DOH % "none", again).detail
+    assert _doctor(tmp_path, DOH % "none", again + WAIT).level == "warn"
+
+
 def test_doctor_stays_ok_when_all_doh_servers_are_reachable(tmp_path):
     c = _doctor(tmp_path, DOH % "none", START + "[NOTICE] dnscrypt-proxy is ready - live servers: 2\n")
     assert c.level == "ok" and "2 of 2" in c.detail

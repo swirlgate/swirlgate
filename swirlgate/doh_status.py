@@ -8,6 +8,7 @@ random and the socket connected, so only an answer to this query, from that port
 from __future__ import annotations
 
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -66,6 +67,9 @@ def status(run: Callable[[list[str]], subprocess.CompletedProcess],
 
 READY = "is ready - live servers:"
 WAITING = "waiting for at least one server to be reachable"
+# A proxy that started with no server in reach never writes READY: when the uplink comes up it writes one of these
+# lines per server it now reaches, `[name] OK (DoH) - rtt: 4ms`, and nothing else.
+REACHED = re.compile(r"\[([^\]\s]+)\] OK \(")
 
 
 def live_servers(run: Callable[[list[str]], subprocess.CompletedProcess]) -> int | None:
@@ -79,13 +83,19 @@ def live_servers(run: Callable[[list[str]], subprocess.CompletedProcess]) -> int
     if r is None or r.returncode != 0:
         return None
     live = None
+    late: set[str] | None = None            # the servers reached after the proxy said it was waiting
     for line in r.stdout.splitlines():
         if line.startswith(("Starting ", "Stopped ")):
-            live = None
+            live, late = None, None
         elif WAITING in line:
-            live = 0
+            live, late = 0, set()
         elif READY in line:
             tail = line.split(READY, 1)[1].strip().split()
             if tail and tail[0].isdigit():
-                live = int(tail[0])
+                live, late = int(tail[0]), None
+        elif late is not None:
+            m = REACHED.search(line)
+            if m:
+                late.add(m.group(1))
+                live = len(late)
     return live
