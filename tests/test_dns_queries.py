@@ -55,3 +55,22 @@ def test_render_and_default():
     again, errors = config.loads(config.dumps(cfg))
     assert errors == [] and again.dns.log_queries is True
     assert any("dns.log_queries" in str(e) for e in config.loads('[dns]\nlog_queries = "yes"\n')[1])
+
+
+def test_a_name_with_a_space_or_a_from_in_it_is_counted_for_the_client_that_asked():
+    lines = ["1 192.168.10.5/1 query[A] a b.example from 192.168.10.5",
+             "2 192.168.10.5/1 query[A] x from 192.0.2.99 from 192.168.10.5",
+             f"3 192.168.10.5/1 query[TXT] {'a^I' * 100}.example from 192.168.10.5",
+             "4 192.168.10.9/1 query[A] plain.example from 192.168.10.9"]
+    out = dns_queries.parse(lines)
+    assert out["queries"] == 4 and out["unread"] == 0
+    assert {c["client"]: c["queries"] for c in out["clients"]} == {"192.168.10.5": 3, "192.168.10.9": 1}
+    names = {t["name"] for t in out["clients"][0]["top"]}
+    assert "a b.example" in names and "x from 192.0.2.99" in names
+    assert max(len(n) for n in names) == dns_queries.NAME_MAX
+
+
+def test_a_query_line_of_an_unknown_shape_is_counted_as_unread_not_dropped_silently():
+    out = dns_queries.parse(["1 192.168.10.5/1 query[A] example.com from somewhere-else",
+                             "1 192.168.10.5/1 forwarded example.com to 192.0.2.53"])
+    assert out["queries"] == 0 and out["unread"] == 1
