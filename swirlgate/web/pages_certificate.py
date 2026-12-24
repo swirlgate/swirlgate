@@ -26,6 +26,7 @@ DONE = {"issued": "A certificate was issued and is in use; the console restarts 
         "renewed": "The certificate was renewed and is in use; the console restarts in a few seconds to load it (you stay signed in).",
         "deployed": "A renewed certificate is now in use; the console restarts in a few seconds to load it (you stay signed in).",
         "current": "Nothing was due: the certificate in use is current.",
+        "renamed": "The self-signed certificate was made again for the box's name and addresses of now, with the same key; the console restarts in a few seconds to load it (you stay signed in), and the browser asks once more to trust it.",
         "none": "The console uses its self-signed certificate: there is nothing to renew."}
 
 

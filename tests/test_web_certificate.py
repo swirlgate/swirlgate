@@ -27,6 +27,24 @@ def test_the_page_is_under_system_and_reads_the_helper(env):
     assert "none yet" not in page                          # self-signed with no attempt: no row
 
 
+def test_the_names_of_the_certificate_and_its_addresses_are_listed(env):
+    client, _, _, priv, _ = env
+    row = client.get("/certificate").text.split("Valid for", 1)[1].split("</tr>", 1)[0]
+    assert "<code>gw-test</code>, <code>192.0.2.1</code>, <code>2001:db8:0:10::1</code>" in row
+    priv.cert["cert"].update(names=[], addresses=[])
+    row = client.get("/certificate").text.split("Valid for", 1)[1].split("</tr>", 1)[0]
+    assert "<code>" not in row and "—" in row
+
+
+def test_a_certificate_made_again_for_new_names_is_said_on_the_page_and_after_renew_now(env):
+    client, csrf, _, priv, _ = env
+    priv.cert["last"] = {"ok": True, "action": "renamed", "at": 1795253471, "ok_at": 1795253471}
+    assert "was made again for the box" in client.get("/certificate").text
+    priv.cert_renew = {"ok": True, "action": "renamed", "error": None}
+    page = client.post("/certificate/renew", data={"csrf": csrf}).text
+    assert "with the same key; the console restarts" in page and "asks once more to trust it" in page
+
+
 def test_admin_stages_acme_and_the_defaults_stay_out_of_the_file(env):
     client, csrf, stage, priv, _ = env
     r = _stage(client, csrf)

@@ -10,6 +10,7 @@ warn = something swirlgate cannot fix by itself (firmware Secure Boot, a reboot 
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import ipaddress
 import json
@@ -2615,11 +2616,54 @@ def _console_remade(root: Path, now: float | None = None) -> str | None:
             "install again (the same key)")
 
 
+NAMING_TIME = 3600           # seconds after an apply by which the certificate unit has long made the certificate again
+
+
+def _some(items: list[str], most: int = 3) -> str:
+    return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
+
+
+def _console_unnamed(root: Path, run: Run, now: float | None = None) -> tuple[list[str], list[str]]:
+    """(problems, fixes): addresses of the running config that the self-signed certificate does not name. The
+    certificate is made in the background after an apply, so it has NAMING_TIME from the later of the two moments an
+    apply leaves behind: the names it handed over and the config it confirmed."""
+    from swirlgate import console_cert
+    from swirlgate.modules import console_tls
+    try:
+        own = console_tls.addresses_of(config.load(root / CONFIG_FILE)[0])
+    except (OSError, ValueError, TypeError):
+        return [], []
+    crt = console_cert.paths_of(root)[0]
+    info = console_cert.cert_info(crt, run) if own and crt.is_file() else None
+    if info is None or not info["self_signed"]:
+        return [], []
+    problems, fixes = [], []
+    wanted, left_out = own[:console_cert.MAX_ADDRESSES], own[console_cert.MAX_ADDRESSES:]
+    missing = [a for a in wanted if a not in info["addresses"]]
+    applied = 0.0
+    for f in (root / CONFIG_FILE, root / str(console_cert.NAMES).lstrip("/")):
+        with contextlib.suppress(OSError):
+            applied = max(applied, f.stat().st_mtime)
+    if missing and (time.time() if now is None else now) - applied > NAMING_TIME:
+        last = console_cert.read_state(root)
+        why = last.get("error") if last.get("ok") is False and last.get("mode") == "self-signed" else None
+        problems.append(f"the console's self-signed certificate does not name {_some(missing)}, so a client that checks "
+                        "the address refuses it there" + (f" (making it again failed: {why})" if why else ""))
+        fixes.append("sudo swirlgate-priv cert-renew, then journalctl -u swirlgate-cert")
+    if left_out:
+        problems.append(f"the config gives this box {len(own)} addresses and the console's self-signed certificate names "
+                        f"the first {len(wanted)} of them: not {_some(left_out)}")
+        fixes.append("open the console at an address the certificate names, or give it a certificate for a name "
+                     "(System -> Certificate)")
+    return problems, fixes
+
+
 def check_console_cert(root: Path, run: Run, now: float | None = None) -> Check:
     """A console certificate from Let's Encrypt or from a file has to be there, belong to the name, and
     not be about to end. warn: it expires in under 14 days (the renewal did not run or keeps failing), ACME is
     configured but has no token, no certbot or a last attempt that failed, or the served certificate is not
-    for the name (a file that was swapped, or ACME that has not issued yet)."""
+    for the name (a file that was swapped, or ACME that has not issued yet). A self-signed one is to name the box's
+    addresses (see _console_unnamed)."""
     from swirlgate import console_cert
     c, skip = _console_config(root, "console-cert")
     if skip:
@@ -2634,8 +2678,12 @@ def check_console_cert(root: Path, run: Run, now: float | None = None) -> Check:
                      "then systemctl restart swirlgate-web; journalctl -u swirlgate-web")
     remade = _console_remade(root, now)
     if c is None or c.tls == "self-signed":
+        problems, fixes = _console_unnamed(root, run, now)
         if remade:
-            return Check("console-cert", "warn", remade, "nothing to fix on the box; it is said for a week")
+            problems.insert(0, remade)
+            fixes = fixes or ["nothing to fix on the box; it is said for a week"]
+        if problems:
+            return Check("console-cert", "warn", "; ".join(problems), "; ".join(fixes))
         return Check("console-cert", "skip", "the console uses its self-signed certificate")
     st = console_cert.status(root, run, now)
     problems: list[str] = [remade] if remade else []

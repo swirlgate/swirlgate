@@ -4361,7 +4361,7 @@ msgid "Issued by"
 msgstr "Veren"
 
 msgid "Valid for"
-msgstr "Geçerli olduğu adlar"
+msgstr "Geçerli olduğu ad ve adresler"
 
 msgid "Valid until"
 msgstr "Geçerlilik sonu"
@@ -4386,6 +4386,9 @@ msgstr "Sertifika yenilendi — %(when)s"
 
 msgid "A renewed certificate was put in use — %(when)s"
 msgstr "Yenilenmiş bir sertifika kullanıma alındı — %(when)s"
+
+msgid "The self-signed certificate was made again for the box's name and addresses of now, with the same key — %(when)s"
+msgstr "Kendinden imzalı sertifika, kutunun şimdiki adı ve adresleri için aynı anahtarla yeniden üretildi — %(when)s"
 
 msgid "Checked, nothing was due — %(when)s"
 msgstr "Bakıldı, yenilenecek bir şey yoktu — %(when)s"
@@ -4489,6 +4492,9 @@ msgstr "Yenilenmiş bir sertifika artık kullanımda; konsol onu yüklemek için
 
 msgid "Nothing was due: the certificate in use is current."
 msgstr "Yenilenecek bir şey yoktu: kullanımdaki sertifika güncel."
+
+msgid "The self-signed certificate was made again for the box's name and addresses of now, with the same key; the console restarts in a few seconds to load it (you stay signed in), and the browser asks once more to trust it."
+msgstr "Kendinden imzalı sertifika, kutunun şimdiki adı ve adresleri için aynı anahtarla yeniden üretildi; konsol onu yüklemek için birkaç saniye içinde yeniden başlar (oturumunuz açık kalır) ve tarayıcı bir kez daha güvenmenizi ister."
 
 msgid "The console uses its self-signed certificate: there is nothing to renew."
 msgstr "Konsol kendinden imzalı sertifikasını kullanıyor: yenilenecek bir şey yok."

@@ -20,7 +20,7 @@
         <span class="muted">(<code>{{ st.mode }}</code>)</span></td></tr>
   {% if st.cert %}
   <tr><th>{% trans %}Issued by{% endtrans %}</th><td><code>{{ st.cert.issuer }}</code></td></tr>
-  <tr><th>{% trans %}Valid for{% endtrans %}</th><td>{% for n in st.cert.names %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
+  <tr><th>{% trans %}Valid for{% endtrans %}</th><td>{% for n in st.cert.names + (st.cert.addresses or []) %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
   <tr><th>{% trans %}Valid until{% endtrans %}</th>
     <td>{{ st.cert.not_after | ts }}{% if st.cert.days_left is not none %} — {% if st.cert.days_left < 0 %}<span class="error">{% trans %}expired{% endtrans %}</span>
       {% elif st.cert.days_left < 14 %}<span class="error">{% trans days=st.cert.days_left %}{{ days }} day(s) left{% endtrans %}</span>
@@ -34,6 +34,7 @@
         {% elif st.last.ok %}{% if st.last.action == "issued" %}{% trans when=st.last.at | ts %}A certificate was issued — {{ when }}{% endtrans %}
           {% elif st.last.action == "renewed" %}{% trans when=st.last.at | ts %}The certificate was renewed — {{ when }}{% endtrans %}
           {% elif st.last.action == "deployed" %}{% trans when=st.last.at | ts %}A renewed certificate was put in use — {{ when }}{% endtrans %}
+          {% elif st.last.action == "renamed" %}{% trans when=st.last.at | ts %}The self-signed certificate was made again for the box's name and addresses of now, with the same key — {{ when }}{% endtrans %}
           {% else %}{% trans when=st.last.at | ts %}Checked, nothing was due — {{ when }}{% endtrans %}{% endif %}
         {% else %}<span class="error">{% trans when=st.last.at | ts %}Failed — {{ when }}{% endtrans %}</span><br><code>{{ st.last.error }}</code>
           {% if st.last.ok_at %}<br><span class="muted">{% trans when=st.last.ok_at | ts %}The last good one: {{ when }}{% endtrans %}</span>{% endif %}
