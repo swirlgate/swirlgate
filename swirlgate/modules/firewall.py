@@ -382,6 +382,15 @@ class Firewall:
         console_cap = [f"tcp dport {_config.CONSOLE_PORT} ct state new add @console_conn_v{v} "
                        f"{{ {fam} saddr ct count over {cap} }} reject with tcp reset "
                        'comment "console: connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+        # The same for DNS over TCP (config.DNS_TCP_CONNECTIONS says why); `force_dns` redirects arrive here too.
+        L += ["\tset dns_conn_v4 {", "\t\ttype ipv4_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", "",
+              "\tset dns_conn_v6 {", "\t\ttype ipv6_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", ""]
+        from swirlgate.modules.dhcp import policy_port as _dns_port      # a [[dns.policy]] instance has its own port
+        dns_ports = ", ".join(str(n) for n in [53, *(_dns_port(i) for i in range(len(cfg.dns.policy)))])
+        dns_ports = f"{{ {dns_ports} }}" if cfg.dns.policy else "53"
+        console_cap += [f"tcp dport {dns_ports} ct state new add @dns_conn_v{v} "
+                        f"{{ {fam} saddr ct count over {_config.DNS_TCP_CONNECTIONS_PER_ADDRESS} }} reject with tcp reset "
+                        'comment "dns: tcp connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
         from swirlgate.modules import metrics as _metrics
         L += _metrics.set_lines(cfg)
         from swirlgate import canary

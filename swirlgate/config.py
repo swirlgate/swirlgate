@@ -583,6 +583,13 @@ CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirl
 # the owner out of it. The firewall refuses the ones over it (modules/firewall.py).
 # A connection that both ends have closed no longer counts; one that is half closed counts until it times out.
 CONSOLE_CONNECTIONS_PER_ADDRESS = 64
+# DNS over TCP: dnsmasq answers each connection from a process of its own and has DNS_TCP_CONNECTIONS of them (its
+# own default is 20). A connection that sends half a question holds its process until dnsmasq gives up on it, so
+# without a cap one device holding that many keeps every other device from an answer over TCP (a long answer, a
+# DNSSEC one). The firewall refuses the ones over DNS_TCP_CONNECTIONS_PER_ADDRESS (modules/firewall.py); a resolver
+# asks over TCP one or two at a time. Questions over UDP are not touched by either figure.
+DNS_TCP_CONNECTIONS = 128
+DNS_TCP_CONNECTIONS_PER_ADDRESS = 16
 BRAIN_PROXY_PORT = 3128     # the update proxy a direct-link brain's apt uses (swirlgate/modules/brain_proxy.py)
 # The host names a direct-link brain's apt may reach through the proxy by default: the distributions'
 # own archives, the project's repository apt.swirlgate.org (plain HTTP like them; its packages are

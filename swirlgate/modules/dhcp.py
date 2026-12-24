@@ -32,7 +32,7 @@ import ipaddress
 import re
 from pathlib import Path
 
-from swirlgate.config import DOH_CANARIES, Config, ConfigError, multiwan_on
+from swirlgate.config import DNS_TCP_CONNECTIONS, DOH_CANARIES, Config, ConfigError, multiwan_on
 from swirlgate.modules import unbound
 from swirlgate.modules.ntp import served
 
@@ -52,6 +52,7 @@ DNS_BLOCK = [
     "bogus-priv",
     "bind-dynamic",
     "cache-size=10000",
+    f"max-tcp-connections={DNS_TCP_CONNECTIONS}",
     "stop-dns-rebind",
     "rebind-localhost-ok",
 ]
