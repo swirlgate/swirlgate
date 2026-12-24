@@ -235,3 +235,29 @@ def test_the_install_makes_its_first_pair_with_the_same_extensions():
     postinst = (UNIT.parent.parent / "debian/postinst").read_text()
     for ext in console_cert.SELF_SIGNED_EXT[1::2]:
         assert f'-addext "{ext}"' in postinst, ext
+
+
+def self_signed(crt: Path, *ext: str, cn: str = "gw.example.net") -> None:
+    """A self-signed pair with exactly these extensions (openssl's own default is a certificate that may sign)."""
+    crt.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                    "-days", "30", "-subj", f"/CN={cn}", *(a for e in ext for a in ("-addext", e)),
+                    "-keyout", str(crt.with_suffix(".key")), "-out", str(crt)], check=True, capture_output=True)
+
+
+def test_cert_info_reads_the_addresses_and_whether_it_may_sign(tmp_path):
+    crt = tmp_path / "a.crt"
+    self_signed(crt, "subjectAltName=DNS:gw.example.net,IP:192.0.2.1,DNS:gw,IP:2001:db8:0:10::1", "basicConstraints=critical,CA:FALSE")
+    info = console_cert.cert_info(crt, real)
+    assert info["names"] == ["gw.example.net", "gw"]
+    assert info["addresses"] == ["192.0.2.1", "2001:db8:0:10::1"]
+    assert info["ca"] is False and info["self_signed"] is True
+
+
+def test_cert_info_of_a_certificate_with_an_address_alone_or_no_names_that_may_sign(tmp_path):
+    self_signed(tmp_path / "ip.crt", "subjectAltName=IP:192.0.2.1", "basicConstraints=critical,CA:TRUE,pathlen:0")
+    info = console_cert.cert_info(tmp_path / "ip.crt", real)
+    assert (info["names"], info["addresses"], info["ca"]) == ([], ["192.0.2.1"], True)
+    self_signed(tmp_path / "none.crt", cn="CA:FALSE DNS:gw")
+    info = console_cert.cert_info(tmp_path / "none.crt", real)
+    assert (info["names"], info["addresses"], info["ca"]) == ([], [], True)       # nothing is read out of the subject

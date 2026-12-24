@@ -30,6 +30,7 @@ Everything takes a `root` prefix and a `run` callable, like swirlgate/apply.py, 
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import re
@@ -103,16 +104,17 @@ def _epoch(text: str) -> int | None:
 
 
 def cert_info(path: Path, run: Run, now: float | None = None) -> dict | None:
-    """Issuer, subject, the names it is valid for and when it ends, from the first certificate in a PEM
-    file (`openssl x509`); None when the file is missing or not a certificate."""
+    """Issuer, subject, the names and addresses it is valid for, whether it may sign others and when it ends, from the
+    first certificate in a PEM file (`openssl x509`); None when the file is missing or not a certificate. An address is
+    given in its usual short form (openssl spells an IPv6 one out in full)."""
     try:
         r = run(["openssl", "x509", "-in", str(path), "-noout", "-issuer", "-subject", "-enddate",
-                 "-ext", "subjectAltName"])
+                 "-ext", "subjectAltName,basicConstraints"])
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0:
         return None
-    info: dict = {"issuer": "", "subject": "", "names": [], "not_after": None}
+    info: dict = {"issuer": "", "subject": "", "names": [], "addresses": [], "ca": False, "not_after": None}
     for line in r.stdout.splitlines():
         line = line.strip()
         if line.startswith("issuer="):
@@ -121,8 +123,15 @@ def cert_info(path: Path, run: Run, now: float | None = None) -> dict | None:
             info["subject"] = line[8:].strip()
         elif line.startswith("notAfter="):
             info["not_after"] = _epoch(line[9:])
-        elif "DNS:" in line:
-            info["names"] += [x.strip()[4:] for x in line.split(",") if x.strip().startswith("DNS:")]
+        elif line.startswith("CA:TRUE"):
+            info["ca"] = True
+        else:
+            for entry in (x.strip() for x in line.split(",")):
+                if entry.startswith("DNS:"):
+                    info["names"].append(entry[4:])
+                elif entry.startswith("IP Address:"):
+                    with contextlib.suppress(ValueError):
+                        info["addresses"].append(str(ipaddress.ip_address(entry[11:])))
     info["self_signed"] = info["issuer"] == info["subject"] and bool(info["issuer"])
     t = time.time() if now is None else now
     info["days_left"] = None if info["not_after"] is None else int((info["not_after"] - t) // 86400)
