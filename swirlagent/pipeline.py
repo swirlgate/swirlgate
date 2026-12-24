@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import copy
 import json
-import os
 import queue
 import threading
 import time
@@ -107,15 +106,8 @@ def ledger_add(path: Path | None, iid: str, opened_at: float) -> None:
         return
     with _LEDGER_LOCK:
         rows = [[i, at] for i, at in ledger_read(path).items() if i != iid] + [[iid, float(opened_at)]]
-        tmp = path.with_name(path.name + ".tmp")
         try:
-            tmp.unlink(missing_ok=True)
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
-            with os.fdopen(fd, "w") as f:
-                json.dump({"written": rows[-LEDGER_KEEP:]}, f)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, path)
+            paths.write_atomic(path, json.dumps({"written": rows[-LEDGER_KEEP:]}), 0o640, sync=True)
         except OSError as e:
             log.event("report_ledger_not_written", error=type(e).__name__)
 

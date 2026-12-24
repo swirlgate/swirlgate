@@ -389,7 +389,7 @@ def record_run(task: str, out: Outcome, *, wall: Callable[[], float] = time.time
                 os.replace(path, path.with_name(path.name + ".1"))
         except FileNotFoundError:
             pass
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o640)   # root appends here too
         if os.geteuid() == 0:                       # `swirlagent checkup` as root must not lock the daemon out
             st = path.parent.stat()
             os.fchown(fd, st.st_uid, st.st_gid)

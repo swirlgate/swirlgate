@@ -63,7 +63,7 @@ def test_the_state_file_is_written_atomically_with_a_group_readable_mode(tmp_pat
     checkup.save_known(box(updates=reboot), p, now=1_795_000_000)
     data = json.loads(p.read_text())
     assert data["at"] == 1_795_000_000 and data["findings"]["updates.reboot"]["severity"] == "warn"
-    assert stat.S_IMODE(p.stat().st_mode) == 0o640 and not (tmp_path / "checkup.json.tmp").exists()
+    assert stat.S_IMODE(p.stat().st_mode) == 0o640 and [f.name for f in tmp_path.iterdir()] == ["checkup.json"]
     assert "detail" not in p.read_text()             # only codes, severities and titles: no device text
 
 
