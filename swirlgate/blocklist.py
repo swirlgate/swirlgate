@@ -14,6 +14,7 @@ it is read from that file at every build, needs no network, and changes when the
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -136,8 +137,26 @@ def _read_cache(path: Path) -> set[str]:
     return {line for line in text.splitlines() if NAME_RE.match(line)}   # a corrupt cache cannot inject lines
 
 
-def _write_cache(path: Path, names: set[str]) -> None:
-    fsio.atomic_write(path, "\n".join(sorted(names)) + ("\n" if names else ""), mode=0o644)
+def _write_cache(path: Path, names: set[str], url: str) -> None:
+    fsio.atomic_write(path, f"# {url}\n" + "\n".join(sorted(names)) + ("\n" if names else ""), mode=0o644)
+
+
+def _cache_url(path: Path) -> str | None:
+    """The address a cache was fetched from, its first line; None for a cache without one (written before the line
+    existed). A feed keeps its name, and so its cache, when its address is edited."""
+    try:
+        with path.open() as f:
+            first = f.readline()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return first[2:].strip() if first.startswith("# ") else None
+
+
+def _plausible(parsed: set[str], cached: set[str], cache_url: str | None, url: str) -> bool:
+    """Whether a fetched list may replace the cache: not an empty one, and not one under half the size of what the same
+    address gave before (an error page, a cut download). A list from another address is not measured against it."""
+    same = cache_url is None or cache_url == url
+    return bool(parsed) and not (same and cached and len(parsed) * 2 < len(cached))
 
 
 def _write_state(state: Path, data: dict) -> None:
@@ -157,7 +176,7 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
            log: Callable[[str], None] = lambda m: print(m, file=sys.stderr),
            cache: Path = CACHE_DIR, fetch: bool = True, state: Path = STATE) -> bool:
     """Rebuild the file. Returns True if it changed. A feed that fails — the fetch raises, the
-    result is empty, or it is under half the cached size (a 200 OK error page parses to nothing) —
+    result is empty, or it is under half of what the same address gave before (a 200 OK error page parses to nothing) —
     joins the build from its cache; one with no cache at all is skipped, its error going into
     `state` (its names were never in the list, so skipping unblocks nothing). It aborts and keeps
     the old file only when that file may already hold the feed's names: the upgrade from the
@@ -207,6 +226,14 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
             continue
         cf = _cache_file(cache, feed.name)
         cached = _read_cache(cf)
+        cache_url = _cache_url(cf)
+        if cached and cache_url is None and (known := prev_recs.get(feed.name, {}).get("url")):
+            # the last build's record still knows the address, and this build overwrites it: kept in the cache, whose
+            # time (the page's "last update") stays
+            at = cf.stat()
+            _write_cache(cf, cached, known)
+            os.utime(cf, ns=(at.st_atime_ns, at.st_mtime_ns))
+            cache_url = known
         names = None
         error = None
         if fetch:
@@ -218,12 +245,12 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
                     error += f"; this address moved upstream — use {mv[0]}: {mv[1]}"
                 log(f"blocklist: {feed.url}: {error}")
             else:
-                if not parsed or (cached and len(parsed) * 2 < len(cached)):
+                if not _plausible(parsed, cached, cache_url, feed.url):
                     error = f"implausible result ({len(parsed)} names)"
                     log(f"blocklist: {feed.url}: {error}")
                 else:
                     names = parsed
-                    _write_cache(cf, parsed)
+                    _write_cache(cf, parsed, feed.url)
                     seen[feed.name] = {"url": feed.url, "fetched_at": int(time.time()),
                                        "entries": len(names), "error": None, "from_cache": False}
         if names is None:
@@ -297,8 +324,8 @@ def policies(cfg: config.Config, out_dir: Path = POLICY_DIR, cache: Path = CACHE
                 try:
                     parsed = parse(get(feed.url))
                     cached = _read_cache(cf)
-                    if parsed and not (cached and len(parsed) * 2 < len(cached)):
-                        _write_cache(cf, parsed)
+                    if _plausible(parsed, cached, _cache_url(cf), feed.url):
+                        _write_cache(cf, parsed, feed.url)
                 except Exception as e:              # noqa: BLE001 — the cache stays in use
                     why = str(e)
                     if (mv := moved(feed.url)):    # a 404 on an address we know moved: say what to use

@@ -114,7 +114,7 @@ def permissions(staged: Config) -> dict:
 
 # What a model can be shown, by group. The activity groups are the ones that say what people and devices do.
 ACTIVITY = ("devices", "dns", "traffic")
-OTHER_READ = ("health", "config", "alerts")
+OTHER_READ = ("health", "config", "alerts", "propose")     # propose: the table of alerts by rule
 WHERE = {"on-brain": "on the brain", "private": "on your network", "external": "outside your network"}
 
 

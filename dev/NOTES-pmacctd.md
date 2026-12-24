@@ -179,7 +179,7 @@ From `/usr/share/doc/pmacct/CONFIG-KEYS.gz` and `pmacctd -h` / `-V`:
 | `nfprobe_version` | **10 (IPFIX)** | 9 |
 | `nfprobe_maxflows` | 8192 | 16384 |
 | `nfprobe_timeouts` | tcp=3600, tcp.rst=120, tcp.fin=300, udp=300, icmp=300, general=3600, maxlife=604800, expint=60 | `maxlife=300` |
-| `pidfile` (`-F`) | none | `/run/swirlgate/netflow/<network>.pid` (plugins get `<path>-<type>-<name>`) |
+| `pidfile` (`-F`) | none | `/run/swirlgate-netflow/<network>.pid` (plugins get `<path>-<type>-<name>`) |
 | `logfile` | none (stderr) | unset, so the journal gets it |
 
 `pidfile` and `logfile` are GLOBAL keys; `-z` is the flag that lets a capability-holding non-root process

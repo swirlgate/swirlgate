@@ -1,0 +1,23 @@
+# Zeek's user and the ownership of what Zeek writes (/usr/lib/swirlgate/zeek-prepare), before every
+# start of swirlgate-zeek.service. A unit of its own because systemd looks User= up for every command
+# of a unit, '+' ones too: inside swirlgate-zeek.service nothing could create a missing user.
+# No RemainAfterExit: it has to run again at the next start.
+[Unit]
+Description=swirlgate: Zeek's user and directories
+ConditionPathExists=/opt/zeek/bin/zeekctl
+# Every start of Zeek starts this one again; several restarts in a row are not a failure.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/swirlgate/zeek-prepare
+# not "full" or "strict": adding the user writes /etc
+ProtectSystem=true
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes

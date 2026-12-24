@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "agent"))
 from test_verdict_survives_link_drop import (  # noqa: E402
     ChannelDown, look, live, rounds_after_link_returns, setup, triages)
 
-from tests.test_brain_act import conn, limited, run_tool, sent  # noqa: E402,F401  (fixtures)
+from tests.test_brain_act import conn, sent  # noqa: E402,F401  (fixtures)
 from tests.test_not_isolated_offered_again import state  # noqa: E402,F401  (fixture)
 from test_decision_table import D  # noqa: E402
 

@@ -1,17 +1,36 @@
 {% extends "base.html" %}
-{# Stays English: addresses, URLs, feed names, schedules (1d, 7d), country codes and DB-IP / CC BY 4.0. Countries
-   have their own page (firewall_countries.html). #}
+{# Stays English: addresses, URLs, feed names, schedules (1d, 7d). Countries have their own page
+   (firewall_countries.html). #}
 {% block title %}{% trans %}Block feeds · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+{% macro feed_fields(f) %}
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[a-z0-9-]{1,32}" placeholder="drop-list" value="{{ f.name }}"></label>
+  <label>{% trans %}URL{% endtrans %} <input name="url" required placeholder="https://lists.example/drop.txt" value="{{ f.url }}"></label>
+  <label>{% trans %}Kind{% endtrans %} <select name="kind"><option value="ip"{% if f.kind == "ip" %} selected{% endif %}>{% trans %}ip — drop these addresses{% endtrans %}</option><option value="mac"{% if f.kind == "mac" %} selected{% endif %}>{% trans %}mac — quarantine these devices{% endtrans %}</option></select></label>
+  <label>{% trans %}Every{% endtrans %} <input name="every" value="{{ f.every }}" size="5" title="1m to 7d"></label>
+  <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
+{% endmacro %}
 <h1>{% trans %}Block feeds{% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p class="muted">{% trans %}A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply. <strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list.{% endtrans %}</p>
+{% if form %}
+<section class="panel wide">
+<h2>{% trans name=editing %}Edit {{ name }}{% endtrans %}</h2>
+<form method="post" action="/firewall/feeds/{{ editing }}/edit" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ form.was }}">
+  {{ feed_fields(form) }}
+  <button>{% trans %}Save{% endtrans %}</button>
+  <a href="/firewall/feeds">{% trans %}Cancel{% endtrans %}</a>
+</form>
+</section>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th><th>{% trans %}Every{% endtrans %}</th><th>{% trans %}Entries{% endtrans %}</th><th>{% trans %}Last success{% endtrans %}</th><th>{% trans %}Last error{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for f in feeds %}{% set st = (state or {}).get(f.name, {}) %}
   <tr>
-    <td>{{ f.name }}<br><span class="muted"><code>{{ f.url }}</code></span></td>
+    <td>{% if me.is_admin %}<a href="/firewall/feeds?edit={{ f.name | urlencode }}">{{ f.name }}</a>{% else %}{{ f.name }}{% endif %}<br><span class="muted"><code>{{ f.url }}</code></span></td>
     <td>{{ f.kind }}</td><td>{{ f.every }}</td>
     <td>{% if not f.enabled %}<span class="muted">{% trans %}off{% endtrans %}</span>{% else %}{{ st.entries if st.entries is not none else "—" }}{% endif %}</td>
     <td>{{ st.ok | ts }}</td>
@@ -35,15 +54,11 @@
 <form method="post" action="/firewall/feeds/update"><input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="small">{% trans %}Update now{% endtrans %}</button> <span class="help">{% trans %}fetches every applied feed now{% endtrans %}</span></form>
 {% endif %}
-<details{% if error %} open{% endif %}>
+<details{% if error and not form %} open{% endif %}>
 <summary>{% trans %}Add a feed{% endtrans %}</summary>
 <form method="post" action="/firewall/feeds/add" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[a-z0-9-]{1,32}" placeholder="drop-list"></label>
-  <label>{% trans %}URL{% endtrans %} <input name="url" required placeholder="https://lists.example/drop.txt"></label>
-  <label>{% trans %}Kind{% endtrans %} <select name="kind"><option value="ip">{% trans %}ip — drop these addresses{% endtrans %}</option><option value="mac">{% trans %}mac — quarantine these devices{% endtrans %}</option></select></label>
-  <label>{% trans %}Every{% endtrans %} <input name="every" value="1d" size="5" title="1m to 7d"></label>
-  <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
+  {{ feed_fields({"name": "", "url": "", "kind": "ip", "every": "1d"}) }}
   <button>{% trans %}Add{% endtrans %}</button>
 </form>
 </details>

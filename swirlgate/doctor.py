@@ -22,10 +22,11 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import addon_summary, config, safefs, snapshots, updates
+from swirlgate import addon_summary, config, mounts, safefs, snapshots, updates
 from swirlgate.modules import suricata
 
 SYSCTL_FILE = "usr/lib/sysctl.d/90-swirlgate.conf"
+MODPROBE_FILES = ("etc/modprobe.d/swirlgate.conf", "usr/lib/modprobe.d/swirlgate.conf")   # the first there counts
 SSHD_DROPIN = "etc/ssh/sshd_config.d/10-swirlgate.conf"
 CONFIG_FILE = "etc/swirlgate/swirlgate.toml"
 PMACCTD = "usr/sbin/pmacctd"
@@ -72,7 +73,11 @@ EXPECTED_LISTEN = {
 
 # Local sockets of an add-on's program that are expected on loopback only, on any other address they still warn.
 # CrowdSec's newer releases open 6092 for themselves next to the API (8080) and the metrics (6060).
-EXPECTED_LOOPBACK = {("tcp", 6092): {"crowdsec"}}
+EXPECTED_LOOPBACK = {("tcp", 6092): {"crowdsec"}, ("tcp", 3493): {"upsd"},      # 3493: [ups], NUT's server
+                     ("tcp", 5335): {"unbound"}, ("udp", 5335): {"unbound"}}   # the resolver behind dnsmasq ([unbound])
+
+# The two Prometheus exporters, on the addresses [metrics] gives them only: anywhere else they still warn.
+METRICS_LISTEN = frozenset({(9100, "prometheus-node"), (10099, "python3")})      # ss shows 15 characters of a name
 
 # The ports dnsmasq itself serves on this box (DNS, DHCP, DHCPv6, one more instance per DNS policy). Any other
 # unconnected UDP socket of dnsmasq in the ephemeral range is the source port of a query it forwarded and waits on.
@@ -80,6 +85,64 @@ DNSMASQ_PORTS = frozenset({port for (_, port), procs in EXPECTED_LISTEN.items() 
 PORT_RANGE_FILE = "proc/sys/net/ipv4/ip_local_port_range"
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
+
+
+# Capability numbers (capabilities(7)) of the ones the table below allows, and the names a finding is told in.
+CAP_NAMES = ("chown", "dac_override", "dac_read_search", "fowner", "fsetid", "kill", "setgid", "setuid", "setpcap",
+             "linux_immutable", "net_bind_service", "net_broadcast", "net_admin", "net_raw", "ipc_lock", "ipc_owner",
+             "sys_module", "sys_rawio", "sys_chroot", "sys_ptrace", "sys_pacct", "sys_admin", "sys_boot", "sys_nice",
+             "sys_resource", "sys_time", "sys_tty_config", "mknod", "lease", "audit_write", "audit_control", "setfcap",
+             "mac_override", "mac_admin", "syslog", "wake_alarm", "block_suspend", "audit_read", "perfmon", "bpf",
+             "checkpoint_restore")
+
+
+def _caps(*names: str) -> int:
+    return sum(1 << CAP_NAMES.index(n) for n in names)
+
+
+_PPPD = (True, _caps("net_admin", "net_raw"))
+_DNSMASQ = (False, _caps("net_bind_service", "net_admin", "net_raw", "setuid", "setgid"))
+
+# The units that read what the network sends, and the most their running process may hold:
+# (may it be uid 0, the widest capability bounding set). A name with "*" stands for every running instance.
+SANDBOXED_UNITS: dict[str, tuple[bool, int]] = {
+    "swirlgate-pppoe.service": _PPPD,
+    "swirlgate-pppoe@*.service": _PPPD,
+    "swirlgate-dnsmasq.service": _DNSMASQ,
+    "swirlgate-dnsmasq-policy@*.service": _DNSMASQ,
+    "swirlgate-netflow.service": (False, _caps("net_raw")),
+    "swirlgate-mdns.service": (False, _caps("chown", "setgid", "setuid", "sys_chroot")),
+    "crowdsec.service": (True, _caps("dac_read_search")),
+    "crowdsec-firewall-bouncer.service": (True, _caps("net_admin")),
+    "swirlgate-suricata.service": (False, _caps("net_admin", "net_raw")),
+    "swirlgate-node-exporter.service": (False, 0),
+    "swirlgate-metrics.service": (False, 0),
+    "swirlgate-zeek.service": (False, _caps("net_raw")),
+    "swirlgate-ups-driver.service": (False, 0),
+    "swirlgate-upsd.service": (False, 0),
+    "swirlgate-upsmon.service": (False, 0),
+    "swirlgate-unbound.service": (False, 0),
+}
+# zeekctl leaves a whole cluster behind and systemd names none of it the main process: every process is read.
+EVERY_PROCESS = frozenset({"swirlgate-zeek.service"})
+
+# The short jobs that read what the add-ons or the network wrote, as (may it be root, the widest bounding set). They are
+# over before anyone looks, so what is read is the unit as systemd has it loaded, drop-ins included. A template is asked
+# for under a made-up instance. The two units that prepare the add-ons' directories are full root on purpose: not here.
+SANDBOXED_JOBS: dict[str, tuple[bool, int]] = {
+    "swirlgate-logtrim.service": (True, _caps("dac_override", "sys_ptrace")),
+    "swirlgate-addon-summary.service": (True, _caps("dac_read_search", "chown")),
+    "swirlgate-priv-ro@doctor.service": (True, _caps("dac_read_search", "net_admin", "sys_admin", "sys_ptrace", "setuid",
+                                                     "setgid", "setpcap", "kill")),
+    "swirlgate-suricata-update.service": (False, 0),
+    "swirlgate-backup.service": (True, _caps("dac_override", "fowner", "chown")),        # and see _backup_limits
+    "swirlgate-ups-event.service": (False, 0),
+    "swirlgate-ups-shutdown.service": (True, _caps("dac_override", "sys_boot")),
+    "swirlgate-metrics-snapshot.service": (True, 0),
+}
+# Jobs that run as the console's user, whom the root helper answers, and must not reach it.
+KEPT_FROM_THE_HELPER = frozenset({"swirlgate-ups-event.service"})
+HELPER_SOCKETS = ("/run/swirlgate-priv.sock", "/run/swirlgate-priv-ro.sock")
 
 
 @dataclass(frozen=True)
@@ -129,22 +192,88 @@ def parse_sysctl(text: str) -> dict[str, str]:
     return out
 
 
+# The keys whose other value is a use of the box, not a drift: (what the override allows, who needs that). Overriding one
+# is a warning the owner can accept; every other key is a failure.
+OWNERS_SYSCTL = {
+    "kernel.io_uring_disabled": ("programs may use io_uring, which their system call filters do not see",
+                                 "a database, a virtual machine"),
+    "kernel.unprivileged_userns_clone": ("programs that are not root may make user namespaces", "rootless containers"),
+}
+
+
 def check_sysctl(root: Path) -> Check:
     text = _read(root / SYSCTL_FILE)
     if text is None:
         return Check("sysctl", "fail", f"/{SYSCTL_FILE} is missing", "reinstall the swirlgate package")
     want = parse_sysctl(text)
-    wrong = []
+    wrong, chosen, absent = {}, {}, []
     for key, value in sorted(want.items()):
         seen = _read(root / "proc/sys" / key.replace(".", "/"))
         if seen is None:
-            continue                    # a key this kernel does not have (yama off, no IPv6)
+            absent.append(key)          # a key this kernel does not have (yama off, no IPv6)
+            continue
         if " ".join(seen.split()) != value:
-            wrong.append(f"{key}={' '.join(seen.split())} (want {value})")
+            (chosen if key in OWNERS_SYSCTL else wrong)[key] = f"{key}={' '.join(seen.split())} (want {value})"
     if wrong:
-        return Check("sysctl", "fail", "; ".join(wrong),
+        return Check("sysctl", "fail", "; ".join([*wrong.values(), *chosen.values()]),
                      "sysctl --system, then look for an override in /etc/sysctl.d/")
-    return Check("sysctl", "ok", f"{len(want)} kernel and network settings in effect")
+    if chosen:
+        return Check("sysctl", "warn", "; ".join(f"{what}: {OWNERS_SYSCTL[k][0]}" for k, what in chosen.items()),
+                     f"if a program here needs it ({'; '.join(OWNERS_SYSCTL[k][1] for k in chosen)}), accept this warning; "
+                     "else take the override out of /etc/sysctl.d/, then: sudo sysctl --system", key="sysctl:" + ",".join(chosen))
+    return Check("sysctl", "ok", f"{len(want) - len(absent)} kernel and network settings in effect"
+                 + (f"; not available on this kernel: {', '.join(absent)}" if absent else ""))
+
+
+def check_mounts(root: Path) -> Check:
+    """Do the directories that hold data only refuse to run what is written there? Read from /proc/mounts, so a line
+    an owner edited in fstab and a unit that is masked both show. A warning: either may be what the owner wants."""
+    lacks = mounts.missing(root)
+    if lacks is None:
+        return Check("mounts", "skip", "none of the mounts swirlgate sets options for is on this box")
+    if not lacks:
+        return Check("mounts", "ok", f"nothing can be run from swirlgate's data mounts ({','.join(mounts.OPTIONS)})")
+    fixes = []
+    now = mounts.mounted(root)
+    for mp, opts in lacks.items():
+        remount = "sudo " + " ".join(mounts.remount_argv(mp, now[mp][1]))
+        if mp in mounts.SUBVOLUMES:
+            fixes.append(f"add {','.join(opts)} to the options of {mp} in /etc/fstab, then: {remount}")
+        elif mp == mounts.SHM:
+            fixes.append("sudo systemctl unmask swirlgate-shm.service, then: sudo systemctl enable swirlgate-shm.service "
+                         "&& sudo systemctl restart swirlgate-shm.service")
+        else:
+            fixes.append(remount)
+    said = "; ".join(f"{mp} is mounted without {','.join(opts)}" for mp, opts in lacks.items())
+    return Check("mounts", "warn", said, "; ".join(fixes),
+                 key="mounts:" + ";".join(f"{mp}={','.join(o)}" for mp, o in sorted(lacks.items())))
+
+
+def refused_modules(text: str) -> list[str]:
+    """The modules a modprobe.d file refuses (`install <module> /bin/false`), named as /proc/modules names them. The
+    aliases of an address family (net-pf-…) are requests, not modules, and are never in that list."""
+    names = [w[1].replace("-", "_") for w in (line.split() for line in text.splitlines())
+             if len(w) == 3 and w[0] == "install" and w[2] == "/bin/false"]
+    return [n for n in names if not n.startswith("net_pf_")]
+
+
+def check_modules(root: Path) -> Check:
+    """Is a kernel module loaded that swirlgate refuses? One loaded before the package came (or with insmod) stays
+    until the next boot. A warning: nothing on the box needs it, but it is not a sign of an attack by itself."""
+    text = next((t for t in (_read(root / f) for f in MODPROBE_FILES) if t is not None), None)
+    if text is None:
+        return Check("modules", "warn", f"/{MODPROBE_FILES[1]} is missing", "reinstall the swirlgate package")
+    now = _read(root / "proc/modules")
+    if now is None:
+        return Check("modules", "skip", "/proc/modules could not be read")
+    refused = refused_modules(text)
+    there = {line.split()[0] for line in now.splitlines() if line.split()}
+    loaded = [m for m in refused if m in there]
+    if loaded:
+        return Check("modules", "warn", f"loaded, though swirlgate refuses them: {', '.join(loaded)}",
+                     f"sudo rmmod {' '.join(loaded)}, or reboot; if you need one, copy /{MODPROBE_FILES[1]} to "
+                     "/etc/modprobe.d/ and take its line out there", key="modules:" + ",".join(sorted(loaded)))
+    return Check("modules", "ok", f"none of the {len(refused)} refused kernel modules is loaded")
 
 
 def check_sshd(root: Path, run: Run, is_root: bool) -> Check:
@@ -256,6 +385,43 @@ def check_units(run: Run) -> Check:
     fix = "; ".join([f"sudo systemctl unmask {u} (and its .service), then sudo systemctl enable --now {u}" for u in masked]
                     + [f"sudo systemctl enable --now {u}" for u in off])
     return Check("units", "warn", "; ".join(said) + ": what it runs does not run", fix, key="units:" + ",".join(masked + off))
+
+
+CRON_DIRS = ("cron.d", "cron.hourly", "cron.daily", "cron.weekly", "cron.monthly")
+CRON_TWINS = {"apt-compat": "apt-daily", "dpkg": "dpkg-db-backup"}     # the timer of a job that is not named after it
+
+
+def cron_jobs(root: Path) -> list[str]:
+    """The files in cron's directories whose work no systemd timer does. Debian's own (apt, dpkg, e2scrub, logrotate,
+    man-db) have a timer beside them, most of the same name. A name cron itself would skip (a dot in it) is no job."""
+    units = [root / d for d in ("usr/lib/systemd/system", "etc/systemd/system")]
+    out = []
+    for d in CRON_DIRS:
+        try:
+            names = sorted(os.listdir(root / "etc" / d))
+        except OSError:
+            continue
+        out += [f"/etc/{d}/{n}" for n in names if re.fullmatch(r"[A-Za-z0-9_-]+", n)
+                and not any((u / f"{CRON_TWINS.get(n, n)}.timer").exists() for u in units)]
+    return out
+
+
+def check_cron(root: Path, run: Run) -> Check:
+    """Does cron.service run? That it does is told, never a warning: an owner may use it. Swirlgate does not. Where it
+    does not run, a job somebody (or a package) left for it never runs and nothing says so: that is a warning."""
+    out = _run(run, ["systemctl", "is-active", "cron.service"])
+    if out is None:
+        return Check("cron", "skip", "systemctl could not be read")
+    if out.stdout.strip() == "active":
+        return Check("cron", "ok", "cron.service runs; swirlgate does not need it (its jobs and Debian's are systemd timers). "
+                                   "If you do not use it: sudo systemctl disable --now cron.service")
+    jobs = cron_jobs(root)
+    if jobs:
+        return Check("cron", "warn", f"cron.service is not running, and these jobs have no systemd timer: {', '.join(jobs)}",
+                     "sudo apt install cron and sudo systemctl enable --now cron.service, or make a systemd timer for the "
+                     "job and remove the file; if another cron daemon runs them, accept this warning",
+                     key="cron:" + ",".join(jobs))
+    return Check("cron", "ok", "cron.service is not running, and no job in /etc/cron.* waits for it")
 
 
 def edited_not_applied(root: Path) -> bool:
@@ -608,6 +774,8 @@ def check_listen(run: Run, is_root: bool, root: Path = Path("/")) -> Check:
         return Check("listen", "warn", "ss failed", "")
     odd = []
     zeek = (root / ZEEKCTL).exists()
+    from swirlgate.addons import metrics_status
+    exporters = metrics_status.listen(root) or {"addresses": []}
     first_ephemeral = ephemeral_start(root)
     for proto, addr, port, proc in parse_ss(out.stdout):
         if proc is None and proto == "udp":
@@ -622,6 +790,8 @@ def check_listen(run: Run, is_root: bool, root: Path = Path("/")) -> Check:
             continue                                # the socket the engine's discovery announcements leave from (a random port per listed network)
         if proto == "udp" and proc in SQUID_PROCS:
             continue                                # the update proxy's own DNS client socket (a random port)
+        if proto == "tcp" and (port, proc) in METRICS_LISTEN and addr in exporters["addresses"]:
+            continue                                # [metrics]: on the listed networks' addresses, nowhere else
         if proc in EXPECTED_LOOPBACK.get((proto, port), ()) and _loopback(addr):
             continue
         allowed = EXPECTED_LISTEN.get((proto, port))
@@ -667,6 +837,137 @@ def check_netflow(root: Path, run: Run) -> Check:
                      f"systemctl status {NETFLOW_UNIT}: it stays down while /run/swirlgate/netflow.json "
                      "is missing, so apply the config first, then read what the unit logged")
     return Check("netflow", "ok", "pmacctd is exporting to the collector")
+
+
+def _running_units(run: Run, unit: str) -> list[str]:
+    """The unit itself, or the running instances of a "name@*.service" pattern."""
+    if "*" not in unit:
+        return [unit]
+    out = _run(run, ["systemctl", "list-units", "--plain", "--no-legend", "--state=active", unit])
+    prefix, _, suffix = unit.partition("*")
+    names = (line.split()[0] for line in (out.stdout.splitlines() if out else []) if line.split())
+    return [n for n in names if n.startswith(prefix) and n.endswith(suffix)]
+
+
+def _process(root: Path, pid: str) -> tuple[int, str, str, str] | None:
+    """(bounding set, NoNewPrivs, effective uid, Seccomp) of a live process; None when it is gone or says less."""
+    status = _read(root / "proc" / pid / "status")
+    if status is None:
+        return None
+    fields = {k: v.split() for k, _, v in (line.partition(":") for line in status.splitlines())}
+    try:
+        return int(fields["CapBnd"][0], 16), fields["NoNewPrivs"][0], fields["Uid"][1], fields["Seccomp"][0]
+    except (KeyError, IndexError, ValueError):
+        return None
+
+
+def _unit_pids(root: Path, run: Run, unit: str) -> list[str]:
+    """The processes to read for a running unit: its main one, or all of its control group (see EVERY_PROCESS)."""
+    prop = "ControlGroup" if unit in EVERY_PROCESS else "MainPID"
+    out = _run(run, ["systemctl", "show", "-p", prop, "--value", unit])
+    value = out.stdout.strip() if out else ""
+    if prop == "MainPID":
+        return [value] if value.isdigit() and value != "0" else []
+    if not value.startswith("/") or value == "/":       # not running
+        return []
+    return [pid for f in sorted((root / "sys/fs/cgroup" / value.lstrip("/")).rglob("cgroup.procs"))
+            for pid in (_read(f) or "").split()]
+
+
+def _too_wide(unit: str, bounding: int, allowed: int) -> list[str]:
+    extra = bounding & ~allowed
+    if not extra:
+        return []
+    names = [n for i, n in enumerate(CAP_NAMES) if extra >> i & 1]
+    more = f" and {len(names) - 4} more" if len(names) > 4 else ""
+    return [f"{unit} may use more capabilities than swirlgate gives it ({', '.join(names[:4])}{more})"]
+
+
+def _job_findings(run: Run, unit: str, root_ok: bool, allowed: int, limits: dict[str, str] | None = None) -> list[str] | None:
+    """What is wider than it should be in a unit as systemd has it loaded; None when systemd does not know the unit.
+    `limits`: settings of the unit that must have the value given, and with it a system call filter."""
+    more = [*limits, "SystemCallFilter"] if limits else []
+    out = _run(run, ["systemctl", "show", "-p",
+                     ",".join(["LoadState,CapabilityBoundingSet,NoNewPrivileges,User,InaccessiblePaths,PrivatePIDs", *more]), unit])
+    props = dict(line.split("=", 1) for line in (out.stdout.splitlines() if out else []) if "=" in line)
+    if props.get("LoadState") != "loaded" or "CapabilityBoundingSet" not in props:
+        return None
+    held = {name.removeprefix("cap_") for name in props["CapabilityBoundingSet"].lower().split()}
+    wrong = _too_wide(unit, _caps(*(held & set(CAP_NAMES))), allowed)
+    if props.get("NoNewPrivileges") != "yes":
+        wrong.append(f"{unit} may gain privileges (NoNewPrivileges is off)")
+    if not root_ok and props.get("User", "") in ("", "root", "0"):
+        wrong.append(f"{unit} runs as root")
+    wrong += [f"{unit} has {key}={props[key]}, not {value}" for key, value in (limits or {}).items() if props.get(key, value) != value]
+    if limits and props.get("SystemCallFilter", "set") in ("", "~"):
+        wrong.append(f"{unit} has no system call filter")
+    if unit in KEPT_FROM_THE_HELPER:
+        closed = {p.lstrip("-+") for p in props.get("InaccessiblePaths", "").split()}
+        if not closed.issuperset(HELPER_SOCKETS) or props.get("PrivatePIDs") != "yes":
+            wrong.append(f"{unit} can reach the root helper")
+    return wrong
+
+
+def _backup_limits(root: Path) -> tuple[int, dict[str, str]]:
+    """What the nightly backup may hold beside the packaged unit's set, and the settings it must keep, for the place that
+    the applied [backup] names. Not read from the unit's drop-in: one left from another place would excuse itself."""
+    from swirlgate import backup
+    kind = (backup.applied_id(root) or "").partition(":")[0]
+    limits = {"ProtectSystem": "strict"}
+    limits |= {} if kind == "nfs" else {"PrivateNetwork": "yes"}
+    limits |= {} if kind == "usb" else {"PrivateDevices": "yes"}
+    return _caps("sys_admin") if kind in ("usb", "nfs") else 0, limits
+
+
+def check_sandbox(root: Path, run: Run, pause: Callable[[float], object] = time.sleep) -> Check:
+    """Is each running unit of SANDBOXED_UNITS still as narrow as swirlgate ships it? The live process is read, not
+    the unit file: a drop-in, a replaced unit and a process left from before an upgrade all show there. A unit that
+    is not running is not a finding. The jobs of SANDBOXED_JOBS are read from systemd instead."""
+    found, sessions, seen, jobs = [], False, 0, 0
+    for pattern, (root_ok, allowed) in SANDBOXED_UNITS.items():
+        for unit in _running_units(run, pattern):
+            read, waited, wrong = False, False, []
+            for pid in _unit_pids(root, run, unit):
+                process = _process(root, pid)
+                if process is None:                     # gone between the two reads
+                    continue
+                if not root_ok and process[2] == "0":   # dnsmasq and avahi are root from exec until they drop it
+                    if not waited:                      # once a unit, however many processes are read
+                        pause(1.0)
+                        waited = True
+                    process = _process(root, pid) or process
+                bounding, no_new, euid, seccomp = process
+                read = True
+                wrong += _too_wide(unit, bounding, allowed)
+                if no_new != "1":
+                    wrong.append(f"{unit} may gain privileges (NoNewPrivs 0)")
+                if seccomp != "2":
+                    wrong.append(f"{unit} has no system call filter")
+                if not root_ok and euid == "0":
+                    wrong.append(f"{unit} runs as root")
+            seen += read
+            found += dict.fromkeys(wrong)               # the processes of one unit usually say the same
+            sessions = sessions or bool(wrong) and unit.startswith("swirlgate-pppoe")
+    for unit, (root_ok, allowed) in SANDBOXED_JOBS.items():
+        limits = None
+        if unit == "swirlgate-backup.service":
+            mounts, limits = _backup_limits(root)
+            allowed |= mounts
+        wrong = _job_findings(run, unit, root_ok, allowed, limits)
+        jobs += wrong is not None
+        found += wrong or []
+    if found:
+        fix = ("a drop-in under /etc/systemd/system/<unit>.d/ overriding swirlgate's unit is the usual cause "
+               "(systemctl cat <unit> shows them); after removing it, systemctl daemon-reload && systemctl restart <unit>")
+        if sessions:
+            fix = ("a PPPoE session started before an upgrade keeps its old limits, because the upgrade leaves the "
+                   "connection up: systemctl restart <unit> (the internet connection drops for a few seconds), or wait "
+                   "for the next reboot. For anything still listed after that: " + fix)
+        return Check("sandbox", "warn", "; ".join(found), fix, key="sandbox:" + ",".join(sorted(found)))
+    if not seen and not jobs:
+        return Check("sandbox", "skip", "none of the sandboxed services is running")
+    return Check("sandbox", "ok", f"{seen} running service(s) and {jobs} background job(s) hold no more than swirlgate "
+                                  "gives them")
 
 
 def _port_in(spec: str | None, port: int) -> bool:
@@ -999,10 +1300,13 @@ def check_suricata_ips(root: Path, run: Run, now: float | None = None) -> Check:
     state = (_run(run, ["systemctl", "is-active", "--value", suricata.UNIT]) or
              subprocess.CompletedProcess([], 1, "", "")).stdout.strip()
     if state != "active":
+        prep = _run(run, ["systemctl", "is-active", "--value", suricata.PREP_UNIT])
+        why = (f"{suricata.PREP_UNIT} failed (it makes Suricata's user and gives it its files): journalctl -u "
+               f"{suricata.PREP_UNIT}. " if prep is not None and prep.stdout.strip() == "failed" else "")
         return Check("suricata-ips", "warn",
                      f"IPS is configured but {suricata.UNIT} is {state or 'unknown'}: "
                      "traffic passes uninspected (fail-open)",
-                     f"systemctl status {suricata.UNIT}: the queue lets packets through while nothing "
+                     f"{why}systemctl status {suricata.UNIT}: the queue lets packets through while nothing "
                      "answers it, so the house stays up but nothing is inspected. The unit stays down "
                      "while /run/swirlgate/suricata.yaml is missing — apply the config first")
     line, warned = _inline_line(root, now)
@@ -1595,6 +1899,159 @@ def check_openvpn(root: Path, run: Run) -> Check:
     return Check("openvpn", "ok", f"running; {issued} client certificate(s), {len(st['connected'])} connected")
 
 
+def check_ups(root: Path, run: Run) -> Check:
+    """With [ups] on, a power cut must be noticed and end in a clean shutdown: the driver, NUT's server and the monitor
+    run, the UPS answers with fresh data, and the other machine's server lets the box sign in. Being on battery is no
+    finding: the notifications say so."""
+    from swirlgate.addons import ups_status
+    from swirlgate.modules import ups
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("ups", "skip", "no config on this box")
+    try:
+        st = ups_status.status(root, cfg_file, run)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return Check("ups", "warn", "could not read the UPS's state", "")
+    if not st["configured"]:
+        return Check("ups", "skip", "no [ups] switched on")
+    problems, fixes, keys = [], [], []
+
+    def found(key: str, what: str, fix: str) -> None:
+        problems.append(what)
+        fixes.append(fix)
+        keys.append(key)
+
+    logs = {"driver": "swirlgate-ups-driver", "server": "swirlgate-upsd", "monitor": "swirlgate-upsmon"}
+    said = st["ups"]
+    # With the UPS on another machine the monitor starts only at an answer it can live with (swirlgate/ups_files.py).
+    waits = not st["on_box"] and not st["units"]["monitor"] and bool(said["error"] or said["told_to_stop"])
+    if waits and not said["error"]:
+        found("told-to-stop", f"the NUT server of {st['target']} still tells its clients to shut down, though the UPS is on "
+                              "mains power: the box stays on, and watches the UPS again when the server takes that back",
+              "restart the NUT server on that machine")
+    down = [logs[k] for k, active in st["units"].items() if not active and not waits]
+    if down:
+        found("down", f"{', '.join(down)} not running", f"journalctl -u {down[0]}; is the UPS add-on installed?")
+    if st["deaf"]:
+        found("deaf", f"{', '.join(st['deaf'])} not running: " +
+              ("a low battery would not shut the box down" if ups.SHUTDOWN_PATH in st["deaf"] else "no message about the UPS is sent"),
+              f"journalctl -u {st['deaf'][0]} -u swirlgate-upsmon, then systemctl restart swirlgate-upsmon.service")
+    if said["error"]:
+        why = {"stale": "its data is stale: the driver runs but the UPS does not answer it",
+               "no-driver": "the driver has no UPS", "unknown-ups": "the server has no UPS of that name",
+               "denied": "the server refuses this box", "no-server": "the NUT server cannot be reached",
+               "timeout": "the NUT server does not answer"}.get(said["error"], "the reason is in the journal")
+        found(said["error"], f"the UPS {st['target']} cannot be read: {why}",
+              "check the USB cable and [ups] driver (docs/guides/ups.md)" if st["on_box"]
+              else "check [ups] server and name, and that the server listens on its LAN address and lets this box in")
+    elif said["replace_battery"]:
+        found("battery", "the UPS asks for a new battery", "replace the battery of the UPS")
+    if not st["on_box"] and not st["secret_set"]:
+        found("no-password", "no password is stored for the NUT server: the box is not signed in, and the server does not "
+                             "wait for it before it switches the UPS off", "Add-ons -> UPS, or: swirlgate-priv ups-secret")
+    elif st["refused"]:
+        found("refused", "the NUT server refused the monitor's user or password: the server does not wait for this box "
+                         "before it switches the UPS off", "check [ups] user, then Add-ons -> UPS, or: swirlgate-priv ups-secret")
+    if problems:
+        return Check("ups", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)), key="ups:" + ",".join(keys))
+    figures = [{"online": "on mains power", "battery": "on battery", "battery-low": "on battery, which is low",
+                "off": "the UPS is switched off"}.get(said["state"], "state unknown")]
+    if said["charge"] is not None:
+        figures.append(f"battery {said['charge']:.0f} %")
+    if said["runtime"] is not None:
+        figures.append(f"about {int(said['runtime'] // 60)} min")
+    return Check("ups", "ok", f"{st['target']}: " + ", ".join(figures))
+
+
+def _unbound_restricted(cfg) -> list[str]:
+    """The restricted uplinks that would not carry Unbound's own queries. The servers an uplink learnt are exempt from the
+    restriction (swirlgate/multiwan.py), the name servers of the internet are not."""
+    from swirlgate.modules.dhcp import _port_in
+    if not config.multiwan_on(cfg):
+        return []
+    named = {u for r in cfg.multiwan.rule for u in config.multiwan_rule_uplinks(r)
+             if r.proto in (None, "udp") and _port_in(r.dest_port, 53)
+             and not (r.network or r.host or r.src_mac or r.src_ip or r.dest or r.domains)}
+    return [n.name for n in config.uplinks(cfg) if n.restricted and n.name not in named]
+
+
+def check_unbound(root: Path, run: Run, probe: Callable[[], dict] | None = None) -> Check:
+    """[unbound] promises that every name is resolved here and its signature checked. When Unbound does not run or
+    cannot reach the name servers, no device resolves anything; when it answers without validating, nothing shows it."""
+    from swirlgate.addons import unbound_status
+    from swirlgate.modules import unbound
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("unbound", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("unbound", "skip", "the config does not parse (apply refuses it)")
+    if not unbound.on(cfg):
+        return Check("unbound", "skip", "[unbound] is not on")
+    st = unbound_status.status(lambda argv: _run(run, argv) or subprocess.CompletedProcess(argv, 1, "", ""),
+                               probe or unbound_status.probe)
+    if not st["active"]:
+        return Check("unbound", "warn", "[unbound] is on but Unbound is not running: no name outside the box resolves",
+                     f"journalctl -u {unbound.UNIT}; is the Unbound add-on installed?", key="unbound:down")
+    if not st["answered"]:
+        return Check("unbound", "warn", f"Unbound runs, but a signed name got no valid answer: {st['error']}",
+                     "Is the uplink up, and is the clock right (timedatectl)? A signature is valid between two dates. If both are "
+                     "fine, the provider may intercept or block DNS: dig +norecurse @198.41.0.4 . SOA must be "
+                     "answered with the flag aa. Then use DNS over HTTPS instead (the DNS page). If it is, the box's copy of the root "
+                     f"key may be wrong: rm {unbound.ANCHOR}; systemctl restart {unbound.UNIT}", key="unbound:no-answer")
+    if not st["validating"]:
+        return Check("unbound", "warn", f"{st['error']}: DNSSEC is not checked",
+                     f"systemctl restart {unbound.UNIT}; journalctl -u {unbound.UNIT}", key="unbound:not-validating")
+    stranded = _unbound_restricted(cfg)
+    if stranded:
+        return Check("unbound", "warn", f"no name resolves while {', '.join(stranded)} is the only uplink: a restricted uplink "
+                     "carries what a rule names, and no rule names Unbound's queries",
+                     f'add a [[multiwan.rule]] with proto = "udp", dest_port = "53" and {stranded[0]} at the end of its uplink '
+                     "list, or let the uplinks' own servers answer (switch Unbound off)", key="unbound:restricted")
+    return Check("unbound", "ok", f"running; {unbound_status.NAME} answered and validated in {st['ms']} ms")
+
+
+def check_metrics(root: Path, run: Run) -> Check:
+    """[metrics] promises two exporters on the listed networks' addresses. They have no password, so a listener on
+    one of their ports at any other address is as much a finding as one that is missing."""
+    from swirlgate.addons import metrics_status, needs
+    from swirlgate.metrics import STALE
+    from swirlgate.modules import metrics
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("metrics", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("metrics", "skip", "the config does not parse (apply refuses it)")
+    if metrics.settings(cfg) is None:
+        return Check("metrics", "skip", "no [metrics] on this box, or it is switched off")
+    if not needs.installed("metrics", root):
+        return Check("metrics", "warn", "[metrics] is on but the Prometheus metrics add-on is not installed completely",
+                     f"run {needs.install_command('metrics')}, or switch [metrics] off")
+    st = metrics_status.status(root, run)
+    if not st["configured"]:
+        return Check("metrics", "warn", "[metrics] is on but its files are not rendered", "apply the configuration again")
+    down = [f"{u} is {s}" for u, s in st["units"].items() if s != "active"]
+    if down:
+        return Check("metrics", "warn", "; ".join(down), "journalctl -u " + " -u ".join(st["units"])
+                     + ": a port another program holds is the usual cause")
+    if st["elsewhere"]:
+        return Check("metrics", "warn", "the exporters' ports are also answered at " + ", ".join(st["elsewhere"]),
+                     "ss -lntp shows the program; the exporters themselves listen on the [metrics] networks' addresses only",
+                     key="metrics:" + ",".join(st["elsewhere"]))
+    if st["missing"]:
+        return Check("metrics", "warn", "nothing listens on " + ", ".join(st["missing"]),
+                     f"systemctl restart {metrics.NODE_UNIT} {metrics.UNIT}")
+    if st["snapshot_age"] is None or st["snapshot_age"] > STALE:
+        old = "were never collected" if st["snapshot_age"] is None else f"are {st['snapshot_age']} s old"
+        return Check("metrics", "warn", f"the firewall's figures {old}: the exporter leaves them out",
+                     f"systemctl status {metrics.SNAPSHOT_TIMER}; journalctl -u swirlgate-metrics-snapshot.service",
+                     key="metrics:snapshot")
+    return Check("metrics", "ok", f"both exporters answer on {len(metrics.listed(cfg))} network(s)")
+
+
 def check_zeek(root: Path, run: Run, is_root: bool = False) -> Check:
     """A `[zeek]` section that is switched on promises a running cluster. Apply restarts the unit but cannot see it
     stop a minute later, and systemd gives up on a unit that was started too often (three starts in five minutes),
@@ -1619,7 +2076,16 @@ def check_zeek(root: Path, run: Run, is_root: bool = False) -> Check:
         return Check("zeek", "warn", "[zeek] is on but the Zeek add-on is not installed", needs.install_command("zeek"))
     r = _run(run, ["systemctl", "is-active", "--value", zeek.UNIT])
     state = (r.stdout.strip() if r is not None else "") or "unknown"
+    # zeekctl sources shell from a directory Zeek's user writes: an owner is never told to run it as root
+    by_hand = f"sudo -u {zeek_status.USER} {zeek_status.ZEEKCTL} status"
     if state != "active":
+        prepare = "swirlgate-zeek-prepare.service"
+        p = _run(run, ["systemctl", "show", "--value", "-p", "ActiveState", prepare])
+        if p is not None and p.stdout.strip() == "failed":
+            # the reason is in that unit's journal, and Zeek's retries may have used up its start limit
+            return Check("zeek", "warn", f"[zeek] is on but {prepare}, which Zeek needs first, failed",
+                         f"journalctl -u {prepare}; then sudo systemctl reset-failed {zeek.UNIT} && "
+                         f"sudo systemctl start {zeek.UNIT}")
         result = _run(run, ["systemctl", "show", "--value", "-p", "Result", zeek.UNIT])
         why = (result.stdout.strip() if result is not None else "")
         if why == "start-limit-hit":
@@ -1633,10 +2099,10 @@ def check_zeek(root: Path, run: Run, is_root: bool = False) -> Check:
     try:
         nodes = zeek_status.status(run)["nodes"]
     except (OSError, subprocess.SubprocessError):
-        return Check("zeek", "warn", "could not read the Zeek nodes", f"{zeek_status.ZEEKCTL} status")
+        return Check("zeek", "warn", "could not read the Zeek nodes", by_hand)
     down = [n["name"] for n in nodes if n["status"] != "running"]
     if not nodes:
-        return Check("zeek", "warn", "the unit is active but zeekctl lists no nodes", f"{zeek_status.ZEEKCTL} status")
+        return Check("zeek", "warn", "the unit is active but zeekctl lists no nodes", by_hand)
     if down:
         return Check("zeek", "warn", f"Zeek nodes not running: {', '.join(down)}", f"journalctl -u {zeek.UNIT}")
     return Check("zeek", "ok", f"running; {len(nodes)} node(s)")
@@ -1840,10 +2306,11 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
 
 
 def check_dns_servers(root: Path, run: Run | None = None) -> Check:
-    """With no [dns] upstream and no DoH, the box's DNS forwards to the servers the uplink learnt
+    """With no [dns] upstream, no DoH and no Unbound, the box's DNS forwards to the servers the uplink learnt
     (swirlgate/uplink_dns.py). An uplink that is down, or a DHCP server or ISP that hands out none,
     leaves dnsmasq with nobody to ask: every name outside the box's own fails, and nothing else says why."""
     from swirlgate import uplink_dns
+    from swirlgate.modules import unbound
     cfg_file = root / CONFIG_FILE
     if not cfg_file.exists():
         return Check("dns-servers", "skip", "no config on this box")
@@ -1855,6 +2322,8 @@ def check_dns_servers(root: Path, run: Run | None = None) -> Check:
         return Check("dns-servers", "skip", "no DHCP network, so no DNS forwarder on this box")
     if cfg.dns.doh:
         return _check_doh_servers(cfg, run)
+    if unbound.on(cfg):
+        return Check("dns-servers", "ok", "Unbound: the box asks the name servers itself (check unbound)")
     if cfg.dns.upstream:
         return Check("dns-servers", "ok", "[dns] upstream: " + " ".join(cfg.dns.upstream))
     if config.multiwan_on(cfg):
@@ -1899,7 +2368,7 @@ def _check_uplink_servers(cfg, root: Path, uplink_dns) -> Check:
                      f"({uplink_dns.SERVERS}) is older than what the uplinks learnt, and names that would have gone "
                      "through that uplink are asked of the others",
                      "python3 -m swirlgate.uplink_dns (as root) writes the file and tells dnsmasq; it is run again by "
-                     "the ppp hook and by swirlgate-uplink-dns.service")
+                     "swirlgate-uplink-dns.service")
     none = [name for dev, name in names.items() if dev not in by_dev]
     if none:
         return Check("dns-servers", "warn", "[dns] upstream is empty and " + ", ".join(none) + " learnt no DNS server: "
@@ -2269,10 +2738,15 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
     return Check("ddns", "ok", f"{st['name']} -> {last['address']}")
 
 
+# The names in the warning change every night; the key of the finding does not, so that accepting it lasts.
+STAYED_FIX = ("let the box delete files there, or delete the old archives yourself before the place is full; if it is meant "
+              "to keep everything, accept this warning on the Security page")
+
+
 def check_backup(root: Path, run: Run, now: float | None = None) -> Check:
-    """The nightly backup ([backup]): its directory has to be there and writable (a disk or share that is not mounted
-    leaves the run failing rather than writing to the box's own disk), the newest archive has to be recent, and the
-    last run must not have failed. Quiet when there is no [backup]."""
+    """The nightly backup ([backup]): its directory has to be there, writable, and not on the box's own disk when it was
+    elsewhere at the last good run (its disk or share is not mounted then, and the run fails). The newest archive has
+    to be recent, and the last run must not have failed. Quiet when there is no [backup]."""
     import time
     from swirlgate import backup
     cfg_file = root / CONFIG_FILE
@@ -2284,11 +2758,23 @@ def check_backup(root: Path, run: Run, now: float | None = None) -> Check:
         return Check("backup", "skip", "the config does not parse (apply refuses it)")
     if cfg.backup is None:
         return Check("backup", "skip", "no [backup] configured")
+    from swirlgate.modules.backup import PLACE_DROP_IN
+    if (root / str(backup.PATH).lstrip("/")).exists() and not (root / str(PLACE_DROP_IN).lstrip("/")).exists():
+        # An upgrade that found a change waiting for its confirmation renders nothing, and a confirm does not either.
+        return Check("backup", "warn", f"{PLACE_DROP_IN} is missing: the backup's service may not write to its place, and the "
+                     "nightly backup fails", "sudo swirlgate-priv reactivate writes it again, and so does a restart of the box",
+                     key="backup:drop-in")
+    if cfg.backup.target is not None:
+        return _check_backup_target(cfg.backup, root, run, time.time() if now is None else now)
     directory = root / cfg.backup.dir.lstrip("/")
     if not directory.is_dir():
         return Check("backup", "warn", f"{cfg.backup.dir} does not exist, so the nightly backup fails",
-                     "mount the disk or share there (swirlgate never mounts anything), or change `dir` in [backup]")
+                     "mount the disk or share there, let swirlgate mount it (`target` instead of `dir`), or change `dir` in [backup]")
     problems, fixes = [], []
+    own_disk = backup.on_own_disk(directory, root)
+    if own_disk and backup.read_state(root, backup.target_id(cfg.backup)).get("own_disk") is False:
+        return Check("backup", "warn", f"{cfg.backup.dir} {backup.NOT_MOUNTED}; the nightly backup fails until then",
+                     "mount the disk or share there, or change `dir` in [backup]", key="backup:not-mounted")
     if not os.access(directory, os.W_OK):
         problems.append(f"{cfg.backup.dir} is not writable")
         fixes.append("mount it read-write, or fix its owner and mode; the nightly run is root's")
@@ -2310,17 +2796,69 @@ def check_backup(root: Path, run: Run, now: float | None = None) -> Check:
     if r is not None and r.stdout.strip() == "failed":
         problems.append("the last backup run failed")
         fixes.append("journalctl -u swirlgate-backup says why")
+    stayed = backup.read_state(root, backup.target_id(cfg.backup)).get("last", {}).get("warning")
+    if stayed:
+        problems.append(str(stayed))
+        fixes.append(STAYED_FIX)
     if problems:
-        return Check("backup", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+        return Check("backup", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)),
+                     key="backup:prune" if problems == [stayed] else "")
     hours = age // 3600
-    return Check("backup", "ok", f"{kept} archive(s) in {cfg.backup.dir}, the newest {hours} hour(s) old")
+    return Check("backup", "ok", f"{kept} archive(s) in {cfg.backup.dir}, the newest {hours} hour(s) old"
+                                 + (". This is the box's own disk: the archives are lost with it" if own_disk else ""))
+
+
+def _check_backup_target(b: config.Backup, root: Path, run: Run, now: float) -> Check:
+    """A target is mounted only while a backup runs, so what can be said is whether it could be, and how the last run
+    went (the state that run kept). Nothing is mounted to find out."""
+    from swirlgate import backup, backup_target
+    from swirlgate.addons.install import rpcbind_open
+    problems, fixes, kinds = [], [], []
+
+    def add(kind: str, problem: str, fix: str) -> None:
+        kinds.append(kind)
+        problems.append(problem)
+        fixes.append(fix)
+
+    if b.target == "nfs" and not backup_target.nfs_client(root):
+        add("client", "the NFS client is not installed", "sudo swirlgate priv addon-install nfs-client")
+    elif b.target == "nfs" and rpcbind_open(lambda argv: _run(run, argv) or subprocess.CompletedProcess(argv, 1, "", "")):
+        add("rpcbind", "rpcbind is enabled or running: it listens on port 111, and a backup to a share does not need it",
+            "unless an NFS version 3 mount or an NFS server of yours needs it: sudo systemctl disable --now rpcbind.socket "
+            "rpcbind.service, then sudo swirlgate priv addon-install nfs-client, which masks it")
+    if b.target == "usb":
+        try:
+            backup_target.find_disk(b.usb_uuid, run)
+        except backup.BackupError as e:
+            add("disk", str(e), "plug the disk in, or choose another one on System → Backup")
+    st = backup.read_state(root, backup.target_id(b))
+    last, good = st.get("last", {}), st.get("good")
+    start = f"sudo systemctl start {backup.UNIT} and read journalctl -u swirlgate-backup"
+    if not isinstance(good, int):
+        add("none", "no backup has reached this target yet", start)
+    elif now - good > backup.STALE_AFTER_S:
+        add("stale", f"the last good backup is {int(now - good) // 86400} days old", start)
+    r = _run(run, ["systemctl", "is-active", backup.UNIT])
+    if last.get("ok") is False:
+        add("failed", f"the last run failed: {last.get('error')}", start)
+    elif last and last.get("ok") is None and (r is None or r.stdout.strip() != "activating"):
+        add("failed", "the last run did not finish", start)
+    if last.get("warning"):
+        add("prune", str(last["warning"]), STAYED_FIX)
+    if problems:
+        return Check("backup", "warn", "; ".join(dict.fromkeys(problems)), "; ".join(dict.fromkeys(fixes)),
+                     key="backup:" + ",".join(kinds))
+    return Check("backup", "ok", f"{len(st['archives'])} archive(s) on the target, the newest "
+                                 f"{max(0, int(now - good)) // 3600} hour(s) old")
 
 
 def check_canary(root: Path, run: Run) -> Check:
     """The decoys of [canary] are only worth anything while nothing real uses them. warn: the decoy address has
     become a live device's (a DHCP lease, or a neighbour entry the box learned by talking to it), or a decoy port is
-    now answered by a listening service. Quiet when there is no [canary]."""
+    now answered by a listening service; or decoy ports towards the internet with no CrowdSec to ban who tries
+    them. Quiet when there is no [canary]."""
     from swirlgate import canary, neighbours, status
+    from swirlgate.addons import needs
     cfg_file = root / CONFIG_FILE
     if not cfg_file.exists():
         return Check("canary", "skip", "no config on this box")
@@ -2356,19 +2894,43 @@ def check_canary(root: Path, run: Run) -> Check:
             if taken:
                 problems.append(f"a service listens on decoy port(s) {', '.join(sorted(taken))}")
                 fixes.append("take those ports out of [canary] tcp_ports / udp_ports, or stop the service")
+    outside = canary.wan_networks(cfg)
+    if outside:
+        # an uplink's address may be any: what listens on every address, or on a static uplink address, answers there
+        mine = {str(n.interface.ip) for n in outside if n.interface is not None}
+        r = _run(run, ["ss", "-H", "-lntu"])
+        if r is not None and r.returncode == 0:
+            taken = {f"tcp/{port}" for proto, addr, port, _ in parse_ss(r.stdout)
+                     if proto == "tcp" and (addr.strip("[]") in ("*", "0.0.0.0", "::") or addr in mine)
+                     and any(lo <= port <= hi for lo, hi in canary.wan_ports(cfg))}
+            if taken:
+                problems.append(f"a service listens on internet-side decoy port(s) {', '.join(sorted(taken))}")
+                fixes.append("take those ports out of [canary] wan_tcp_ports, or stop the service")
+        if "crowdsec" not in cfg.extra or not needs.installed("crowdsec", root):
+            state = "off" if "crowdsec" not in cfg.extra else "not installed"
+            problems.append(f"[canary] wan_tcp_ports is set but CrowdSec is {state}: nothing will ban")
+            fixes.append(needs.install_command("crowdsec") if state == "not installed"
+                         else "turn on [crowdsec] (the CrowdSec add-on), or take wan_tcp_ports out")
     if problems:
         return Check("canary", "warn", "; ".join(problems), "; ".join(fixes), key="canary:" + ",".join(problems))
-    parts = ([f"decoy address {a}"] if a is not None else []) + (["decoy ports"] if nets else [])
+    parts = ([f"decoy address {a}"] if a is not None else []) + (["decoy ports"] if nets else []) \
+        + (["internet-side decoy ports"] if outside else [])
     return Check("canary", "ok", " and ".join(parts) + " unused")
 
 
+def _system_run(argv: list[str]) -> subprocess.CompletedProcess:
+    # as apply.system_run: what drops to another user gets neither root's input nor its terminal
+    apart = {"stdin": subprocess.DEVNULL, "start_new_session": True} if argv[0] == "setpriv" else {}
+    return subprocess.run(argv, capture_output=True, text=True, timeout=30, **apart)
+
+
 def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None = None) -> list[Check]:
-    run = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=30))
+    run = run or _system_run
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
-    return [check_sysctl(root), check_sshd(root, run, is_root), check_updates(root, run),
-            check_reboot(root), check_packages(root, run, is_root), check_units(run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
-            check_listen(run, is_root, root), check_netflow(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
+    return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
+            check_reboot(root), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
+            check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),
             check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
@@ -2380,8 +2942,11 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
             check_backup(root, run),
             check_openvpn(root, run),
             check_ipsec(root, run),
+            check_ups(root, run),
+            check_unbound(root, run),
             check_upnp(root), check_upnp_engine(root, run), check_multiwan(root, run),
             check_zeek(root, run, is_root),
+            check_metrics(root, run),
             check_crowdsec(root, run, is_root),
             check_ssh_keys(root, run, is_root),
             check_timezone(root),

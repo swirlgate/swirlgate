@@ -5,19 +5,24 @@ this page only edits the config and can start the job through `priv("blocklist-u
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 
-from fastapi import Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, Form, Query, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, blocklist, users
 from swirlgate.config import Config, DnsPolicy, Feed
-from swirlgate.web.pages import FormError, editor
+from swirlgate.web.pages import (RECORD_GONE, STALE, FormError, apply_fields, check_unchanged, edit_form,
+                                 editor, _list)
 
 
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+def feed_fields(name: str, url: str) -> dict:
+    """A feed's fields as the add and the edit form write them (whether it is on has its own button)."""
+    return {"name": name.strip().lower(), "url": url.strip()}
+
+
+def feed_form(f: Feed) -> dict:
+    return {"name": f.name, "url": f.url}
 
 
 def register(app: FastAPI) -> None:
@@ -28,22 +33,30 @@ def register(app: FastAPI) -> None:
     edit = editor(app)
 
     def adblock_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None,
-                     editing: str | None = None, draft: DnsPolicy | None = None):
+                     editing: str | None = None, draft: DnsPolicy | None = None,
+                     editing_feed: str | None = None, feed_draft: dict | None = None):
         """`editing`: the policy whose name was opened from the table; the form under the table then holds it (or
         `draft`, what a refused save had in it) and saves in place."""
         cfg, _ = stage.load()
         held = None
         if editing is not None and session.user.is_admin:
             held = draft or next((p for p in cfg.dns.policy if p.name == editing), None)
+        form = None
+        if editing_feed is not None and session.user.is_admin:
+            form = edit_form(next((f for f in cfg.dns.feed if f.name == editing_feed), None), feed_draft, feed_form)
+            if form is None and error is None:
+                error, status_code = RECORD_GONE, 404
         return page(request, "adblock.html", session, status_code, dns=cfg.dns, networks=cfg.networks, dhcp=cfg.dhcp,
-                    bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error, editing=held)
+                    bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error, editing=held,
+                    editing_feed=editing_feed if form else None, feed=form)
 
     def fail(request, session):
         return lambda e: adblock_page(request, session, 400, e)
 
     @app.get("/adblock", response_class=HTMLResponse)
-    def adblock_view(request: Request, edit: str | None = None, session: users.Session = Depends(current)):
-        return adblock_page(request, session, editing=edit)
+    def adblock_view(request: Request, edit: str | None = None, feed_name: str | None = Query(None, alias="feed"),
+                     session: users.Session = Depends(current)):
+        return adblock_page(request, session, editing=edit, editing_feed=feed_name)
 
     @app.post("/adblock/allow", dependencies=[Depends(check_origin)])
     def allow_save(request: Request, csrf: str = Form(""), allow: str | None = Form(None),
@@ -58,7 +71,8 @@ def register(app: FastAPI) -> None:
                   preset: str = Form(""), session: users.Session = Depends(admin),
                   conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
-            n, u = name.strip().lower(), url.strip()
+            fields = feed_fields(name, url)
+            n, u = fields["name"], fields["url"]
             if preset:
                 if preset not in blocklist.PRESETS:
                     raise FormError(f"unknown preset '{preset}'")
@@ -72,6 +86,27 @@ def register(app: FastAPI) -> None:
                 raise FormError(f"a feed named '{n}' already exists")
             cfg.dns.feed.append(Feed(name=n, url=u))
         return edit(request, session, conn, csrf, "dns.feed.add", fn, "/adblock", fail(request, session))
+
+    @app.post("/adblock/feeds/{old}/edit", dependencies=[Depends(check_origin)])
+    def feeds_edit(request: Request, old: str, csrf: str = Form(""), was: str = Form(""), name: str = Form(""),
+                   url: str = Form(""), session: users.Session = Depends(admin),
+                   conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            feed = check_unchanged(next((f for f in cfg.dns.feed if f.name == old), None), was)
+            fields = feed_fields(name, url)
+            if fields["name"] != feed.name:
+                if any(f.name == fields["name"] for f in cfg.dns.feed):
+                    raise FormError(f"a feed named '{fields['name']}' already exists")
+                # A policy lists its feeds by name: a rename would leave it naming a feed that is not there.
+                users_of = [p.name for p in cfg.dns.policy if feed.name in p.feeds]
+                if users_of:
+                    raise FormError(f"feed '{feed.name}' is used by policy {', '.join(users_of)}: "
+                                    "untick it there before renaming it")
+            apply_fields(feed, fields)
+        typed = {"name": name, "url": url, "was": was}
+        return edit(request, session, conn, csrf, "dns.feed.edit", fn, "/adblock",
+                    lambda e: adblock_page(request, session, 400, e, editing_feed=None if e in STALE else old,
+                                           feed_draft=None if e in STALE else typed))
 
     @app.post("/adblock/feeds/{name}/delete", dependencies=[Depends(check_origin)])
     def feeds_delete(request: Request, name: str, csrf: str = Form(""),
@@ -114,8 +149,7 @@ def register(app: FastAPI) -> None:
     def policy_edit(request: Request, name: str, csrf: str = Form(""), networks: list[str] = Form([]),
                     feeds: list[str] = Form([]), block: str = Form(""),
                     session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
-        """A policy's networks, feeds and own names, changed in place (new feeds could only
-        reach a policy by deleting it and adding it again). The name stays: it names the instance."""
+        """A policy's networks, feeds and own names, changed in place. The name stays: it names the instance."""
         def fn(cfg: Config):
             pol = next((p for p in cfg.dns.policy if p.name == name), None)
             if pol is None:

@@ -1,0 +1,32 @@
+# The one step of the UPS add-on that is root's. It takes no input: that the file exists is the whole request.
+[Unit]
+Description=swirlgate: shut the box down, the UPS cannot carry it any longer
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# -r: a directory of that name must not stay either. The minus: a request that cannot be taken away is still one.
+ExecStartPre=-/usr/bin/rm -rf /run/swirlgate-ups/shutdown
+# -i: a program that asked systemd to hold a shutdown back (a package run does) cannot be waited for, the battery does not.
+ExecStart=/usr/bin/systemctl poweroff -i
+# DAC_OVERRIDE: the file is in a directory of the user nut. SYS_BOOT: what logind may ask of somebody who wants a poweroff.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_BOOT
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/swirlgate-ups
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

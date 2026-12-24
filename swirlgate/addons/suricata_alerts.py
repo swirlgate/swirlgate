@@ -1,8 +1,11 @@
 """The recent Suricata alerts, for the console (via `swirlgate-priv suricata-alerts`).
 
-eve.json is root's; the console must not read logs at large (no `adm` group), so the root helper
+eve.json is Suricata's; the console must not read logs at large (no `adm` group), so the root helper
 returns only alert events, only these fields, only from the tail of the file. The brain's `alerts` tool reads
 `window` instead.
+
+The directory belongs to the user Suricata runs as, and that process reads what strangers send: a file there is opened
+only through safefs (no link, no FIFO), a line may be anything, and no line is collected past LINE_MAX.
 """
 from __future__ import annotations
 
@@ -18,19 +21,36 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+from swirlgate import safefs
+
 EVE = Path("/var/log/suricata/eve.json")
 TAIL_BYTES = 8 * 1024 * 1024
 LIMIT = 200
+LINE_MAX = 16 * 1024 * 1024         # far past any event; a longer line (a sparse file is one) is skipped
 FIELDS = ("timestamp", "in_iface", "src_ip", "src_port", "dest_ip", "dest_port", "proto")
+
+
+def _event(raw: bytes) -> dict | None:
+    """The event on a line, None when it is not a JSON object."""
+    try:
+        ev = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    return ev if isinstance(ev, dict) else None
+
+
+def _alert(ev: dict) -> dict:
+    a = ev.get("alert")
+    return a if isinstance(a, dict) else {}
 
 
 def recent(eve: Path = EVE, limit: int = LIMIT) -> list[dict]:
     try:
-        with open(eve, "rb") as f:
+        with safefs.open_log(eve) as f:
             f.seek(0, 2)
             size = f.tell()
             f.seek(max(0, size - TAIL_BYTES))
-            chunk = f.read()
+            chunk = f.read(TAIL_BYTES)
     except OSError:
         return []
     lines = chunk.split(b"\n")
@@ -40,11 +60,10 @@ def recent(eve: Path = EVE, limit: int = LIMIT) -> list[dict]:
     for raw in lines:
         if b'"event_type":"alert"' not in raw:
             continue
-        try:
-            ev = json.loads(raw)
-        except ValueError:
+        ev = _event(raw)
+        if ev is None:
             continue
-        a = ev.get("alert", {})
+        a = _alert(ev)
         item = {k: ev.get(k) for k in FIELDS}
         item.update(signature=a.get("signature"), signature_id=a.get("signature_id"),
                     severity=a.get("severity"), category=a.get("category"),
@@ -96,7 +115,6 @@ PARSE_MAX = 50_000
 ROWS_MAX = 2000
 CHUNK = 1024 * 1024
 SLACK_S = 120          # Suricata's threads write eve.json slightly out of order: an older line ends the read only past this
-ROW_FIELDS = ("src_ip", "dest_ip", "proto")
 _TS = re.compile(rb'^\{"timestamp":"([0-9T:.+-]{19,40})"')
 _SEVERE = re.compile(rb'"severity":1[,}]')
 _ALERT = b'"event_type":"alert"'
@@ -125,7 +143,7 @@ def _ts(value) -> float | None:
     frac = 0.0
     if rest.startswith("."):
         i = 1
-        while i < len(rest) and rest[i].isdigit():
+        while i < len(rest) and rest[i].isdecimal():
             i += 1
         if i == 1:
             return None
@@ -140,6 +158,7 @@ def _backward(f, size: int, budget: int, at_start: list | None = None):
     """The file's lines from its end, newest first; the first line of a cut read is dropped. Yields (line, spent).
     `at_start` gets True appended when the read got to the file's first line (False: the budget ended it)."""
     pos, carry, spent = size, b"", 0
+    cut = False                             # the end of the line `carry` belongs to was too long and is dropped
     while pos > 0 and spent < budget:
         step = min(CHUNK, pos, budget - spent)
         pos -= step
@@ -148,9 +167,14 @@ def _backward(f, size: int, budget: int, at_start: list | None = None):
         spent += step
         lines = block.split(b"\n")
         carry = lines[0]
+        if cut and len(lines) > 1:
+            lines.pop()                     # the start of that line
+            cut = False
         for line in reversed(lines[1:]):
             if line:
                 yield line, spent
+        if cut or len(carry) > LINE_MAX:
+            carry, cut = b"", True
     if pos == 0 and carry:
         yield carry, spent
     if at_start is not None:
@@ -265,11 +289,11 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
     spent = 0
     rotated = rotated_of(eve)
     try:
-        f = open(eve, "rb")
+        f = safefs.open_log(eve)
     except OSError:
         # Just after a rename rotation Suricata has not yet written a new eve.json: read the window from
         # eve.json.1 alone, as for an empty eve.json.
-        if not rotated.exists():
+        if not safefs.is_log(rotated):
             return {"available": False, "rows": [], "complete": False, "covered_s": 0}
         import io
         f = io.BytesIO(b"")
@@ -288,7 +312,7 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
         if not eve_start or not eve_start[0] or spent_eve[0] >= budget:
             return
         try:
-            g = open(rotated, "rb")
+            g = safefs.open_log(rotated)
         except OSError:
             return
         with g:
@@ -313,9 +337,8 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
                 continue
             if severe_only and not _SEVERE.search(raw):
                 continue
-            try:
-                ev = json.loads(raw)
-            except ValueError:
+            ev = _event(raw)
+            if ev is None:
                 continue
             t = _ts(ev.get("timestamp"))
             if t is None or t < since or t > now + SLACK_S:
@@ -323,8 +346,9 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
             src, dst = _norm(ev.get("src_ip")), _norm(ev.get("dest_ip"))
             if want is not None and want not in (src, dst):
                 continue
-            a = ev.get("alert") if isinstance(ev.get("alert"), dict) else {}
+            a = _alert(ev)
             sid, sev = a.get("signature_id"), a.get("severity")
+            action = a.get("action") if isinstance(a.get("action"), str) else None
             if isinstance(sid, bool) or not isinstance(sid, int):
                 continue
             sev = sev if isinstance(sev, int) and not isinstance(sev, bool) and 1 <= sev <= 3 else 3
@@ -332,13 +356,13 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
             # Which way the packet went in its flow (a severity-1 row keeps the index's key: the
             # brain keys those on the packet's source whatever the direction)
             way = direction(ev, src, dst) if sev != 1 else None
-            key = (sid, src, dst, sev, a.get("action")) + ((way,) if sev != 1 else ())
+            key = (sid, src, dst, sev, action) + ((way,) if sev != 1 else ())
             r = rows.get(key)
             if r is None:
                 rows[key] = {"timestamp": ev.get("timestamp"), "first": ev.get("timestamp"), "count": 1,
                              "src_ip": src, "dest_ip": dst, "proto": ev.get("proto"), "signature_id": sid,
                              "severity": sev, "signature": a.get("signature"), "category": a.get("category"),
-                             "action": a.get("action"), "dir": way}
+                             "action": action, "dir": way}
             else:
                 r["count"] += 1
                 r["first"] = ev.get("timestamp")      # read backwards: the last one seen is the oldest
@@ -348,7 +372,7 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
             # the whole budget, or the file's start: did that start lie inside the window? (eve.json.1 read to its
             # own start: did anything older lie beside it?)
             if eve_start and eve_start[0]:
-                if not rotated.exists():
+                if not safefs.is_log(rotated):
                     reached = True
                 elif old_start and old_start[0]:
                     reached = not _older_than_rotated(eve) or (oldest is not None and oldest < since)
@@ -433,12 +457,11 @@ def _severe_sources(rows: list[dict], cut: list[dict], rank) -> tuple[list[dict]
 
 def _alert_row(raw: bytes) -> tuple | None:
     """(time, key, row fields) of a severity-1 alert line, else None. Only addresses that parse are kept."""
-    try:
-        ev = json.loads(raw)
-    except ValueError:
+    ev = _event(raw)
+    if ev is None:
         return None
     t = _ts(ev.get("timestamp"))
-    a = ev.get("alert") if isinstance(ev.get("alert"), dict) else {}
+    a = _alert(ev)
     sid = a.get("signature_id")
     if t is None or a.get("severity") != 1 or isinstance(sid, bool) or not isinstance(sid, int):
         return None
@@ -456,10 +479,11 @@ def _scan(path: Path, start: int, end: int | None, rows: dict, whole: bool) -> t
     rotated file is finished). Also returns the first line's time (where a gap ends)."""
     first_t = None
     pos = start
-    with open(path, "rb") as f:
+    with safefs.open_log(path) as f:
         f.seek(start)
         left = None if end is None else max(0, end - start)
         carry = b""
+        skipped = 0                         # bytes of a line past LINE_MAX, dropped as they came
         while left is None or left > 0:
             block = f.read(CHUNK if left is None else min(CHUNK, left))
             if not block:
@@ -470,15 +494,20 @@ def _scan(path: Path, start: int, end: int | None, rows: dict, whole: bool) -> t
             lines = data.split(b"\n")
             carry = lines.pop()
             for line in lines:
-                pos += len(line) + 1
+                pos += skipped + len(line) + 1
+                if skipped:
+                    skipped = 0
+                    continue
                 if first_t is None:
                     m = _TS.match(line)
                     first_t = _ts(m.group(1).decode()) if m else None
                 if _ALERT in line and _SEVERE.search(line):
                     _fold(rows, line)
-        if whole and carry:
-            pos += len(carry)
-            if _ALERT in carry and _SEVERE.search(carry):
+            if len(carry) > LINE_MAX:
+                skipped, carry = skipped + len(carry), b""
+        if whole and (carry or skipped):
+            pos += skipped + len(carry)
+            if not skipped and _ALERT in carry and _SEVERE.search(carry):
                 _fold(rows, carry)
     return pos, first_t
 
@@ -525,7 +554,7 @@ def _index_update(eve: Path, index: Path, now: float) -> dict | None:
     with lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            st = os.stat(eve)
+            st = safefs.stat_log(eve)
         except OSError:
             return None
         try:
@@ -548,7 +577,7 @@ def _fingerprint(path: Path, end: int) -> tuple[int, str] | None:
     """(where, sha256) of the FP_BYTES (at most) before `end` in `path`; None when they cannot be read whole."""
     start = max(0, end - FP_BYTES)
     try:
-        with open(path, "rb") as f:
+        with safefs.open_log(path) as f:
             f.seek(start)
             data = f.read(end - start)
     except OSError:
@@ -573,7 +602,7 @@ def _continues(path: Path, old: dict) -> bool | None:
 def _identity(path: Path) -> list[int] | None:
     """(dev, inode, size, mtime_ns) of `path`, None when there is none."""
     try:
-        st = os.stat(path)
+        st = safefs.stat_log(path)
     except OSError:
         return None
     return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns]
@@ -589,15 +618,26 @@ def _copied_since(rotated: Path, old: dict) -> bool:
     return now is not None and now != old["rot"]
 
 
+def _to_next_line(f) -> int:
+    """How many bytes from here to the start of the next line, or to the file's end; nothing is kept in memory."""
+    n = 0
+    while n < INDEX_SCAN_MAX and (block := f.read(CHUNK)):
+        i = block.find(b"\n")
+        if i >= 0:
+            return n + i + 1
+        n += len(block)
+    return n
+
+
 def _line_start(path: Path, pos: int) -> int:
     """`pos`, or the start of the next line when `pos` is inside one."""
     if pos <= 0:
         return 0
-    with open(path, "rb") as f:
+    with safefs.open_log(path) as f:
         f.seek(pos - 1)
         if f.read(1) == b"\n":
             return pos
-        return pos + len(f.readline())
+        return pos + _to_next_line(f)
 
 
 def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
@@ -614,12 +654,12 @@ def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
         # rename or by copytruncate), the rest of the look back goes to the end of that file, so a severe alert
         # just before a rotation is not lost.
         start = _line_start(eve, max(0, st.st_size - INDEX_SCAN_MAX))
-        since = 0.0 if start == 0 and not rotated.exists() else None
+        since = 0.0 if start == 0 and not safefs.is_log(rotated) else None
         gap_from = None
         left = INDEX_SCAN_MAX - (st.st_size - start)
-        if start == 0 and left > 0 and rotated.exists():
+        if start == 0 and left > 0 and safefs.is_log(rotated):
             try:
-                rsize = os.stat(rotated).st_size
+                rsize = safefs.stat_log(rotated).st_size
                 rstart = _line_start(rotated, max(0, rsize - left))
                 segments.append((rotated, rstart, rsize, True))
                 if rstart == 0 and not _older_than_rotated(eve):
@@ -634,7 +674,7 @@ def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
         # rotated (a new inode), or truncated in place (copytruncate: the same inode, shorter, or grown again past
         # the old offset with other bytes before it)
         try:
-            rst = os.stat(rotated)
+            rst = safefs.stat_log(rotated)
             same = rst.st_size >= old["offset"] and (
                 (rst.st_dev, rst.st_ino) == (old["dev"], old["ino"])      # renamed: the old file itself
                 or _continues(rotated, old) is True)                     # a copy of it
@@ -646,7 +686,7 @@ def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
             gaps.append([gap_from if gap_from is not None else now, None])
         segments.append((eve, 0, st.st_size, False))
     # more new bytes than one call reads: the oldest are skipped (a gap), the newest read
-    spans = [(path, b, (os.stat(path).st_size if e is None else e), whole) for path, b, e, whole in segments]
+    spans = [(path, b, (safefs.stat_log(path).st_size if e is None else e), whole) for path, b, e, whole in segments]
     skip = max(0, sum(e - b for _, b, e, _ in spans) - INDEX_SCAN_MAX) if old is not None else 0
     if skip:
         gaps.append([gap_from if gap_from is not None else now, None])
@@ -655,14 +695,14 @@ def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
         if skip >= e - b:
             skip -= e - b
             if path == eve:                     # the next call begins at a line's start
-                with open(path, "rb") as f:
+                with safefs.open_log(path) as f:
                     f.seek(max(0, e - 1))
                     end = e if f.read(1) == b"\n" else max(b, e - len(_last_partial(path, e)))
             continue
         if skip:
-            with open(path, "rb") as f:
+            with safefs.open_log(path) as f:
                 f.seek(b + skip)
-                b += skip + len(f.readline())
+                b += skip + _to_next_line(f)
             skip = 0
         pos, first_t = _scan(path, b, e, rows, whole)
         if gaps and gaps[-1][1] is None:
@@ -703,7 +743,7 @@ def _index_step(eve: Path, index: Path, st: os.stat_result, now: float) -> dict:
 
 def _last_partial(path: Path, end: int) -> bytes:
     """The bytes after the last newline before `end` (a line still being written)."""
-    with open(path, "rb") as f:
+    with safefs.open_log(path) as f:
         f.seek(max(0, end - CHUNK))
         block = f.read(min(end, CHUNK))
     i = block.rfind(b"\n")

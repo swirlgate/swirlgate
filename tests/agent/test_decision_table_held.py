@@ -6,7 +6,6 @@ isolation of its MAC; a person's running block of its address.
 - isolation: the device is truly held where the agent can read its tie (defense: the leases and the neighbour table):
   no isolate of it, no "a person should isolate", no "Done" for it; elsewhere the firewall decides;
 - block: a block holds nothing: what the brain does is what it does with nobody holding the device."""
-import itertools
 
 import pytest
 import test_decision_table as tm

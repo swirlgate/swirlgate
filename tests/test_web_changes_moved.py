@@ -5,7 +5,7 @@ import pytest
 
 from swirlgate import config
 from swirlgate.web.staging import MOVED_UNDER_STAGED, REBASE_REFUSED, merge3
-from tests.web_util import FakePriv, env, viewer  # noqa: F401
+from tests.web_util import env, viewer  # noqa: F401
 
 
 def lines(text):

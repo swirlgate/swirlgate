@@ -1,0 +1,42 @@
+[Unit]
+Description=swirlgate: collect the figures of the Prometheus exporter (swirlgate/metrics_snapshot.py)
+ConditionPathExists=/run/swirlgate/metrics/sources.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.metrics_snapshot
+# files, and one tc per shaped device
+TimeoutStartSec=25
+Nice=10
+# systemd's own Starting/Finished lines about the unit too (four a minute)
+LogLevelMax=notice
+# The exporter reads the snapshot here; it stays between two runs.
+RuntimeDirectory=swirlgate-metrics
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Root, for the doctor's levels (root's file) and nothing else: no capability, no network but the kernel's own answers
+# to tc, and systemd's sockets are not there to be asked for a process without these limits.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+InaccessiblePaths=-/run/systemd/private -/run/dbus/system_bus_socket
+RestrictAddressFamilies=AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027

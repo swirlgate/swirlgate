@@ -1,7 +1,6 @@
 """The NTP page: chrony status and what swirlgate serves (time servers per network)."""
 from __future__ import annotations
 
-import re
 import sqlite3
 
 from fastapi import Depends, FastAPI, Form, Request
@@ -9,11 +8,7 @@ from fastapi.responses import HTMLResponse
 
 from swirlgate import users
 from swirlgate.config import Config, Ntp
-from swirlgate.web.pages import editor
-
-
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+from swirlgate.web.pages import editor, _list
 
 
 def register(app: FastAPI) -> None:

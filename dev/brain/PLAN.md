@@ -30,7 +30,7 @@ Two things, and the first is useful alone:
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **The firewall is complete without a brain.** Nothing in the packet path, the console, doctor or notifications needs one. With no brain paired the console shows one page (System → Brain) and nothing else mentions it. | — |
+| D1 | **The firewall is complete without a brain.** Nothing in the packet path, the console, doctor or notifications needs one. With no brain paired the console shows one page (Add-ons → Brain, there once the AI add-on is installed) and nothing else mentions it. | — |
 | D2 | **The agent is an untrusted client.** Every limit is enforced by the firewall: which tools exist for it, parameter bounds, protected targets, rate limit, lifetime. Nothing is enforced by a prompt. | prompt injection: logs carry attacker-chosen text |
 | D3 | **One surface.** The brain uses `/mcp` like any MCP client; its token is of a different kind and carries grants instead of a fixed scope. No second API. | less to attack, less to build |
 | D4 | **Three modes: management, monitoring, defense.** A mode is a set of permission groups the owner ticks. The brain or an admin can change the mode. | — |
@@ -72,6 +72,7 @@ A paired brain always has: `heartbeat`, `mode_get`, `mode_set` (bounded by `may_
 | `dns` | read | dns_queries | **activity data** |
 | `traffic` | read | counters | **activity data** |
 | `notify` | say | notify | — |
+| `propose` | draft | silence_request, propose_silence: Suricata rules to silence, for a person to pick from; in no default | rule names and counts |
 | `maintain` | act | refresh block lists, feeds, update lists; back up now | — |
 | `block` | act | block_ip with a lifetime | — |
 | `isolate` | act | isolate_device with a lifetime | — |
@@ -85,8 +86,8 @@ Defaults the console proposes (the owner edits them; they are config, staged and
 | defense | an attack: stop the spread, lose as little as possible | + block, isolate |
 
 Existing MCP tokens keep their three scopes, now defined as group sets: `status` = health; `config` =
-health + config; `traffic` = those + alerts, devices, dns, traffic. A plain token never gets a say or
-act group.
+health + config; `traffic` = those + alerts, devices, dns, traffic. A plain token never gets a say,
+draft or act group.
 
 ## Config (the shape)
 
@@ -127,7 +128,11 @@ it lives in the console's database and under `/var/lib/swirlgate/`.
 
 1. A brain token works only from `[brain] address`, only on `/mcp` and only for the tools its current
    mode grants. `tools/list` shows nothing else.
-2. No tool applies, stages or proposes config. (Proposals are another track.)
+2. No tool applies or stages config. One group, `propose`, lets the brain file proposals, and only of Suricata rules to
+   silence, by SID (D21), when a person on the console asks. It is off until the owner ticks it, in none of the default
+   grants, and no MCP token can hold it. The firewall checks every proposed SID itself against the table it sent and
+   drops severe rules; only a person's pick on the console turns proposals into a staged change, which a person applies
+   (`../NOTES-brain-proposals.md`). Any other proposal of config is another track.
 3. An act tool's arguments are validated by the same engine code the console uses, then by the
    brain limits (rate, lifetime ceiling). The brain's actor name is `brain:<name>` in every audit row.
 4. Device-chosen text (host names, DNS names, alert payload fields) is listed under `untrusted` in
@@ -169,7 +174,7 @@ are told its address through an environment variable, never an address in the re
   direct-link drill needs a second NIC on each VM, wired to each other.
 - A drill with a real model (the reference setup, D19) instead of the scripted one, run by hand per release.
 - Several brains; a brain for several firewalls.
-- The other Phase 2 rows (page assistant, proposals, onboarding assistant) are their own track; they will
+- The other Phase 2 rows (page assistant, proposals beyond the rules to silence, onboarding assistant) are their own track; they will
   reuse the brain's model settings.
 
 ## Settled after the first draft

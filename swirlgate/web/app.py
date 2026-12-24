@@ -36,6 +36,7 @@ from starlette.concurrency import run_in_threadpool
 
 from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
                    users)
+from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
 from swirlgate.web import signin_wait
 from swirlgate.web.hostcheck import HostCheck
@@ -115,11 +116,20 @@ TEMPLATES.env.filters["ts"] = fmt_ts
 
 
 def tr_reason(text: str) -> str:
-    """One reason apt is busy, in the user's language: "<unit> is running" keeps the unit's name out of the catalog."""
+    """A refusal or a reason built around a value (a feed's or a VLAN's name, minutes, a unit), in the user's language:
+    the catalog holds the sentence with a placeholder, so the value stays out of it. Any other text is looked up whole."""
     say = TEMPLATES.env.globals["gettext"]
     wait = re.fullmatch(r"Too many failed attempts\. Wait (\d+) min and try again\.", text)
     if wait:
         return say(signin_wait.WAIT_SAYING) % {"minutes": wait.group(1)}
+    used = re.fullmatch(r"feed '(\S+)' is used by policy (.+): untick it there before renaming it", text)
+    if used:
+        return say("feed '%(feed)s' is used by policy %(policies)s: untick it there before renaming it") % {
+            "feed": used.group(1), "policies": used.group(2)}
+    vlan = re.fullmatch(r"VLAN '(\S+)' is used by network (.+): take it out of the network before renaming it", text)
+    if vlan:
+        return say("VLAN '%(vlan)s' is used by network %(networks)s: take it out of the network before renaming it") % {
+            "vlan": vlan.group(1), "networks": vlan.group(2)}
     unit = re.fullmatch(r"(\S+) is running", text)
     return say("%(unit)s is running") % {"unit": unit.group(1)} if unit else say(text)
 
@@ -198,11 +208,11 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/ntp", "network"), ("/ddns", "network"), ("/mdns", "network"), ("/upnp", "network"), ("/multiwan", "network"), ("/adblock", "network"), ("/wireguard", "network"),
             ("/firewall", "firewall"), ("/addons", "addons"),
             ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "addons"),
-            ("/ipsec", "addons"),
+            ("/ipsec", "addons"), ("/ups", "addons"),
             ("/mcp-tokens", "addons"), ("/brain", "addons"),
             ("/changes", "changes"),
             ("/general", "system"),
-            ("/history", "system"), ("/export", "system"), ("/security", "system"), ("/updates", "system"),
+            ("/history", "system"), ("/export", "system"), ("/metrics", "system"), ("/security", "system"), ("/updates", "system"),
             ("/snapshots", "system"),
             ("/users", "system"), ("/audit", "system"), ("/backup", "system"),
             ("/notifications", "system"),
@@ -229,21 +239,21 @@ def group_of(path: str) -> str:
     return "status"
 
 
+# How long the Apply POST waits for the helper before showing the progress page.
+APPLY_WAIT = 2.0
+
 # The header's Docs link opens the guide for the page it is clicked on; the first matching prefix
 # decides, so the narrower prefixes come first. A page with no guide of its own gets the docs' home.
 # Every target is a page in zensical.toml's nav: tests/test_web_nav.py checks each one exists.
-
-# How long the Apply POST waits for the helper before showing the progress page.
-APPLY_WAIT = 2.0
 DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/"), ("/ports", "guides/uplink/"),
            ("/dns", "guides/dns/"), ("/ddns", "guides/ddns/"), ("/adblock", "guides/dns/"), ("/wireguard", "guides/wireguard/"), ("/upnp", "guides/upnp/"), ("/multiwan", "guides/multiwan/"),
-           ("/firewall/countries", "guides/geoip/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
-           ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"),
-           ("/changes", "explanation/how-it-works/"), ("/security/canary", "guides/canary/"),
+           ("/firewall/countries", "guides/geoip/"), ("/firewall/canary", "guides/canary/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
+           ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"), ("/ups", "guides/ups/"),
+           ("/changes", "explanation/how-it-works/"),
            ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
            ("/mcp-tokens", "guides/mcp/"), ("/brain", "guides/brain/"),
-           ("/logs", "guides/logs/"))
+           ("/logs", "guides/logs/"), ("/metrics", "guides/metrics/"))
 
 
 def docs_of(path: str) -> str:
@@ -789,7 +799,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         if sur and sur.get("by_rule") is not None:
             off = {m for m in ((running.extra.get("suricata") or {}).get("disable") or []) if isinstance(m, int)}
             shown = [r for r in sur["by_rule"] if r.get("sid") not in off]
-            sev = [sum(r["count"] for r in shown if r.get("severity") == s) for s in (1, 2, 3)]
+            sev = [sum(r["count"] for r in shown if (r.get("severity") or 3) == s) for s in (1, 2, 3)]
             sur = sur | {"alerts_24h": sum(sev), "high": sev[0], "medium": sev[1], "low": sev[2],
                          "doh": not any(z.block_doh for z in running.zones)
                                 and any(doh_rule(r.get("signature", "")) for r in shown)}
@@ -826,6 +836,11 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             code, out = stage.priv("multiwan-status")
             if not code and isinstance(out, dict):
                 uplink_state = {u["name"]: u for u in out.get("uplinks", []) if isinstance(u, dict) and "name" in u}
+        # The UPS card: what the helper reads from the UPS, while the running config watches one.
+        ups_card = None
+        if ups.settings(running) is not None and "ups" in installed_addons():
+            code, out = stage.priv("ups-status")
+            ups_card = out if not code and isinstance(out, dict) and out.get("configured") else {}
         # The Brain card exists only while a brain is paired and the AI add-on is installed.
         brain_row = brain.get(conn) if "ai" in installed_addons() else None
         mem = sysinfo.meminfo(sys_root)
@@ -834,13 +849,14 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             # the colour and the printed number have to agree: 79.999 prints as 80%
             mem_pct = float(round(mem_pct))
         return page(request, "status.html", session, ports=status.ports(sys_root, running), uplink_state=uplink_state,
+                    ups_card=ups_card,
                     brain=({"name": brain_row["name"], "mode": brain_row["mode"],
                             "alive": brain.alive(brain_row, time.time()),
                             "state": brain.state(brain_row, running, time.time())} if brain_row else None),
                     # Until the wizard is finished or skipped an admin's status page asks for it; viewers never see it.
                     welcome_hint=session.user.is_admin and db.get_setting(conn, db.WELCOME_DONE) is None,
                     networks=running.networks, leases=status.leases(sys_root, running),
-                    running_errors=errors, now=int(time.time()),
+                    running_errors=errors,
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
                     mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root),
@@ -896,6 +912,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                         conn: sqlite3.Connection = Depends(get_conn)):
         check_csrf(session, csrf)
         stage.discard()
+        from swirlgate import brain_proposals
+        from swirlgate.web.pages_brain import running_config
+        brain_proposals.forget_discarded(conn, running_config(stage))
         swept, removed = sweep_secrets()          # the secrets stored with records that only the discarded copy had
         audit.record(conn, session.user.username, "changes.discard", "" if swept is None else swept)
         if swept is not None:
@@ -1015,6 +1034,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         if code != 0 and not kept and out.get("error"):
             return back("/changes?error=" + quote(out["error"][:300]))
         if kept:
+            from swirlgate import brain_proposals
+            from swirlgate.web.pages_brain import running_config
+            brain_proposals.confirmed(conn, running_config(stage), stage.load()[0], actor=session.user.username)
             stage.settle_after_confirm()  # a copy equal to the running config goes; one edited since the apply stays
             swept, _ = sweep_secrets()    # the secrets of records no configuration has any more go with it
             if swept is not None:

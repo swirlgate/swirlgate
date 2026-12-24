@@ -18,7 +18,12 @@ What is seen, and where:
   port     `input_<zone>`: a new connection or datagram to a decoy port on the box's own address, received on
            one of the listed networks.
 
-None of the three rules has a verdict, so the policy that answered before still answers: a closed port is
+  wan      `input_<zone>` of every uplink: a TCP SYN to one of `wan_tcp_ports` on the box's own address. Only a
+           bare SYN, never UDP: with CrowdSec on, this line bans its source (packaging/crowdsec/), and a source
+           address on the internet costs nothing to forge. Sources the box must never ban are in
+           `never_ban` and in the whitelist parser shipped with the scenario.
+
+None of the rules has a verdict, so the policy that answered before still answers: a closed port is
 refused (or dropped) as the zone says, an address nobody holds stays silent. The log line carries the source
 address and, from the packet's own link header, its MAC.
 
@@ -26,7 +31,14 @@ A flood is bounded twice: one entry per source in a dynamic set (6 lines a minut
 4096 sources and forgets one after 10 minutes), and 20 lines a second for all sources together. When the set is
 full a new source is not logged until an old one expires: the journal never grows with the attacker's effort.
 
-Reading: `journalctl -k` for the three prefixes since the last line read (STATE keeps the time), IPv4 only. A
+The internet side has a set of its own, so that its scanners cannot fill the one the inside rules use, and a much
+lower limit for all sources together (one line a second, 20 at once): with CrowdSec each line is a ban, and a sender
+that forges its sources is a new source with every packet, which no limit per source holds. Its
+touches are never notified: the internet tries common ports all day, and nobody can act on that. They are summed
+into one audit row per WAN_WINDOW for all sources (the first touch is written at once); STATE holds what waits for
+the next row, and the console reads it.
+
+Reading: `journalctl -k` for the prefixes since the last line read (STATE keeps the time), IPv4 only. A
 source is one hit per WINDOW seconds, whatever it touched (the first read of a source counts what that read
 saw: how many touches and which of the decoys). The hit goes in the console's audit log, with the device's name
 when the DHCP leases know the address, and out as one `system` notice. The audit row is also what the brain's
@@ -40,6 +52,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -57,12 +70,17 @@ SET = "canary_src"
 PREFIX_ADDRESS = "swirlgate-canary-address "
 PREFIX_ARP = "swirlgate-canary-arp "
 PREFIX_PORT = "swirlgate-canary-port "
+PREFIX_WAN = "swirlgate-canary-wan "
+WAN_SET = "canary_wan_src"
+WAN_SET_SIZE = 65535
 STEM = "swirlgate-canary-"
 
 PER_SOURCE = "6/minute"
 PER_SOURCE_BURST = 10
 ALL_SOURCES = "20/second"
 ALL_SOURCES_BURST = 50
+WAN_ALL_SOURCES = "1/second"      # each line of the internet side is a ban, and its source can be forged: this is the ban rate
+WAN_ALL_SOURCES_BURST = 20
 SET_SIZE = 4096
 SET_TIMEOUT = "10m"
 
@@ -71,10 +89,15 @@ LOOKBACK = 600             # seconds read back the first time
 MAX_LINES = 20000          # kernel lines of one read
 MAX_SOURCES = 50           # sources of one read
 MAX_WHAT = 5               # distinct things named in one hit
+WAN_WINDOW = 86400         # seconds: the internet side writes one row in this time at most
+MAX_WAN_SOURCES = 5000     # distinct internet sources counted for one row
+MAX_WAN_NAMED = 5          # addresses named in the internet side's one report
 
 AUDIT_ACTION = "canary.hit"
 AUDIT_ACTOR = "canary"
+AUDIT_ACTOR_WAN = "canary-wan"     # the internet side's rows, so the console can list them apart
 SOURCE = "swirlgate-canary"
+CONSOLE_GROUP = "swirlgate"
 
 _LOG = ('log prefix "{prefix}" level info{flags} comment "canary"')
 
@@ -138,13 +161,122 @@ def port_networks(cfg: Config) -> list[Network]:
     return [n for n in cfg.networks if n.name in c.networks]
 
 
+# --- the internet side ------------------------------------------------------------------------------
+
+def wan_ports(cfg: Config) -> list[tuple[int, int]]:
+    """The TCP decoy ports of the internet side; [] when there are none."""
+    return [] if cfg.canary is None else _spec_ranges(cfg.canary.wan_tcp_ports)
+
+
+def wan_networks(cfg: Config) -> list[Network]:
+    """The uplinks whose own address carries the internet side's decoy ports."""
+    return config.uplinks(cfg) if wan_ports(cfg) else []
+
+
+def never_ban(cfg: Config) -> list[str]:
+    """What the configuration names that a touch on the internet side must never ban: the box's own static
+    uplink addresses, the static gateways, the DNS servers given by address and those of [[dns.doh]], the
+    addresses [multiwan] probes, and the WireGuard and IPsec peers given by address. What an uplink learns by
+    itself is read from the system (`learnt_addresses`)."""
+    values = []
+    for n in config.uplinks(cfg):
+        i = _iface(n)
+        values += [str(i.ip)] if i is not None else []
+        values += [n.gateway] if n.gateway else []
+    for server in cfg.dns.upstream if isinstance(cfg.dns.upstream, list) else []:
+        values.append(str(server).split("#")[0])          # dnsmasq's form: address, or address#port
+    values += [d.ip for d in cfg.dns.doh]
+    values += cfg.multiwan.probe_targets if cfg.multiwan is not None else []
+    values += [str(p.endpoint).rpartition(":")[0] for p in cfg.wireguard_peers if p.endpoint]    # host:port
+    values += [t.remote for t in cfg.ipsec]               # a host name is no address and is left out below
+    out = []
+    for v in values:
+        try:
+            out.append(str(ipaddress.ip_network(v)))
+        except (ValueError, TypeError):
+            continue
+    return sorted(set(out))
+
+
+def learnt_addresses(run: "Run", resolv: Path | None = None) -> list[str]:
+    """The box's addresses, the peers of its point-to-point links, the gateways of its default routes and the
+    DNS servers its uplinks learnt, as they are now. What cannot be read is left out."""
+    from swirlgate import uplink_dns
+    values: list[str] = []
+    for argv, pick in ((["ip", "-j", "-4", "route", "show", "table", "all", "default"],
+                        lambda e: [e.get("gateway")] + [h.get("gateway") for h in e.get("nexthops", [])]),
+                       (["ip", "-j", "-4", "addr", "show", "scope", "global"],
+                        lambda e: [x for a in e.get("addr_info", []) for x in (a.get("local"), a.get("address"))])):
+        try:
+            r = run(argv)
+            entries = json.loads(r.stdout or "[]") if r.returncode == 0 else []
+            values += [v for e in entries for v in pick(e)]
+        except (OSError, subprocess.SubprocessError, ValueError, AttributeError, TypeError):
+            continue
+    try:
+        text = (uplink_dns.OUT if resolv is None else resolv).read_text()
+        values += [f[1] for f in (line.split() for line in text.splitlines()) if len(f) > 1 and f[0] == "nameserver"]
+    except (OSError, UnicodeDecodeError):
+        pass
+    out = set()
+    for v in values:
+        try:
+            a = ipaddress.ip_address(v)
+        except (ValueError, TypeError):
+            continue
+        if not (a.is_loopback or a.is_unspecified or a.is_link_local):
+            out.add(str(ipaddress.ip_network(a)))
+    return sorted(out)
+
+
+def _wan_served(cfg: Config, zone: str) -> list[tuple[str, int, int, str]]:
+    """What the box answers, or may, to a source on the internet through an uplink in `zone`."""
+    from swirlgate.modules import upnp
+    out = _served(cfg, zone)
+    if cfg.upnp is not None:
+        out.append(("tcp", upnp.HTTP_PORT, upnp.HTTP_PORT, "UPnP"))
+    for r in cfg.rules:
+        if (r.src == zone and r.dest is None and r.target == "accept" and not r.src_ip and not r.dest_port
+                and r.proto in ("any", "tcp")):
+            out.append(("tcp", 1, 65535, f"the rule {r.name}, which accepts every port from '{zone}'"))
+    return out
+
+
+def _wan_problems(cfg: Config) -> list[tuple[str, str]]:
+    spec, key = cfg.canary.wan_tcp_ports, "canary.wan_tcp_ports"
+    if not spec:
+        return []
+    if config.zero_led_port(spec):
+        return [(key, config.ZERO_LED_PORT)]
+    if not config.PORTSPEC_RE.match(spec) or any(not 1 <= int(x) <= 65535 for x in re.split(r"[,-]", spec)):
+        return [(key, "ports 1-65535 like \"23\", \"23,3389\" or \"5000-5010\"")]
+    if not config._ranges_ascend(spec):
+        return [(key, "a range goes up: \"80-90\", not \"90-80\"")]
+    nets = config.uplinks(cfg)
+    if not nets:
+        return [(key, "there is no uplink: these ports are on the box's address towards the internet")]
+    out = []
+    crowdsec = cfg.extra.get("crowdsec")
+    if isinstance(crowdsec, dict) and crowdsec.get("outbound") is True:
+        out.append((key, "cannot be used while crowdsec.outbound is true: one packet with a forged source bans that "
+                         "address, and the box and its networks could then not reach it; turn outbound off or take "
+                         "these ports out"))
+    for n in nets:
+        for lo, hi in _spec_ranges(spec):
+            for proto, slo, shi, what in _wan_served(cfg, n.zone):
+                if proto == "tcp" and lo <= shi and slo <= hi:
+                    out.append((key, f"tcp/{max(lo, slo)} is used by {what} on network '{n.name}'"))
+                    break
+    return out
+
+
 # --- what the box really serves ----------------------------------------------------------------------
 
 def _served(cfg: Config, zone: str) -> list[tuple[str, int, int, str]]:
     """(proto, first port, last port, what) the box answers on its inside side, or may, for a network in `zone`.
     Conservative on purpose: a port in this list is never a decoy, whether or not the zone's policy lets it
     through today."""
-    from swirlgate.modules import dhcp, openvpn
+    from swirlgate.modules import dhcp, metrics, openvpn
     out = [("tcp", config.CONSOLE_PORT, config.CONSOLE_PORT, "the console"), ("tcp", 22, 22, "SSH"),
            ("tcp", 53, 53, "DNS"), ("udp", 53, 53, "DNS"), ("udp", 67, 68, "DHCP"), ("udp", 123, 123, "NTP"),
            ("udp", 5353, 5353, "mDNS"), ("tcp", 8080, 8080, "the CrowdSec local API"),
@@ -159,6 +291,8 @@ def _served(cfg: Config, zone: str) -> list[tuple[str, int, int, str]]:
     ovpn = openvpn.settings(cfg)
     if ovpn is not None and isinstance(ovpn.port, int) and not isinstance(ovpn.port, bool):
         out.append((str(ovpn.proto), ovpn.port, ovpn.port, "the OpenVPN server"))
+    if any(n.zone == zone for n in metrics.listed(cfg)):
+        out += [("tcp", port, port, "the metrics exporters") for port in metrics.PORTS]
     for r in cfg.redirects:
         if r.src == zone and r.proto in ("tcp", "udp"):
             for lo, hi in _spec_ranges(r.src_dport):
@@ -178,7 +312,7 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if c is None:
         return out
-    for key in ("address", "tcp_ports", "udp_ports"):
+    for key in ("address", "tcp_ports", "udp_ports", "wan_tcp_ports"):
         v = getattr(c, key)
         if v is not None and not isinstance(v, str):
             out.append((f"canary.{key}", "text (a quoted string)"))
@@ -187,7 +321,8 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
         return [("canary.networks", "a list of network names")]
     ports = {"tcp": c.tcp_ports, "udp": c.udp_ports}
     have_ports = any(v for v in ports.values())
-    if not c.address and not have_ports:
+    out += _wan_problems(cfg)
+    if not c.address and not have_ports and not c.wan_tcp_ports:
         return [("canary", "needs an address, ports, or both (address = \"192.168.10.250\", tcp_ports = \"23,3389\")")]
 
     if c.address:
@@ -270,18 +405,24 @@ def _meter(key: str) -> str:
     return f"add @{SET} {{ {key} limit rate {PER_SOURCE} burst {PER_SOURCE_BURST} packets }}"
 
 
-def _all_sources() -> str:
-    return f"limit rate {ALL_SOURCES} burst {ALL_SOURCES_BURST} packets"
+def _all_sources(rate: str = ALL_SOURCES, burst: int = ALL_SOURCES_BURST) -> str:
+    return f"limit rate {rate} burst {burst} packets"
 
 
 def needs_inet(cfg: Config) -> bool:
-    return decoy_address(cfg) is not None or bool(port_networks(cfg))
+    return decoy_address(cfg) is not None or bool(port_networks(cfg)) or bool(wan_networks(cfg))
 
 
-def set_lines() -> list[str]:
-    """The per-source set of the inet table: dynamic, so the rules add to it."""
-    return [f"\tset {SET} {{", "\t\ttype ipv4_addr", f"\t\tsize {SET_SIZE}", "\t\tflags dynamic, timeout",
-            f"\t\ttimeout {SET_TIMEOUT}", "\t}", ""]
+def set_lines(cfg: Config) -> list[str]:
+    """The per-source sets of the inet table: dynamic, so the rules add to them."""
+    sets = []
+    if decoy_address(cfg) is not None or port_networks(cfg):
+        sets.append((SET, SET_SIZE))
+    if wan_networks(cfg):
+        sets.append((WAN_SET, WAN_SET_SIZE))
+    return [line for name, size in sets
+            for line in (f"\tset {name} {{", "\t\ttype ipv4_addr", f"\t\tsize {size}",
+                         "\t\tflags dynamic, timeout", f"\t\ttimeout {SET_TIMEOUT}", "\t}", "")]
 
 
 def forward_rules(cfg: Config) -> list[str]:
@@ -294,20 +435,37 @@ def forward_rules(cfg: Config) -> list[str]:
 
 
 def input_rules(cfg: Config, zone: str) -> list[str]:
-    """First in `input_<zone>`: a new flow to a decoy port on the box's own address, from the zone's listed networks."""
+    """First in `input_<zone>`: a new flow to a decoy port on the box's own address, from the zone's listed networks
+    and, on an uplink, a SYN to a decoy port of the internet side."""
     c = cfg.canary
-    nets = [n for n in port_networks(cfg) if n.zone == zone]
-    if c is None or not nets:
+    if c is None:
         return []
-    devs = [n.device for n in nets]
-    dev = f'"{devs[0]}"' if len(devs) == 1 else "{ " + ", ".join(f'"{d}"' for d in devs) + " }"
     out = []
-    for proto, spec in (("tcp", c.tcp_ports), ("udp", c.udp_ports)):
-        if _spec_ranges(spec):
-            ports = spec if "," not in spec else "{ " + ", ".join(spec.split(",")) + " }"
-            out.append(f"iifname {dev} ct state new {proto} dport {ports} {_meter('ip saddr')} {_all_sources()} "
-                       + _LOG.format(prefix=PREFIX_PORT, flags=" flags ether"))
+    nets = [n for n in port_networks(cfg) if n.zone == zone]
+    if nets:
+        for proto, spec in (("tcp", c.tcp_ports), ("udp", c.udp_ports)):
+            if _spec_ranges(spec):
+                out.append(f"iifname {_devices(nets)} ct state new {proto} dport {_port_set(spec)} "
+                           f"{_meter('ip saddr')} {_all_sources()} "
+                           + _LOG.format(prefix=PREFIX_PORT, flags=" flags ether"))
+    wan = [n for n in wan_networks(cfg) if n.zone == zone]
+    if wan:
+        # A SYN and nothing else: connection tracking also calls a late reply or backscatter new. No link header
+        # in the line: on an uplink its MAC is the next router's, or there is none.
+        out.append(f"iifname {_devices(wan)} ct state new tcp dport {_port_set(c.wan_tcp_ports)} "
+                   f"tcp flags & (fin | syn | rst | ack) == syn fib saddr type != local "
+                   f"add @{WAN_SET} {{ ip saddr limit rate {PER_SOURCE} burst {PER_SOURCE_BURST} packets }} "
+                   f"{_all_sources(WAN_ALL_SOURCES, WAN_ALL_SOURCES_BURST)} " + _LOG.format(prefix=PREFIX_WAN, flags=""))
     return out
+
+
+def _devices(nets: list[Network]) -> str:
+    devs = [n.device for n in nets]
+    return f'"{devs[0]}"' if len(devs) == 1 else "{ " + ", ".join(f'"{d}"' for d in devs) + " }"
+
+
+def _port_set(spec: str) -> str:
+    return spec if "," not in spec else "{ " + ", ".join(spec.split(",")) + " }"
 
 
 def render_file(cfg: Config) -> str | None:
@@ -352,13 +510,13 @@ def config_header() -> str:
 
 _MAC = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 _LINE = re.compile(r"^(?P<ts>\d{9,11}(?:\.\d+)?)\s+\S+\s+kernel:\s+(?:\[[^\]]*\]\s+)?"
-                   r"(?P<prefix>swirlgate-canary-(?:address|arp|port)) (?P<rest>.*)$")
+                   r"(?P<prefix>swirlgate-canary-(?:address|arp|port|wan)) (?P<rest>.*)$")
 
 
 @dataclass(frozen=True)
 class Touch:
     at: float
-    kind: str                 # address | arp | port
+    kind: str                 # address | arp | port | wan
     source: str | None        # IPv4 address; None for an ARP probe (sender 0.0.0.0)
     mac: str | None
     what: str                 # "decoy address 192.0.2.250", "tcp/23"
@@ -390,7 +548,7 @@ def _mac(value) -> str | None:
 
 def parse_line(line: str) -> Touch | None:
     """One `journalctl -o short-unix` line of the kernel → what was touched, or None for any other line."""
-    m = _LINE.match(line.strip())
+    m = _LINE.match(line.rstrip())           # not the start: journalctl indents the later lines of one message
     if m is None:
         return None
     f = _fields(m["rest"])
@@ -407,6 +565,11 @@ def parse_line(line: str) -> Touch | None:
     src, dst = _addr(f.get("SRC")), _addr(f.get("DST"))
     if src is None or dst is None:
         return None
+    if kind == "wan":
+        port = f.get("DPT", "")
+        if f.get("PROTO") != "TCP" or not port.isdigit() or not 1 <= int(port) <= 65535:
+            return None
+        return Touch(at, kind, src, None, f"tcp/{int(port)}")
     raw = f.get("MAC", "")
     mac = _mac(raw[18:35]) if len(raw) >= 41 else None        # destination, source, type: 6 + 6 + 2 bytes
     if kind == "address":
@@ -489,12 +652,41 @@ def load_state(path: Path = STATE) -> dict:
         return {"until": 0.0, "seen": {}}
     seen = {k: float(v) for k, v in d["seen"].items() if isinstance(k, str) and isinstance(v, (int, float))
             and not isinstance(v, bool)}
-    return {"until": float(d["until"]), "seen": seen}
+    return {"until": float(d["until"]), "seen": seen, "wan": _pending(d.get("wan"))}
+
+
+def _pending(d) -> dict:
+    """The internet side's waiting row as `report_wan` takes it; {} for anything else."""
+    if not isinstance(d, dict):
+        return {}
+    last, attempts = d.get("last"), d.get("attempts")
+    if not isinstance(last, (int, float)) or not isinstance(attempts, int):
+        return {}
+    return {"last": float(last), "attempts": attempts, "over": d.get("over") is True,
+            **{k: [x for x in d[k] if isinstance(x, str)] if isinstance(d.get(k), list) else []
+               for k in ("sources", "ports")}}
+
+
+def wan_waiting(path: Path = STATE) -> dict | None:
+    """What the internet side has tried since its last row: {"attempts", "sources", "over"}, None when nothing or
+    the state cannot be read."""
+    p = load_state(path).get("wan") or {}
+    if not p.get("attempts"):
+        return None
+    return {"attempts": p["attempts"], "sources": len(p["sources"]), "over": p["over"]}
+
+
+def _readable_by_console(tmp: Path) -> None:
+    """The console shows what waits for the internet side's next row, and runs as its own user."""
+    try:
+        shutil.chown(tmp, group=CONSOLE_GROUP)
+    except (OSError, LookupError):
+        pass                               # not root, or no such group: the console then shows the rows alone
 
 
 def save_state(state: dict, path: Path = STATE) -> None:
     from swirlgate import fsio
-    fsio.atomic_write(path, json.dumps(state, sort_keys=True), mode=0o640)
+    fsio.atomic_write(path, json.dumps(state, sort_keys=True), mode=0o640, prepare=_readable_by_console)
 
 
 def device_name(cfg: Config, root: Path, address: str | None, mac: str | None) -> str | None:
@@ -536,6 +728,39 @@ def record(hits: list[Hit], cfg: Config, root: Path = Path("/"),
     return len(hits)
 
 
+def report_wan(touches: list[Touch], pending: dict, now: float,
+               audit: Callable[[str, str, str], bool] | None = None) -> tuple[int, dict]:
+    """The internet side's touches → at most one audit row per WAN_WINDOW, and never a notice. `pending` holds
+    what waits for the next row ({"last", "attempts", "sources", "ports", "over"}); "over" says that more
+    sources tried than are counted. Returns (rows written, new pending)."""
+    from swirlgate import priv
+    sources = list(pending.get("sources", []))
+    ports = list(pending.get("ports", []))
+    p = {"last": pending.get("last", 0.0), "attempts": pending.get("attempts", 0) + len(touches),
+         "sources": sources, "ports": ports, "over": pending.get("over", False)}
+    known = set(sources)
+    for t in sorted(touches, key=lambda x: x.at):
+        if t.source not in known:
+            if len(sources) < MAX_WAN_SOURCES:
+                sources.append(t.source)
+                known.add(t.source)
+            else:
+                p["over"] = True
+        if t.what not in ports and len(ports) < MAX_WHAT:
+            ports.append(t.what)
+    if not p["attempts"] or 0 <= now - p["last"] < WAN_WINDOW:
+        return 0, p
+    audit = audit or (lambda action, detail, actor: priv._audit(action, detail, actor, limit=300))
+    n, attempts = len(sources), p["attempts"]
+    count = f"over {n}" if p["over"] else str(n)
+    named = ", ".join(sources[:MAX_WAN_NAMED])
+    if n > MAX_WAN_NAMED:
+        named += f" and {n - MAX_WAN_NAMED} more"
+    audit(AUDIT_ACTION, f"{count} source{'' if n == 1 else 's'} on the internet tried {', '.join(ports)} "
+                        f"({attempts} attempt{'' if attempts == 1 else 's'}): {named}", AUDIT_ACTOR_WAN)
+    return 1, {"last": now, "attempts": 0, "sources": [], "ports": [], "over": False}
+
+
 def look(cfg: Config | None, *, root: Path = Path("/"), run: Run = _run, now: float | None = None,
          state_path: Path = STATE, audit=None, emit=None) -> int:
     """One read: the hits it found, recorded. 0 with no [canary]. Never raises on a journal that cannot be read:
@@ -549,11 +774,17 @@ def look(cfg: Config | None, *, root: Path = Path("/"), run: Run = _run, now: fl
     if got is None:
         return 0
     touches, cut = got
-    hits, seen = fold(touches, state["seen"])
+    # the two sides apart: a busy uplink takes no place from the inside sources of a read
+    hits, seen = fold([x for x in touches if x.kind != "wan"], state["seen"])
     n = record(hits, cfg, root, audit, emit)
+    # without the key nothing waits: setting it again reports its first touch at once
+    pending = {}
+    if wan_ports(cfg):
+        written, pending = report_wan([x for x in touches if x.kind == "wan"], state.get("wan", {}), t, audit)
+        n += written
     newest = max((x.at for x in touches), default=since)
     # a cut read goes on from its newest line; a whole read from now, so a quiet journal is not read twice
-    save_state({"until": newest if cut else max(newest, t - 1), "seen": seen}, state_path)
+    save_state({"until": newest if cut else max(newest, t - 1), "seen": seen, "wan": pending}, state_path)
     return n
 
 

@@ -1,0 +1,19 @@
+# One TCP SYN to a decoy port from the internet side bans its source: nothing has a reason to use that port. The
+# firewall logs only a bare SYN, never UDP. The prefix counts at the start of the message alone (see
+# parsers/swirlgate-canary.yaml). swirlgate links this into /etc/crowdsec/scenarios/ while
+# [canary] wan_tcp_ports is set.
+type: trigger
+name: swirlgate/wan-canary
+description: "A decoy port was tried from the internet side"
+filter: "evt.Parsed.program == 'kernel' && evt.Parsed.message matches '^([[] *[0-9]+[.][0-9]+[]] )?swirlgate-canary-wan ' && evt.Meta.source_ip != ''"
+groupby: evt.Meta.source_ip
+blackhole: 1m
+labels:
+  service: swirlgate
+  confidence: 2
+  spoofable: 2
+  classification:
+    - attack.T1046
+  label: "swirlgate decoy port"
+  behavior: "generic:scan"
+  remediation: true

@@ -3,8 +3,6 @@ year back or ahead, and corrected, neither drops it as expired nor leaves it wit
 import json
 import urllib.error
 
-import pytest
-
 from swirlgate import notify
 from tests.test_notify import T0, Box, hook
 

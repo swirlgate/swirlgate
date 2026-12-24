@@ -1,4 +1,4 @@
-"""The console's Confirm page for a change on trial that cannot be confirmed or that nothing will roll back by itself."""
+"""The console's Pending page for a change on trial that cannot be confirmed or that nothing will roll back by itself."""
 from tests.web_util import env  # noqa: F401  (the console fixture)
 
 

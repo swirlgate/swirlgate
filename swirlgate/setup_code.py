@@ -2,7 +2,7 @@
 
 A fresh box on a LAN serves its setup page to anyone. Without a code, whoever opens it first owns
 the network's gatekeeper. The code is generated while there are no users, shown on the console
-(`swirlgate setup-code`, later the firstboot banner) and deleted once the admin exists.
+(the text above the login prompt, `swirlgate setup-code`) and deleted once the admin exists.
 """
 import hmac
 import os

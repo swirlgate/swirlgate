@@ -12,7 +12,6 @@ prefetch could trigger), the audit records the name and never the text, and the 
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 
 from fastapi import Depends, FastAPI, Form, Request
@@ -21,11 +20,7 @@ from fastapi.responses import HTMLResponse, Response
 from swirlgate import audit, users
 from swirlgate.config import Config
 from swirlgate.modules import openvpn
-from swirlgate.web.pages import FormError, editor
-
-
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+from swirlgate.web.pages import FormError, editor, _list
 
 
 def register(app: FastAPI) -> None:

@@ -32,6 +32,10 @@ install_archive_key() {   # <packaged key> <installed key>
 # socket replaced it. dpkg does not delete a conffile a package stops shipping, so this does (an edited copy is kept
 # as swirlgate.dpkg-bak, which sudo ignores: it skips names with a dot).
 dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
+# The ppp hooks that asked systemd for something: pppd's sandbox has no systemd, swirlgate-uplink-dns.service does it.
+for hook in ip-up.d/swirlgate-resolv ip-down.d/swirlgate-resolv ip-up.d/swirlgate-upnp ip-up.d/swirlgate-chrony ip-down.d/swirlgate-chrony; do
+    dpkg-maintscript-helper rm_conffile "/etc/ppp/$hook" 0.0.63 -- "$@"
+done
 if [ "$1" = configure ]; then
     install_archive_key /usr/share/swirlgate/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg
     getent passwd swirlgate >/dev/null || adduser --system --group --home /var/lib/swirlgate/console --no-create-home \
@@ -70,6 +74,15 @@ if [ "$1" = configure ]; then
         chown swirlgate:swirlgate $C/tls.key $C/tls.crt; chmod 600 $C/tls.key
         echo "swirlgate: console certificate fingerprint:"
         openssl x509 -in $C/tls.crt -noout -fingerprint -sha256
+    fi
+    # Zeek started by an earlier version runs as root until it is restarted: stopped here, started below,
+    # after the reload and the mount options. An earlier step of a package run may already have reloaded systemd; the stop then runs the new
+    # unit's ExecStop, which cannot run as a user not made yet. systemd ends the processes all the same, and
+    # Zeek rotates its logs as it exits.
+    zeek_was_root=
+    if [ -d /run/systemd/system ] && systemctl is-active -q swirlgate-zeek.service && pgrep -u 0 -x zeek >/dev/null 2>&1; then
+        systemctl stop swirlgate-zeek.service || true
+        zeek_was_root=1
     fi
     systemctl daemon-reload
     # The names of the units this package ships, for `postrm purge`: by then the unit files and the package's file list
@@ -110,6 +123,25 @@ if [ "$1" = configure ]; then
     dpkg-divert --package swirlgate --add --rename --quiet \
         --divert /etc/logrotate.d/suricata.swirlgate.disabled /etc/logrotate.d/suricata >/dev/null 2>&1 || \
         echo "swirlgate: could not divert /etc/logrotate.d/suricata (Debian's rotation of the Suricata logs stays on)" >&2
+    # Debian's ppp hooks write the session's DNS servers into /etc/resolv.conf and take them out again. From inside pppd's
+    # sandbox they cannot, and swirlgate-uplink-dns.service does it (swirlgate/ppp_state.py): diverted to a name run-parts
+    # skips (it has dots), so that a session an upgrade left running with no sandbox does not write the file as well.
+    # Idempotent; postrm puts them back.
+    for d in up down; do
+        dpkg-divert --package swirlgate --add --rename --quiet --divert "/etc/ppp/ip-$d.d/0000usepeerdns.swirlgate.disabled" \
+            "/etc/ppp/ip-$d.d/0000usepeerdns" >/dev/null 2>&1 || \
+            echo "swirlgate: could not divert /etc/ppp/ip-$d.d/0000usepeerdns (Debian's hook also writes /etc/resolv.conf)" >&2
+    done
+    # systemd's debug-shell.service is a root shell on tty9 without a password, off by default. A program that is root with
+    # CAP_NET_ADMIN alone, as pppd is, can have systemd start any unit that is installed (docs/explanation/hardening.md), so
+    # it is masked. Once: the record says what was done, and an owner who unmasks it, or had it on or masked before, is
+    # not overruled by an upgrade.
+    if ! grep -qsx 'masked\|left' /var/lib/swirlgate/debug-shell; then
+        case "$(systemctl is-enabled debug-shell.service 2>/dev/null || true)" in
+            disabled) if systemctl mask debug-shell.service >/dev/null 2>&1; then echo masked; else echo failed; fi ;;
+            *) echo left ;;
+        esac > /var/lib/swirlgate/debug-shell
+    fi
     # swirlgate-actions runs in sysinit.target (before the network): reenable drops the old multi-user.target.wants
     # link of an upgraded box and makes the new one.
     systemctl reenable swirlgate-actions.service >/dev/null 2>&1 || true
@@ -150,6 +182,20 @@ if [ "$1" = configure ]; then
     # A direct-link brain's update proxy. Inert by its two conditions (the rendered file and squid's program):
     # squid is not a dependency, `swirlgate brain proxy-install` installs it with Debian's squid.service masked first.
     systemctl enable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    # addon-units:begin
+    # The units of the add-ons whose packages are installed. The add-on's install enables them, but a downgrade to a
+    # version that has no such units disables them (prerm), and without this the way back up would leave the services
+    # running until the next reboot and then gone. Their conditions keep them down while the config does not use them.
+    while read -r package units; do
+        [ "$(dpkg-query -W -f '${db:Status-Status}' "$package" 2>/dev/null)" = installed ] || continue
+        # shellcheck disable=SC2086 # several units
+        systemctl enable $units >/dev/null 2>&1 || true
+    done <<EOF
+nut-server swirlgate-ups-driver.service swirlgate-upsd.service swirlgate-upsmon.service
+unbound swirlgate-unbound.service swirlgate-unbound-clock.timer
+prometheus-node-exporter swirlgate-node-exporter.service swirlgate-metrics.service
+EOF
+    # addon-units:end
     # The journal uploader is idle unless swirlgate rendered /run/systemd/journal-upload.conf.d/swirlgate.conf
     # (the package ships the condition for that, see swirlgate/modules/journal_export.py).
     systemctl enable systemd-journal-upload.service >/dev/null 2>&1 || echo "swirlgate: could not enable systemd-journal-upload.service (masked or failing); swirlgate doctor will show it" >&2
@@ -158,13 +204,31 @@ if [ "$1" = configure ]; then
     # only when such an action exists). It comes before the restarts below, which take seconds: until it is made,
     # the list shows such an action as `up to` its whole length.
     timeout 60 /usr/bin/python3 -I -m swirlgate.actions look || echo "swirlgate: the look at the timed actions after the upgrade failed; see: sudo swirlgate action list" >&2
+    # The keys of swirlgate's file, each with the value the next boot would give it: systemd-sysctl reads every sysctl.d
+    # directory in order, so an owner's override in /etc/sysctl.d keeps its effect across an upgrade.
+    # Before any service restarts below: a program that has an io_uring keeps it, so the new process must not get one.
+    if [ -d /run/systemd/system ]; then
+        /usr/lib/systemd/systemd-sysctl $(sed -n 's/^-\{0,1\}\([a-z][A-Za-z0-9_.]*\) *=.*/--prefix=\1/p' \
+            /usr/lib/sysctl.d/90-swirlgate.conf) >/dev/null 2>&1 || true
+    fi
+    # sysinit.target: /dev/shm loses the right to execute before any service starts
+    systemctl enable swirlgate-shm.service >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        # Mount options of the installer's subvolumes (once, only on fstab lines still as the installer wrote them) and
+        # of /dev/shm. Before the services below restart: a sandbox copies the mounts as they are when it starts.
+        systemctl start swirlgate-shm.service >/dev/null 2>&1 || true
+        timeout 120 /usr/bin/python3 -I -m swirlgate.mounts upgrade || echo "swirlgate: setting the mount options after the upgrade failed; see: sudo swirlgate doctor" >&2
+        [ -z "$zeek_was_root" ] || systemctl start --no-block swirlgate-zeek.service || true
+    fi
     # Timers must also run before the next reboot.
     # (`enable --now` fails inside a chroot — the installer, image builds — so start separately, and
     # only when systemd is running.)
     systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
     if [ -d /run/systemd/system ]; then
         systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
-        systemctl start swirlgate-uplink-dns.path swirlgate-uplink-dns.service >/dev/null 2>&1 || true
+        # restart: a path unit from before the upgrade does not watch what this version's hooks make
+        systemctl restart swirlgate-uplink-dns.path >/dev/null 2>&1 || true
+        systemctl start swirlgate-uplink-dns.service >/dev/null 2>&1 || true
         systemctl start swirlgate-ddns.path >/dev/null 2>&1 || true
         systemctl start swirlgate-brain-wake.path >/dev/null 2>&1 || true
         systemctl start swirlgate-issue.path >/dev/null 2>&1 || true
@@ -221,6 +285,12 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         # the kernel's rules, tables and marks, so traffic is not cut; try-restart leaves a box that does not use several
         # uplinks alone.
         systemctl try-restart swirlgate-multiwan.service >/dev/null 2>&1 || true
+        # A running Suricata goes on as the old unit started it (as root) until something restarts it. try-restart
+        # leaves a box without the add-on alone; in ips mode the queue lets traffic through while it starts.
+        systemctl try-restart swirlgate-suricata.service >/dev/null 2>&1 || echo "swirlgate: could not restart swirlgate-suricata.service (masked or failing); swirlgate doctor will show it" >&2
+        # A running service keeps the sandbox it started with: restart those whose unit limits them. pppd is left, a
+        # restart drops the uplink; it takes its sandbox at the next boot or restart (swirlgate doctor says so until then).
+        systemctl try-restart swirlgate-dnsmasq.service 'swirlgate-dnsmasq-policy@*.service' swirlgate-netflow.service swirlgate-mdns.service swirlgate-upsd.service swirlgate-ups-driver.service swirlgate-upsmon.service swirlgate-node-exporter.service swirlgate-metrics.service swirlgate-unbound.service >/dev/null 2>&1 || true
         # On an upgrade: an apply that changes no CrowdSec file runs no sync, and the engine restarts only for a reason, so
         # an older hub parser (the private-address whitelist) would stay until the next boot. The hub step reloads the engine
         # only when the parser had to go.
@@ -228,9 +298,10 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
             timeout 120 python3 -I -m swirlgate.crowdsec_sync --hub >/dev/null 2>&1 || echo "swirlgate: the CrowdSec hub step after the upgrade reported a problem; see: sudo swirlgate doctor" >&2
             # A bouncer registered with no key (an install that stopped half-way) is mended here, not at the next change.
             timeout 120 python3 -I -m swirlgate.crowdsec_sync --bouncer-key >/dev/null 2>&1 || echo "swirlgate: the CrowdSec bouncer's registration after the upgrade reported a problem; see: sudo swirlgate doctor" >&2
+            # after both, so the engine starts once with the hub and the key in place, and in its sandbox
+            systemctl try-restart crowdsec.service crowdsec-firewall-bouncer.service >/dev/null 2>&1 || true
         fi
     fi
-    sysctl -q -p /usr/lib/sysctl.d/90-swirlgate.conf >/dev/null 2>&1 || true
     # SSH: keys only, no root. Placed only when every account that can become root (a member of the group sudo, admin
     # or wheel) has an SSH key, or the box came from the swirlgate installer (/etc/swirlgate/appliance), or the file
     # is already there. One administrator's key is not enough: a second one who signs in with a password would be
@@ -278,7 +349,7 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         echo "       systemctl enable --now systemd-networkd  (and move the management port off ifupdown/NetworkManager)"
     fi
     # A direct-link brain's update proxy that the running config wants and cannot have yet
-    # (squid is not a dependency). One line with the ways out; never fails the upgrade.
+    # (squid is not a dependency), and names it refuses. One line each; never fails the upgrade.
     timeout 30 python3 -I -m swirlgate.modules.brain_proxy --notices 2>/dev/null || true
     runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1 && \
         echo "swirlgate: console setup code: $(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code)" || true

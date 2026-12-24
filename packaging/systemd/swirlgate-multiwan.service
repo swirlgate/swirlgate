@@ -26,9 +26,9 @@ CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 NoNewPrivileges=yes
 ProtectSystem=strict
-# /etc/resolv.conf: with several uplinks the box's own lookups ask its own dnsmasq. The unit only reads the file: a ppp hook
-# replaces it, and the unit's view of /etc is read-only for a file it did not start with. The writing is done outside
-# the sandbox: by `+` steps at start and stop, by the ppp hooks, and by swirlgate-multiwan-resolver.service, which this unit
+# /etc/resolv.conf: with several uplinks the box's own lookups ask its own dnsmasq. The unit only reads the file:
+# /etc is read-only to it. The writing is done outside the sandbox: by `+` steps at start and stop, by
+# swirlgate-uplink-dns.service when a PPPoE session came or went, and by swirlgate-multiwan-resolver.service, which this unit
 # asks to run when it finds the file rewritten. The old content is kept in the state directory until the section goes.
 StateDirectory=swirlgate/multiwan
 ReadWritePaths=/run/swirlgate -/var/lib/swirlgate/notify

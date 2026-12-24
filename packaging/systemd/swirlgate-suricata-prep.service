@@ -1,0 +1,17 @@
+# Root's half of running Suricata as its own user: makes the user and gives it the files it writes
+# (swirlgate/suricata_prep.py). The engine and the rule updater want it and come after it, so it runs before each start.
+[Unit]
+Description=swirlgate: Suricata's user and the ownership of its files
+ConditionPathExists=/usr/bin/suricata
+# In RAM log mode boot-state mounts an empty, root-owned tmpfs on the log directory: own it afterwards.
+# A later mount stops and starts the engine, and every start runs this again. boot-state must therefore never wait
+# for a start of the engine: it queues the one it may need (`wait` in swirlgate/storage.py).
+After=swirlgate-boot-state.service
+# Every start of either unit starts this one again; several restarts in a row are not a failure.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -m swirlgate.suricata_prep
+ProtectHome=yes
+PrivateTmp=yes

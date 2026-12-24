@@ -1,0 +1,75 @@
+# The box's own resolver ([unbound], swirlgate/modules/unbound.py): Debian's unbound on the file swirlgate renders. The
+# package's own unbound.service is masked by the add-on install. dnsmasq forwards to it on 127.0.0.1:5335.
+[Unit]
+Description=swirlgate: Unbound, the resolver behind dnsmasq
+After=network.target swirlgate-render.service
+Before=swirlgate-dnsmasq.service
+ConditionPathExists=/run/swirlgate/unbound/unbound.conf
+ConditionPathExists=/usr/sbin/unbound
+# No start limit: an apply, a clock that was set and an uplink that changed each restart it, and a few in a row hit the
+# default burst; RestartSec below is what slows a crash loop down.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+# The rendered file is read by an unprivileged user, whatever umask the apply that made it ran with.
+ExecStartPre=+/usr/bin/chmod 0755 /run/swirlgate /run/swirlgate/unbound
+# The root key: Unbound keeps its copy current itself (RFC 5011). The one Debian ships is the start, and takes over again
+# when it is newer: on a box where Unbound was off while the root's key changed, its own copy would be out of date.
+# It takes over too when Unbound could not read its own copy (a damaged disk, a bad restore): Unbound does not start on
+# such a file, no restart would mend it, and it is the only resolver the box has.
+ExecStartPre=/bin/sh -c 'k=/var/lib/unbound/root.key; p=/usr/share/dns/root.key; if [ ! -s $$k ] || [ $$p -nt $$k ] || ! /usr/sbin/unbound-checkconf /etc/unbound/unbound.conf >/dev/null; then cp $$p $$k.new && mv -f $$k.new $$k; fi'
+ExecStart=/usr/sbin/unbound -d -p -c /etc/unbound/unbound.conf
+Restart=on-failure
+RestartSec=5
+# Every statistics interval writes a table of times besides the one line of totals that the DNS page reads.
+LogFilterPatterns=~requestlist max
+LogFilterPatterns=~recursion processing time
+LogFilterPatterns=~info: ( |lower|\[25)
+# A line or two for each name that failed, and any device inside can ask for names that fail: journald leaves out what
+# comes faster than this (it raises the number a few times over while the disk has room), so that one device cannot push
+# everything older out of the journal.
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=200
+# It parses what every name server on the internet answers. Its own user, no capability (the port is above 1024), and
+# nothing to write but the root key's directory.
+User=unbound
+Group=unbound
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+StateDirectory=unbound
+# Debian's AppArmor profile lets it read /etc/unbound and nothing under /run/swirlgate: the rendered directory is seen there.
+BindReadOnlyPaths=/run/swirlgate/unbound:/etc/unbound
+# The resolver has nothing to ask systemd for (what tells systemd that it is ready is another socket).
+InaccessiblePaths=-/run/systemd/private -/run/dbus/system_bus_socket
+# Its caches are limited to 48 MB and what it needs besides is not: beyond this it is ended and started again.
+MemoryMax=256M
+# One socket for each query that is under way
+LimitNOFILE=8192
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+# netlink: it asks the kernel for the box's addresses before it opens its port, and does not start without the answer
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

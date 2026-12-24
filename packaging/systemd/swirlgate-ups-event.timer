@@ -1,0 +1,10 @@
+# News of a UPS that keeps switching is held back when the hour's messages are used up (swirlgate/ups_events.py). The UPS
+# may say nothing new after that, so this is what tells, at the turn of the hour, how it stands.
+[Unit]
+Description=swirlgate: news of the UPS that was held back, at the turn of the hour
+PartOf=swirlgate-upsmon.service
+
+[Timer]
+OnCalendar=*-*-* *:00:15
+AccuracySec=15
+Unit=swirlgate-ups-event.service

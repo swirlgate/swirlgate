@@ -7,8 +7,6 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from swirlgate.addons import REGISTRY, units
 from tests.test_updates import run_script
 from tests.test_updates_record import OLD_NEW

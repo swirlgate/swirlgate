@@ -1,0 +1,33 @@
+#!/bin/sh
+# swirlgate: what the unprivileged Zeek needs before it starts. Runs as root from
+# swirlgate-zeek-prepare.service before every start and once from zeek-setup, so a package upgrade,
+# a box that ran Zeek as root and a fresh tmpfs over the logs all come out the same.
+set -e
+Z=/opt/zeek
+# Not the vendor package's group "zeek": its postinst gives that group write access to etc/ and to the
+# site scripts.
+U=swirlgate-zeek
+getent passwd $U >/dev/null || adduser --system --group --home $Z/spool --no-create-home \
+    --shell /usr/sbin/nologin $U >/dev/null
+# Only what Zeek writes. bin, lib, share and etc stay root's: a process that could rewrite its own
+# scripts would have gained nothing from losing root. -h: a link is changed, never followed.
+for d in $Z/spool $Z/logs; do
+    install -d "$d"
+    # zeekctl-lts' postinst runs chgrp and chmod on spool/tmp by name, as root, following a link. Zeek's
+    # user owns spool/ and could plant one there to have root change a directory elsewhere. rm and mkdir
+    # follow nothing. (spool/ and logs/ themselves sit in a directory only root writes.)
+    if [ $d = $Z/spool ]; then
+        if [ -L $d/tmp ]; then
+            echo "zeek-prepare: removed a symbolic link at $d/tmp" >&2
+            rm -f $d/tmp
+        fi
+        [ -e $d/tmp ] || mkdir $d/tmp
+    fi
+    real=$(readlink -f "$d")            # the parent is root's, so this cannot be redirected
+    chown -R -h $U:$U "$real"           # an upgrade of the vendor package changes the group again
+    chmod u=rwx,g=rx,g-s,o= "$real"
+done
+# zeekctl creates this link itself when it is missing, which only root could do.
+S=$Z/share/zeekctl/scripts
+[ ! -d $S ] || ln -sfn ../../../spool/zeekctl-config.sh $S/zeekctl-config.sh
+exit 0

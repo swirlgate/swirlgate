@@ -5,7 +5,7 @@ import json
 import pytest
 
 from swirlgate import snapshots
-from tests.test_snapshots import OLD, STAMP, TOP, FakeFS, exchanger, old_name
+from tests.test_snapshots import OLD, STAMP, TOP, FakeFS, exchanger
 
 
 def stage(fs, tmp_path):

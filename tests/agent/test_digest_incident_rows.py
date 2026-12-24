@@ -1,6 +1,6 @@
 """The daily digest carries the same incident rows as the catch-up (`already_told`, `held`, `evidence_of`), and an
 incident a running isolation held, which got no message of its own, has its row too."""
-from test_digest import ANSWER, Chan, Scripted, at, box, packets, state, told_book  # noqa: F401
+from test_digest import Chan, Scripted, at, box, packets, state, told_book  # noqa: F401
 
 from swirlagent import digest, incidents
 from swirlagent.defense import HELD_TAIL

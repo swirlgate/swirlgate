@@ -316,7 +316,6 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
          reverse-path check and a socket bound to one uplink's address or device stays on it;
       2. every packet of a connection with an uplink carries its mark (replies of a service reached on an uplink)."""
     mask = f"{MASK:#010x}"
-    keep = f"{0xFFFFFFFF & ~MASK:#010x}"
     pre = [f'ct state new iifname "{u.device}" {_mark_set(u.mark)} comment "arrived on {u.name}"' for u in s.uplinks]
     out_new = [f'ct state new ct mark & {mask} == 0 oifname "{u.device}" {_mark_set(u.mark)} comment "left by {u.name}"'
                for u in s.uplinks]
@@ -404,7 +403,7 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
         # bits are never part of an expression with it
         pre.append(f'{unmarked} {picker} vmap {{ {", ".join(entries)} }} comment "new connections by weight"')
     # The packet's mark becomes the connection's uplink bits and nothing else. Keeping the packet mark's other bits
-    # would need a bitwise operation on two registers (mark & keep | ct mark & mask), which Debian 13's kernel
+    # would need a bitwise operation on two registers (mark & ~mask | ct mark & mask), which Debian 13's kernel
     # (6.12) refuses when the table is loaded ("Operation not supported"), although `nft -c` accepts the text;
     # nothing else in swirlgate sets a packet mark.
     # A restricted uplink carries only what a rule or a pin gave its mark. A new connection that is still unmarked here
@@ -754,6 +753,8 @@ class Seen:
 
 
 RESOLVER_UNIT = "swirlgate-multiwan-resolver.service"
+CHRONY_UNIT = "swirlgate-chrony-onoffline.service"
+UNBOUND_UNIT = "swirlgate-unbound.service"
 RESOLV = Path("/etc/resolv.conf")
 RESOLV_KEEP = Path("/var/lib/swirlgate/multiwan/resolv.conf.orig")
 DNSMASQ_CONF = Path("/run/swirlgate/dnsmasq.conf")
@@ -769,11 +770,11 @@ def own_resolv(orig: str) -> str:
 
 
 class Resolver:
-    """/etc/resolv.conf under several uplinks. pppd's `usepeerdns` makes Debian's ppp hook write the PPPoE provider's two
-    servers into it; the box's own lookups (glibc: apt, certificates, dynamic DNS, list downloads) would then ask that
+    """/etc/resolv.conf under several uplinks. With one uplink a PPPoE provider's two servers stand in it
+    (swirlgate/ppp_state.py); the box's own lookups (glibc: apt, certificates, dynamic DNS, list downloads) would then ask that
     provider by the main default route, which may be the other uplink, whose provider does not answer. So the box
-    asks its own dnsmasq, which asks each server through its own uplink, and this service puts the file back after a
-    hook has written it. Only a regular file is touched, and only while a dnsmasq is configured to answer. The old
+    asks its own dnsmasq, which asks each server through its own uplink, and this service puts the file back after
+    something has written it. Only a regular file is touched, and only while a dnsmasq is configured to answer. The old
     content is kept (RESOLV_KEEP) and comes back when the section goes. Without `[multiwan]` nothing here runs."""
 
     def __init__(self, path: Path = RESOLV, keep: Path = RESOLV_KEEP, dnsmasq: Path = DNSMASQ_CONF):
@@ -781,9 +782,8 @@ class Resolver:
         self.state = "not checked"
 
     def check(self) -> bool:
-        """Is the file as it should be? Reads only: the unit's own view of /etc/resolv.conf is the inode it started
-        with, and a ppp hook replaces the file, so a write from here would meet a read-only file. The writing is
-        `ensure`, run by the ppp hooks and by the unit's start (outside its sandbox), and kicked from here."""
+        """Is the file as it should be? Reads only: /etc is read-only to the unit. The writing is `ensure`, run outside its sandbox by
+        the unit's start and after a change of a PPPoE session, and kicked from here."""
         if not self.dnsmasq.exists():
             self.state = "not managed: no DHCP network, so no resolver of the box's own"
             return True
@@ -799,7 +799,7 @@ class Resolver:
         return ours
 
     def ensure(self) -> str:
-        """Write the file (run unsandboxed: by the ppp hooks, `swirlgate.multiwan resolver`, and the unit's start)."""
+        """Write the file (outside the unit's sandbox: `swirlgate.multiwan resolver`, and ppp_state after a change of a PPPoE session)."""
         if not self.dnsmasq.exists():
             self.state = "not managed: no DHCP network, so no resolver of the box's own"
         elif self.path.is_symlink() or not self.path.is_file():
@@ -871,6 +871,7 @@ class Service:
         self.last_up: set[str] = set()
         self.was_usable: dict[str, bool] = {}
         self.resolver_kick = -1e9
+        self.best_line: str | None = None       # the uplink the box's own connections left by at the last pass
         self.acc_rules: dict[str, int] = {}
         self.last_probed: dict[str, float] = {}
         self.restricted_only = False
@@ -1171,13 +1172,29 @@ class Service:
         have, have_prefixes = self._read_main()
         metrics = main_metrics(s, present, up)
         want = {u.name: (self.seen[u.name].gateway, u.device, metrics[u.name]) for u in s.uplinks if u.name in metrics}
+        moved = False                                   # an uplink's default came or went
         for name, (gw, dev, metric) in want.items():
             if have.get(name) != (gw, dev, metric):
-                self.run(["ip", "route", "replace", "default", *(["via", gw] if gw else []), "dev", dev,
-                          *(["onlink"] if gw else []), "metric", str(metric), "proto", PROTO])
+                rc, _ = self.run(["ip", "route", "replace", "default", *(["via", gw] if gw else []), "dev", dev,
+                                  *(["onlink"] if gw else []), "metric", str(metric), "proto", PROTO])
+                moved = moved or (rc == 0 and name not in have)
         for name, (gw, dev, metric) in have.items():
             if name not in want or want[name][2] != metric:
-                self.run(["ip", "route", "del", "default", "dev", dev, "metric", str(metric), "proto", PROTO])
+                rc, _ = self.run(["ip", "route", "del", "default", "dev", dev, "metric", str(metric), "proto", PROTO])
+                moved = moved or (rc == 0 and name not in want)
+        if moved:
+            # chrony marks a source offline when no route leads to it and does not look again by itself. The ppp hook's
+            # note has it look when the session comes up, which is before this route is there.
+            self.run(["systemctl", "restart", "--no-block", CHRONY_UNIT])
+        # The box's own connections leave by the default route with the lowest metric, Unbound's queries among them. While
+        # that line was failing, Unbound noted each name server that did not answer and waits longer for it every time;
+        # none of that is true of the line it uses now, so it starts afresh. Not at this service's own first pass: there
+        # was no line before it. try-restart: nothing happens where Unbound does not run.
+        best = min(want, key=lambda n: want[n][2], default=None)
+        if best is not None and best != self.best_line:
+            if self.best_line is not None:
+                self.run(["systemctl", "try-restart", "--no-block", UNBOUND_UNIT])
+            self.best_line = best
         # Each DHCP or static uplink's connected prefix, in main, whatever networkd did with it: rule 100 sends
         # everything with a prefix to main first, so a host on an uplink's own subnet is reached on that uplink
         # one owner per prefix: two uplinks with the same prefix would replace each other's route at every pass
@@ -1434,7 +1451,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv == ["run"]:
         return serve()
     if argv == ["resolver"]:
-        # run by the ppp hooks and by the unit, outside the service's sandbox, only while [multiwan] is in effect
+        # run by the unit's start and by RESOLVER_UNIT, outside the service's sandbox, only while [multiwan] is in effect
         if SETTINGS.exists():
             Resolver().ensure()
         return 0

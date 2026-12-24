@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse
 from swirlgate import audit, config, users
 from swirlgate import notify_secret as secret_file
 from swirlgate.config import Config, Notify
-from swirlgate.web.pages import FormError, SecretStep, check_unchanged, editor
+from swirlgate.web.pages import FormError, SecretStep, _blank, check_unchanged, editor
 
 
 def _epoch(stamp) -> int | None:
@@ -36,11 +36,6 @@ def _epoch(stamp) -> int | None:
         return int(datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
     except (TypeError, ValueError):
         return None
-
-
-def _blank(text: str) -> str | None:
-    """An empty form field is "not set"."""
-    return text.strip() or None
 
 
 def channel_fields(kind: str, chat: str, url: str, min_severity: str, events: list[str]) -> dict:

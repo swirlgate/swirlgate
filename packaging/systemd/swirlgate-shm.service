@@ -1,0 +1,19 @@
+# /dev/shm is writable by every user and systemd mounts it with the right to execute. Programs share memory
+# there; none runs a file from it. A unit of the package's own: systemd mounts /dev/shm before it reads any
+# unit or fstab, and its upgrades do not touch this. `bind` changes the mount's options only, so a size an
+# owner set in fstab stays. To have the right to execute back: systemctl mask swirlgate-shm.service
+[Unit]
+Description=swirlgate: no program runs from /dev/shm
+DefaultDependencies=no
+ConditionPathIsMountPoint=/dev/shm
+After=systemd-remount-fs.service dev-shm.mount
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -o remount,bind,nosuid,nodev,noexec /dev/shm
+
+[Install]
+WantedBy=sysinit.target

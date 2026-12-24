@@ -120,7 +120,7 @@ dest_port = "443"
 
 `src` is the zone they arrive from, `wan` unless you say otherwise.
 
-In the console (Firewall → Port forwarding) the name in the table opens the add form, filled in; **Save**
+In the console (Firewall → Port forwards) the name in the table opens the add form, filled in; **Save**
 replaces the forwarding where it stands and may rename it. A save from a form that is out of date is refused,
 as for rules.
 
@@ -166,6 +166,10 @@ on the others either. The **Firewall → Quarantine** page adds and releases the
 devices are treated the same way. A device on a switch or access point behind one of the box's ports still
 reaches its neighbours there: see [What isolation can and cannot cut](#what-isolation-can-and-cannot-cut).
 
+On that page the device's name opens its form, filled in, for the name and the note; **Save** changes the entry
+where it stands, staged like any other change, and a save from a form that is out of date is refused. The MAC
+address stays: to cut off another device, release this one and quarantine that one.
+
 ```toml
 [[quarantine]]
 mac = "02:00:00:00:66:01"
@@ -179,6 +183,11 @@ A `[[block_feed]]` is a list of addresses fetched from a URL on a schedule and d
 directions, without an apply (**Firewall → Block feeds**; the *Add a feed* form opens with its arrow).
 `[geoip]` drops whole countries (**Firewall → Block countries**, [Block countries](geoip.md)).
 [CrowdSec](crowdsec.md) adds addresses that attack the box, and those of the community list.
+
+In the console the feed's name in the table opens the add form, filled in; **Save** replaces the feed where it
+stands and may rename it, staged like any other change. A renamed feed, like a new one, starts empty until it
+has been fetched. A feed whose URL or kind changed is fetched within a minute of the Apply, whatever its `every`
+says; if that download fails, a changed URL keeps the old list and the page shows the error. A name another feed already has is refused, and so is a save from a form that is out of date.
 
 An apply that replaces the ruleset refills the feed and country sets from the copies the box keeps on disk, in
 the same step (a download that fails keeps the last good copy). Unlike the timed actions (below), nothing of the

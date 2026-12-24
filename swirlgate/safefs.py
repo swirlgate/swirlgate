@@ -13,20 +13,33 @@ between two steps. The rules, in one place:
     with rename(2) on that one descriptor, which replaces whatever stands at the name (a link included) and follows
     nothing.
 
-Tests run as an ordinary user, so the process's own user counts as trusted too."""
+Tests run as an ordinary user, so the process's own user counts as trusted too.
+
+The second half is for the log directories of the add-ons, which belong to the users the engines run as
+(/var/log/suricata, /opt/zeek/logs, /opt/zeek/spool). Everything in them may be hostile, whoever owns it, so an
+owner says nothing there; what counts is that root never leaves the directory and never waits:
+
+  * the directory itself is named by root and reached through root's directories: a link on that way is the
+    administrator's and is followed. Below it no link is, one component at a time, each step on a descriptor;
+  * only a regular file is opened for reading (a FIFO would block, a link lead out). Anything else is "not there":
+    FileNotFoundError. The caller bounds what it reads, since a sparse file has any size;
+  * a delete or a rename names one entry in an open directory, and only while it is still the file that was listed."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import pwd
 import secrets
 import sqlite3
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import BinaryIO, NamedTuple
 
 SERVICE_USER = "swirlgate"
 READ_LIMIT = 1 << 20
+MAX_DEPTH = 32               # directories below an add-on's log directory that are entered (one descriptor each)
 
 
 class Unsafe(OSError):
@@ -181,3 +194,182 @@ def install(dir_fd: int, name: str, data: bytes, mode: int, owner: tuple[int, in
         raise
     with contextlib.suppress(OSError):
         os.fsync(dir_fd)
+
+
+# The add-ons' log directories.
+
+_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def _absent(name: object) -> FileNotFoundError:
+    return FileNotFoundError(errno.ENOENT, "not there, or not what is expected there", str(name))
+
+
+def descend(top: Path | str, parts: Sequence[str] = (), *, one_filesystem: bool = False) -> int:
+    """A descriptor for the directory `parts` below `top`. `top` may be reached through links; no part of `parts` may
+    be one (OSError: ELOOP or ENOTDIR). `one_filesystem`: a mount point on the way is refused too."""
+    fd = os.open(top, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        dev = os.fstat(fd).st_dev
+        for part in parts:
+            nxt = os.open(part, _DIR, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+            if one_filesystem and os.fstat(fd).st_dev != dev:
+                raise Unsafe(errno.EXDEV, f"{part} is a mount point")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def open_regular(name: str, dir_fd: int) -> BinaryIO:
+    """The regular file `name` in the open directory, for reading. FileNotFoundError for anything else."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=dir_fd)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENXIO, errno.ENODEV):         # a link, a socket, a device without a driver
+            raise _absent(name) from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise _absent(name)
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def open_log(path: Path | str) -> BinaryIO:
+    """`open_regular` for a file directly in an add-on's log directory, by its full path."""
+    p = Path(path)
+    fd = descend(p.parent)
+    try:
+        return open_regular(p.name, fd)
+    finally:
+        os.close(fd)
+
+
+def stat_log(path: Path | str) -> os.stat_result:
+    with open_log(path) as f:
+        return os.fstat(f.fileno())
+
+
+def is_log(path: Path | str) -> bool:
+    try:
+        stat_log(path)
+    except OSError:
+        return False
+    return True
+
+
+def open_linked_dir(parent: Path | str, name: str, spool: Path | str) -> tuple[int, bool]:
+    """The directory `name` in `parent`, or the one it links to if that is directly in `spool` (Zeek's `logs/current`
+    is such a link). Returns (descriptor, was it a link); FileNotFoundError for anything else.
+
+    Of the link's text only the last name is used, looked up in `spool` without following anything. That what the
+    link leads to is that same directory is then decided by device and inode."""
+    try:
+        fd = descend(parent)
+    except OSError:
+        raise _absent(parent) from None
+    try:
+        try:
+            return os.open(name, _DIR, dir_fd=fd), False
+        except OSError:
+            pass
+        try:
+            last = os.path.basename(os.readlink(name, dir_fd=fd).rstrip("/"))
+            if last in ("", ".", ".."):
+                raise _absent(name)
+            target = descend(spool, (last,))
+        except OSError:
+            raise _absent(name) from None
+        try:
+            if not os.path.samestat(os.stat(name, dir_fd=fd), os.fstat(target)):
+                raise _absent(name)
+        except OSError:
+            os.close(target)
+            raise _absent(name) from None
+        return target, True
+    finally:
+        os.close(fd)
+
+
+class Entry(NamedTuple):
+    parts: tuple[str, ...]          # the directories below the top
+    name: str
+    st: os.stat_result              # of the entry itself, never of what a link points to
+
+
+def walk(dir_fd: int) -> Iterator[Entry]:
+    """Every regular file below the open directory. No link is followed, no other filesystem entered, nothing below
+    MAX_DEPTH looked at; what cannot be read is left out."""
+    yield from _walk(dir_fd, (), os.fstat(dir_fd).st_dev)
+
+
+def _walk(dir_fd: int, parts: tuple[str, ...], dev: int) -> Iterator[Entry]:
+    subdirs = []
+    try:
+        with os.scandir(dir_fd) as entries:
+            for e in entries:
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode):
+                    yield Entry(parts, e.name, st)
+                elif stat.S_ISDIR(st.st_mode):
+                    subdirs.append(e.name)
+    except OSError:
+        pass
+    if len(parts) >= MAX_DEPTH:
+        return
+    for name in subdirs:
+        try:
+            fd = os.open(name, _DIR, dir_fd=dir_fd)
+        except OSError:
+            continue                                    # gone, or a link by now
+        try:
+            if os.fstat(fd).st_dev == dev:
+                yield from _walk(fd, (*parts, name), dev)
+        finally:
+            os.close(fd)
+
+
+def _still(entry: Entry, fd: int) -> None:
+    st = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
+    if not os.path.samestat(st, entry.st):
+        raise Unsafe(errno.ESTALE, f"{entry.name} is another file now")
+
+
+def lstat_beside(top: Path | str, entry: Entry, name: str) -> os.stat_result:
+    """`name` in the entry's directory, itself (a link is not followed)."""
+    fd = descend(top, entry.parts, one_filesystem=True)
+    try:
+        return os.stat(name, dir_fd=fd, follow_symlinks=False)
+    finally:
+        os.close(fd)
+
+
+def unlink_entry(top: Path | str, entry: Entry) -> None:
+    """Delete a file `walk` listed under `top`. OSError when it, or a directory on the way, is another one now.
+
+    The owner can still swap the name between the check and the unlink. What goes is then another name in that same
+    directory, which it can delete itself."""
+    fd = descend(top, entry.parts, one_filesystem=True)
+    try:
+        _still(entry, fd)
+        os.unlink(entry.name, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def rename_entry(top: Path | str, entry: Entry, new: str) -> None:
+    """Rename a file `walk` listed under `top` within its directory, over whatever file or link has the new name."""
+    fd = descend(top, entry.parts, one_filesystem=True)
+    try:
+        _still(entry, fd)
+        os.rename(entry.name, new, src_dir_fd=fd, dst_dir_fd=fd)
+    finally:
+        os.close(fd)

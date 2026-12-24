@@ -14,16 +14,18 @@ the zone says and an address nobody holds stays silent.
 ## Set it up
 
 
-![System → Security → Canary: the decoy address and ports](../images/console/canary.png#gh-light-mode-only)
-![System → Security → Canary: the decoy address and ports](../images/console/canary-dark.png#gh-dark-mode-only)
-In the console, open **System → Security** and follow **Set up** on the Canary card. The form has the decoy address, the TCP and UDP ports (`23,5000-5010`) and the networks that carry the
+![Firewall → Canary: the decoy address and ports](../images/console/canary.png#gh-light-mode-only)
+![Firewall → Canary: the decoy address and ports](../images/console/canary-dark.png#gh-dark-mode-only)
+In the console, open **Firewall → Canary**. The form has the decoy address, the TCP and UDP ports (`23,5000-5010`) and the networks that carry the
 ports; the networks that have devices behind them are listed with their range, DHCP pool and static leases, so you can
 pick an address outside them. Save stages the section like any other change: it shows on **Changes** and is applied
 with Apply and Confirm. Whatever the box refuses (see [What the box refuses](#what-the-box-refuses)) comes back above
 the form with what you typed kept. **Turn off**, or saving an empty form, removes the section.
 
-The card on **Security** says which state the canary is in: off, staged and waiting for Apply, on, or its removal staged;
-the latest hits are under it.
+The form also has the [decoy ports towards the internet](#decoy-ports-towards-the-internet).
+
+The page says which state the canary is in: off, staged and waiting for Apply, on, or its removal staged;
+the latest hits are below.
 
 The same in the configuration file:
 
@@ -35,7 +37,7 @@ udp_ports = "1900"
 networks = ["lan"]
 ```
 
-All keys are optional, but the section needs an address, ports or both; `networks` is for the ports. Remove the
+All keys are optional, but the section needs an address or ports; `networks` is for `tcp_ports` and `udp_ports`. Remove the
 section to switch it off. It is IPv4 only. The keys are in
 [Configuration](../reference/configuration.md#canary).
 
@@ -72,7 +74,61 @@ which is why the ARP rule is the one that makes a sweep show up.
 
 The three rules have no verdict, so the traffic goes on to be answered as before. Each logs with its own prefix
 (`swirlgate-canary-arp`, `-address`, `-port`) at most 6 lines a minute (10 at once) per source and 20 a second for
-everyone together, so a sweep or a flood cannot fill the journal.
+everyone together, so a sweep or a flood cannot fill the journal. The internet side has the same limit per source and a
+[lower one](#decoy-ports-towards-the-internet) for everyone together.
+
+<br>
+
+## Decoy ports towards the internet
+
+```toml
+[canary]
+wan_tcp_ports = "23,3389"        # on the box's own address on every uplink
+```
+
+These are ports you offer to nobody on the internet. A connection attempt to one of them on an uplink is logged, and
+with the [CrowdSec](crowdsec.md) add-on on, its source is **banned** for [`ban`](crowdsec.md#ban): it can then start no
+connection to the box or through its port forwards. The bans are on the **CrowdSec** page, scenario
+`swirlgate/wan-canary`. Without CrowdSec the hits are recorded and nothing is banned; `doctor` says so.
+
+**What counts.** Only a TCP SYN, the first packet of a connection. UDP is never watched here, and a late reply or a
+SYN+ACK is not a touch. One SYN is enough. **A source address can be forged**, and no decoy can tell: there is nothing
+listening to complete a connection with. So someone can have an address banned that never tried. What that costs is
+limited: a ban drops only connections the banned address *starts*, so replies to what this box and your networks open
+still arrive, and it ends by itself.
+
+**Not together with `outbound = true`.** With [`[crowdsec] outbound = true`](crowdsec.md#outbound) the box and your
+networks cannot reach a banned address either, so a few forged packets could cut them off from any server they use. The
+two settings are refused together: turn `outbound` off, or take `wan_tcp_ports` out.
+
+**How many bans there can be.** Each logged attempt is one ban, and all internet sources together are logged at most
+once a second (20 at once). So someone who forges a new source with every packet causes at most 3,600 bans an hour, and
+no more are live than `ban` has seconds, plus 20: about 14,400 with the default `4h`. Shorten `ban` to lower that. While
+such a flood lasts, most real attempts are not logged and so not banned. The box also remembers at most 65,535 sources
+for ten minutes; when that is full, a new source is neither logged nor banned until older ones are forgotten.
+
+**Never banned:**
+
+- private and reserved source addresses (RFC 1918, `100.64.0.0/10`, loopback, link-local, multicast), so a router in
+  front of this box, or its network, is not banned; the hit is still recorded;
+- the box's own addresses, the gateways and the DNS servers of its uplinks: those written in the configuration, and
+  those learnt by DHCP or PPPoE as they were at the last Apply. After the provider hands out a new one, Apply once to
+  cover it;
+- the other addresses the configuration names: the `ip` of each [DNS over HTTPS](dns.md) server,
+  `[multiwan] probe_targets`, and the WireGuard endpoints and IPsec peers written as an address. A peer written as a
+  host name is not in this list, nor are the name servers a resolver of your own ([Unbound](unbound.md)) asks;
+- your inside and WireGuard networks and [`[crowdsec] allow`](crowdsec.md#allow). Put the addresses you administer the
+  box from there.
+
+**Hits, and no notifications.** The internet tries common ports all day and nobody can act on each try, so a touch from
+the internet **never sends a notification**. All internet sources are summed into at most **one row a day** on
+**Firewall → Canary** and in the audit log: how many sources, how many attempts, which ports, and the first few addresses.
+The first touch after you set the key writes a row at once; after that the next row comes a day later at the earliest
+and covers everything since the one before. In between, the page says how many attempts and sources are waiting
+for it. The attempts counted are the logged ones, which the [rate limits](#how-a-touch-is-seen) cap. The table
+shows the latest five of these rows next to the inside hits, which they cannot push off the page. The bans themselves are on the CrowdSec page.
+
+The decoy **address** has no internet side.
 
 <br>
 
@@ -80,6 +136,10 @@ everyone together, so a sweep or a flood cannot fill the journal.
 
 `swirlgate validate` and the console refuse a section that would make a decoy something real:
 
+- an internet-side port that the box serves on an uplink's zone (the list below, the port-mapping engine's port, or a
+  rule that accepts every port from that zone without naming a source), `wan_tcp_ports` on a box with no uplink, and
+  `wan_tcp_ports` together with `[crowdsec] outbound = true`. The
+  port-mapping engine never gives a decoy port to a device;
 - an address that is not inside one of the box's networks with devices behind it (a static network that is not an
   uplink), that is the network or broadcast address, the box's own address, a static lease, an address in a DHCP
   pool, a port forwarding's target or a DNS record's address;
@@ -88,17 +148,18 @@ everyone together, so a sweep or a flood cannot fill the journal.
   range counts.
 
 `swirlgate doctor` has one more look, at the running system (check `canary`): a warning when the decoy address has
-become a live device's (a DHCP lease or a neighbour entry for it) or a service now listens on a decoy port. It says
-nothing when there is no `[canary]`.
+become a live device's (a DHCP lease or a neighbour entry for it), a service now listens on a decoy port, or
+`wan_tcp_ports` is set while CrowdSec is not installed or off. It says nothing when there is no `[canary]`.
 
 <br>
 
 ## Hits
 
 `swirlgate-canary.timer` reads the kernel's lines in the journal every minute (`swirlgate.canary look`, as root).
-For each source it writes **one** hit per ten minutes, whatever it touched:
+For each source inside your networks it writes **one** hit per ten minutes, whatever it touched (the
+[internet side](#decoy-ports-towards-the-internet) is summed up instead, and sends nothing):
 
-- an entry in **System → Audit** and a row in the **Canary** table on **System → Security** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
+- an entry in **System → Audit** and a row in the **Hits** table on **Firewall → Canary** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
   many times, with the device's name when the DHCP leases know it (a name a device gave itself is shown cut to
   printable text);
 - one `system` message to the [notification channels](notifications.md), at the `warn` level.
@@ -118,4 +179,4 @@ A probe from a device that has no address yet (`0.0.0.0`) is told by its MAC.
   by hand never asks, and is not seen.
 - The journal must be readable: with `[system] logs = "ram"` a reboot forgets what was not yet read, which is at most
   a minute.
-- A CrowdSec scenario that bans a WAN-side source that touches a decoy is not built.
+- Only the decoy ports towards the internet ban. A device that touches an inside decoy is reported, not banned.

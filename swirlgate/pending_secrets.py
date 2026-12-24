@@ -1,7 +1,7 @@
 """Secrets stored for a record that no confirmed configuration has yet.
 
 The console takes a record's secret in the form that adds the record. The secret is stored at once, in its
-usual place, by the verb that always stored it; the record itself is only staged. Between the two the secret
+usual place, by the verb for that kind of secret; the record itself is only staged. Between the two the secret
 belongs to a record that may never be applied (the change is discarded, rolled back, or the record deleted
 again), and a file for a record nobody can name is a secret nobody explained.
 
@@ -12,7 +12,7 @@ copy. An entry is dropped, and its file kept, once the confirmed configuration h
 while the change on trial or the staged copy still has the record; any other entry takes its file with it.
 
 A secret stored for a record that the running configuration already has is not in the list: it replaces the
-stored one at once, as it always did, and neither a discard nor a rollback brings the old one back.
+stored one at once, and neither a discard nor a rollback brings the old one back.
 """
 from __future__ import annotations
 

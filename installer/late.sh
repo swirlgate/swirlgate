@@ -21,6 +21,8 @@ done
 # The installer puts the root in the btrfs subvolume @rootfs (fstab and grub pin subvol=@rootfs, /boot inside it). Beside it: @snapshots (snapper's, so a rollback that
 # swaps @rootfs keeps every snapshot), @var_log and @var_lib_swirlgate (logs, config history, console
 # accounts and audit survive a rollback). Done before the package so its postinst writes into them.
+# The two data directories get nosuid,nodev,noexec: nothing is run from them (swirlgate/mounts.py, which adds the
+# same to a box installed without them and knows this line by its exact text).
 rootdev=$(awk '$2 == "/target" && $3 == "btrfs" { print $1; exit }' /proc/mounts)
 if [ -n "$rootdev" ]; then
     rootid=$(awk '$2 == "/" && $3 == "btrfs" { print $1; exit }' /target/etc/fstab)
@@ -42,7 +44,8 @@ if [ -n "$rootdev" ]; then
         fi
         mkdir -p "/target$mp"
         mount -t btrfs -o "subvol=$sub" "$rootdev" "/target$mp"
-        echo "$rootid $mp btrfs defaults,subvol=$sub 0 0" >> /target/etc/fstab
+        case $sub in @snapshots) opts=defaults ;; *) opts=defaults,nosuid,nodev,noexec ;; esac
+        echo "$rootid $mp btrfs $opts,subvol=$sub 0 0" >> /target/etc/fstab
     done
     umount /target/mnt/swirlgate-top
     rmdir /target/mnt/swirlgate-top
@@ -132,11 +135,41 @@ in-target systemctl enable systemd-networkd.service
 #   python-babel-localedata (jinja2 recommends Babel, which swirlgate does not import: its catalogs are
 #   plain .mo files, tools/msgfmt.py); iso-codes (python3-apt recommends it for aptsources, which neither
 #   swirlgate nor unattended-upgrades imports); xdg-user-dirs (glib recommends it for desktop sessions).
-diet="installation-report laptop-detect"
+# - os-prober: grub recommends it; it mounts every filesystem it finds, as root, to list other systems in the boot menu,
+#   and this disk has one system.
+# - tasksel and its tasks: not run (preseed.cfg), but a base install may bring them. task-ssh-server is only the
+#   metapackage; openssh-server is installed by name.
+# - ifupdown and dhcpcd-base: the ports are systemd-networkd's from the first boot, and /etc/network/interfaces, written
+#   above, names nothing but the loopback, which systemd brings up itself.
+diet="installation-report laptop-detect os-prober"
+diet="$diet tasksel tasksel-data task-english task-ssh-server ifupdown dhcpcd-base"
 diet="$diet xauth libx11-6 libx11-data libxau6 libxcb1 libxdmcp6 libxext6 libxmuu1"
 diet="$diet libgpg-error-l10n libglib2.0-data python3-babel python-babel-localedata iso-codes xdg-user-dirs"
 log "package diet: purging $diet"
 in-target dpkg --purge $diet || log "package diet: dpkg left some of them installed (see above)"
+
+# No cron: a root daemon with no sandbox whose directories are the first place to leave something that comes back. Every
+# job in them is one Debian also ships as a systemd timer (apt-daily, dpkg-db-backup, e2scrub_all, logrotate), and the
+# cron copy does nothing where systemd runs. An owner who wants it installs it. If a package needs it after all, dpkg
+# refuses and the daemon is only kept from starting.
+log "removing cron"
+in-target dpkg --purge cron cron-daemon-common || {
+    log "cron stays installed (a package needs it, see above) and is disabled"
+    in-target systemctl disable cron.service || log "could not disable cron.service"
+}
+
+# What only the packages above had brought in. The packages swirlgate names (its Depends) and the ones installed by name
+# are never in that list.
+in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y -q' || log "apt-get autoremove failed"
+
+# setuid programs nothing on a router uses: a bug in one of them is a way from any account to root. An override and not
+# a chmod: dpkg applies it again at every upgrade of the package. su, sudo, passwd, mount and umount keep theirs. pppd is
+# started by systemd as root; the bit only lets other users dial.
+for f in /usr/bin/chfn /usr/bin/chsh /usr/bin/newgrp /usr/bin/gpasswd /usr/lib/openssh/ssh-keysign /usr/sbin/pppd; do
+    [ -f "/target$f" ] || { log "setuid: no $f on this system"; continue; }
+    in-target dpkg-statoverride --force-statoverride-add --update --add root root 0755 "$f" \
+        || log "setuid: could not take the bit off $f"
+done
 
 # GRUB's menu waits 2 s, not Debian's 5: a router should come back fast after a power cut, and 2 s is
 # still enough to reach the menu with a keyboard on the box. A drop-in, so

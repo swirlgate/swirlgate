@@ -21,6 +21,7 @@
   {% elif confirm.name == "suricata" %}{% trans %}the rules that were downloaded, the logs and alerts, Suricata's settings and the secret codes of the rule sources.{% endtrans %}
   {% elif confirm.name == "zeek" %}{% trans %}Zeek's logs, with everything it recorded so far, and its settings.{% endtrans %}
   {% elif confirm.name == "crowdsec" %}{% trans %}CrowdSec's decisions database (every ban and what it learned), its hub, the credentials of this box and its enrolment in the CrowdSec Console, which has to be done again.{% endtrans %}
+  {% elif confirm.name == "ups" %}{% trans %}the password for the NUT server, which has to be typed again, and NUT's own settings.{% endtrans %}
   {% else %}{% trans %}its settings and data.{% endtrans %}{% endif %}</p>
   <p class="help">{% trans %}Secrets stored for this add-on (keys, secret codes, the Console enrolment) are part of its data and are deleted with it. What you wrote yourself, such as <code>/etc/swirlgate/suricata.local.rules</code>, and the settings in <code>swirlgate.toml</code> stay. Installing the add-on again afterwards starts as a first install.{% endtrans %}</p>
   <form method="post" action="/addons/{{ confirm.name }}/remove-data" class="row">
@@ -62,7 +63,7 @@
       {% if a.installed %}
       <form method="post" action="/addons/{{ a.name }}/remove" class="row">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        {% if a.versions %}<label><input type="checkbox" name="delete_data" value="1"> {% trans %}Also delete its data{% endtrans %}</label>{% endif %}
+        {% if a.versions %}<label><input type="checkbox" name="delete_data" value="1"> {% trans %}Delete its data{% endtrans %}</label>{% endif %}
         <button class="small danger">{% trans %}Remove{% endtrans %}</button>
       </form>
       {% else %}

@@ -2,7 +2,6 @@
 breadth is a scan is dated and retried by that scan's evidence too, not only by a spread's."""
 from __future__ import annotations
 
-import pytest
 from test_decision_table import D, DST, MAC, NOW, SRC
 from test_decision_and_clock_cases import owner_ms, rnd, severe
 from test_rule_retry_latch import Ceiling, quiet  # noqa: F401  (fixture)

@@ -79,7 +79,7 @@ NAME = "geoip"                                    # the key this source holds in
 
 
 def urls(now: float | None = None) -> list[str]:
-    """This month's file, then last month's: DB-IP republishes the file on the 1st, and a box that
+    """This month's file, then the two before it: DB-IP republishes the file on the 1st, and a box that
     checks in the first hours of a month can find nothing under the new name yet.
 
     `SWIRLGATE_GEOIP_URL` replaces the whole list, so a test suite can point at a local CSV instead of

@@ -22,6 +22,9 @@ TRANSIENT = {
 STARTED_BY_OTHERS = {
     "swirlgate-dnsmasq-policy@.service": "a template the DHCP module starts per policy",
     "swirlgate-actions.service": "enabled by name with reenable in postinst, and started by the actions timer",
+    "swirlgate-ups-event.path": "wanted by the UPS monitor's unit",
+    "swirlgate-ups-event.timer": "wanted by the UPS monitor's unit",
+    "swirlgate-ups-shutdown.path": "required by the UPS monitor's unit",
 }
 
 

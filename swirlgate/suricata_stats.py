@@ -5,10 +5,9 @@ eve.json itself: the newest statistics records with their inline counters, the r
 newest one that are not zero, and how many alerts a rule blocked in the part of the log read."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-from swirlgate import addon_summary
+from swirlgate import addon_summary, safefs, textclean
 
 EVE = addon_summary.EVE
 TAIL_BYTES = 8 * 1024 * 1024        # the end of eve.json that is read: a minute's records are a few kilobytes
@@ -16,7 +15,7 @@ RECORDS = 3                         # how many of the newest records are shown
 
 
 def _tail_lines(path: Path, size: int) -> list[bytes]:
-    with path.open("rb") as f:
+    with safefs.open_log(path) as f:
         end = f.seek(0, 2)
         f.seek(max(end - size, 0))
         data = f.read(size)
@@ -38,26 +37,26 @@ def report(path: Path = EVE, tail_bytes: int = TAIL_BYTES) -> list[str]:
     for raw in lines:
         if b'"stats"' not in raw and b'"alert"' not in raw:
             continue
-        try:
-            ev = json.loads(raw)
-        except ValueError:
+        ev = addon_summary.event(raw)
+        if ev is None:
             continue
-        if not isinstance(ev, dict):
-            continue
-        if ev.get("event_type") == "alert" and (ev.get("alert") or {}).get("action") == "blocked":
-            blocked_alerts += 1
+        if ev.get("event_type") == "alert":
+            a = ev.get("alert")
+            blocked_alerts += isinstance(a, dict) and a.get("action") == "blocked"
         elif ev.get("event_type") == "stats":
             s = ev.get("stats") or {}
             ips = s.get("ips") if isinstance(s, dict) else None
             if isinstance(ips, dict) and addon_summary._whole(ips.get("accepted")) is not None:
-                recs.append((str(ev.get("timestamp", "?")), s, ips))
+                recs.append((textclean.clean(ev.get("timestamp")) or "?", s, ips))
     if not recs:
         return nothing
     out = [f"{'time':<31}{'uptime_s':>9}{'passed':>12}{'dropped':>10}{'rejected':>9}{'replaced':>9}"]
     for ts, s, ips in recs[-RECORDS:]:
         up = s.get("uptime")
-        out.append(f"{ts:<31}{up if isinstance(up, (int, float)) else '?':>9}{ips.get('accepted', '?'):>12}"
-                   f"{ips.get('blocked', '?'):>10}{ips.get('rejected', '?'):>9}{ips.get('replaced', '?'):>9}")
+        n = {k: "?" if addon_summary._whole(ips.get(k)) is None else ips[k]
+             for k in ("accepted", "blocked", "rejected", "replaced")}
+        out.append(f"{ts:<31}{up if isinstance(up, (int, float)) else '?':>9}{n['accepted']:>12}"
+                   f"{n['blocked']:>10}{n['rejected']:>9}{n['replaced']:>9}")
     reasons = addon_summary._reasons(recs[-1][2])
     if reasons is None:
         out.append("this Suricata does not report why it drops packets (no drop_reason in its statistics)")

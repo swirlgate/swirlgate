@@ -1,0 +1,13 @@
+#!/bin/sh
+# upsmon's NOTIFYCMD ([ups], swirlgate/modules/ups.py): it runs as the user nut, inside the monitor's sandbox, with the
+# event's name in NOTIFYTYPE. It leaves an empty file whose name is the time and the event; swirlgate-ups-event.path sees
+# it and swirlgate/ups_events.py makes the notification. Nothing else is handed over, so this user can cause no message
+# but the fixed ones. The text upsmon passes ($1) is not used.
+case "$NOTIFYTYPE" in
+    ONBATT|ONLINE|LOWBATT|COMMBAD|COMMOK|SHUTDOWN|REPLBATT) ;;
+    *) exit 0 ;;
+esac
+: > "/run/swirlgate-ups-events/$(date +%s%N)-$$.$NOTIFYTYPE"
+# With [ups] shutdown_after, NUT's own timer program counts the minutes on battery.
+[ -f "$NUT_CONFPATH/upssched.conf" ] || exit 0
+exec /usr/sbin/upssched

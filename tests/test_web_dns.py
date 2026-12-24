@@ -4,6 +4,7 @@
   POST /dns/doh/add            a preset or a custom name/url/ip server
   POST /dns/doh/delete         by name
   POST /dns/doh/fallback       none | plain
+  POST /dns/unbound            the Unbound add-on on or off
   POST /dns/records/add        (see test_web_dns_records)
   POST /dns/records/delete
 """
@@ -92,3 +93,61 @@ def test_viewer_cannot_change_doh(viewer):
     assert "None — DNS leaves the box unencrypted." in client.get("/dns").text
     for url in ("/dns/doh/add", "/dns/doh/delete", "/dns/doh/fallback"):
         assert client.post(url, data={"csrf": csrf, "preset": "google", "name": "g"}).status_code == 403
+
+
+GOOD = {"active": True, "answered": True, "validating": True, "ms": 12, "error": None, "queries": 200, "cached": 50,
+        "failures": [{"name": "bad.example", "type": "A", "reason": "<b>signature expired</b>"}]}
+
+
+def _no_upstream(client, csrf):
+    assert client.post("/dns/settings", data={"csrf": csrf, "upstream": "", "rebind_domains": ""},
+                       follow_redirects=False).status_code == 303
+
+
+def test_unbound_is_offered_only_where_the_add_on_is(env):
+    client, csrf, stage, priv, running = env
+    assert "Resolve names with Unbound" not in client.get("/dns").text
+    priv.installed.add("unbound")
+    text = client.get("/dns").text
+    assert "Resolve names with Unbound" in text and "unbound-status" not in priv.calls     # off: nothing to ask
+
+
+def test_unbound_on_and_off(env):
+    client, csrf, stage, priv, running = env
+    _no_upstream(client, csrf)
+    r = client.post("/dns/unbound", data={"csrf": csrf, "enabled": "on"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/dns"
+    assert stage.load()[0].extra["unbound"] == {"enabled": True}
+    priv.unbound = GOOD
+    text = client.get("/dns").text
+    assert "Unbound answers and validates (12 ms)." in text
+    assert "200 queries, 50 answered from its cache (25%)" in text
+    assert "bad.example" in text and "&lt;b&gt;signature expired" in text      # the reason is text, never markup
+    priv.unbound = GOOD | {"answered": False, "validating": False, "error": "timed out", "queries": None, "cached": None}
+    text = client.get("/dns").text
+    assert "Unbound is running, but: timed out" in text and "answered from its cache" not in text
+    assert client.post("/dns/unbound", data={"csrf": csrf}, follow_redirects=False).status_code == 303
+    assert "unbound" not in stage.load()[0].extra
+
+
+def test_unbound_and_a_forwarder_are_refused_whichever_comes_second(env):
+    client, csrf, stage, priv, running = env
+    r = client.post("/dns/unbound", data={"csrf": csrf, "enabled": "on"})       # the reference box has an upstream
+    assert r.status_code == 400 and "[dns] upstream" in r.text and "unbound" not in stage.load()[0].extra
+    _no_upstream(client, csrf)
+    client.post("/dns/unbound", data={"csrf": csrf, "enabled": "on"})
+    r = client.post("/dns/doh/add", data={"csrf": csrf, "preset": "quad9"})
+    assert r.status_code == 400 and "[[dns.doh]]" in r.text and stage.load()[0].dns.doh == []
+    r = client.post("/dns/settings", data={"csrf": csrf, "upstream": "192.0.2.53", "rebind_domains": ""})
+    assert r.status_code == 400 and "switch Unbound off" in r.text and stage.load()[0].dns.upstream == []
+
+
+def test_viewer_sees_unbounds_state_but_not_the_names_and_cannot_switch_it(viewer):
+    client, csrf, stage = viewer
+    assert client.post("/dns/unbound", data={"csrf": csrf, "enabled": "on"}).status_code == 403
+    cfg = stage.load()[0]
+    cfg.dns.upstream, cfg.extra["unbound"] = [], {"enabled": True}
+    stage.save(cfg)
+    stage.priv.unbound = GOOD
+    text = client.get("/dns").text
+    assert "Unbound answers and validates" in text and "bad.example" not in text and 'action="/dns/unbound"' not in text

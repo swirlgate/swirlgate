@@ -6,7 +6,7 @@ from pathlib import Path
 
 from swirlgate import priv
 from swirlgate.apply import Paths
-from tests.test_apply import GOOD, OTHER, Runner  # noqa: F401  (shared fixtures/config text)
+from tests.test_apply import GOOD, Runner  # noqa: F401  (shared fixtures/config text)
 
 
 def test_unknown_verb_and_extra_args_are_refused(tmp_path, capsys):
@@ -132,7 +132,8 @@ def test_addons_lists_the_registry(tmp_path, capsys):
     from tests.test_addons import Runner as AddonRunner
     assert priv.main(["addons"], Paths(tmp_path), AddonRunner(installed=False)) == 0
     out = json.loads(capsys.readouterr().out)
-    assert [a["name"] for a in out["addons"]] == ["ipsec", "suricata", "zeek", "crowdsec", "openvpn", "ai"] \
+    assert [a["name"] for a in out["addons"]] == ["ipsec", "suricata", "zeek", "crowdsec", "openvpn", "ups", "unbound",
+                                                  "metrics", "nfs-client", "ai"] \
         and out["addons"][0]["installed"] is False
     assert out["addons"][1]["page"] == "/suricata"
 
@@ -198,7 +199,7 @@ def test_netflow_status_reports_each_instance_and_never_signals_a_stranger(tmp_p
     source.write_text(json.dumps({"collector": "192.0.2.10:2055",
                                   "instances": [{"network": "home", "interface": "br-home", "filter": "x"},
                                                 {"network": "srv", "interface": "br-srv", "filter": "x"}]}))
-    run_dir = tmp_path / "run/swirlgate/netflow"
+    run_dir = tmp_path / "run/swirlgate-netflow"
     run_dir.mkdir(parents=True)
     for net in ("home", "srv"):
         (run_dir / f"{net}.pid").write_text(f"{os.getpid()}\n")

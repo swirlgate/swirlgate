@@ -416,12 +416,11 @@ device), is un-NAT'ed to the first address in prerouting and is delivered to the
 This needs the uplinks' zone to masquerade; without masquerade the packet would leave with the other uplink's address.
 `tests/test_multiwan_render.py` pins the order of the two rules; the walk itself is for the hardware.
 
-The first line of defence is not to ask a provider directly at all: the ppp hooks and the unit keep `/etc/resolv.conf` on the
-box's own dnsmasq. The hooks (`/etc/ppp/ip-up.d/swirlgate-resolv`, `ip-down.d/`, run after Debian's `0000usepeerdns`) call
-`python3 -m swirlgate.multiwan resolver` outside any sandbox; the unit does it at its start with a `+` step, and asks
-`swirlgate-multiwan-resolver.service` to when it finds the file rewritten. The unit itself only reads the file, because its
-`ReadWritePaths` bind is on the inode it started with and a hook replaces the file; a directory path (`/etc`) would be far
-wider than the one file needs. Nothing on a swirlgate box rewrites `/etc/resolv.conf` on a lease renewal: networkd alone does
+The first line of defence is not to ask a provider directly at all: the PPPoE step and the unit keep `/etc/resolv.conf` on the
+box's own dnsmasq. `swirlgate-uplink-dns.service` does it after every change of a PPPoE session (`swirlgate/ppp_state.py`; the hooks themselves only
+leave a note, see `dev/NOTES-pppd-hooks.md`); the unit does it at its start with a `+` step, and asks
+`swirlgate-multiwan-resolver.service` to when it finds the file rewritten. The unit itself only reads the file: writing it
+takes `/etc`, far wider than the one file needs. Nothing on a swirlgate box rewrites `/etc/resolv.conf` on a lease renewal: networkd alone does
 not (it writes under `/run/systemd/resolve` only when `systemd-resolved` runs, which the package does not install), and the
 package depends on neither `resolvconf`, `isc-dhcp-client` nor NetworkManager.
 
@@ -517,8 +516,8 @@ service was running is remembered, and the trigger limit is 200 per 2 s by defau
 that lands after the step has read the directory and before the service ends starts nothing. A boot can do it: the
 step writes the DHCP uplink's server, the hook's file for the PPPoE session lands a fraction of a second later, and nobody
 runs the step again, on a single-uplink box as much as on a two-uplink one (`uplink-resolv.conf` is fed the same way). Closed
-twice: the ppp hooks start the step themselves after writing or removing their file (`restart`, so a step that is running is
-run again and not skipped), and the step reads its inputs once more before it exits and goes round again, up to four times,
+twice: the ppp hooks make a marker last, which the path unit looks for again each time the step has ended and the step takes
+away before it reads (so a change during a run starts it again), and the step reads its inputs once more before it exits and goes round again, up to four times,
 when they changed under it. The doctor compares the uplinks' own files with the per-uplink file and names the uplink whose
 servers it lacks.
 
@@ -537,12 +536,12 @@ file says at that moment; the multiwan module's reload and the unit's start run 
 
 ## The box's own name resolution
 
-With `usepeerdns`, Debian's `/etc/ppp/ip-up.d/0000usepeerdns` rewrites `/etc/resolv.conf` with the session's two servers (it does
-nothing when `resolvconf` is installed or `systemd-resolved` runs). On a single-uplink box that is right: the session is the
+With one uplink, `swirlgate/ppp_state.py` writes the session's two servers into `/etc/resolv.conf`, as Debian's ppp hook would (and
+like it does nothing when `resolvconf` is installed or `systemd-resolved` runs). On a single-uplink box that is right: the session is the
 main default. With two uplinks glibc's lookups (apt, ACME, DDNS, list fetches) ask that provider by the main default, which
 may be the other uplink, and are not answered. The service therefore owns the file while `[multiwan]` is on: `nameserver
 127.0.0.1` (the box's dnsmasq, which asks each learnt server through its own uplink with `server=addr@dev`), the old content
-kept in `/var/lib/swirlgate/multiwan/resolv.conf.orig`, put back by the next pass after a hook wrote it, and restored when the
+kept in `/var/lib/swirlgate/multiwan/resolv.conf.orig`, put back by the next pass after something wrote it, and restored when the
 settings file is gone (`ExecStopPost`, so a rollback undoes it). Only a regular file is touched, and only when a dnsmasq config is
 rendered. dnsmasq never reads `/etc/resolv.conf` (`no-resolv` or its own `resolv-file`), so there is no loop; it listens on
 `lo` by an explicit `interface=lo`. Without `[multiwan]` nothing here runs and no byte changes.

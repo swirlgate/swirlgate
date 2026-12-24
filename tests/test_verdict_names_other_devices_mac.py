@@ -20,7 +20,7 @@ from swirlagent import defense, incidents  # noqa: E402
 from swirlagent.pipeline import Pipeline  # noqa: E402
 from swirlagent.signals import Signal  # noqa: E402
 from swirlgate import actions  # noqa: E402
-from tests.test_brain_act import conn, limited, run_tool, sent  # noqa: E402,F401  (fixtures)
+from tests.test_brain_act import conn, limited, sent  # noqa: E402,F401  (fixtures)
 from tests.test_not_isolated_offered_again import RealFw, state  # noqa: E402,F401  (fixture)
 
 OTHER_DEV = "02:6d:7a:09:53:b4"         # another device, isolated by the brain before the incident

@@ -107,6 +107,21 @@ target = "drop"
     assert 'ip saddr 203.0.113.0/24 meta l4proto udp drop comment "quiet"' in text
 
 
+@pytest.mark.parametrize("written, rendered", [
+    ("192.0.0.0/024", "ip saddr 192.0.0.0/24"),
+    ("192.0.2.0/255.255.255.0", "ip saddr 192.0.2.0/24"),
+    ("2001:db8::/032", "ip6 saddr 2001:db8::/32"),
+    ("192.0.2.7/32", "ip saddr 192.0.2.7"),
+    ("192.0.2.7", "ip saddr 192.0.2.7"),
+])
+def test_a_rules_addresses_are_rendered_as_validation_read_them(written, rendered):
+    """nft reads the prefix length /024 as octal and would open a /20; it does not take a netmask."""
+    text = render(f'[[rule]]\nname = "s"\nsrc = "wan"\nsrc_ip = "{written}"\ntarget = "accept"\n'
+                  f'[[rule]]\nname = "d"\nsrc = "lan"\ndest = "wan"\ndest_ip = "{written}"\ntarget = "accept"\n')
+    assert f'\t{rendered} accept comment "s"' in text
+    assert f'oifname "up" {rendered.replace("saddr", "daddr")} accept comment "d"' in text
+
+
 def test_rule_to_a_zone_without_networks_is_left_out():
     text = render('[[zone]]\nname = "empty"\n[[rule]]\nname = "r"\nsrc = "lan"\ndest = "empty"\ntarget = "accept"\n')
     assert 'comment "r"' not in text

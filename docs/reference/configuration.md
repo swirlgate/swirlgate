@@ -56,7 +56,10 @@ Add-on sections (each needs its add-on installed):
 [`[openvpn]`](#openvpn) ·
 [`[crowdsec]`](#crowdsec) ·
 [`[suricata]`](#suricata) ·
-[`[zeek]`](#zeek)
+[`[zeek]`](#zeek) ·
+[`[ups]`](#ups) ·
+[`[unbound]`](#unbound) ·
+[`[metrics]`](#metrics)
 
 ## `[system]`
 
@@ -239,7 +242,7 @@ System → Notifications page.
 | `kind` | string | required | `telegram` or `webhook`. |
 | `chat` | string | — | Telegram only: the chat id, digits with an optional leading `-`, as a string. |
 | `url` | string | — | Webhook only: where the JSON is posted (`https://`, or `http://` to a private address). |
-| `min_severity` | string | `"warn"` | The lowest severity it gets: `info`, `warn` (default) or `urgent`. |
+| `min_severity` | string | `"warn"` | The lowest severity it gets: `info`, `warn` (default) or `urgent`. The end of a UPS problem it was sent arrives whatever this says. |
 | `events` | list of strings | `["system", "actions", "brain"]` | Which messages it gets: `system`, `actions`, `brain` (default: all three). |
 | `enabled` | boolean | `true` | `false` keeps the channel but sends nothing through it. |
 
@@ -269,7 +272,7 @@ The box's DNS resolver (dnsmasq), which every inside network uses.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `upstream` | list of strings | `[]` | The resolvers the box asks, IPv4 or IPv6 addresses. Empty (and no `[[dns.doh]]`): the box asks the servers its uplink learnt by DHCP or PPPoE, and a fixed-address uplink learns none, so set them there. |
+| `upstream` | list of strings | `[]` | The resolvers the box asks, IPv4 or IPv6 addresses. Empty (and no `[[dns.doh]]`, no `[unbound]`): the box asks the servers its uplink learnt by DHCP or PPPoE, and a fixed-address uplink learns none, so set them there. |
 | `rebind_domains` | list of strings | `[]` | Domains whose answers may be private addresses despite rebind protection (your own split-horizon names). |
 | `allow` | list of strings | `[]` | Names never blocked by a feed, with everything below them. |
 | `doh_fallback` | string | `"none"` | With `[[dns.doh]]`: `none` (no DNS when every DoH server fails) or `plain` (fall back to `upstream`). |
@@ -430,6 +433,7 @@ A decoy address and decoy ports that no device has a reason to touch. Nothing li
 | `tcp_ports` | string | — | TCP ports on the box's own address in each of `networks`, like `23,3389` or `5000-5010`. Refused when a service of the box uses one there (the console, SSH, DNS, DHCP, NTP, mDNS, a VPN listener, a port forwarding, a rule that accepts it). |
 | `udp_ports` | string | — | The same for UDP ports. |
 | `networks` | list of strings | `[]` | The networks whose own address carries the decoy ports. Needed with `tcp_ports` or `udp_ports`, and only for them. |
+| `wan_tcp_ports` | string | — | TCP ports on the box's own address on every uplink, towards the internet. With CrowdSec on, one connection attempt (a bare SYN) bans its source; UDP is never watched there. Refused when the box serves one there (also a port forwarding or a rule that accepts it from that zone), without an uplink, and together with `[crowdsec] outbound = true`. [What counts and who is never banned](../guides/canary.md#decoy-ports-towards-the-internet). |
 
 ## `[upnp]`
 
@@ -468,12 +472,19 @@ Push every log line to a log collector (systemd-journal-upload).
 ## `[backup]`
 
 A nightly backup of the box's state (the config, its history, the secrets, the console accounts)
-as one archive into a directory you provide. swirlgate never mounts anything.
+as one archive, into a directory you provide or onto a USB disk or NFS share that swirlgate mounts for the length of the backup.
+Exactly one of `dir` and `target`. The archives hold secrets and are not encrypted.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `dir` | string | required | Where the archives go: a mounted disk or share. |
+| `dir` | string | — | A directory you provide: a disk or share you mounted, or one on the box's own disk. Not together with `target`. |
 | `keep` | integer | `14` | How many archives to keep. |
+| `time` | string | `"03:10"` | When the backup runs, `HH:MM` on the box's own clock (`[system] timezone`). It starts within 20 minutes after it. |
+| `target` | string | — | What swirlgate mounts itself: `usb` (a disk, needs `usb_uuid`) or `nfs` (a share, needs `nfs_server`, `nfs_export` and the NFS client add-on). |
+| `usb_uuid` | string | — | The UUID of the disk's filesystem (ext4, exfat or vfat), as `lsblk -f` prints it. |
+| `nfs_server` | string | — | The NFS server's name or address. It has to speak NFS version 4.1. |
+| `nfs_export` | string | — | The path the server exports, such as `/export/backup`. |
+| `folder` | string | — | The directory on the disk or share for this box's archives; it is made when it is missing. Left out: the host name. |
 
 ## `[console]`
 
@@ -582,7 +593,7 @@ The section needs the AI add-on (install it on Add-ons → Install): without it,
 
 ## <a id="brain-grants"></a>`[brain.grants]`
 
-The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you.
+The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -647,7 +658,7 @@ CrowdSec (add-on): bans addresses that attack the box, and the community blockli
 | `sources` | list of strings | `["sshd", "console"]` | Which logs are read: `sshd`, `console`, `suricata`. |
 | `portscan` | list of strings | `[]` | Zones whose dropped input is logged for the port-scan scenario. |
 | `allow` | list of strings | `[]` | Addresses and prefixes never banned and never dropped. |
-| `outbound` | boolean | `false` | Also drop inside connections to a banned address. |
+| `outbound` | boolean | `false` | Also drop inside connections to a banned address. Refused together with `[canary] wan_tcp_ports`. |
 | `remote` | list of strings | `[]` | Networks whose machines may reach the local API. |
 | `blocklists` | boolean | `true` | Apply the blocklists you subscribed to in the CrowdSec Console. |
 | `console_management` | boolean | `false` | Apply the bans the CrowdSec Console sends (needs a plan that includes it). |
@@ -674,3 +685,35 @@ Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on 
 |---|---|---|---|
 | `enabled` | boolean | `false` | Run Zeek. |
 | `networks` | list of strings | `[]` | The networks it watches. |
+
+## `[ups]`
+
+Watch a UPS and shut the box down in time (add-on, NUT). Either `driver` (a UPS on this box) or `server` (a UPS that another machine's NUT server watches); both, or neither while it is on, is refused.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Watch the UPS. |
+| `driver` | string | `"usbhid-ups"` when only `port` is given | A UPS on this box's USB port: NUT's driver for it. `usbhid-ups` fits most; also `nutdrv_qx`, `blazer_usb`, `bcmxcp_usb`, `riello_usb`, `richcomm_usb`, `tripplite_usb`, `nutdrv_atcl_usb`, and `dummy-ups`, a simulated UPS for a rehearsal. |
+| `port` | string | `"auto"` | `auto` for a USB driver; with `dummy-ups` the full path of the `.dev` or `.seq` file it reads. |
+| `server` | string | — | The address or name of the machine whose NUT server has the UPS (port 3493). |
+| `name` | string | `"ups"` | What that server calls the UPS. |
+| `user` | string | — | The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `swirlgate-priv ups-secret`, never here. |
+| `shutdown_after` | integer | — | Shut down after this many minutes on battery (1-1440). Unset: only when the UPS says that its battery is low. |
+
+## `[unbound]`
+
+Unbound (add-on): the box resolves names itself, from the root servers down, and checks their DNSSEC signatures. dnsmasq stays in front and asks nobody else.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Resolve with Unbound. Refused next to `[dns] upstream` and `[[dns.doh]]`, which name a server to ask, and next to a WireGuard or OpenVPN server on port 5335, which is Unbound's. |
+
+## `[metrics]`
+
+Prometheus metrics (add-on): two exporters a Prometheus server reads, the node exporter on port 9100 and swirlgate's own on 10099 ([Metrics](../guides/metrics.md)). Neither has a password or TLS: the networks and `allow` decide who can read them.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `allow` | list of strings | every device of `networks` | The only sources that may scrape, as IPv4 addresses or networks (`192.0.2.20`, `192.0.2.0/28`). Left out: every device of the listed networks. An address in a network of this box that is not listed is refused. |
+| `enabled` | boolean | `false` | Run the two exporters. |
+| `networks` | list of strings | `[]` | The inside networks whose own address answers a scrape; needed when `enabled` is `true`, there is no default. An uplink is refused, and so is a `[[rule]]` that keeps a source that may scrape away from the box altogether. |

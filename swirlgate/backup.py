@@ -14,23 +14,31 @@ What goes in, with owners and modes kept (restore with `tar --numeric-owner -xpz
 Not in it: /run (rendered from swirlgate.toml), the blocklist caches (downloaded again), leases.
 
 The archive holds secrets: it is written 0600, root-owned, and the directory is the admin's to
-protect (docs/guides/backup.md)."""
+protect (docs/guides/backup.md).
+
+The nightly run writes into a directory the admin mounted (`dir`) or onto a target it mounts itself
+(swirlgate/backup_target.py). How it went is kept in STATE_PATH, which the page, the doctor and the MCP tool read."""
 from __future__ import annotations
 
 import io
 import json
 import os
 import re
+import signal
 import socket
 import sqlite3
+import sys
 import tarfile
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import safefs
+from swirlgate import fsio, notify, safefs, textclean
 
 PATH = Path("/run/swirlgate/backup.json")          # rendered by modules/backup.py when [backup] is set
+STATE_PATH = Path("/var/lib/swirlgate/backup/state.json")
+UNIT = "swirlgate-backup.service"
 PREFIX = "swirlgate-"
 SUFFIX = ".tar.gz"
 # The console download travels as one base64 line through the root helper's socket (privsock.MAX_ANSWER,
@@ -109,11 +117,11 @@ def make(root: Path, out: Path) -> Path:
     """Write the archive to `out` (atomically: a partial archive never has the final name)."""
     out.parent.mkdir(parents=True, exist_ok=True) if not out.parent.exists() else None
     fd, tmp = tempfile.mkstemp(prefix=".swirlgate-backup-", dir=out.parent)
-    os.close(fd)
-    os.chmod(tmp, 0o600)
     try:
-        with tarfile.open(tmp, "w:gz") as tar:
-            _write(tar, root)
+        with os.fdopen(fd, "wb") as f:                 # by descriptor: the directory's owner can put another file at the name
+            os.fchmod(f.fileno(), 0o600)
+            with tarfile.open(fileobj=f, mode="w:gz") as tar:
+                _write(tar, root)
         os.replace(tmp, out)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -154,8 +162,8 @@ def name(host: str, now: float) -> str:
     return f"{PREFIX}{safe_host(host)}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}{SUFFIX}"
 
 
-def prune(directory: Path, host: str, keep: int) -> list[Path]:
-    """Delete all but the newest `keep` archives of this host; only names this module wrote.
+def archive_pattern(host: str) -> re.Pattern[str]:
+    """The whole name of an archive of this host, the time stamp as group 1. The one place that knows it for deleting.
 
     A name is `swirlgate-<host>-YYYYMMDD-HHMMSS.tar.gz`, matched whole with the time stamp anchored, so the
     archives of `box-2` or `box-2-old` are never taken for those of `box` in a shared directory. Two
@@ -163,14 +171,8 @@ def prune(directory: Path, host: str, keep: int) -> list[Path]:
     hostname an older version wrote. Hosts whose names differ only in characters outside letters, digits,
     '.' and '-' (`my_host`, `my-host`) share one name, and so one set of archives."""
     parts = {safe_host(host), host} - {""}
-    pat = re.compile(rf"^{re.escape(PREFIX)}(?:{'|'.join(re.escape(x) for x in sorted(parts))})"
-                     rf"-(\d{{8}}-\d{{6}}){re.escape(SUFFIX)}\Z")
-    found = [(m.group(1), p) for p in directory.iterdir() if p.is_file() and (m := pat.match(p.name))]
-    mine = [p for _, p in sorted(found, key=lambda t: (t[0], t[1].name))]
-    gone = mine[:-keep] if len(mine) > keep else []
-    for p in gone:
-        p.unlink()
-    return gone
+    return re.compile(rf"^{re.escape(PREFIX)}(?:{'|'.join(re.escape(x) for x in sorted(parts))})"
+                      rf"-(\d{{8}}-\d{{6}}){re.escape(SUFFIX)}\Z", re.ASCII)
 
 
 # The nightly timer runs once a day, so an archive older than this means more than one night was missed. The brain's
@@ -185,18 +187,151 @@ def newest_archive(directory: Path) -> tuple[int, float | None]:
     return len(files), max((p.stat().st_mtime for p in files), default=None)
 
 
-def scheduled(root: Path = Path("/"), now: float | None = None) -> dict:
-    """The nightly run: [backup] as rendered into /run/swirlgate/backup.json."""
+def target_id(b) -> str:
+    """Which place a [backup] section names, as one string: a result kept for another place is not this one's."""
+    if b.target == "usb":
+        return f"usb:{b.usb_uuid}/{b.folder or ''}"
+    if b.target == "nfs":
+        return f"nfs:{b.nfs_server}:{b.nfs_export}/{b.folder or ''}"
+    return f"dir:{b.dir}"
+
+
+def _settings(root: Path) -> dict:
+    """[backup] as rendered into /run/swirlgate/backup.json."""
     try:
         conf = json.loads((root / str(PATH).lstrip("/")).read_text())
     except (OSError, ValueError):
         raise BackupError("no [backup] section applied") from None
+    return conf
+
+
+def _place(conf: dict) -> str:
+    return conf.get("id") or f"dir:{conf.get('dir')}"
+
+
+def applied_id(root: Path = Path("/")) -> str | None:
+    """`target_id` of the [backup] in force, None when there is none."""
+    try:
+        return _place(_settings(root))
+    except BackupError:
+        return None
+
+
+def _unescaped(mount_point: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), mount_point)
+
+
+def _source(path: str, mounts: str) -> str:
+    """The device that `path` (no links in it) is on, from the text of /proc/mounts; the last mount on a directory counts."""
+    by_point = {_unescaped(f[1]): f[0] for f in (line.split() for line in mounts.splitlines()) if len(f) > 2}
+    while path not in by_point and path != "/":
+        path = os.path.dirname(path)
+    return by_point.get(path, "")
+
+
+def on_own_disk(directory: Path, root: Path = Path("/")) -> bool:
+    """Is `directory` on the filesystem that the box itself runs from? btrfs gives each subvolume a device number of its
+    own, so there the device in /proc/mounts decides."""
+    if os.stat(directory).st_dev == os.stat(root).st_dev:
+        return True
+    try:
+        mounts = (root / "proc/mounts").read_text()
+    except OSError:
+        return False
+    own = _source("/", mounts)
+    inside = os.path.relpath(os.path.realpath(directory), os.path.realpath(root))
+    return own.startswith("/") and own == _source(os.path.normpath(f"/{inside}"), mounts)
+
+
+NOT_MOUNTED = ("is on the box's own disk now and was not at the last good backup: the disk or share is not mounted there. "
+               "To back up to the box's own disk, name another directory")
+
+
+def scheduled(root: Path = Path("/"), now: float | None = None) -> dict:
+    """One nightly run: the archive's path, what was pruned, and the archives of this box that are there now."""
+    conf = _settings(root)
+    host, keep, t = socket.gethostname(), int(conf["keep"]), now or time.time()
+    from swirlgate import backup_target
+    if conf.get("target"):
+        return backup_target.run(conf, root, host, keep, t)
     directory = Path(conf["dir"])
     if not directory.is_dir():
         # not created here: a missing directory usually means the disk or share is not mounted,
         # and writing to the root filesystem instead would fill it unnoticed
         raise BackupError(f"{directory} does not exist (is the disk or share mounted?)")
-    host = socket.gethostname()
-    out = make(root, directory / name(host, now or time.time()))
-    gone = prune(directory, host, int(conf["keep"]))
-    return {"archive": str(out), "pruned": [str(p) for p in gone]}
+    folder = safefs.descend(directory)
+    try:
+        # A mount point stays there when nothing is mounted on it. The box's own disk is a place one may choose, so only
+        # a directory that was elsewhere before is refused.
+        own_disk = on_own_disk(directory)
+        if own_disk and read_state(root, _place(conf)).get("own_disk") is False:
+            raise BackupError(f"{directory} {NOT_MOUNTED}")
+        out = backup_target.fill(directory, (), folder, root, host, keep, t, limited=False)
+    finally:
+        os.close(folder)
+    return out | {"archive": str(directory / out["archive"]), "pruned": [str(directory / p) for p in out["pruned"]],
+                  "own_disk": own_disk}
+
+
+def listing(files: list[tuple[str, os.stat_result]]) -> list[dict]:
+    """Name, size and time of each archive, the newest first."""
+    return [{"name": n, "size": st.st_size, "at": int(st.st_mtime)} for n, st in sorted(files, key=lambda f: f[0], reverse=True)]
+
+
+def read_state(root: Path = Path("/"), place: str | None = None) -> dict:
+    """What the last run left: {id, last: {at, ok, error, archive, warning?}, failing, good, archives, own_disk}. `own_disk`
+    is where `dir` was at the last good run (None for a target, or when no run has said). `ok` is None while a run goes on, and
+    stays None when one was killed; `failing` is what the last run that was not killed came to. {} when there is none, it
+    cannot be read, or it is about another place than `place`."""
+    try:
+        st = json.loads((root / str(STATE_PATH).lstrip("/")).read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(st, dict) or not isinstance(st.get("last"), dict) or not isinstance(st.get("archives"), list) \
+            or (place is not None and st.get("id") != place):
+        return {}
+    return st
+
+
+def _stopped(signum, frame) -> None:
+    raise BackupError("stopped before it was done (the time limit of the service, or systemctl stop)")
+
+
+def run_scheduled(root: Path = Path("/"), now: float | None = None, emit: Callable[..., bool] = notify.emit) -> dict:
+    """`scheduled`, with its result kept in STATE_PATH and a failure told through the notification channels."""
+    conf = _settings(root)
+    place, t = _place(conf), int(now or time.time())
+    before = read_state(root, place)
+    # what the last run that came to an end said: one that was killed leaves `ok` None and says nothing
+    failed_before = before.get("failing", before.get("last", {}).get("ok") is False) is True
+
+    def keep(ok: bool | None, error: str | None = None, out: dict | None = None) -> None:
+        archive = Path(out["archive"]).name if out else None
+        st = {"id": place, "last": {"at": t, "ok": ok, "error": error, "archive": archive,
+                                       **({"warning": out["warning"]} if out and out.get("warning") else {})},
+              "failing": failed_before if ok is None else not ok, "good": t if ok else before.get("good"),
+              "archives": out["archives"] if out else before.get("archives", []),
+              "own_disk": (out or before).get("own_disk")}
+        try:
+            fsio.atomic_write(root / str(STATE_PATH).lstrip("/"), json.dumps(st) + "\n", mode=0o644)
+        except OSError as e:              # the backup itself is what counts
+            print(f"the result could not be kept: {e}", file=sys.stderr)
+
+    keep(None)
+    old = signal.signal(signal.SIGTERM, _stopped)
+    try:
+        out = scheduled(root, now)
+    except (BackupError, OSError, tarfile.TarError, sqlite3.Error) as e:
+        why = textclean.clean(str(e), 300) or type(e).__name__
+        keep(False, why)
+        if not failed_before:             # told once: the nights that follow fail for the same reason, and the doctor warns
+            emit("system", "warn", "The backup failed", f"{why}. System → Backup shows the last run and the last good one.",
+                 source="swirlgate-backup", opens="backup")
+        raise BackupError(why) from e
+    finally:
+        signal.signal(signal.SIGTERM, old)
+    keep(True, out=out)
+    if failed_before:
+        emit("system", "info", "The backup works again", f"{Path(out['archive']).name} was written.",
+             source="swirlgate-backup", answers="backup")
+    return out

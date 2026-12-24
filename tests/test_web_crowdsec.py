@@ -19,6 +19,8 @@
                       absent → 303 /crowdsec. swirlgate/modules/crowdsec.py's validation refuses a bad
                       section: 400, nothing staged, and each message next to the field it names
                       (crowdsec.ban → the ban field), not as one general line.
+  POST /crowdsec/capi-check (admin, CSRF, check_origin) "Check now" beside the Central API's state:
+                      priv("crowdsec-capi-check"); not offered while community is "off".
   POST /crowdsec/unban (admin, CSRF, check_origin) priv("crowdsec-unban", ip), audited as crowdsec.unban
                       with the address as detail; a refused call re-renders with 400 and its message.
 While community is not "off", "Right now" also has an <h3>Console</h3>: the enrollment state from
@@ -213,6 +215,17 @@ def test_bad_allow_shows_next_to_the_allow_field(env):
     assert "crowdsec.allow:" not in r.text and not stage.staged_path.exists()
     r = save(client, csrf, allow="0.0.0.0/0")
     assert r.status_code == 400 and "may not cover the whole world" in r.text
+
+
+def test_outbound_next_to_decoy_ports_towards_the_internet_is_refused_and_both_are_named(env):
+    client, csrf, stage, priv, _ = env
+    turn_on(priv)
+    text = stage.text()
+    stage.write_text(text + '\n[canary]\nwan_tcp_ports = "2323"\n')
+    r = save(client, csrf)
+    assert r.status_code == 400 and "canary.wan_tcp_ports" in r.text and "crowdsec.outbound is true" in r.text
+    assert "crowdsec" not in stage.load()[0].extra
+    assert save(client, csrf, outbound="").status_code == 303
 
 
 def test_no_source_at_all_is_refused(env):

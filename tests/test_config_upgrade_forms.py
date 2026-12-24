@@ -14,23 +14,6 @@ BASE = tomllib.loads(EXAMPLE.read_text())
 PEER = {"interface": "wg0", "name": "phone", "public_key": "A" * 42 + "E=", "allowed_ips": ["10.9.0.2/32"]}
 
 
-def doc(**sections) -> dict:
-    data = copy.deepcopy(BASE)
-    data.setdefault("zone", []).append({"name": "vp", "input": "reject", "output": "accept", "forward": "reject"})
-    data["wireguard"] = [{"name": "wg0", "address": "10.9.0.1/24", "zone": "vp", "listen_port": 51820}]
-    for key, value in sections.items():
-        if isinstance(value, dict) and isinstance(data.get(key), dict):
-            data[key].update(value)
-        else:
-            data[key] = value
-    return data
-
-
-def load(data: dict):
-    cfg, errors = config.parse(data)
-    return cfg, [str(e) for e in errors]
-
-
 def doc(*edits) -> dict:
     """The reference document with each edit, `(path, value)`, applied: a path is the keys and indexes down to it."""
     data = copy.deepcopy(BASE)

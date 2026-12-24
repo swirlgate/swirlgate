@@ -3,7 +3,6 @@
 snapshot is never diffed, apt runs in the C locale, the status skips the simulation while a run goes."""
 import json
 import math
-import subprocess
 import time
 from pathlib import Path
 
@@ -11,7 +10,7 @@ import pytest
 
 from swirlgate import updates
 from tests.test_updates import Runner, UnitRunner, put, run_script
-from tests.test_updates_record import KEPT, OLD_NEW, OLD_RECORD, UPDATE_FAILS, UPDATED, record
+from tests.test_updates_record import OLD_NEW, OLD_RECORD, UPDATED, record
 from tests.web_util import env  # noqa: F401
 
 NEW = {**OLD_RECORD, "outcome": "ok", "result": "nothing", "upgraded": [], "held": [], "kept_back": [],

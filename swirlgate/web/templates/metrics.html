@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{# Stays as it is: addresses, ports, unit names and states, the prometheus.yml snippet. #}
+{% block title %}{% trans %}Metrics · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}Metrics{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}The Prometheus exporters are an add-on, and it is not on this box yet. <a href="/addons">Install the Prometheus metrics add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}A Prometheus server on one of your networks can read this box's figures: the machine (processor, memory, disks, interfaces) and the firewall (uplinks, shaping, connections, DHCP leases, add-ons, doctor results). They hold no device's address, MAC or name. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="warn">{% trans %}Neither exporter has a password or encryption. Whoever can reach the two ports can read the figures: pick the network your collector is in, and name the collector under “Only these sources”.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+
+<p>{% if st.error %}<span class="error">{{ gettext(st.error) }}</span>
+  {% elif not st.configured %}<span class="muted">{% if enabled %}{% trans %}Staged, but not applied yet: nothing is running.{% endtrans %}{% else %}{% trans %}Off: nothing listens.{% endtrans %}{% endif %}</span>
+  {% elif running %}<span class="ok">{% trans %}Both exporters are running.{% endtrans %}</span>
+  {% if scraped_ago is not none %}{% trans n=scraped_ago %}Last scrape: {{ n }} s ago.{% endtrans %}{% else %}{% trans %}Not scraped since the exporter started.{% endtrans %}{% endif %}
+  {% else %}<span class="error">{% trans %}Configured, but not running:{% endtrans %}</span> {% for u, s in st.units.items() if s != "active" %}<code>{{ u }}</code> {{ s }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+
+{% if me.is_admin %}
+<form method="post" action="/metrics" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="enabled"{% if enabled %} checked{% endif %}>
+    {% trans %}Answer Prometheus (off = nothing listens){% endtrans %}</label>
+  <fieldset>
+    <legend>{% trans %}Networks that may scrape{% endtrans %}</legend>
+    {% for r in networks %}
+    <label class="check">
+      <input type="checkbox" name="networks" value="{{ r.net.name }}"{% if r.chosen %} checked{% endif %}>
+      {{ r.net.name }} <span class="muted">({{ r.net.address or r.net.device }})</span>
+    </label>
+    {% else %}
+    <p class="muted">{% trans %}No inside network with a static address.{% endtrans %}</p>
+    {% endfor %}
+  </fieldset>
+  <label>{% trans %}Only these sources (IPv4 addresses or networks, separated by commas; empty = every device of the networks above){% endtrans %}
+    <input name="allow" value="{{ allow | join(', ') }}" placeholder="192.0.2.20"></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% if enabled %}{% trans names=networks | selectattr("chosen") | map(attribute="net.name") | join(", ") %}Answering on: {{ names }}.{% endtrans %}{% if allow %} {% trans sources=allow | join(", ") %}Only to: {{ sources }}.{% endtrans %}{% endif %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+{% endif %}
+
+{% if listed %}
+<h2>{% trans %}Scrape addresses{% endtrans %}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}The machine{% endtrans %}</th><th>{% trans %}The firewall{% endtrans %}</th></tr></thead>
+  <tbody>{% for n in listed %}
+  <tr><td>{{ n.name }}</td><td><code>http://{{ n.interface.ip }}:{{ node_port }}/metrics</code></td>
+    <td><code>http://{{ n.interface.ip }}:{{ port }}/metrics</code></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<h2>{% trans %}For prometheus.yml{% endtrans %}</h2>
+<p class="help">{% trans %}One address of the box is enough: every one gives the same figures.{% endtrans %}</p>
+<pre>{{ snippet }}</pre>
+{% endif %}
+{% endif %}
+{% endblock %}

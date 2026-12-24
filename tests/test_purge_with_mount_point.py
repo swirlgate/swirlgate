@@ -9,8 +9,6 @@ import re
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from tests.test_remove_keeps_network_up import REPO, Box, stub
 
 MOUNTS = ("var/lib/swirlgate", "etc/swirlgate")

@@ -117,8 +117,14 @@ _ALL = (
     # root only: the console never asks for a preshared key
     Verb("wg-psk", "print that peer's preshared key (root only; not a console verb)", argnames=("IFACE", "PEER",)),
     _ro("openvpn-status", "OpenVPN: running, client certificates, who is connected (no key)"),
+    _ro("metrics-status", "the Prometheus exporters: units, where they listen, age of the figures, last scrape"),
     # a client's private key leaves the box (admin, audited)
     _admin("openvpn-profile", "OpenVPN: one client's inline .ovpn — its private key inside (admin download)", "NAME"),
+    # the UPS add-on: what the UPS says, which of its services run; a password only as set / not set
+    _ro("ups-status", "the UPS ([ups]): on mains or battery, charge, runtime, load, and whether its services run (no password)"),
+    # the account at another machine's NUT server; the password crosses as input, never argv
+    _admin("ups-secret", "store the password for the NUT server in [ups] server read from STDIN (an empty line removes it)",
+           stdin=STDIN_SECRET, clears=True),
     # a tunnel's state, never a key
     _ro("ipsec-status", "IPsec: strongSwan active?, each tunnel's state and traffic (never a key)"),
     # a tunnel name; the key crosses as input, never argv
@@ -143,6 +149,7 @@ _ALL = (
     # DNS, lists, traffic
     _ro("ntp-status", "chrony: synchronised?, stratum, offset, sources"),
     _ro("doh-status", "the DoH proxy: unit up, and is a real query answered"),
+    _ro("unbound-status", "Unbound: unit up, is a signed name answered and validated, cache hits, the last names that failed"),
     # MINUTES (1-1440)
     _ro("dns-queries", "the DNS queries dnsmasq logged ([dns] log_queries), per client", "MINUTES"),
     # inside sshd failures for `events`; the cursor on stdin
@@ -210,6 +217,9 @@ _ALL = (
     # the console's backup download: the whole box's secrets leave in one archive (admin, password asked again,
     # audited). No argument, so nothing the caller says can pick a path; built in memory by the helper.
     _admin("backup-download", "the box's state as one base64 tar.gz line, built in memory (the console's download)"),
+    _ro("backup-status", "the nightly backup: the last run, the archives it left, the removable disks, is the NFS client there"),
+    # only starts the unit and answers at once
+    _admin("backup-run", "start the nightly backup now, in its own service"),
     # one JSON request on stdin; the helper validates it again
     _admin("action-add", "start a timed action (one JSON object on STDIN; validated again here)", stdin=STDIN_REQUEST),
     # an action id; the actor on stdin

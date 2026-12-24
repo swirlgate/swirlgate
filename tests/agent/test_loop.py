@@ -283,7 +283,8 @@ def test_the_prompts_exist_and_say_what_the_wrapper_means():
 
 def test_the_answer_room_fits_a_thinking_model():
     assert {name: b.max_tokens for name, b in loop.BUDGETS.items()} == {**dict.fromkeys(loop.BUDGETS, 4096),
-                                                                         "incident_report": 8192, "digest": 8192}
+                                                                         "incident_report": 8192, "digest": 8192,
+                                                                         "silence": 8192}
 
 
 def test_a_triage_cut_at_the_length_limit_is_asked_again_with_double_the_room(capsys):

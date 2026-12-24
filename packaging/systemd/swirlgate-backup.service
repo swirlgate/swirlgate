@@ -1,9 +1,48 @@
 [Unit]
 Description=swirlgate: nightly backup of the box's state ([backup] in swirlgate.toml)
 ConditionPathExists=/run/swirlgate/backup.json
-After=local-fs.target remote-fs.target
+# boot-state: it has systemd read the drop-ins the early boot rendered (swirlgate/modules/backup.py)
+After=local-fs.target remote-fs.target swirlgate-boot-state.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/swirlgate backup --scheduled
 UMask=0077
+# A server or a disk that stops answering must not hold the unit: the next night's run would never start.
+TimeoutStartSec=600
+
+# What every backup needs. Where the archives go is opened by the drop-in that swirlgate renders from [backup]: one
+# directory, or the right to mount the disk or share in this unit's own namespace.
+ProtectSystem=strict
+# The result of the run, read by the console.
+StateDirectory=swirlgate/backup
+StateDirectoryMode=0755
+# The console's database: SQLite writes its journal files beside it even for a reader. The spool: a failure is told.
+ReadWritePaths=-/var/lib/swirlgate/console -/var/lib/swirlgate/notify
+# read-only and not hidden: `dir` may be below /home
+ProtectHome=read-only
+# uid 0 is trusted by systemd on its private socket and on the bus, and could start a unit with none of these limits
+# (a read-only /run does not stop a connect): neither socket exists for this service.
+InaccessiblePaths=-/run/systemd/private -/run/dbus/system_bus_socket
+# DAC_OVERRIDE: the console's files and an archive directory may belong to other users. FOWNER: old archives in a
+# directory with the sticky bit. CHOWN: SQLite gives a journal file it makes the database's owner; without it the
+# console could not open its own database.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

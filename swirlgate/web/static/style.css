@@ -1,10 +1,10 @@
 /* Palette blocks: :root is the dark default. The light values live in two blocks that must stay in
    sync: the media query for a browser that asks for light, and the data-theme hook a per-user
-   setting sets.
+   setting sets. A named theme (terminal) is one more data-theme block with every colour in it.
 
    Design tokens also live in :root only: they are not colour, so the light blocks do not repeat
-   them. Component rules consume tokens; they hold no hand-written sizes, weights, radii, shadows
-   or durations. */
+   them. A named theme may change its typeface and its corners, nothing else. Component rules
+   consume tokens; they hold no hand-written sizes, weights, radii, shadows or durations. */
 
 :root {
   color-scheme: dark;
@@ -85,9 +85,9 @@
 }
 
 /* A browser that asks for light gets the light palette, unless the page says
-   otherwise (data-theme="dark", which keeps the defaults above). */
+   otherwise: data-theme="dark" keeps the defaults above, a named theme brings its own. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
+  :root:not([data-theme="dark"]):not([data-theme="terminal"]) {
     color-scheme: light;
 
     --bg: #fafafa;
@@ -153,6 +153,45 @@
   --warn-ink: #fdf6e7;
   --focus-ring: rgba(22, 104, 189, .20);
   --ok-glow: rgba(15, 122, 77, .35);
+}
+
+/* Terminal: a dark palette on a green-black ground, the fixed-width typeface for every word and
+   square corners. Chosen by the user only; no browser setting leads here. */
+:root[data-theme="terminal"] {
+  color-scheme: dark;
+
+  --bg: #0a0d0b;
+  --panel: #0f1411;
+  --panel-2: #17201b;
+  --line: #233029;
+  --text: #d6e2d8;
+  --muted: #8b9a8e;
+  --accent: #4cc9da;
+  --accent-ink: #06262b;
+  --ok: #5fd38d;
+  --danger: #ff7f8a;
+  --warn: #e0b04a;
+
+  --selection: #1f4a52;
+  --field: #070a08;
+  --code-bg: #070a08;
+  --alert-line: #5a3036;
+  --alert-bg: #1f1416;
+  --row-line: #1b2620;
+  --row-hover: #121a15;
+  --hover-line: #35483d;
+  --hover-bg: #1c2821;
+  --danger-line: #7a3540;
+  --danger-ink: #ff9aa3;
+  --danger-hover: #33191d;
+  --warn-ink: #1f1805;
+  --focus-ring: rgba(76, 201, 218, .20);
+  --ok-glow: rgba(95, 211, 141, .6);
+
+  --font-sans: var(--mono);
+  --radius: 0;
+  --radius-sm: 0;
+  --radius-pill: 0;
 }
 
 /* Motion is the one token the theme cannot carry: the user's own setting wins. */
@@ -240,8 +279,8 @@ header nav .docs-link { margin-left: var(--space-4); }
 header nav .theme-toggle .nav-button { display: inline-flex; align-items: center; }
 header nav .theme-toggle .to-dark { display: none; }
 @media (prefers-color-scheme: light) {
-  html:not([data-theme="dark"]) header nav .theme-toggle .to-light { display: none; }
-  html:not([data-theme="dark"]) header nav .theme-toggle .to-dark { display: inline-flex; }
+  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-light { display: none; }
+  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-dark { display: inline-flex; }
 }
 html[data-theme="light"] header nav .theme-toggle .to-light { display: none; }
 html[data-theme="light"] header nav .theme-toggle .to-dark { display: inline-flex; }
@@ -294,6 +333,9 @@ main {
 h1 { font-size: var(--text-xl); line-height: var(--leading-tight); margin: 0 0 var(--space-5); letter-spacing: -.01em; }
 h2 { font-size: var(--text-lg); line-height: var(--leading-tight); margin: var(--space-7) 0 var(--space-4); color: var(--text); }
 h1 + h2 { margin-top: 0; }
+/* Terminal marks a section heading the way a plain-text file does; the empty text after the slash
+   keeps the marks out of what a screen reader says. */
+html[data-theme="terminal"] h2::before { content: "## " / ""; color: var(--ok); }
 
 p { margin: var(--space-4) 0; }
 
@@ -373,9 +415,8 @@ footer {
 .card.crit { border-color: var(--danger); }
 .card.crit .value { color: var(--danger); }
 
-/* ten minutes of history under the number; the number is the accessible value, not this */
-/* as wide as its card: a WAN card is wide for its figures, and a 120 px line under them looked
-   like half a graph. The svg is stretched (preserveAspectRatio="none"), the stroke is not. */
+/* Ten minutes of history under the number, as wide as its card; the number is the accessible value, not this.
+   The svg is stretched (preserveAspectRatio="none"), the stroke is not. */
 .spark { display: block; width: 100%; height: 24px; margin-top: var(--space-2); }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .spark polyline.down { stroke: var(--accent); }
@@ -395,8 +436,8 @@ table { border-collapse: collapse; width: 100%; font-size: var(--text-md); }
 th, td { padding: var(--space-3) var(--space-4); text-align: left; vertical-align: middle; }
 
 td form.row { margin: 0; }
-/* Two forms stacked in one cell keep a gap. The selector names the class so it outweighs the rule above: without
-   it `td form.row` won and the two buttons touched. */
+/* Two forms stacked in one cell keep a gap. The selector names the class so it outweighs the rule above
+   (`td form.row`), which would leave the two buttons touching. */
 td > form + form, td > form.row + form.row, td > form.row + form, td > form + form.row { margin-top: var(--space-3); }
 
 thead th {
@@ -412,7 +453,7 @@ thead th {
 tbody tr + tr { border-top: var(--border-w) solid var(--row-line); }
 tbody tr:hover { background: var(--row-hover); }
 
-td.num, td:last-child { font-variant-numeric: tabular-nums; }
+td:last-child { font-variant-numeric: tabular-nums; }
 /* The Suricata page's two rule tables (on, turned off): the same columns at the same widths, so a
    rule that moves from one to the other lines up, and a button that does not break in two. */
 /* The fixed columns need a floor: below it the table scrolls sideways in its wrap, so the rule's name keeps a column. */
@@ -465,6 +506,8 @@ input, select, textarea {
   color: var(--text);
   padding: var(--space-3) var(--space-4);
   font: inherit;
+  /* a field with a size= of its own (a key, a reason) is never wider than the line it is on: a phone's is short */
+  max-width: 100%;
 }
 input:hover, select:hover, textarea:hover { border-color: var(--hover-line); }
 input:focus, select:focus, textarea:focus {
@@ -497,6 +540,13 @@ fieldset {
   padding: var(--space-4) var(--space-5);
 }
 legend { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--space-2); }
+/* A phone's line is short: a frame may be narrower than its widest word, a row's field no wider than the row, and a
+   ticked option's text breaks. */
+fieldset { min-width: 0; }
+form.row label, form.row input, form.row select { max-width: 100%; }
+@media (max-width: 40rem) { label.check { white-space: normal; } }
+/* A legend that is itself a choice (a radio and its label): the label's own margin would lift it off the frame's line. */
+legend > label { margin: 0; }
 
 details { margin: var(--space-7) 0 0; }
 
@@ -552,7 +602,6 @@ button.danger { border-color: var(--danger-line); color: var(--danger-ink); }
 button.danger:hover { background: var(--danger-hover); border-color: var(--danger); }
 
 button.small { padding: var(--space-1) var(--space-4); font-size: var(--text-sm); }
-button.small.danger { padding: var(--space-1) var(--space-4); }
 
 /* The wizard's Back/Next row uses links that have to read as buttons next to real ones. */
 a.button {

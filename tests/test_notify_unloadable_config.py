@@ -3,7 +3,7 @@ that says so is the one the owner most needs."""
 import json
 from pathlib import Path
 
-from swirlgate import apply, notify
+from swirlgate import notify
 from swirlgate.apply import Paths
 
 CHAN_A = '[[notify]]\nname = "phone"\nkind = "telegram"\nchat = "-100200300"\n'

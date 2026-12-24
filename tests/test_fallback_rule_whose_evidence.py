@@ -15,7 +15,7 @@ from test_decision_table import D, MAC  # noqa: E402
 
 from swirlagent import defense  # noqa: E402
 from swirlagent.signals import Signal  # noqa: E402
-from tests.test_brain_act import conn, limited, run_tool, sent  # noqa: E402,F401  (fixtures)
+from tests.test_brain_act import conn, sent  # noqa: E402,F401  (fixtures)
 from tests.test_flushed_static_address import SRC  # noqa: E402
 from tests.test_isolated_address_and_other_device import MAC_B, HeldBox  # noqa: E402
 from tests.test_not_isolated_offered_again import state  # noqa: E402,F401  (fixture)

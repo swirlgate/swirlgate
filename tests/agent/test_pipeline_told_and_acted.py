@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pipeline_fakes import Scripted
 from test_decision_table import D, DST, ISOLATE, MAC, NOW, OTHER, OTHER_MAC, SRC, Fw
-from test_put_back_record import NOACT, PROTECTED, TESTER, handling, notes, quiet  # noqa: F401  (the fixture)
+from test_put_back_record import PROTECTED, TESTER, handling, notes, quiet  # noqa: F401  (the fixture)
 from test_decision_and_clock_cases import owner_ms
 
 from swirlagent import incidents

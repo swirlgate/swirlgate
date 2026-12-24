@@ -145,7 +145,6 @@ def test_viewer_is_refused_the_post(viewer):
 def test_the_change_is_audited_as_system_general(env):
     client, csrf, stage, *_ = env
     client.post("/general", data={"csrf": csrf, "keymap": "de"})
-    import sqlite3
     from swirlgate import audit, db
     conn = db.connect(stage.state)
     try:

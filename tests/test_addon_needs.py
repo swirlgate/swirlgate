@@ -15,7 +15,11 @@ SURICATA = '\n[suricata]\nenabled = true\nnetworks = ["lab"]\n'
 ZEEK = '\n[zeek]\nenabled = true\nnetworks = ["lab"]\n'
 CROWDSEC = '\n[crowdsec]\n'
 OPENVPN = '\n[openvpn]\nzone = "lab"\nnetwork = "10.9.0.0/24"\n'
-ALL = SURICATA + ZEEK + CROWDSEC + OPENVPN
+NFS = '\n[backup]\ntarget = "nfs"\nnfs_server = "nas.example.org"\nnfs_export = "/export/backup"\n'
+UPS = '\n[ups]\nenabled = true\ndriver = "usbhid-ups"\n'
+UNBOUND = "\n[unbound]\nenabled = true\n"
+METRICS = '\n[metrics]\nenabled = true\nnetworks = ["lab"]\n'
+ALL = SURICATA + ZEEK + CROWDSEC + OPENVPN + METRICS
 
 
 def cfg_of(extra: str = "", base: str | None = None):
@@ -27,13 +31,13 @@ def msgs(cfg, **kw):
 
 
 def test_every_missing_addon_is_named_with_its_command(addon_files, ai_addon):
-    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn"}
+    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn", "metrics"}
     ai_addon.on = False
     SQUID.on = False
     got = msgs(cfg_of(ALL, DIRECT))
     keys = [m.split(":", 1)[0] for m in got]
-    assert keys == ["brain", "suricata", "zeek", "crowdsec", "openvpn", "brain.updates"]
-    for name in ("suricata", "zeek", "crowdsec", "openvpn"):
+    assert keys == ["brain", "suricata", "zeek", "crowdsec", "openvpn", "metrics", "brain.updates"]
+    for name in ("suricata", "zeek", "crowdsec", "openvpn", "metrics"):
         assert any(m.startswith(f"{name}: ") and f"sudo swirlgate priv addon-install {name}" in m for m in got)
     assert "sudo swirlgate priv addon-install ai" in got[0]
     assert "sudo swirlgate brain proxy-install" in got[-1]
@@ -51,13 +55,13 @@ def test_only_the_missing_ones_are_named(addon_files):
 
 def test_a_switched_off_section_does_not_need_its_addon(addon_files):
     """A disabled [suricata] or [zeek] renders nothing and apply never touches the add-on: kept as it was."""
-    addon_files.missing = {"suricata", "zeek"}
-    off = '\n[suricata]\nenabled = false\nnetworks = ["lab"]\n\n[zeek]\nnetworks = ["lab"]\n'
+    addon_files.missing = {"suricata", "zeek", "unbound"}
+    off = '\n[suricata]\nenabled = false\nnetworks = ["lab"]\n\n[zeek]\nnetworks = ["lab"]\n\n[unbound]\nenabled = false\n'
     assert msgs(cfg_of(off)) == []
 
 
 def test_a_config_without_the_sections_needs_nothing(addon_files, ai_addon):
-    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn"}
+    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn", "metrics"}
     ai_addon.on = False
     assert msgs(cfg_of()) == []
 
@@ -85,7 +89,8 @@ def test_the_running_config_itself_is_judged_in_full(addon_files):
     assert [m.split(":", 1)[0] for m in got] == ["suricata", "zeek", "crowdsec"]
 
 
-SECTIONS = {"suricata": SURICATA, "zeek": ZEEK, "crowdsec": CROWDSEC, "openvpn": OPENVPN}
+SECTIONS = {"suricata": SURICATA, "zeek": ZEEK, "crowdsec": CROWDSEC, "openvpn": OPENVPN, "ups": UPS,
+            "unbound": UNBOUND, "metrics": METRICS, "nfs-client": NFS}
 # add-ons whose refusal is not this table's: the AI add-on's marker (ai.config_errors) and strongSwan (its module)
 OWN_CHECK = {"ai", "ipsec"}
 
@@ -101,12 +106,13 @@ def test_a_missing_addon_is_named_when_the_config_is_the_running_one(addon_files
     addon_files.missing = {name}
     cfg = cfg_of(SECTIONS[name])
     got = msgs(cfg, running=cfg)
-    assert len(got) == 1 and got[0].startswith(f"{name}: ") and f"addon-install {name}" in got[0]
+    key = "backup.target" if name == "nfs-client" else name
+    assert len(got) == 1 and got[0].startswith(f"{key}: ") and f"addon-install {name}" in got[0]
 
 
 def test_the_real_probe_is_a_file_under_the_root(tmp_path):
     real = needs.PROBES
-    assert set(real) == {"suricata", "zeek", "crowdsec", "openvpn"}
+    assert set(real) == {"suricata", "zeek", "crowdsec", "openvpn", "ups", "unbound", "metrics", "nfs-client"}
     # the fixture replaces needs.installed: read the file check itself through the module's own source
     import importlib
     fresh = importlib.reload(needs)
@@ -121,13 +127,13 @@ def test_the_real_probe_is_a_file_under_the_root(tmp_path):
 
 
 def test_validate_prints_them_all(tmp_path, addon_files, ai_addon, capsys):
-    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn"}
+    addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn", "metrics"}
     ai_addon.on = False
     f = tmp_path / "swirlgate.toml"
     f.write_text(EXAMPLE.read_text() + ALL + LINK)
     assert cli.main(["validate", str(f)]) == 2
     err = capsys.readouterr().err
-    for name in ("suricata", "zeek", "crowdsec", "openvpn", "ai"):
+    for name in ("suricata", "zeek", "crowdsec", "openvpn", "metrics", "ai"):
         assert f"addon-install {name}" in err
 
 

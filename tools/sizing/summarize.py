@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 CORE_FULL = 90.0        # a vCPU this busy (mean of the busiest one each second) has no room left
-SPREAD_NOTE = 10.0      # a spread above this (max − min, % of the median) is said out loud
 
 
 def limited_by(r: dict) -> str:

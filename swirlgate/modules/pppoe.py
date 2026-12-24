@@ -95,8 +95,10 @@ def _options(cfg: Config, net) -> str:
         "hide-password",
         "noipdefault",
         *route,
-        # ask for the ISP's DNS servers; ip-up.d/swirlgate-uplink-dns hands them to dnsmasq,
-        # which uses them only while [dns] upstream is empty and DoH is off.
+        # ask for the ISP's DNS servers; ip-up.d/swirlgate-uplink-dns notes them and swirlgate/ppp_state.py hands them on.
+        # dnsmasq uses them only while [dns] upstream is empty and DoH and Unbound are off. pppd's own file of them,
+        # /etc/ppp/resolv.conf, is switched off by `noresolvconf` in the units and not here: a line more in this file
+        # would restart the session of a box that upgrades.
         "usepeerdns",
         *v6,
         "persist",

@@ -86,6 +86,10 @@ zone = "iot"
 The parent port (`lan5`, the trunk) may also carry one untagged network of its own, but it cannot be
 in a bridge.
 
+On the Ports page the VLAN's name opens its form, filled in, for the name, the port and the VLAN id; **Save**
+changes the VLAN where it stands, staged like any other change. A VLAN that is in a network cannot be renamed
+until it is taken out of it, and a save from a form that is out of date is refused.
+
 ## DHCP
 
 A `[dhcp.<network>]` section hands out addresses on a static network. `start` and `limit` count

@@ -230,7 +230,7 @@ def update(settings: dict, token: str | None, address: str | None, state: dict, 
                     **({"changed_at": state["changed_at"]} if "changed_at" in state else {})}
         return state
     if token is None:
-        return {**new, "ok": False, "error": "no API token is stored (System → Dynamic DNS)"}
+        return {**new, "ok": False, "error": "no API token is stored (Network → Dynamic DNS)"}
     try:
         action = PROVIDERS[settings["provider"]](token, transport).sync(settings["name"], settings.get("zone"), address)
     except DdnsError as e:

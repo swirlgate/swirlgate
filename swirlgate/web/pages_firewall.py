@@ -1,4 +1,5 @@
-"""The Firewall section: four pages sharing one sub-nav, all staging changes the same way.
+"""Four pages of the Firewall section, all staging changes the same way (Canary, Block feeds, Block countries and
+Actions have modules of their own).
 
   GET /firewall              zones + the forwarding matrix
   GET /firewall/rules        rules, including time windows
@@ -89,6 +90,17 @@ def redirect_form(r: Redirect) -> dict:
             "dest_ip": r.dest_ip, "dest_port": r.dest_port or ""}
 
 
+def quarantine_fields(mac: str, name: str, note: str) -> dict:
+    """A quarantined device's name and note as the add and the edit form write them. A name that is not a valid
+    one (a lease's hostname can be anything) is cleaned up, and an empty one is made from the MAC."""
+    label = re.sub(r"[^A-Za-z0-9_.-]+", "-", name.strip()).strip("-")[:32] or "dev-" + mac.replace(":", "")[-6:]
+    return {"name": label, "note": note.strip()}
+
+
+def quarantine_form(q: Quarantine) -> dict:
+    return {"name": q.name, "note": q.note}
+
+
 def register(app: FastAPI) -> None:
     h = app.state.helpers
     stage = app.state.staging
@@ -100,7 +112,7 @@ def register(app: FastAPI) -> None:
                    error: str | None = None):
         cfg, _ = stage.load()
         return page(request, "firewall.html", session, status_code, zones=cfg.zones,
-                    forwardings=cfg.forwardings, forwarded={(f.src, f.dest) for f in cfg.forwardings},
+                    forwarded={(f.src, f.dest) for f in cfg.forwardings},
                     policies=("accept", "reject", "drop"), networks=cfg.networks, error=error)
 
     def rules_page(request: Request, session: users.Session, status_code: int = 200,
@@ -126,15 +138,22 @@ def register(app: FastAPI) -> None:
             if form is None and error is None:
                 error, status_code = RECORD_GONE, 404
         return page(request, "firewall_redirects.html", session, status_code, zones=cfg.zones,
-                    redirects=cfg.redirects, networks=cfg.networks, error=error,
+                    redirects=cfg.redirects, error=error,
                     editing=editing if form else None, form=form)
 
     def quarantine_page(request: Request, session: users.Session, status_code: int = 200,
-                        error: str | None = None):
+                        error: str | None = None, editing: str | None = None, draft: dict | None = None):
         cfg, _ = stage.load()
+        form = None
+        if editing is not None and session.user.is_admin:
+            found = next((q for q in cfg.quarantine if q.mac.lower() == editing.lower()), None)
+            form = edit_form(found, draft, quarantine_form)
+            if form is None and error is None:
+                error, status_code = RECORD_GONE, 404
         return page(request, "firewall_quarantine.html", session, status_code,
                     quarantine=cfg.quarantine,
-                    lease_of={l.mac: l for l in status.leases(app.state.sys_root, cfg)}, error=error)
+                    lease_of={l.mac: l for l in status.leases(app.state.sys_root, cfg)}, error=error,
+                    editing=editing if form else None, form=form)
 
 
     @app.get("/firewall", response_class=HTMLResponse)
@@ -152,8 +171,9 @@ def register(app: FastAPI) -> None:
         return redirects_page(request, session, editing=edit_name)
 
     @app.get("/firewall/quarantine", response_class=HTMLResponse)
-    def quarantine_view(request: Request, session: users.Session = Depends(current)):
-        return quarantine_page(request, session)
+    def quarantine_view(request: Request, edit_name: str | None = Query(None, alias="edit"),
+                        session: users.Session = Depends(current)):
+        return quarantine_page(request, session, editing=edit_name)
 
 
     @app.post("/firewall/zones/add", dependencies=[Depends(check_origin)])
@@ -319,8 +339,6 @@ def register(app: FastAPI) -> None:
         m = mac.strip().lower()
 
         def fn(cfg: Config):
-            label = re.sub(r"[^A-Za-z0-9_.-]+", "-", name.strip()).strip("-")[:32] \
-                or "dev-" + m.replace(":", "")[-6:]
             if any(q.mac.lower() == m for q in cfg.quarantine):
                 raise FormError(f"{m} is already quarantined")
             from swirlgate import brain_host
@@ -328,9 +346,23 @@ def register(app: FastAPI) -> None:
                 raise FormError(f"{m} is the paired brain's own network card: quarantining it would cut the brain off "
                                 "in both directions. To take the brain out, switch it offline or unpair it on "
                                 "Add-ons \u2192 Brain.")
-            cfg.quarantine.append(Quarantine(mac=m, name=label, note=note.strip()))
+            cfg.quarantine.append(Quarantine(mac=m, **quarantine_fields(m, name, note)))
         return edit(request, session, conn, csrf, "firewall.quarantine.add", fn, url,
                     lambda e: quarantine_page(request, session, 400, e))
+
+    @app.post("/firewall/quarantine/{old}/edit", dependencies=[Depends(check_origin)])
+    def quarantine_edit(request: Request, old: str, csrf: str = Form(""), was: str = Form(""), name: str = Form(""),
+                        note: str = Form(""), session: users.Session = Depends(admin),
+                        conn: sqlite3.Connection = Depends(get_conn)):
+        """The name and the note only: the MAC is which device is cut off, and changing that is a release and a
+        quarantine, each with its own checks."""
+        def fn(cfg: Config):
+            q = check_unchanged(next((q for q in cfg.quarantine if q.mac.lower() == old.lower()), None), was)
+            apply_fields(q, quarantine_fields(q.mac.lower(), name, note))
+        typed = {"name": name, "note": note, "was": was}
+        return edit(request, session, conn, csrf, "firewall.quarantine.edit", fn, "/firewall/quarantine",
+                    lambda e: quarantine_page(request, session, 400, e, editing=None if e in STALE else old,
+                                              draft=None if e in STALE else typed))
 
     @app.post("/firewall/quarantine/release", dependencies=[Depends(check_origin)])
     def quarantine_release(request: Request, csrf: str = Form(""), mac: str = Form(""),

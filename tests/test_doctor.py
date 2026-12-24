@@ -4,10 +4,13 @@ import json
 import subprocess
 from pathlib import Path
 
-from swirlgate import doctor, snapshots
+import pytest
+
+from swirlgate import accepted, doctor, snapshots
 
 REPO = Path(__file__).resolve().parent.parent
 SYSCTL_SRC = (REPO / "packaging/sysctl/90-swirlgate.conf").read_text()
+MODPROBE_SRC = (REPO / "packaging/modprobe/swirlgate.conf").read_text()
 SECURE_BOOT_ON = b"\x06\x00\x00\x00\x01"
 
 
@@ -21,6 +24,8 @@ def hardened_tree(root: Path):
     put(root, doctor.SYSCTL_FILE, SYSCTL_SRC)
     for key, value in doctor.parse_sysctl(SYSCTL_SRC).items():
         put(root, "proc/sys/" + key.replace(".", "/"), value + "\n")
+    put(root, doctor.MODPROBE_FILES[1], MODPROBE_SRC)
+    put(root, "proc/modules", "nf_tables 372736 3 nft_ct, Live 0x0\natm 65536 0 - Live 0x0\n")
     put(root, "usr/sbin/sshd", "")
     put(root, doctor.SSHD_DROPIN, "")
     put(root, "usr/bin/unattended-upgrade", "")
@@ -77,16 +82,16 @@ def test_a_hardened_box_is_all_ok(tmp_path):
     hardened_tree(tmp_path)
     checks = doctor.run_all(tmp_path, runner(), is_root=True)
     assert {c.name: c.level for c in checks} == {
-        "sysctl": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "packages": "ok", "units": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
-        "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "suricata-ips": "skip",
+        "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
+        "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "sandbox": "skip", "suricata-ips": "skip",
         "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-updates": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
         "suricata-drops": "skip",
         "suricata-sources": "skip",
         "actions-sync": "skip",                                 # no rendered bridge table
         "ssh-failures": "skip",                                 # no brain configured
-        "crowdsec-console": "skip", "openvpn": "skip",          # no config at all on this fake box
-        "ipsec": "skip", "zeek": "skip", "crowdsec": "skip",                      # same reason
+        "crowdsec-console": "skip", "openvpn": "skip", "ups": "skip",          # no config at all on this fake box
+        "ipsec": "skip", "unbound": "skip", "zeek": "skip", "crowdsec": "skip", "metrics": "skip",                      # same reason
         "console-cert": "skip", "console-name": "skip", "ddns": "skip",         # same reason
         "canary": "skip", "backup": "skip",                     # same reason
         "upnp": "skip", "upnp-engine": "skip", "multiwan": "skip",                  # same reason
@@ -109,13 +114,108 @@ def test_a_sysctl_drifted_back_fails_and_names_it(tmp_path):
 def test_a_key_the_kernel_lacks_is_not_a_failure(tmp_path):
     hardened_tree(tmp_path)
     (tmp_path / "proc/sys/kernel/yama/ptrace_scope").unlink()
-    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"].level == "ok"
+    (tmp_path / "proc/sys/kernel/unprivileged_userns_clone").unlink()
+    c = by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"]
+    assert c.level == "ok"
+    assert c.detail.endswith("not available on this kernel: kernel.unprivileged_userns_clone, kernel.yama.ptrace_scope")
+    assert c.detail.startswith(f"{len(doctor.parse_sysctl(SYSCTL_SRC)) - 2} ")      # counted: only what is in effect
+
+
+def test_user_namespaces_are_refused_to_users_and_kept_for_root(tmp_path):
+    """The key is Debian's own: a kernel without it must not make the boot's sysctl run fail (the "-"), and root's
+    namespaces, which systemd's sandboxes are made of, must stay."""
+    lines = [ln.strip() for ln in SYSCTL_SRC.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert "-kernel.unprivileged_userns_clone = 0" in lines
+    assert not [ln for ln in lines if "max_user_namespaces" in ln]
+    hardened_tree(tmp_path)
+    put(tmp_path, "proc/sys/kernel/unprivileged_userns_clone", "1\n")
+    c = doctor.check_sysctl(tmp_path)
+    # an owner may need them (rootless containers): a warning, which can be accepted
+    assert c.level == "warn" and c.key == "sysctl:kernel.unprivileged_userns_clone"
+    assert c.detail.startswith("kernel.unprivileged_userns_clone=1 (want 0): ") and "accept this warning" in c.fix
+    assert accepted.accept(tmp_path, [c], "sysctl", c.key, "podman", "admin")["key"] == c.key
+    assert accepted.mark([c], accepted.load(tmp_path))[0].accepted["reason"] == "podman"
+    # any other key beside it is a failure again, which names both and cannot be accepted
+    put(tmp_path, "proc/sys/net/ipv4/conf/all/send_redirects", "1\n")
+    c = doctor.check_sysctl(tmp_path)
+    assert c.level == "fail" and "send_redirects=1 (want 0)" in c.detail and "userns_clone=1 (want 0)" in c.detail
+    with pytest.raises(accepted.AcceptError):
+        accepted.accept(tmp_path, [c], "sysctl", doctor.finding(c), "", "admin")
+
+
+def test_io_uring_is_off_and_an_owner_who_needs_it_has_a_warning_to_accept(tmp_path):
+    assert "-kernel.io_uring_disabled = 2" in SYSCTL_SRC.splitlines()      # "-": older kernels have no such key
+    hardened_tree(tmp_path)
+    put(tmp_path, "proc/sys/kernel/io_uring_disabled", "0\n")
+    c = doctor.check_sysctl(tmp_path)
+    assert c.level == "warn" and c.key == "sysctl:kernel.io_uring_disabled"
+    assert c.detail.startswith("kernel.io_uring_disabled=0 (want 2): ") and "a database" in c.fix
+    assert "containers" not in c.fix
+    assert accepted.accept(tmp_path, [c], "sysctl", c.key, "postgres", "admin")["key"] == c.key
+    assert accepted.mark([c], accepted.load(tmp_path))[0].accepted["reason"] == "postgres"
+    # the other key an owner may override, beside it: still a warning, but not the one that was accepted
+    put(tmp_path, "proc/sys/kernel/unprivileged_userns_clone", "1\n")
+    both = doctor.check_sysctl(tmp_path)
+    assert both.level == "warn" and "a database" in both.fix and "containers" in both.fix
+    assert accepted.mark([both], accepted.load(tmp_path))[0].accepted is None
+    # a key that is not the owner's to choose makes it a failure
+    put(tmp_path, "proc/sys/kernel/kptr_restrict", "0\n")
+    c = doctor.check_sysctl(tmp_path)
+    assert c.level == "fail" and "kptr_restrict=0 (want 2)" in c.detail and "io_uring_disabled=0 (want 2)" in c.detail
 
 
 def test_missing_sysctl_file_fails(tmp_path):
     hardened_tree(tmp_path)
     (tmp_path / doctor.SYSCTL_FILE).unlink()
     assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["sysctl"].level == "fail"
+
+
+def test_the_module_file_refuses_requests_and_spares_what_a_box_may_need():
+    lines = [ln.split() for ln in MODPROBE_SRC.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert {(w[0], w[2]) for w in lines} == {("install", "/bin/false")}        # `blacklist` leaves requests by name
+    names = [w[1] for w in lines]
+    assert len(names) == len(set(names)) and {"sctp", "tipc", "can", "udf"} <= set(names)
+    assert not {"usb_storage", "bluetooth", "thunderbolt", "vfat", "squashfs", "iso9660", "isofs", "atm", "ppp_generic",
+                "wireguard", "cdc_mbim", "qmi_wwan", "option", "llc", "stp", "8021q"} & set(names)
+    assert "packaging/modprobe/swirlgate.conf" in (REPO / "packaging/build-deb.sh").read_text()
+
+
+def test_a_refused_module_that_is_loaded_is_named(tmp_path):
+    hardened_tree(tmp_path)
+    put(tmp_path, "proc/modules", "sctp 446464 0 - Live 0x0\nnf_tables 372736 0 - Live 0x0\nn_hdlc 20480 0 - Live 0x0\n")
+    c = doctor.check_modules(tmp_path)
+    assert c.level == "warn" and c.detail.endswith(": sctp, n_hdlc") and "rmmod sctp n_hdlc" in c.fix
+    # an owner who needs one takes its line out of a copy in /etc, which replaces the packaged file
+    put(tmp_path, doctor.MODPROBE_FILES[0], MODPROBE_SRC.replace("install sctp /bin/false\n", ""))
+    assert doctor.check_modules(tmp_path).detail.endswith(": n_hdlc")
+    (tmp_path / doctor.MODPROBE_FILES[0]).unlink(), (tmp_path / doctor.MODPROBE_FILES[1]).unlink()
+    assert doctor.check_modules(tmp_path).level == "warn"
+
+
+def cron_says(state):
+    return lambda argv: subprocess.CompletedProcess(argv, 0 if state == "active" else 3, state + "\n", "")
+
+
+def test_a_running_cron_is_told_and_is_no_warning(tmp_path):
+    put(tmp_path, "etc/cron.d/nightly-copy", "0 3 * * * root /usr/local/bin/copy\n")       # it runs: nothing to say
+    c = doctor.check_cron(tmp_path, cron_says("active"))
+    assert c.level == "ok" and "cron.service runs" in c.detail and "disable --now cron.service" in c.detail
+
+
+@pytest.mark.parametrize("state", ["inactive", "failed", ""])
+def test_a_job_that_waits_for_a_cron_that_does_not_run_is_named(tmp_path, state):
+    for job in ("cron.d/e2scrub_all", "cron.daily/apt-compat", "cron.daily/dpkg", "cron.daily/logrotate",
+                "cron.weekly/man-db", "cron.daily/.placeholder", "cron.daily/old.dpkg-dist"):
+        put(tmp_path, f"etc/{job}", "")
+    for timer in ("e2scrub_all", "apt-daily", "dpkg-db-backup", "logrotate", "man-db"):
+        put(tmp_path, f"usr/lib/systemd/system/{timer}.timer", "")
+    c = doctor.check_cron(tmp_path, cron_says(state))
+    assert c.level == "ok" and c.detail.startswith("cron.service is not running")       # what was looked at, no more
+    put(tmp_path, "etc/cron.weekly/vendor-report", "")
+    put(tmp_path, "etc/cron.d/nightly-copy", "")
+    c = doctor.check_cron(tmp_path, cron_says(state))
+    assert c.level == "warn" and c.detail.endswith(": /etc/cron.d/nightly-copy, /etc/cron.weekly/vendor-report")
+    assert c.key == "cron:/etc/cron.d/nightly-copy,/etc/cron.weekly/vendor-report"
 
 
 def test_password_login_without_the_dropin_says_how_to_get_it(tmp_path):
@@ -1479,3 +1579,16 @@ def test_listen_knows_the_upnp_engines_announcement_socket_and_nothing_else_of_i
                   'udp UNCONN 0 0 0.0.0.0:2000 0.0.0.0:* users:(("miniupnpd",pid=7,fd=4))\n')
     c = doctor.check_listen(_ss(more), is_root=True, root=tmp_path)
     assert c.detail == "unexpected: tcp 0.0.0.0:54788 miniupnpd, udp 0.0.0.0:2000 miniupnpd"
+
+
+def test_suricata_ips_down_names_the_preparation_unit_when_that_failed(tmp_path):
+    put(tmp_path, doctor.CONFIG_FILE, MINIMAL + IPS)
+
+    def run(argv):
+        state = "failed" if argv[-1] == "swirlgate-suricata-prep.service" else "inactive"
+        return subprocess.CompletedProcess(argv, 3, state + "\n", "")
+    c = doctor.check_suricata_ips(tmp_path, run)
+    assert c.level == "warn" and "journalctl -u swirlgate-suricata-prep.service" in c.fix
+
+    quiet = doctor.check_suricata_ips(tmp_path, lambda a: subprocess.CompletedProcess(a, 3, "inactive\n", ""))
+    assert "prep" not in quiet.fix

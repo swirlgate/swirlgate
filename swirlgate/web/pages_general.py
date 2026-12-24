@@ -1,8 +1,9 @@
-"""The System → General page: the box's own three settings — host name, clock, keyboard.
+"""The System → General page: the box's host name, clock and keyboard. The setup wizard and the power buttons are
+reached from here too; their routes are in pages_welcome.py and pages_updates.py.
 
 `[system]` is the section about the machine itself, not about its network. Each field is optional: an
-empty choice leaves the installed value alone (swirlgate has no home values, so it never picks a zone or a
-layout). What is set becomes the OS host name (modules/hostname.py), the clock every time rule and log line
+empty choice leaves the installed value alone (swirlgate never picks a zone or a layout by
+itself). What is set becomes the OS host name (modules/hostname.py), the clock every time rule and log line
 runs on (modules/timezone.py) and the keyboard on the box's own screen (modules/keymap.py). Staged like
 every other edit: nothing moves until Apply.
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 import sqlite3
 import zoneinfo
 
-from fastapi import Depends, Form, Request
+from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import users

@@ -1,0 +1,17 @@
+{# The UPS's state in words, for the Status card and the UPS page. Import it `with context`: the words are translated. #}
+{% macro ups_state(u) -%}
+{%- if u.error %}{% trans %}does not answer{% endtrans %}
+{%- elif u.state == "online" %}{% trans %}on mains power{% endtrans %}
+{%- elif u.state == "battery" %}{% trans %}on battery{% endtrans %}
+{%- elif u.state == "battery-low" %}{% trans %}battery low{% endtrans %}
+{%- elif u.state == "off" %}{% trans %}switched off{% endtrans %}
+{%- else %}{% trans %}state unknown{% endtrans %}{% endif -%}
+{%- endmacro %}
+{% macro ups_error(word) -%}
+{%- if word == "stale" %}{% trans %}The driver runs, but the UPS does not answer it.{% endtrans %}
+{%- elif word == "no-driver" %}{% trans %}The driver has not found the UPS.{% endtrans %}
+{%- elif word == "unknown-ups" %}{% trans %}The NUT server has no UPS of that name.{% endtrans %}
+{%- elif word == "denied" %}{% trans %}The NUT server refuses this box.{% endtrans %}
+{%- elif word in ("no-server", "timeout") %}{% trans %}The NUT server cannot be reached.{% endtrans %}
+{%- else %}{% trans %}The UPS cannot be read; the log of swirlgate-upsmon says why.{% endtrans %}{% endif -%}
+{%- endmacro %}

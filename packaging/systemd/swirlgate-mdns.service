@@ -23,8 +23,33 @@ NotifyAccess=main
 ExecStart=/usr/sbin/avahi-daemon -s -f /run/swirlgate/avahi-daemon.conf
 Restart=on-failure
 RestartSec=10
+# avahi-daemon drops root and chroots itself: the bounding set is what that takes (the chown is its runtime
+# directory's), and nothing is left in the process that answers the network.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_CHROOT CAP_CHOWN
+# AmbientCapabilities: none, the daemon starts as root and drops them itself.
+ProtectSystem=strict
+RuntimeDirectory=avahi-daemon
 ProtectHome=yes
 PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# chroot is not part of @system-service
+SystemCallFilter=@system-service chroot
+SystemCallErrorNumber=EPERM
+# UMask: left at the default, the daemon sets its own for its socket and pidfile.
 
 [Install]
 WantedBy=multi-user.target

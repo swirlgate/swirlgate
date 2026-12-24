@@ -17,7 +17,8 @@ TRIGGERS = {u for u in UNITS if u.endswith((".timer", ".path", ".socket"))}
 SERVICES = {u for u in UNITS if u.endswith(".service") and "@." not in u}
 INSTANCE = "swirlgate-priv@3-1000.service"
 PRERM_REMOVE = ["swirlgate-web.service", "swirlgate-priv.socket", "swirlgate-priv-ro.socket",
-                "swirlgate-uplink-dns.path", "swirlgate-brain-wake.path", "swirlgate-issue.path", "swirlgate-ddns.path"]
+                "swirlgate-uplink-dns.path", "swirlgate-uplink-dns.service", "swirlgate-brain-wake.path",
+                "swirlgate-issue.path", "swirlgate-ddns.path"]
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -112,7 +113,7 @@ def test_the_unit_list_is_on_the_disk_before_it_replaces_the_old_one(box):
 def test_remove_keeps_the_network_up(box):
     calls = box.run("prerm", "remove") + box.run("postrm", "remove")
     assert downs(calls) == []
-    assert [c for c in calls if "disable" in c] == ["systemctl disable --now " + " ".join(PRERM_REMOVE)]
+    assert [c for c in calls if "systemctl disable" in c] == ["systemctl disable --now " + " ".join(PRERM_REMOVE)]
     assert (box.root / "var/lib/swirlgate/package-units").exists()          # for a later purge
     assert (box.root / "etc/systemd/system/sysinit.target.wants/swirlgate-firewall.service").is_symlink()
 
@@ -125,7 +126,8 @@ def check_purged(box, calls):
     assert "crowdsec" not in " ".join(c for c in calls if c.startswith("systemctl"))
     nfts = [c for c in calls if c.startswith("nft")]
     assert nfts == ["nft delete table inet swirlgate", "nft delete table bridge swirlgate",
-                    "nft delete table netdev swirlgate", "nft delete table inet swirlgate_crowdsec"]
+                    "nft delete table netdev swirlgate", "nft delete table inet swirlgate_crowdsec",
+                    "nft delete table ip swirlgate_multiwan", "nft delete table arp swirlgate"]
     assert calls.index(stops[1]) < calls.index(nfts[0])     # forwarding's order: test_purge_stops_forwarding
     assert any(c.startswith("systemctl reset-failed") and "swirlgate-notify.timer" in c for c in calls)
     wants = box.root / "etc/systemd/system"
@@ -161,26 +163,32 @@ def test_remove_then_install_again_stops_nothing_and_records_the_units_again(box
     assert "systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service" in postinst
 
 
-@pytest.mark.parametrize("args", [("upgrade", "0.0.62"), ("failed-upgrade", "0.0.59"),
+@pytest.mark.parametrize("args", [("upgrade", "0.0.63"), ("failed-upgrade", "0.0.59"),
                                   ("deconfigure", "in-favour", "x", "1")])
 def test_an_upgrade_stops_nothing(box, args):
     calls = box.run("prerm", *args) + box.run("postrm", args[0], *args[1:])
-    assert downs(calls) == [] and not [c for c in calls if "disable" in c]
+    assert downs(calls) == [] and not [c for c in calls if "systemctl disable" in c]
     assert (box.root / "var/lib/swirlgate/package-units").exists()
 
 
 LOOK = "systemctl disable --now swirlgate-actions-look.timer"
 DDNS = "systemctl disable --now swirlgate-ddns.timer swirlgate-ddns.path"
 CANARY = "systemctl disable --now swirlgate-canary.timer"
+UNBOUND = "systemctl disable --now swirlgate-unbound-clock.timer swirlgate-unbound.service"
+UPS = "systemctl disable --now swirlgate-upsmon.service swirlgate-upsd.service swirlgate-ups-driver.service"
+METRICS = "systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service"
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY]), ("0.0.59", [LOOK, DDNS, CANARY]),
-                                              ("0.0.61~pre1", [DDNS, CANARY]), ("0.0.61", [DDNS, CANARY]),
-                                              ("0.0.62~pre1", []), ("0.0.62", []), ("0.0.63", [])])
-def test_a_downgrade_disables_the_timers_the_older_version_does_not_have(box, target, disabled):
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
+                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
+                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
+                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
+                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS]), ("0.0.62", [UNBOUND, UPS, METRICS]),
+                                              ("0.0.63~pre1", []), ("0.0.63", [])])
+def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []
-    assert [c for c in calls if "disable" in c] == disabled
+    assert [c for c in calls if "systemctl disable" in c] == disabled
 
 
 def test_abort_remove_stops_nothing(box):

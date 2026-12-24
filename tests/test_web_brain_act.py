@@ -5,9 +5,9 @@ import time
 
 import pytest
 
-from swirlgate import actions, config, mcp_tokens
+from swirlgate import mcp_tokens
 from tests.conftest import EXAMPLE
-from tests.test_brain import BRAIN_IP, GRANTS, LINK
+from tests.test_brain import GRANTS, LINK
 from tests.test_web_brain import audit_rows, call, brain_env, paired_token, rpc, sent  # noqa: F401
 from tests.test_web_i18n import real_tr  # noqa: F401
 from tests.web_util import env  # noqa: F401

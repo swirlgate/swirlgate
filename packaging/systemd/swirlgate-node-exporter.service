@@ -1,0 +1,55 @@
+# Debian's Prometheus node exporter as swirlgate drives it: a short list of collectors, on the addresses of the networks
+# [metrics] lists (swirlgate/metrics.py opens the sockets and then becomes the exporter). The package's own
+# prometheus-node-exporter.service, which listens everywhere with every default collector, is masked by the add-on's
+# install.
+[Unit]
+Description=swirlgate: Prometheus node exporter
+After=swirlgate-render.service swirlgate-firewall.service network.target
+ConditionPathExists=/run/swirlgate/metrics/listen.json
+ConditionPathExists=/usr/bin/prometheus-node-exporter
+# Every Apply that touches [metrics] restarts it; RestartSec below is what slows a crash loop down.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -m swirlgate.metrics node
+Restart=on-failure
+RestartSec=10
+DynamicUser=yes
+MemoryMax=128M
+TasksMax=64
+# Whoever may scrape can make it work (the node exporter's profiling pages have no switch): never more than half a core.
+CPUQuota=50%
+# No ProtectProc=: the exporter reads the mount table of process 1. Its own would say that every disk is read-only,
+# which is this sandbox and not the box.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# Every user of the box may read the DHCP leases and the rendered configuration, which name each device: not from here.
+# Of /run/swirlgate it sees the directory with its own addresses and ports.
+InaccessiblePaths=-/var/lib/swirlgate -/etc/swirlgate
+TemporaryFileSystem=/run/swirlgate:ro
+BindReadOnlyPaths=/run/swirlgate/metrics
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

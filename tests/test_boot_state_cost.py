@@ -1,7 +1,6 @@
 """What a boot that cannot render the config keeps out of the unit the console waits for, and how little it does
 per history entry."""
 import subprocess
-from pathlib import Path
 
 import tomli_w
 

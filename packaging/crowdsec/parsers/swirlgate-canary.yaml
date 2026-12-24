@@ -1,0 +1,19 @@
+# The firewall's line for a TCP SYN to a decoy port on an uplink ([canary] wan_tcp_ports). The hub's iptables parser
+# may read the same line first: the scenario and the whitelist filter on the prefix, so either parser serves.
+# The prefix counts only where the firewall writes it, at the start of the message (after the kernel's time, where the
+# log has one): the kernel also logs text a device chose, such as the product name of a USB stick.
+# swirlgate links this into /etc/crowdsec/parsers/s01-parse/ while the key is set.
+onsuccess: next_stage
+name: swirlgate/wan-canary-logs
+description: "Parse the firewall's lines for a decoy port tried from the internet"
+filter: "evt.Parsed.program == 'kernel' && evt.Parsed.message matches '^([[] *[0-9]+[.][0-9]+[]] )?swirlgate-canary-wan '"
+grok:
+  pattern: '^([[] *[0-9]+[.][0-9]+[]] )?swirlgate-canary-wan IN=%{NOTSPACE:in_iface} .*SRC=%{IPV4:source_ip} DST=%{IPV4:dest_ip} .*PROTO=TCP SPT=%{INT:src_port} DPT=%{INT:dst_port}'
+  apply_on: message
+statics:
+  - meta: log_type
+    value: swirlgate_wan_canary
+  - meta: service
+    value: tcp
+  - meta: source_ip
+    expression: evt.Parsed.source_ip

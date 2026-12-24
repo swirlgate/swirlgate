@@ -8,13 +8,13 @@ no file when there is no DHCP anywhere.
 Shape:
   header
   # DNS          fixed hardening (no /etc/hosts, cache) and where the servers come from: no-resolv
-                 when [dns] upstream or [[dns.doh]] names them, else resolv-file= the uplink's own
+                 when [dns] upstream, [[dns.doh]] or [unbound] says who, else resolv-file= the uplink's own
                  servers (UPLINK_RESOLV, kept by swirlgate/uplink_dns.py), then rebind-domain-ok per
                  [dns] rebind_domains and rebind-localhost-ok (on unless [dns] rebind_localhost_ok = false),
                  log-queries with [dns] log_queries, server per upstream (or,
                  with [[dns.doh]], one server line for dnscrypt-proxy on 127.0.0.1:5053, plus the plain
                  upstream only with doh_fallback = "plain"), and the canary names that make other DoH
-                 clients step aside
+                 clients step aside; with [unbound] on, one server line for it on 127.0.0.1:5335
   # local records  [[dns_record]]: host-record=<name>,<ip>, or address=/<name>/<ip> with subdomains
   # DHCP         dhcp-authoritative + the lease file
   per network    one block per network that has [dhcp.<name>], in cfg.networks order:
@@ -33,6 +33,7 @@ import re
 from pathlib import Path
 
 from swirlgate.config import DOH_CANARIES, Config, ConfigError, multiwan_on
+from swirlgate.modules import unbound
 from swirlgate.modules.ntp import served
 
 PATH = Path("/run/swirlgate/dnsmasq.conf")
@@ -63,10 +64,10 @@ DHCP_BLOCK = [
 
 
 def _dns_block(cfg: Config, port: int = 53) -> list[str]:
-    """DNS_BLOCK for this config: with no server named in the config (no [dns] upstream, no DoH) the
+    """DNS_BLOCK for this config: with no server named in the config (no [dns] upstream, no DoH, no Unbound) the
     uplink's own servers take no-resolv's place, so a DHCP or PPPoE uplink resolves without the
     configuration naming the provider's addresses."""
-    own = bool(cfg.dns.upstream or cfg.dns.doh)
+    own = bool(cfg.dns.upstream or cfg.dns.doh) or unbound.on(cfg)
     out = []
     for x in DNS_BLOCK:
         if x == "rebind-localhost-ok" and not cfg.dns.rebind_localhost_ok:
@@ -112,6 +113,10 @@ def _dns_lines(cfg: Config) -> list[str]:
         # undo one.
         L += ["", "# other DoH clients step aside (Firefox and iCloud Private Relay check these)"]
         L += [f"local=/{c}/" for c in DOH_CANARIES]
+    elif unbound.on(cfg):
+        # The box's own resolver, and nothing beside it: dnsmasq would ask a second server too, which validates
+        # nothing. modules/unbound.py refuses [dns] upstream next to it.
+        L.append(f"server=127.0.0.1#{unbound.PORT}")
     else:
         L += [f"server={u}" for u in cfg.dns.upstream]
     if any(z.block_doh for z in cfg.zones):

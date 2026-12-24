@@ -17,7 +17,6 @@ never gets applied is removed again by the helper (`swirlgate/pending_secrets.py
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 
 from fastapi import Depends, FastAPI, Form, Query, Request
@@ -27,11 +26,7 @@ from swirlgate import audit, ipsec_psk, users
 from swirlgate.config import Config, Ipsec
 from swirlgate.modules import ipsec
 from swirlgate.web.pages import (RECORD_GONE, STALE, FormError, SecretStep, apply_fields, check_unchanged,
-                                 edit_form, editor)
-
-
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+                                 edit_form, editor, _list)
 
 
 def tunnel_fields(zone: str, remote: str, local_subnets: str, remote_subnets: str, proposals: str,

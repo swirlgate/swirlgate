@@ -19,18 +19,18 @@
               ("/ntp", "NTP"), ("/ddns", "Dynamic DNS"), ("/mdns", "mDNS"), ("/upnp", "UPnP"), ("/multiwan", "Multi-WAN"), ("/adblock", "Adblock"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"),
               ("/wireguard", "WireGuard")],
   "firewall": [("/firewall", "Zones & forwarding"), ("/firewall/rules", "Rules"),
-               ("/firewall/redirects", "Port forwards"), ("/firewall/quarantine", "Quarantine"), ("/firewall/feeds", "Block feeds"),
+               ("/firewall/redirects", "Port forwards"), ("/firewall/quarantine", "Quarantine"), ("/firewall/canary", "Canary"), ("/firewall/feeds", "Block feeds"),
                ("/firewall/countries", "Block countries"), ("/firewall/actions", "Actions")],
-  "addons": [("/addons", "Install"), ("/suricata", "Suricata"), ("/zeek", "Zeek"), ("/crowdsec", "CrowdSec"), ("/openvpn", "OpenVPN"), ("/ipsec", "IPsec"),
+  "addons": [("/addons", "Install"), ("/suricata", "Suricata"), ("/zeek", "Zeek"), ("/crowdsec", "CrowdSec"), ("/openvpn", "OpenVPN"), ("/ipsec", "IPsec"), ("/ups", "UPS"),
              ("/mcp-tokens", "MCP"), ("/brain", "Brain")],
   "changes": [("/changes", "Review"), ("/changes/pending", "Pending")],
   "system": [("/general", "General"), ("/users", "Users"), ("/security", "Security"), ("/updates", "Updates"),
-             ("/snapshots", "Snapshots"), ("/history", "History"), ("/export", "Export"), ("/backup", "Backup"),
+             ("/snapshots", "Snapshots"), ("/history", "History"), ("/export", "Export"), ("/metrics", "Metrics"), ("/backup", "Backup"),
              ("/notifications", "Notifications"), ("/certificate", "Certificate"),
              ("/audit", "Audit")],
 } %}
 {% set ADDON_OF = {"/suricata": "suricata", "/zeek": "zeek", "/crowdsec": "crowdsec", "/openvpn": "openvpn",
-                   "/ipsec": "ipsec", "/mcp-tokens": "ai", "/brain": "ai"} %}
+                   "/ipsec": "ipsec", "/ups": "ups", "/metrics": "metrics", "/mcp-tokens": "ai", "/brain": "ai"} %}
 {% set path = request.url.path %}
 {% set NAV = [("status", "Status"), ("system", "System"), ("firewall", "Firewall"),
               ("network", "Network"), ("addons", "Add-ons"), ("changes", "Changes")] %}
@@ -39,7 +39,7 @@
 {% if me %}
 {% for gkey, urls in SUBNAV.items() %}
 {% for url, label in urls %}
-{# /audit stays admin-only; the pages of add-ons that are not installed are not offered (MCP and Brain are the AI
+{# /audit and /logs are for admins only; the pages of add-ons that are not installed are not offered (MCP and Brain are the AI
    add-on's). #}
 {% if (url not in ("/audit", "/logs") or me.is_admin) and (url not in ADDON_OF or ADDON_OF[url] in installed_addons) %}
 {% if gkey not in roots %}{% set _ = roots.update({gkey: url}) %}{% endif %}
@@ -74,8 +74,11 @@
 </header>
 {% if items %}
 <nav class="subnav">
+  {# A page below a tab's own (/history/NAME under /history) keeps that tab marked: the longest tab the path lies under. #}
+  {% set here = namespace(url="") %}
+  {% for url, label in items %}{% if (path == url or path.startswith(url ~ "/")) and url | length > here.url | length %}{% set here.url = url %}{% endif %}{% endfor %}
   {% for url, label in items %}
-  <a href="{{ url }}"{% if path == url %} class="active"{% endif %}>{{ gettext(label) }}</a>
+  <a href="{{ url }}"{% if url == here.url %} class="active"{% endif %}>{{ gettext(label) }}</a>
   {% endfor %}
 </nav>
 {% endif %}

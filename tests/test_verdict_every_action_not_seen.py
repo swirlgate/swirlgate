@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "agent"))
 
-from test_decision_table import D, MAC, SRC  # noqa: E402
+from test_decision_table import D, SRC  # noqa: E402
 
 from swirlagent import defense  # noqa: E402
 from tests.test_brain_act import conn, sent  # noqa: E402,F401  (fixtures)

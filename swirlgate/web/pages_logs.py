@@ -48,8 +48,7 @@ def register(app: FastAPI) -> None:
     def logs_view(request: Request, session: users.Session = Depends(admin)):
         q, refused = selection(request)
         doc = read(q)
-        return page(request, "logs.html", session, 400 if refused else 200, q=q, doc=doc, refused=refused,
-                    priorities=list(journal_log.PRIORITIES), sources=list(journal_log.SOURCES))
+        return page(request, "logs.html", session, 400 if refused else 200, q=q, doc=doc, refused=refused)
 
     @app.get("/logs/download")
     def logs_download(request: Request, session: users.Session = Depends(admin)):

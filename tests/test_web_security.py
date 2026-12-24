@@ -1,4 +1,5 @@
-"""The Security page: the doctor table from the root helper, and SSH keys staged like any section."""
+"""The Security page: the doctor table from the root helper, and SSH keys staged like any section. Also
+the canary's hits, which the Canary page (/firewall/canary) lists."""
 from swirlgate.web.pages_security import login_users
 from tests.ssh_test_keys import ED, ED_FP, R2, R3
 from tests.test_web_i18n import real_tr  # noqa: F401
@@ -98,7 +99,7 @@ def test_the_packages_check_renders_as_a_warning_with_its_hint(env):
     assert "sudo dpkg --configure -a" in page and 'class="warn">Warning' in page
 
 
-# --- the canary's hits ------------------------------------------------------------------------------------
+# --- the canary's hits, on the Canary page ------------------------------------------------------------------------------------
 
 def hit(client, detail):
     """What the canary's reader writes: an audit row of its own."""
@@ -111,54 +112,34 @@ def hit(client, detail):
         conn.close()
 
 
-def test_no_canary_and_no_hit_says_it_is_off_and_offers_the_form(env):
+def test_no_canary_and_no_hit_says_so_on_its_own_page(env):
     client, *_ = env
-    page = client.get("/security").text
-    assert "<h2>Canary</h2>" in page and "Off: no decoy is set, so nothing is watched." in page
-    assert 'href="/security/canary">Set up</a>' in page and "Nothing has touched a decoy." not in page
-
-
-def test_the_card_tells_staged_on_and_staged_removal_apart(env):
-    client, csrf, stage, *_ = env
-    section = '\n[canary]\naddress = "192.168.30.250"\n'
-    running = stage.running.read_text()
-    stage.write_text(running + section)
-    page = client.get("/security").text
-    assert "A decoy is staged and not watched yet" in page and 'href="/security/canary">Edit</a>' in page
-    stage.running.write_text(running + section)                      # applied
-    page = client.get("/security").text
-    assert "On: the decoys are being watched." in page and "Nothing has touched a decoy." in page
-    stage.write_text(running)                                        # its removal staged
-    assert "Turning the canary off is staged" in client.get("/security").text
-
-
-def test_a_viewer_sees_the_card_without_the_link(viewer):
-    client, csrf, stage = viewer
-    page = client.get("/security").text
-    assert "Off: no decoy is set" in page and 'href="/security/canary"' not in page
+    page = client.get("/firewall/canary").text
+    assert "<h2>Hits</h2>" in page and "Off: no decoy is set." in page and "Nothing has touched a decoy." in page
+    assert "from before it was removed" not in page
 
 
 def test_hits_are_listed_newest_first_with_their_text_escaped(env):
     client, csrf, stage, *_ = env
     hit(client, "192.0.2.50 (02:00:5e:00:53:21) touched tcp/23")
     hit(client, "<b>x</b>, 192.0.2.51 touched decoy address 192.0.2.250")
-    page = client.get("/security").text
-    assert "<h2>Canary</h2>" in page and "from before it was removed" in page
+    page = client.get("/firewall/canary").text
+    assert "<h2>Hits</h2>" in page and "from before it was removed" in page
     assert page.index("192.0.2.51") < page.index("192.0.2.50") and "<b>x</b>" not in page and "&lt;b&gt;" in page
 
 
 def test_a_configured_canary_without_hits_says_so(env):
     client, csrf, stage, *_ = env
     stage.write_text(stage.text() + '\n[canary]\naddress = "192.168.30.250"\n')
-    page = client.get("/security").text
+    page = client.get("/firewall/canary").text
     assert "Nothing has touched a decoy." in page and "from before it was removed" not in page
 
 
-def test_a_tr_user_reads_the_card_in_turkish(env, real_tr):
+def test_a_tr_user_reads_the_canarys_hits_in_turkish(env, real_tr):
     from tests.test_web_i18n import set_language
     client, csrf, stage, *_ = env
     hit(client, "192.0.2.50 touched tcp/23")
     set_language(client, csrf, "tr")
-    page = client.get("/security").text
-    assert "<h2>Tuzak</h2>" in page and "<th>İsabet</th>" in page and "bölüm kaldırılmadan öncesine ait" in page
+    page = client.get("/firewall/canary").text
+    assert "<h2>İsabetler</h2>" in page and "<th>İsabet</th>" in page and "bölüm kaldırılmadan öncesine ait" in page
     assert "Canary" not in page and "Hit<" not in page

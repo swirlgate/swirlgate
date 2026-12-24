@@ -12,7 +12,6 @@ from test_decision_and_clock_cases import owner_ms, rnd, severe
 from swirlagent import incidents, reports
 from swirlagent.channel import ToolRefused
 from swirlagent.pipeline import Pipeline
-from swirlagent.signals import Signal
 
 
 @pytest.fixture(autouse=True)

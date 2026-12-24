@@ -11,7 +11,7 @@ from pipeline_fakes import MS, Chan, Scripted
 from test_incident_repeats import FALSE, HOST, LATER, MIN, judged_book, severe, state  # noqa: F401
 
 from swirlagent import incidents
-from swirlagent.incidents import REPEAT_MAX, WINDOW_S, Book, judged_of
+from swirlagent.incidents import REPEAT_MAX, WINDOW_S, Book
 from swirlagent.pipeline import Pipeline
 from swirlagent.signals import Signal
 

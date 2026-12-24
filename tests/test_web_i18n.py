@@ -11,6 +11,7 @@ still serve pages — in English.
 """
 import html
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from swirlgate import apply
+from swirlgate.addons import install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
 from tests.ssh_test_keys import ED
@@ -548,7 +550,8 @@ def _brain_model_texts(client, csrf, priv, running, link):
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, a lan link
     texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network
     wide = {"may_enter": "defense", "defense_minutes": "60", "g_management_health": "on", "g_monitoring_devices": "on",
-            "g_monitoring_dns": "on", "g_defense_traffic": "on", "g_defense_alerts": "on", "g_defense_config": "on"}
+            "g_monitoring_dns": "on", "g_defense_traffic": "on", "g_defense_alerts": "on", "g_defense_config": "on",
+            "g_management_propose": "on"}
     texts.append(post("/brain/grants", **wide).text)                 # the same list on the permissions form
     texts.append(post("/brain/grants", **wide, confirm_external="on").text)
     cfg, _ = config.loads(client.app.state.staging.text())
@@ -711,6 +714,7 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
     texts += _wireguard_pages(client, csrf, stage, priv)   # its interfaces, peers and empty shapes
     texts += _openvpn_pages(client, csrf, stage, priv)     # its server, its clients, its live half
     texts += _ipsec_pages(client, csrf, stage, priv)      # its tunnels, keys and live states
+    texts += _ups_pages(client, csrf, stage, priv)        # both shapes, each state and error
 
     texts += _suricata_pages(client, csrf, stage, priv)
     texts += _zeek_pages(client, csrf, stage, priv)
@@ -876,6 +880,28 @@ def _edit_pages(client, csrf, stage, priv):
     texts.append(host_edit(client, csrf, "printer", name="web", mac="02:00:00:00:10:aa",
                            ip="192.168.50.7").text)                                # its name taken
     texts.append(client.get("/dhcp?edit=nothing").text)                            # not there
+    post("/dns/records/add", name="printer.lan", ip="192.0.2.30")
+    texts.append(client.get("/dns?edit=printer.lan").text)                         # a local record's form
+    client.post("/dns/doh/add", data={"csrf": csrf, "name": "one", "url": "https://a.example.org/dns-query",
+                                      "ip": "192.0.2.53"})
+    texts.append(client.get("/dns?doh=one").text)                                  # a DoH server's form
+    client.post("/firewall/feeds/add", data={"csrf": csrf, "name": "drop", "url": "https://lists.example/d.txt",
+                                             "kind": "ip", "every": "1d"})
+    texts.append(client.get("/firewall/feeds?edit=drop").text)                     # a block feed's form
+    client.post("/adblock/feeds/add", data={"csrf": csrf, "name": "ads", "url": "https://lists.example/a.txt"})
+    client.post("/adblock/policy/add", data={"csrf": csrf, "name": "strict", "networks": "iot", "feeds": "ads"})
+    texts.append(client.get("/adblock?feed=ads").text)                             # an ad-blocking feed's form
+    texts.append(client.post("/adblock/feeds/ads/edit", data={                     # a rename a policy forbids
+        "csrf": csrf, "was": was_of(client, "/adblock?feed=ads"), "name": "other",
+        "url": "https://lists.example/a.txt"}).text)
+    client.post("/ports/vlans/add", data={"csrf": csrf, "name": "guest", "port": "lan6", "id": "20"})
+    texts.append(client.get("/ports?edit=guest").text)                             # a VLAN's form
+    client.post("/networks/add", data={"csrf": csrf, "name": "visit", "zone": "iot", "port": "guest",
+                                       "proto": "static", "address": "192.0.2.1/24"})
+    texts.append(client.post("/ports/vlans/guest/edit", data={                     # a rename a network forbids
+        "csrf": csrf, "was": was_of(client, "/ports?edit=guest"), "name": "other", "port": "lan6", "id": "20"}).text)
+    client.post("/firewall/quarantine/add", data={"csrf": csrf, "mac": "02:00:00:00:00:99", "name": "cam"})
+    texts.append(client.get("/firewall/quarantine?edit=02:00:00:00:00:99").text)   # a quarantined device's form
     if had_staged:
         stage.write_text(staged)
     else:
@@ -1295,6 +1321,79 @@ def _inspection_texts(client, running, tmp_path) -> str:
     return out
 
 
+def _proposal_texts(client, csrf, stage, running, tmp_path) -> str:
+    """The Suricata page's "Rules the brain would silence" in every state: no answer yet, no answer at all, each word
+    the brain declines with, a list (with and without rules, facts known and not, each reason a rule is left out), a
+    list too old; and every refusal of its two buttons."""
+    import time
+    from swirlgate import brain_proposals as bp
+    from swirlgate import db
+    from tests import proposal_fakes as fakes
+    now = int(time.time())
+    before, staged = running.read_text(), stage.staged_path.read_text() if stage.staged_path.exists() else None
+    conn = db.connect(running.parent.parent / "console")
+    kept = [tuple(r) for r in conn.execute("SELECT * FROM brain")]
+    summary = tmp_path / "var/lib/swirlgate/addon-summary.json"
+    was = summary.read_text() if summary.exists() else None
+    out = ""
+
+    def ask():
+        return client.post("/suricata/proposals/ask", data={"csrf": csrf}).text
+
+    def stage_it(**data):
+        return client.post("/suricata/proposals/stage", data={"csrf": csrf, **data}).text
+    try:
+        stage.discard()
+        running.write_text(fakes.CONFIG)
+        fakes.write_summary(tmp_path)
+        fakes.pair(conn)
+        out += client.get("/suricata").text
+        fact = {"name": "ET INFO X", "class": "c", "kind": "Information: not a threat by itself", "severity": 3, "count": 3,
+                "share": 1.0}
+        rows = [fact | {"sid": 1, "devices": None, "who": [], "at_least": True, "severe_too": None},
+                fact | {"sid": 2, "devices": 0, "who": [], "at_least": False, "severe_too": False},
+                fact | {"sid": 3, "devices": 9, "who": ["192.168.50.20"], "at_least": True, "severe_too": True}]
+        base = {"id": "r", "state": "asked", "at": now, "by": "admin", "taken": None, "rules": rows, "judge": rows[:1]}
+        late = now - bp.ANSWER_S - 60
+        listed = base | {"state": "answered", "reasons": {"1": "a", "2": "b", "3": "c"},
+                         "dropped": {"severe": 1, "not_sent": 0, "malformed": 0},
+                         "pick": {"by": "admin", "at": now, "staged": [9], "left": [
+                             [n, why] for n, why in enumerate(("off", "drops", "enabled", "gone", "severe", "not_listed"))]}}
+        for rec in (base, base | {"taken": now}, base | {"at": late}, base | {"at": late, "taken": late},
+                    *(base | {"state": "declined", "cannot": word} for word in bp.CANNOT), listed,
+                    listed | {"reasons": {}}, listed | {"at": now - bp.LIVES_S - 60}):
+            bp._store(conn, rec)
+            out += client.get("/suricata").text
+        out += stage_it(request="r", sid=["1"])                                  # the list is too old
+        bp._store(conn, listed)
+        out += stage_it(request="r") + stage_it(request="r", sid=["77"])         # nothing ticked; nothing left
+        bp._store(conn, base)
+        out += ask()                                                             # one is open
+        bp._store(conn, {})
+        fakes.write_summary(tmp_path, [])
+        out += ask()                                                             # nothing to send
+        for change in ({"mode": "defense"}, {"mode": "monitoring"}, {"online": 0}):
+            fakes.pair(conn, **change)
+            out += ask()
+        fakes.pair(conn)
+        running.write_text(fakes.CONFIG.replace(fakes.MODEL, ""))
+        out += ask()
+        running.write_text(fakes.CONFIG)
+        for _ in range(bp.PER_HOUR):
+            conn.execute("INSERT INTO audit (at, actor, action) VALUES (?, 'admin', ?)", (now, bp.ASK))
+        out += ask()
+        conn.execute("DELETE FROM audit WHERE action = ?", (bp.ASK,))
+    finally:
+        conn.execute("DELETE FROM brain")
+        for r in kept:
+            conn.execute(f"INSERT INTO brain VALUES ({', '.join('?' * len(r))})", r)
+        conn.close()
+        running.write_text(before)
+        stage.staged_path.write_text(staged) if staged is not None else stage.discard()
+        summary.write_text(was) if was is not None else summary.unlink()
+    return out
+
+
 def _suricata_rules_texts(client, csrf, priv, running, tmp_path) -> str:
     """The Suricata page's rules table with one rule of each kind, a turned-off rule, an empty
     table, the refusals of its two forms, and the Status card's DoH hint."""
@@ -1406,10 +1505,12 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     priv.confirm_refused = apply.NOT_CONFIRMABLE                         # a restart's trial, which no confirm keeps
     pages += client.post("/changes/confirm", data={"csrf": csrf}).text
     priv.confirm_refused = None
-    pages += "".join(_canary_card_pages(client, stage))
+    pages += "".join(_canary_hits_pages(client, stage))
     pages += _unmatched_texts(client, csrf, stage, priv)
+    pages += "".join(_ups_card_pages(client, priv, running))
     pages += _inspection_texts(client, running, tmp_path)
     pages += _suricata_rules_texts(client, csrf, priv, running, tmp_path)
+    pages += _proposal_texts(client, csrf, stage, running, tmp_path)
     # Status → Logs: the form, a cut table, a missing previous boot, the uplink note
     priv.journal_cut = True
     pages += client.get("/logs?source=uplink").text
@@ -1425,7 +1526,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     state.write_text(json.dumps({"state": "idle", "config_refused": {"problems": ["x"], "fix": "y"}}))
     pages += client.get("/").text
     state.unlink()
-    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ai"):     # the question for each add-on
+    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "ai"):     # the question for each add-on
         priv.installed.add(name)
         pages += client.post(f"/addons/{name}/remove", data={"csrf": csrf, "delete_data": "1"}).text
     priv.data_left = [{"path": "/opt/zeek/logs", "why": "is a mount point: left alone"},
@@ -1436,7 +1537,12 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     priv.data_paths, priv.data_left, priv.data_audit_fail = [], [], True
     pages += client.post("/addons/zeek/remove-data", data={"csrf": csrf}).text
     pages += client.post("/addons/zeek/remove", data={"csrf": csrf, "delete_data": "1"}).text
-    original = type(priv).__call__                         # a removal that leaves data on the box
+    original = type(priv).__call__
+    for refusal in (install.NFS_IN_USE, install.RPCBIND_IN_USE):
+        monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None, why=refusal: (
+            (2, {"error": why}) if verb == "addon-remove" else original(self, verb, *a, input=input)))
+        pages += client.post("/addons/nfs-client/remove", data={"csrf": csrf}).text
+    # a removal that leaves data on the box
     monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None: (
         (0, {"name": "crowdsec", "installed": False, "kept": ["/etc/crowdsec"]}) if verb == "addon-remove"
         else original(self, verb, *a, input=input)))
@@ -1447,8 +1553,43 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
                                "fix": "y", "key": "k2", "accepted": None}]}
     pages += client.get("/security").text                # an accepted warning, and one that can be accepted
     pages += _multiwan_pages(client, csrf, stage, priv, running)
+    pages += _metrics_pages(client, csrf, stage, priv)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _metrics_pages(client, csrf, stage, priv) -> str:
+    """The Metrics page: not installed (only a refused save prints that), off, a refused save, on and staged, running
+    with and without a scrape, a unit that is down, no answer from the helper, no network at all, and a viewer's."""
+    from fastapi.testclient import TestClient
+    from tests.web_util import PASSWORD
+    staged = stage.text()
+    priv.installed.discard("metrics")
+    pages = client.post("/metrics", data={"csrf": csrf, "enabled": "on"}).text
+    priv.installed.add("metrics")
+    pages += client.get("/addons").text + client.get("/metrics").text
+    pages += client.post("/metrics", data={"csrf": csrf, "enabled": "on"}).text          # no network ticked
+    client.post("/metrics", data={"csrf": csrf, "enabled": "on", "networks": ["srv"], "allow": ""})
+    pages += client.get("/metrics").text
+    up = {"swirlgate-node-exporter.service": "active", "swirlgate-metrics.service": "active"}
+    for units, scraped in ((up, None), (up, 1_700_000_000), ({**up, "swirlgate-metrics.service": "failed"}, None)):
+        priv.metrics = {"configured": True, "units": units, "missing": [], "elsewhere": [], "snapshot_age": 3,
+                        "last_scrape": scraped}
+        pages += client.get("/metrics").text
+    priv.metrics = None
+    pages += client.get("/metrics").text
+    client.post("/users", data={"csrf": csrf, "username": "mx", "password": PASSWORD, "role": "viewer"})
+    other = TestClient(client.app, base_url=str(client.base_url))
+    other.post("/login", data={"username": "mx", "password": PASSWORD})
+    pages += other.get("/metrics").text
+    cfg, _ = stage.load()
+    cfg.extra["metrics"]["allow"] = [str(cfg.network("srv").interface.network.network_address + 9)]
+    stage.save(cfg)
+    pages += other.get("/metrics").text
+    stage.write_text('[system]\nhostname = "gw-test"\n')
+    pages += client.get("/metrics").text
+    stage.write_text(staged)
+    return pages
 
 
 def _multiwan_pages(client, csrf, stage, priv, running) -> str:
@@ -1542,7 +1683,7 @@ def test_an_unknown_theme_shows_its_error_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     r = client.post("/account/theme", data={"csrf": csrf, "theme": "neon"}, follow_redirects=False)
     assert r.status_code == 400
-    assert "Görünüm: Otomatik, Açık ya da Koyu seçin." in r.text
+    assert "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin." in r.text
 
 
 def test_the_password_page_and_its_messages_are_turkish(env, real_tr):
@@ -1654,14 +1795,14 @@ def test_a_tr_user_reads_the_crowdsec_card_in_turkish(env, real_tr, tmp_path):
 
 
 def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
-    """The other half of the check: anything status.html or users.html asks for with {% trans %}
+    """The other half of the check: anything status.html, users.html or metrics.html asks for with {% trans %}
     or prints through gettext() has a msgid, or a tr user reads it in English.
 
     The strings the routes hand over (the errors) are not in the templates, so they are listed by
     hand here — the exact sentences users.py and the own-account routes put on the page."""
     templates = ROOT / "swirlgate" / "web" / "templates"
     asked: set[str] = set()
-    for name in ("status.html", "users.html"):
+    for name in ("status.html", "users.html", "metrics.html"):
         text = (templates / name).read_text(encoding="utf-8")
         for body in re.findall(r"{% trans %}(.*?){% endtrans %}|{% trans [^%]*%}(.*?){% endtrans %}",
                                text, re.S):
@@ -1674,7 +1815,7 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
     shown_elsewhere = {
         "The current password is wrong.", "The two new passwords differ.",
         "Use at least 10 characters.", "Too many failed attempts. Wait %(minutes)s min and try again.",
-        "Appearance: choose Auto, Light or Dark.", "Language: choose English or Türkçe.",
+        "Appearance: choose Auto, Light, Dark or Terminal.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}
     missing = {a for a in asked if a not in catalog} - shown_elsewhere
@@ -2150,6 +2291,8 @@ def _backup_and_error_pages(client, csrf, priv=None):
     texts.append(other.get("/backup").text)
     texts.append(other.post("/backup", data={"csrf": csrf_of(other), "enabled": "on", "dir": "/x",
                                               "keep": "3"}).text)
+    if priv is not None:
+        texts += _backup_places(client, csrf, priv, other)
     # the download's two refusals on the page (a wrong password; the helper failing)
     texts.append(client.post("/backup/download", data={"csrf": csrf, "password": "not it"}).text)
     if priv is not None:
@@ -2157,6 +2300,30 @@ def _backup_and_error_pages(client, csrf, priv=None):
         # the account pages above changed the admin's password to this one
         texts.append(client.post("/backup/download", data={"csrf": csrf, "password": "a fresh long pass1"}).text)
         priv.backup_answer = None
+    return texts
+
+
+def _backup_places(client, csrf, priv, other):
+    """The Backup page with each kind of place staged (the form, and the viewer's line), each thing a plugged-in disk can
+    be, and each way the last run can have gone."""
+    form = {"csrf": csrf, "enabled": "on", "keep": "3", "folder": "gw", "dir": ""}
+    disk = {"uuid": "4A21-9C07", "label": "BACKUP", "fstype": "exfat", "size": 1000, "model": "", "problem": None}
+    texts = [client.post("/backup/run", data={"csrf": csrf}).text]
+    was = priv.backup_state
+    good = {"at": 1790000000, "ok": True, "error": None, "archive": "swirlgate-gw-20261001-031500.tar.gz"}
+    archives = [{"name": good["archive"], "size": 2048, "at": 1790000000}]
+    shapes = [({"last": good, "good": 1790000000, "archives": archives, "own_disk": True}, False), ({}, False), ({}, True),
+              ({"last": good | {"ok": False, "error": "x"}, "good": 1790000000, "archives": []}, False),
+              ({"last": good | {"ok": None}, "good": None, "archives": []}, False)]
+    client.post("/backup", data=form | {"place": "usb", "usb_uuid": "1111-2222"})
+    for state, running in shapes:
+        priv.backup_state = was | {"applied": True, "state": state, "running": running, "disks": [
+            disk, *(disk | {"problem": p} for p in ("mounted", "twice", "filesystem"))]}
+        texts.append(client.get("/backup").text)
+    texts.append(other.get("/backup").text)
+    client.post("/backup", data=form | {"place": "nfs", "usb_uuid": "1111-2222", "nfs_server": "nas.example.org", "nfs_export": "/x"})
+    texts.append(other.get("/backup").text)
+    priv.backup_state = was
     return texts
 
 
@@ -2581,6 +2748,30 @@ def _dns_pages(client, csrf, stage, priv):
     texts.append(other.get("/dns").text)                    # query log on, fallback plain
     priv.doh = doh
     stage.write_text(staged)
+    # the Unbound section: refused next to an upstream and next to DoH, on in each state, off, and as a viewer reads it
+    unbound = priv.unbound
+    cfg, _ = stage.load()
+    cfg.dns.upstream = ["192.0.2.53"]
+    stage.save(cfg)
+    texts.append(client.post("/dns/unbound", data={"csrf": csrf, "enabled": "on"}).text)
+    cfg.dns.upstream = []
+    cfg.extra["unbound"] = {"enabled": True}
+    stage.save(cfg)
+    texts.append(client.post("/dns/doh/add", data={"csrf": csrf, "preset": "quad9"}).text)
+    good = {"active": True, "answered": True, "validating": True, "ms": 12, "error": None, "queries": 200, "cached": 50,
+            "failures": [{"name": "dns.example", "type": "A", "reason": "x"}]}
+    from swirlgate.addons import unbound_status
+    replies = [b"", *(struct.pack(">HHHHHH", 7, flags, 1, n, 0, 0) for flags, n in ((0x8182, 0), (0x8183, 0), (0x8180, 1)))]
+    for state in [good, unbound, *({**good, "validating": False, "error": unbound_status.verdict(r, 7)[2]} for r in replies)]:
+        priv.unbound = state
+        texts.append(client.get("/dns").text)
+    del cfg.extra["unbound"]
+    stage.save(cfg)
+    priv.installed.add("unbound")
+    texts += [client.get("/dns").text, other.get("/dns").text]
+    priv.installed.discard("unbound")
+    priv.unbound = unbound
+    stage.write_text(staged)
     return texts
 
 
@@ -2891,6 +3082,98 @@ def test_the_openvpn_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦No clients.⟧" in pages and "⟦Add client⟧" in pages
     assert "⟦OpenVPN is an add-on, and it is not on this box yet." in pages
     assert "⟦Turn the server off⟧" in pages
+
+
+UPS_SAYS = {"error": None, "state": "online", "charging": True, "replace_battery": False, "charge": 97.0,
+            "runtime": 2130.0, "load": 12.0, "simulated": False, "model": "Line 850"}
+UPS_LIVE = {"configured": True, "on_box": True, "driver": "usbhid-ups", "target": "ups@127.0.0.1", "shutdown_after": None,
+            "units": {"driver": True, "server": True, "monitor": True}, "refused": False, "secret_set": False,
+            "ups": UPS_SAYS}
+
+
+def _ups_pages(client, csrf, stage, priv):
+    """The UPS page in the shapes that print each of its sentences: a save refused while the add-on is off the box (the
+    only way its "not installed yet" paragraph is printed), off, each state and each error of a UPS on the box, the
+    client shape with its password missing, refused and set, the refusals of both forms, a helper that does not answer
+    or fails without a word, and a viewer's half. What was staged, installed and answered goes back afterwards."""
+    staged, before = stage.text(), priv.ups
+    texts = [client.post("/ups", data={"csrf": csrf, "shape": "elsewhere"}).text]
+    priv.installed.add("ups")
+    texts.append(client.get("/ups").text)
+    texts.append(client.post("/ups", data={"csrf": csrf, "shape": "elsewhere"}).text)
+    for says in ({}, {"state": "battery", "charging": False}, {"state": "battery-low", "replace_battery": True},
+                 {"state": "off"}, {"state": "unknown", "simulated": True},
+                 *({"error": e} for e in ("stale", "no-driver", "unknown-ups", "denied", "no-server", "failed"))):
+        priv.ups = UPS_LIVE | {"ups": UPS_SAYS | says, "shutdown_after": 10 if says else None}
+        texts.append(client.get("/ups").text)
+    priv.ups = UPS_LIVE | {"units": {"driver": False, "server": True, "monitor": True}}
+    texts.append(client.post("/ups", data={"csrf": csrf, "shape": "usb", "shutdown_after": "x"}).text)
+    priv.ups = UPS_LIVE | {"on_box": False, "units": {"monitor": False}, "ups": UPS_SAYS | {"told_to_stop": True}}
+    texts.append(client.get("/ups").text)
+    texts.append(client.post("/ups", data={"csrf": csrf, "shape": "server"}).text)
+    client.post("/ups", data={"csrf": csrf, "shape": "server", "server": "192.0.2.10", "user": "monitor"})
+    client_shape = UPS_LIVE | {"on_box": False, "target": "ups@192.0.2.10", "units": {"monitor": True}}
+    for more in ({}, {"secret_set": True, "refused": True}, {"secret_set": True}):
+        priv.ups = client_shape | more
+        texts.append(client.get("/ups").text)
+    for path, value in (("/ups/password", ""), ("/ups/password", "two words"), ("/ups/password", "Correct-Horse-9"),
+                        ("/ups/password/remove", "")):
+        texts.append(client.post(path, data={"csrf": csrf, "password": value}).text)
+    loud = stage.priv
+    stage.priv = lambda verb, *a, **k: (2, {}) if verb == "ups-secret" else loud(verb, *a, **k)
+    texts.append(client.post("/ups/password", data={"csrf": csrf, "password": "Correct-Horse-9"}).text)
+    texts.append(client.post("/ups/password/remove", data={"csrf": csrf}).text)
+    stage.priv = loud
+    priv.ups = None
+    texts.append(client.get("/ups").text)
+    stage.write_text(staged)
+    priv.ups = before
+    priv.installed.discard("ups")
+    return texts
+
+
+def _ups_card_pages(client, priv, running):
+    """The Status page with the UPS card: on mains power, without a monitor and with a battery to replace, unreadable."""
+    before, config_text = priv.ups, running.read_text()
+    running.write_text(config_text + '\n[ups]\nenabled = true\ndriver = "usbhid-ups"\n')
+    priv.installed.add("ups")
+    client.app.state.helpers["installed_addons"](force=True)
+    texts = []
+    for more in ({}, {"units": {"monitor": False}, "ups": UPS_SAYS | {"replace_battery": True}}, {"ups": {"error": "stale"}}):
+        priv.ups = UPS_LIVE | more
+        texts.append(client.get("/").text)
+    running.write_text(config_text)
+    priv.ups = before
+    priv.installed.discard("ups")
+    client.app.state.helpers["installed_addons"](force=True)
+    return texts
+
+
+def test_a_tr_user_reads_the_ups_page_and_card_in_turkish(env, real_tr):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    pages = _ups_pages(client, csrf, stage, priv)
+    assert "UPS bir eklentidir ve bu kutuda henüz yok." in pages[0]
+    joined = "".join(pages)
+    for turkish in ("şebekede", "aküde", "akü zayıf", "Sürücü UPS'i bulamadı.", "NUT sunucusuna erişilemiyor.",
+                    "UPS nereye bağlı", "hâlâ kapanmasını söylüyor", "Parolayı kaydet", "aktif olur", "parola bu kutuya kaydedildi"):
+        assert turkish in joined, turkish
+    card = "".join(_ups_card_pages(client, priv, running))
+    assert "akü %97" in card and "yaklaşık 35 dk" in card and "izlenmiyor: izleyici çalışmıyor" in card
+    for english in ("on mains power", "battery low", "Set password", "about 35 min", "not watched"):
+        assert english not in joined + card
+
+
+def test_the_ups_page_wraps_its_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the page: drivers, units, the UPS's model and its address are the box's."""
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    words = (BOX_WORDS + " UPS ups usbhid nutdrv blazer usb bcmxcp riello richcomm tripplite atcl Line 850 swirlgate"
+             " driver service upsd upsmon")
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
+    for part in _ups_pages(client, csrf, stage, priv):
+        body = part.split("<main>")[1].split("</main>")[0]
+        assert _unmarked_words(body, allowed) == set(), body[:400]
 
 
 def _ipsec_pages(client, csrf, stage, priv):
@@ -3448,7 +3731,7 @@ def test_a_tr_user_reads_the_dns_page_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     page = client.get("/dns").text
     assert "<h1>DNS</h1>" in page and "<title>DNS · swirlgate</title>" in page
-    assert "<h2>DNS over HTTPS</h2>" in page
+    assert "<summary>DNS over HTTPS</summary>" in page and "<h2>Yanıtlar nereden gelir</h2>" in page
     assert "<th>Ad</th>" in page and "<th>Adres</th>" in page and "<th>Neyi kapsar</th>" in page
     assert "Yok — DNS kutudan şifrelenmeden çıkar." in page
     assert "Yok." in page
@@ -3466,7 +3749,7 @@ def test_a_tr_user_reads_the_dns_page_in_turkish(env, real_tr):
     assert "printer.lan" in page and "resolver.arpa" in page
     assert "DoH hiçbir sunucuya ulaşamadığında" in page
     assert "Hiçbiri: DoH kapalıysa hiçbir şey çözümlenmez." in page
-    assert "Düz: şifrelemeden aşağıdaki upstream sunucularına döner." in page
+    assert "Düz: şifrelemeden üst akış sunucularına döner." in page
     assert ">Kaldır<" in page and ">Kaydet<" in page
     assert "Yerel DNS kayıtları" in page and "NXDOMAIN yanıtı verilen adlar" in page
     assert "swirlgate, DHCP çalıştırdığı ağlarda" in page
@@ -3752,6 +4035,21 @@ def test_the_suricata_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦Suricata is an add-on, and it is not on this box yet." in pages[-1]
 
 
+def test_the_proposals_wrap_their_own_words_and_are_turkish(env, pseudo_tr, tmp_path):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    priv.installed.add("suricata")
+    text = _proposal_texts(client, csrf, stage, running, tmp_path)
+    for want in ("⟦Rules the brain would silence⟧", "⟦The model's reason⟧", "⟦For a person to judge⟧",
+                 "⟦left out, it counts as severe now⟧"):
+        assert want in text.replace("&#39;", "'")
+    from swirlgate import brain_proposals as bp
+    for sentence in (bp.NO_BRAIN, bp.NOT_GRANTED, bp.IN_DEFENSE, bp.NO_MODEL, bp.OPEN, bp.TOO_MANY, bp.NOTHING_TO_SEND,
+                     bp.NO_LIST, bp.PICK_ONE, bp.NONE_LEFT):
+        assert f"⟦{sentence}⟧" in text, sentence
+        assert _tr_entries().get(sentence), sentence
+
+
 def _zeek_pages(client, csrf, stage, priv):
     """The Zeek page in its shapes — a save refused while the add-on is off the box (the only way
     its "not installed yet" paragraph is ever printed: a GET redirects to /addons), the admin's form
@@ -3846,35 +4144,40 @@ def test_the_zeek_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦Zeek is an add-on, and it is not on this box yet." in pages[0]
 
 
-def _canary_card_pages(client, stage):
-    """The Security page's Canary card: a section with no hit yet, the same with a hit, and a hit that outlived the
+def _canary_hits_pages(client, stage):
+    """The Canary page's hits: a section with no hit yet, the same with a hit, and a hit that outlived the
     section. The row is put in the audit log and taken out again, so no other page carries it."""
     from swirlgate import db
     staged = stage.text()
     stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\n')
-    texts = [client.get("/security").text]
+    texts = [client.get("/firewall/canary").text]
     stage.write_text(staged)
     conn = db.connect(client.app.state.state_dir)
     try:
         conn.execute("INSERT INTO audit (at, actor, action, detail) VALUES (1700000000, 'canary', 'canary.hit', "
                      "'192.0.2.50 02:00:5e:00:53:21 tcp/23')")
-        texts.append(client.get("/security").text)
+        texts.append(client.get("/firewall/canary").text)
         stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\n')
-        texts.append(client.get("/security").text)
+        texts.append(client.get("/firewall/canary").text)
         stage.write_text(staged)
         conn.execute("DELETE FROM audit WHERE action = 'canary.hit'")
     finally:
         conn.close()
-    texts.append(client.get("/security").text)                       # no section, no hit: off
+    texts.append(client.get("/firewall/canary").text)                       # no section, no hit: off
     applied = staged + '\n[canary]\naddress = "192.168.30.250"\n'
     stage.running.write_text(applied)
     try:
         stage.write_text(applied)
-        texts.append(client.get("/security").text)                   # applied: on
+        texts.append(client.get("/firewall/canary").text)                   # applied: on
         stage.write_text(staged)
-        texts.append(client.get("/security").text)                   # its removal staged
+        texts.append(client.get("/firewall/canary").text)                   # its removal staged
     finally:
         stage.running.write_text(staged)
+    from unittest import mock
+    stage.write_text(staged + '\n[canary]\nwan_tcp_ports = "23"\n')      # tries waiting for the next daily row
+    with mock.patch("swirlgate.canary.wan_waiting", return_value={"attempts": 3, "sources": 2, "over": False}):
+        texts.append(client.get("/firewall/canary").text)
+    stage.write_text(staged)
     return texts
 
 
@@ -3882,25 +4185,35 @@ def _canary_pages(client, csrf, stage):
     """The Canary page: off, a section staged, applied, its removal staged, a refused save with the values kept, and the
     viewer's line is in the test beside it. The staged copy and the running config are put back afterwards."""
     staged = stage.text()
-    texts = [client.get("/security/canary").text]
+    texts = [client.get("/firewall/canary").text]
     stage.write_text(staged + '\n[canary]\naddress = "192.168.30.250"\ntcp_ports = "23"\nudp_ports = "1900"\n'
                      'networks = ["iot"]\n')
-    texts.append(client.get("/security/canary").text)
+    texts.append(client.get("/firewall/canary").text)
     stage.running.write_text(stage.text())
     try:
-        texts.append(client.get("/security/canary").text)
+        texts.append(client.get("/firewall/canary").text)
         stage.write_text(staged)
-        texts.append(client.get("/security/canary").text)
+        texts.append(client.get("/firewall/canary").text)
     finally:
         stage.running.write_text(staged)
-    texts.append(client.post("/security/canary", data={"csrf": csrf, "address": "192.168.30.1"}).text)
-    texts.append(client.post("/security/canary", data={"csrf": csrf, "tcp_ports": "23"}).text)
+    texts.append(client.post("/firewall/canary", data={"csrf": csrf, "address": "192.168.30.1"}).text)
+    texts.append(client.post("/firewall/canary", data={"csrf": csrf, "tcp_ports": "23"}).text)
     stage.write_text(staged.replace('[dhcp.iot]\nstart = 100\nlimit = 150\nlease = "12h"\n', ""))
-    texts.append(client.get("/security/canary").text)                  # a network with no DHCP pool
+    texts.append(client.get("/firewall/canary").text)                  # a network with no DHCP pool
     stage.write_text(staged)
     from unittest import mock
     with mock.patch("swirlgate.canary.inside_networks", return_value=[]):
-        texts.append(client.get("/security/canary").text)              # no network with devices behind it
+        texts.append(client.get("/firewall/canary").text)              # no network with devices behind it
+    # the internet side: nothing bans, CrowdSec bans, and a config without an uplink
+    wan = staged + '\n[canary]\nwan_tcp_ports = "23"\n'
+    stage.write_text(wan)
+    texts.append(client.get("/firewall/canary").text)
+    stage.write_text(wan + '[crowdsec]\ncommunity = "off"\n')
+    with mock.patch.dict(client.app.state.helpers, {"installed_addons": lambda force=False: {"crowdsec"}}):
+        texts.append(client.get("/firewall/canary").text)
+    with mock.patch("swirlgate.config.uplinks", return_value=[]):
+        texts.append(client.get("/firewall/canary").text)
+    stage.write_text(staged)
     return texts
 
 
@@ -3986,19 +4299,19 @@ def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[3]
 
 
-def test_the_canary_card_wraps_its_own_words(env, pseudo_tr):
-    """The pseudo-locale check over the Security page's Canary card: a section with no hit, the same with a hit,
+def test_the_canary_hits_wrap_their_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the Canary page's hits: a section with no hit, the same with a hit,
     and a hit that outlived the section. The hit's own text is the reader's."""
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", BOX_WORDS + " canary audit log sent hit"
                                                    " swirlgate doctor ssh sysctl"))
-    pages = _canary_card_pages(client, stage)
+    pages = _canary_hits_pages(client, stage)
     for part in pages:
-        body = part.split("<h2>⟦Canary⟧</h2>")[1].split("<h2>")[0]
+        body = part.split("<h2>⟦Hits⟧</h2>")[1].split("<h2>")[0]
         assert _unmarked_words(body, allowed | {"192", "0", "2", "50", "02", "5e", "00", "53", "21", "tcp", "23"}) == set(), body[:400]
     assert "⟦Nothing has touched a decoy.⟧" in pages[0] and "⟦Hit⟧" in pages[2] and "⟦No " in pages[1]
-    assert "⟦Off: no decoy is set, so nothing is watched.⟧" in pages[3] and "⟦On: the decoys are being watched.⟧" in pages[4]
+    assert "⟦Off: no decoy is set.⟧" in pages[3] and "⟦On: the decoys below are being watched.⟧" in pages[4]
 
 
 def test_the_canary_page_wraps_its_own_words(env, pseudo_tr):
@@ -4018,7 +4331,7 @@ def test_the_canary_page_wraps_its_own_words(env, pseudo_tr):
 
 
 def _addons_pages(client, csrf, stage, priv):
-    """The Add-ons page in its shapes — the registry's five add-ons as an admin sees them (none
+    """The Add-ons page in its shapes — the registry's add-ons as an admin sees them (none
     installed: the Install buttons), with two of them installed (the Installed cells, the Remove
     buttons and their package versions), the page after a refused install of something the registry
     does not hold (the helper's own line, built around a name), the table of a box whose helper
@@ -4082,10 +4395,10 @@ def test_the_addons_page_wraps_its_own_words(env, pseudo_tr):
     names, the package names and their versions are the box's words."""
     client, csrf, stage, priv, *_ = env
     set_language(client, csrf, "tr")
-    words = (BOX_WORDS + " suricata zeek crowdsec openvpn ipsec charon systemd"
+    words = (BOX_WORDS + " suricata zeek crowdsec openvpn unbound ipsec charon systemd"
              " IPsec OpenVPN site to lts core crowdsec netcat add on addons install remove installed not registry named"
              " apt log config staged rollback system right away minutes fetches packages"
-             " AI")       # the registry's own titles
+             " AI nfs common nut server prometheus node exporter")       # the registry's own titles, and the packages' names
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
     pages = _addons_pages(client, csrf, stage, priv)
     for part in pages:

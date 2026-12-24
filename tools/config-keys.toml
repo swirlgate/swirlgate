@@ -160,7 +160,7 @@ name = "The channel's name (lower case letters, digits, `-`; not starting with `
 kind = "`telegram` or `webhook`."
 chat = "Telegram only: the chat id, digits with an optional leading `-`, as a string."
 url = "Webhook only: where the JSON is posted (`https://`, or `http://` to a private address)."
-min_severity = "The lowest severity it gets: `info`, `warn` (default) or `urgent`."
+min_severity = "The lowest severity it gets: `info`, `warn` (default) or `urgent`. The end of a UPS problem it was sent arrives whatever this says."
 events = "Which messages it gets: `system`, `actions`, `brain` (default: all three)."
 enabled = "`false` keeps the channel but sends nothing through it."
 
@@ -178,7 +178,7 @@ testers = "The hosts you allow to test this network (a scanner, a penetration-te
 
 [dns]
 _ = "The box's DNS resolver (dnsmasq), which every inside network uses."
-upstream = "The resolvers the box asks, IPv4 or IPv6 addresses. Empty (and no `[[dns.doh]]`): the box asks the servers its uplink learnt by DHCP or PPPoE, and a fixed-address uplink learns none, so set them there."
+upstream = "The resolvers the box asks, IPv4 or IPv6 addresses. Empty (and no `[[dns.doh]]`, no `[unbound]`): the box asks the servers its uplink learnt by DHCP or PPPoE, and a fixed-address uplink learns none, so set them there."
 rebind_domains = "Domains whose answers may be private addresses despite rebind protection (your own split-horizon names)."
 rebind_localhost_ok = "Let answers in `127.0.0.0/8` and `0.0.0.0` through rebind protection (default `true`). Filtering resolvers and DNS block lists answer a blocked name that way; `false` drops those answers, so the client sees a failed lookup instead. See [DNS](../guides/dns.md#rebind-protection-and-loopback-answers)."
 allow = "Names never blocked by a feed, with everything below them."
@@ -285,6 +285,7 @@ address = "An unused IPv4 address inside one of your networks (a static network 
 tcp_ports = "TCP ports on the box's own address in each of `networks`, like `23,3389` or `5000-5010`. Refused when a service of the box uses one there (the console, SSH, DNS, DHCP, NTP, mDNS, a VPN listener, a port forwarding, a rule that accepts it)."
 udp_ports = "The same for UDP ports."
 networks = "The networks whose own address carries the decoy ports. Needed with `tcp_ports` or `udp_ports`, and only for them."
+wan_tcp_ports = "TCP ports on the box's own address on every uplink, towards the internet. With CrowdSec on, one connection attempt (a bare SYN) bans its source; UDP is never watched there. Refused when the box serves one there (also a port forwarding or a rule that accepts it from that zone), without an uplink, and together with `[crowdsec] outbound = true`. [What counts and who is never banned](../guides/canary.md#decoy-ports-towards-the-internet)."
 
 [upnp]
 _ = """Let devices on the listed networks open their own ports on the uplink: UPnP, and NAT-PMP with PCP. A device
@@ -310,9 +311,16 @@ url = "`http(s)://<IPv4>:<port>`, no path, no credentials."
 
 [backup]
 _ = """A nightly backup of the box's state (the config, its history, the secrets, the console accounts)
-as one archive into a directory you provide. swirlgate never mounts anything."""
-dir = "Where the archives go: a mounted disk or share."
+as one archive, into a directory you provide or onto a USB disk or NFS share that swirlgate mounts for the length of the backup.
+Exactly one of `dir` and `target`. The archives hold secrets and are not encrypted."""
+dir = "A directory you provide: a disk or share you mounted, or one on the box's own disk. Not together with `target`."
 keep = "How many archives to keep."
+time = "When the backup runs, `HH:MM` on the box's own clock (`[system] timezone`). It starts within 20 minutes after it."
+target = "What swirlgate mounts itself: `usb` (a disk, needs `usb_uuid`) or `nfs` (a share, needs `nfs_server`, `nfs_export` and the NFS client add-on)."
+usb_uuid = "The UUID of the disk's filesystem (ext4, exfat or vfat), as `lsblk -f` prints it."
+nfs_server = "The NFS server's name or address. It has to speak NFS version 4.1."
+nfs_export = "The path the server exports, such as `/export/backup`."
+folder = "The directory on the disk or share for this box's archives; it is made when it is missing. Left out: the host name."
 
 [ddns]
 _ = """Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
@@ -415,7 +423,7 @@ allow_external = "`false` (default). `true` says you know the endpoint is outsid
 temperature = "The sampling temperature the brain asks the model with, 0-2 (default 0.2). A low value keeps the replies steady: a server's own default is often 1.0, at which a model now and then answers without the tool call the brain needs. The Anthropic API takes 0-1, so the brain sends at most 1 there, and a server that refuses the setting is asked again without it."
 
 ["brain.grants"]
-_ = """The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you."""
+_ = """The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you."""
 management = "The groups in management mode, the normal day."
 monitoring = "The groups in monitoring mode, for a suspicion."
 defense = "The groups in defense mode, for an attack."
@@ -445,6 +453,16 @@ full_tunnel = { text = "All client traffic goes through the box.", type = "boole
 host = { text = "What the client profiles dial: a name or an address. Unset is the uplink's address.", type = "string" }
 clients = { text = "The client names; each gets a certificate. A name taken out is shut out at once and revoked when the change is confirmed.", type = "list of strings", default = "`[]`" }
 
+[ups]
+_ = "Watch a UPS and shut the box down in time (add-on, NUT). Either `driver` (a UPS on this box) or `server` (a UPS that another machine's NUT server watches); both, or neither while it is on, is refused."
+enabled = { text = "Watch the UPS.", type = "boolean", default = "`false`" }
+driver = { text = "A UPS on this box's USB port: NUT's driver for it. `usbhid-ups` fits most; also `nutdrv_qx`, `blazer_usb`, `bcmxcp_usb`, `riello_usb`, `richcomm_usb`, `tripplite_usb`, `nutdrv_atcl_usb`, and `dummy-ups`, a simulated UPS for a rehearsal.", type = "string", default = "`\"usbhid-ups\"` when only `port` is given" }
+port = { text = "`auto` for a USB driver; with `dummy-ups` the full path of the `.dev` or `.seq` file it reads.", type = "string", default = "`\"auto\"`" }
+server = { text = "The address or name of the machine whose NUT server has the UPS (port 3493).", type = "string" }
+name = { text = "What that server calls the UPS.", type = "string", default = "`\"ups\"`" }
+user = { text = "The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `swirlgate-priv ups-secret`, never here.", type = "string" }
+shutdown_after = { text = "Shut down after this many minutes on battery (1-1440). Unset: only when the UPS says that its battery is low.", type = "integer" }
+
 [crowdsec]
 _ = "CrowdSec (add-on): bans addresses that attack the box, and the community blocklist."
 community = { text = "`share` (send this box's signals, get the full community list), `receive` (a smaller list) or `off`.", type = "string", default = "`\"share\"`" }
@@ -452,7 +470,7 @@ ban = { text = "How long a ban this box decides on lasts, at least `1m` (`4h`, `
 sources = { text = "Which logs are read: `sshd`, `console`, `suricata`.", type = "list of strings", default = "`[\"sshd\", \"console\"]`" }
 portscan = { text = "Zones whose dropped input is logged for the port-scan scenario.", type = "list of strings", default = "`[]`" }
 allow = { text = "Addresses and prefixes never banned and never dropped.", type = "list of strings", default = "`[]`" }
-outbound = { text = "Also drop inside connections to a banned address.", type = "boolean", default = "`false`" }
+outbound = { text = "Also drop inside connections to a banned address. Refused together with `[canary] wan_tcp_ports`.", type = "boolean", default = "`false`" }
 remote = { text = "Networks whose machines may reach the local API.", type = "list of strings", default = "`[]`" }
 blocklists = { text = "Apply the blocklists you subscribed to in the CrowdSec Console.", type = "boolean", default = "`true`" }
 console_management = { text = "Apply the bans the CrowdSec Console sends (needs a plan that includes it).", type = "boolean", default = "`false`" }
@@ -467,7 +485,17 @@ drop = { text = "Rules turned from alert into drop (ips mode): SIDs, `group:<fil
 disable = { text = "Rules left out, same matchers. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here.", type = "list", default = "`[]`" }
 enable = { text = "Rules a source ships off that are turned on, same matchers; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused.", type = "list", default = "`[]`" }
 
+[unbound]
+_ = "Unbound (add-on): the box resolves names itself, from the root servers down, and checks their DNSSEC signatures. dnsmasq stays in front and asks nobody else."
+enabled = { text = "Resolve with Unbound. Refused next to `[dns] upstream` and `[[dns.doh]]`, which name a server to ask, and next to a WireGuard or OpenVPN server on port 5335, which is Unbound's.", type = "boolean", default = "`false`" }
+
 [zeek]
 _ = "Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on the networks you name."
 enabled = { text = "Run Zeek.", type = "boolean", default = "`false`" }
 networks = { text = "The networks it watches.", type = "list of strings", default = "`[]`" }
+
+[metrics]
+_ = "Prometheus metrics (add-on): two exporters a Prometheus server reads, the node exporter on port 9100 and swirlgate's own on 10099 ([Metrics](../guides/metrics.md)). Neither has a password or TLS: the networks and `allow` decide who can read them."
+allow = { text = "The only sources that may scrape, as IPv4 addresses or networks (`192.0.2.20`, `192.0.2.0/28`). Left out: every device of the listed networks. An address in a network of this box that is not listed is refused.", type = "list of strings", default = "every device of `networks`" }
+enabled = { text = "Run the two exporters.", type = "boolean", default = "`false`" }
+networks = { text = "The inside networks whose own address answers a scrape; needed when `enabled` is `true`, there is no default. An uplink is refused, and so is a `[[rule]]` that keeps a source that may scrape away from the box altogether.", type = "list of strings", default = "`[]`" }

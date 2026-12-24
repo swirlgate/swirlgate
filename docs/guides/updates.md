@@ -19,7 +19,7 @@ archive and point releases — get installed while nobody watches. What it never
 The nightly run takes Debian's origins only. The packages of the add-ons that come from their project's own
 repository (Zeek, CrowdSec) are **not** in it: they are upgraded when someone presses **Install now** or runs
 `swirlgate upgrade`, which take every source the box has. Debian's own add-on packages (Suricata, OpenVPN,
-IPsec) are in the nightly run like any other. The cost of leaving a vendor package out of the night is that a fix in Zeek or
+IPsec, UPS, Unbound, the Prometheus node exporter, the NFS client) are in the nightly run like any other. The cost of leaving a vendor package out of the night is that a fix in Zeek or
 CrowdSec waits for a person; the benefit is that nothing restarts a detector at night on the word of a vendor
 repository, and a vendor's server being down (or refusing this country, as a CDN once did) cannot touch the
 nightly run. The manual run therefore keeps the two apart as far as apt allows, see
@@ -255,7 +255,7 @@ the service stopped. After every run, good or failed, swirlgate starts again the
 before it and are not now, and the page says which (**Add-on services started again or restarted by the run**).
 A vendor that is still unreachable does not stop that: starting a service needs no network.
 
-A service that is swirlgate's own unit for an add-on (`swirlgate-zeek`, `swirlgate-suricata`, `swirlgate-openvpn`) is
+A service that is swirlgate's own unit for an add-on (`swirlgate-zeek`, `swirlgate-suricata`, `swirlgate-openvpn`, `swirlgate-upsd`, `swirlgate-unbound`) is
 not the package's, so the package's scripts never restart it, and it would go on running the replaced program. After
 **every** dpkg run (this page's, unattended upgrades, a hand-run apt) a hook restarts an add-on service whose
 processes still run a program file that was replaced: the same check `needrestart` makes. A service whose
@@ -396,6 +396,11 @@ The supported way back is the snapshot ([Snapshots](snapshots.md)): it takes the
 included, back together. Installing an older package by hand (`sudo apt install swirlgate=<version>`) leaves the
 config as it is, and a config that was confirmed under a newer version can carry settings the older one does not
 know. Such a file is refused, as every change that names an unknown setting is.
+
+**With a PPPoE uplink,** restart the session after installing 0.0.62 or a lower version: `sudo systemctl restart
+swirlgate-pppoe.service` (`swirlgate-pppoe@<network>.service` for each with several). The session that is up keeps the
+limits it was started with, and the older version's hooks cannot work inside them. Until the restart, a redial
+does not change `/etc/resolv.conf`, does not restart the port-mapping engine and does not tell chrony; traffic passes as before.
 
 **Going back to 0.0.60 needs one step first.** 0.0.60 has no fallback: it refuses a config that names a setting it does
 not know, renders nothing at the boot, and the box comes up **without a network** (reachable only from its own console).

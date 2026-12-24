@@ -7,8 +7,9 @@ The PID in a pidfile is only believed when the process behind it is a pmacctd co
 that signals it runs as root; `exe` is the seam that says what a PID belongs to.
 """
 import json
+import pytest
+import os
 import subprocess
-from pathlib import Path
 
 from swirlgate import netflow_status
 
@@ -214,3 +215,21 @@ def test_the_parser_only_wants_the_two_counters_pmacctd_gives():
     stats = netflow_status.parse_stats(JOURNAL, "br-srv")
     assert stats is not None and stats["dropped_by_interface"] == 7
     assert netflow_status.parse_stats(JOURNAL, "br-nothing") is None
+
+
+@pytest.mark.parametrize("make", [
+    lambda pid: pid.symlink_to("elsewhere"),
+    lambda pid: os.mkfifo(pid),
+    lambda pid: pid.mkdir(),
+], ids=["link", "fifo", "directory"])
+def test_a_pidfile_that_is_not_a_regular_file_is_not_read(tmp_path, make):
+    """The directory belongs to the unprivileged pmacctd and the reader is root."""
+    (tmp_path / "elsewhere").write_text("401\n")
+    make(tmp_path / "home.pid")
+    with pytest.raises(OSError):
+        netflow_status._read_pidfile(tmp_path / "home.pid")
+
+
+def test_only_the_start_of_a_huge_pidfile_is_read(tmp_path):
+    (tmp_path / "home.pid").write_text("1" * 100000)
+    assert len(netflow_status._read_pidfile(tmp_path / "home.pid")) == 32

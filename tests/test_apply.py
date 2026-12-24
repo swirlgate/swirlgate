@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -393,29 +394,6 @@ def test_files_outside_run_swirlgate_are_installed_and_removed_again(tmp_path):
         assert not (paths.root / rel.lstrip("/")).exists(), rel
 
 
-def test_the_sweep_leaves_pmacctds_pidfiles_alone(tmp_path):
-    """install() clears rendered files that are no longer wanted by sweeping /run/swirlgate. pmacctd
-    writes its own pidfiles in that same tree (swirlgate/modules/netflow.py names the path in the config
-    it renders), and an apply that never touched [netflow] restarts nothing — sweeping those away
-    would leave the status verb with no core to ask until the next restart."""
-    paths = Paths(tmp_path)
-    wanted = Path("/run/swirlgate/netflow/lan.conf")
-    real = paths.real(wanted)
-    real.parent.mkdir(parents=True)
-    real.write_text("plugins: nfprobe\n")
-    stale = real.parent / "srv.conf"
-    stale.write_text("a network that is gone from the config\n")
-    for name in ("lan.pid", "lan.pid-nfprobe-default_nfprobe"):
-        (real.parent / name).write_text("401\n")
-    stray = paths.real(Path("/run/swirlgate/stray.pid"))
-    stray.write_text("a name that means nothing anywhere else\n")
-    apply.install({wanted: "plugins: nfprobe\n"}, paths)
-    assert not stale.exists()                         # the render's own stale file still goes
-    assert not stray.exists()                         # the exemption is the netflow directory only
-    for name in ("lan.pid", "lan.pid-nfprobe-default_nfprobe"):
-        assert (real.parent / name).is_file(), name   # the running process keeps its pidfile
-
-
 def test_the_uploader_is_restarted_after_its_drop_ins_change(tmp_path):
     paths = Paths(tmp_path)
     paths.running.parent.mkdir(parents=True)
@@ -481,6 +459,7 @@ def _suricata_paths(tmp_path, monkeypatch):
     rules.mkdir()
     (rules / "suricata.rules").write_text("alert ip any any -> any any (sid:1;)\n")
     monkeypatch.setattr(apply, "SURICATA_INPUTS", (str(rules),))
+    monkeypatch.setattr(apply, "SURICATA_RULES", str(rules / "suricata.rules"))
     monkeypatch.setattr(suricata, "LOCAL_RULES", str(tmp_path / "local.rules"))
     return rules, suricata
 
@@ -526,6 +505,71 @@ def test_the_suricata_test_gets_the_same_overrides_as_the_unit(tmp_path, monkeyp
     assert sum(1 for a in run.calls if a[:2] == ["suricata", "-T"]) == 1
     apply.check(env("--set stream.midstream-policy=drop-flow"), run, stamp=stamp)
     assert sum(1 for a in run.calls if a[:2] == ["suricata", "-T"]) == 2
+
+
+def test_the_suricata_test_logs_into_a_directory_of_its_own(tmp_path, monkeypatch):
+    """Not into the engine's log directory, which holds the live logs and whatever its user planted there."""
+    _, suricata = _suricata_paths(tmp_path, monkeypatch)
+    seen = {}
+
+    def run(argv):
+        if "-T" in argv:
+            seen["dir"] = Path(argv[argv.index("-l") + 1])
+            seen["empty"] = seen["dir"].is_dir() and not list(seen["dir"].iterdir())
+            seen["include"] = Path(argv[argv.index("--include") + 1]).read_text()
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    apply.check({suricata.PATH: "a"}, run)
+    assert seen["empty"] and seen["include"] == "a"
+    assert seen["dir"] != Path("/var/log/suricata") and not seen["dir"].exists()        # gone after the test
+
+
+def test_the_suricata_test_runs_as_the_engines_user(tmp_path, monkeypatch):
+    """The rules are the unprivileged updater's: a dataset rule has the test write a file."""
+    _, suricata = _suricata_paths(tmp_path, monkeypatch)
+    local = Path(suricata.LOCAL_RULES)
+    local.write_text("")
+    local.chmod(0o600)
+    monkeypatch.setattr(apply.pwd, "getpwnam",
+                        lambda name: {"suricata": SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())}[name])
+    seen = {}
+
+    def run(argv):
+        if "-T" in argv:
+            f, logs = (Path(argv[argv.index(x) + 1]) for x in ("--include", "-l"))
+            seen.update(argv=argv, modes=[p.stat().st_mode & 0o777 for p in (f.parent, f, logs, local)],
+                        beside=sorted(p.name for p in f.parent.iterdir()))
+        return subprocess.CompletedProcess(argv, seen.get("code", 0), "", "")
+    apply.check({suricata.PATH: "a"}, run)
+    assert seen["argv"][:9] == ["setpriv", "--reuid=suricata", "--regid=suricata", "--clear-groups", "--no-new-privs",
+                                "--bounding-set=-all", "--inh-caps=-all", "suricata", "-T"]
+    assert seen["modes"] == [0o711, 0o644, 0o700, 0o644]
+    assert seen["beside"] == ["log", "suricata.yaml"]              # no other rendered file is in its reach
+    seen["code"] = 127
+    with pytest.raises(ApplyError, match="not installed"):
+        apply.check({suricata.PATH: "a"}, run)
+
+
+def test_a_suricata_test_that_never_ends_is_a_refusal(tmp_path, monkeypatch):
+    _, suricata = _suricata_paths(tmp_path, monkeypatch)
+
+    def run(argv):
+        raise subprocess.TimeoutExpired(argv, 1)
+    with pytest.raises(ApplyError, match="did not finish"):
+        apply.check({suricata.PATH: "a"}, run)
+
+
+def test_a_pipe_in_place_of_the_ruleset_is_refused_at_once(tmp_path, monkeypatch):
+    """Suricata would wait for it until the time limit, longer than the console waits for an apply."""
+    rules, suricata = _suricata_paths(tmp_path, monkeypatch)
+    f, run = rules / "suricata.rules", Runner()
+    f.unlink()
+    os.mkfifo(f)
+    with pytest.raises(ApplyError, match="is not a file.*swirlgate-suricata-update.service"):
+        apply.check({suricata.PATH: "a"}, run)
+    assert not run.calls
+    f.unlink()                                  # none at all is Suricata's to report
+    apply.check({suricata.PATH: "a"}, run)
+    assert run.calls
 
 
 def test_a_refused_suricata_test_is_not_remembered(tmp_path, monkeypatch):

@@ -23,7 +23,7 @@ the lease file at start and adds each mapping to the fresh chains again, under t
 configuration. A rollback runs the same path, so it ends in the same consistent state. A mapping a narrowed range
 no longer permits is not added back.
 
-The lease file is under /var/lib/swirlgate (a directory only root can enter), not /run, so the same happens after a
+The lease file is in /var/lib/swirlgate/upnp (a directory only root can enter), not in /run, so the same happens after a
 reboot or a service restart: the mappings whose lifetime has not run out come back. The engine does the checking
 at start, and swirlgate adds no filter of its own: an entry whose expiry has passed is skipped, and an entry the
 permission lines of the current config refuse is dropped (the engine reads the file, deletes it, and writes back
@@ -42,7 +42,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from swirlgate import config
+from swirlgate import canary, config
 from swirlgate.config import Config, ConfigError, Network
 
 PATH = Path("/run/swirlgate/miniupnpd.conf")
@@ -119,6 +119,7 @@ def reserved(cfg: Config) -> list[tuple[int, int]]:
     sorted; ports below the allowed range's start are left out, they are refused by it anyway."""
     spans: list[tuple[int, int]] = [(p, p) for p in BOX_PORTS]
     spans += [(a, b) for a, b, _ in config.upnp_admin_ports(cfg)]
+    spans += canary.wan_ports(cfg)          # a decoy given to a device would be no decoy
     out: list[tuple[int, int]] = []
     for lo, hi in sorted(spans):
         if hi < config.UPNP_FIRST_PORT:

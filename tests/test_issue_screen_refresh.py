@@ -31,3 +31,9 @@ def test_every_file_the_screen_reads_for_its_text_is_one_the_unit_watches():
     path_unit = (REPO / "packaging/systemd/swirlgate-issue.path").read_text()
     state = "/var/lib/swirlgate/state.json"
     assert state in script and f"PathChanged={state}" in path_unit
+
+
+def test_several_changes_in_a_row_do_not_stop_the_watching():
+    """systemd counts the starts of the service and, past its limit, fails the path unit for good with it."""
+    unit = (REPO / "packaging/systemd/swirlgate-issue.service").read_text()
+    assert "StartLimitIntervalSec=0" in unit[:unit.index("[Service]")]

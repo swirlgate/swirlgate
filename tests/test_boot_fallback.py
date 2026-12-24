@@ -185,7 +185,6 @@ def test_the_helper_prints_the_early_boot_reason_as_a_note_and_exits_zero(tmp_pa
 def test_the_newest_entry_is_the_last_one_written_whatever_the_clock_said(tmp_path, sent, monkeypatch):
     """A confirm made while the clock was behind carries an older name than the entries before it; the order it was
     written in decides which one the boot falls back to."""
-    import time as _time
     p = box(tmp_path, NEWER, {})
     for text, when in ((GOOD, "20261201-100000"), (OTHER, "20250101-000000")):
         monkeypatch.setattr(apply.time, "strftime", lambda fmt, t=None, w=when: w + ".toml")

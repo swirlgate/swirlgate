@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextvars
 import ipaddress
+import os
 import re
 import tomllib
 from dataclasses import asdict, dataclass, field
@@ -24,7 +25,7 @@ MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}\Z")
 HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
 PORTSPEC_RE = re.compile(r"^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*\Z")
 RULE_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}\Z")   # lands in nft comments: no quotes
-TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z", re.ASCII)       # systemd reads no other digits
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 PORTRANGE_RE = re.compile(r"^\d{1,5}(-\d{1,5})?\Z")
 ZERO_LED_PORT_RE = re.compile(r"(?<![0-9])0[0-9]")
@@ -112,6 +113,10 @@ RULE_PROTOS = ("tcp", "udp", "icmp", "any")
 # delegated (an inside network: one /64 of the uplink's delegated prefix, plus the ULA /64)
 IPV6_MODES = ("off", "dhcpv6", "static", "delegated")
 # A backup inside what it backs up, or on a filesystem that vanishes at boot, is no backup.
+BACKUP_TIME = "03:10"       # what packaging/systemd/swirlgate-backup.timer has
+BACKUP_TARGETS = {"usb": ("usb_uuid",), "nfs": ("nfs_server", "nfs_export")}      # each kind and the keys it needs
+# ext4's UUID and the short serial number of vfat and exfat, as lsblk prints them
+BACKUP_UUID_RE = re.compile(r"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
 BACKUP_NOT_UNDER = ("/etc", "/run", "/proc", "/sys", "/dev", "/tmp", "/var/lib/swirlgate", "/usr", "/boot")
 
 
@@ -438,7 +443,7 @@ class Sqm:
 @dataclass
 class Netflow:
     """NetFlow v9 or IPFIX export to a flow collector. Defaults: v9, at most 16384 flows, maxlife 300.
-    IPv4 only (IPv6 flows come with IPv6 support). No sampling, not as an option either: a sampled
+    IPv4 only: IPv6 flows are filtered out. No sampling, not as an option either: a sampled
     feed breaks a collector that counts flows silently."""
     collector: str                                # "192.0.2.10:2055" or "flows.example:2055"
     networks: list[str] = field(default_factory=list)    # static networks to watch; at least one
@@ -460,11 +465,13 @@ class Canary:
     """A decoy address and decoy ports that no device has a reason to touch (swirlgate/canary.py). Nothing
     listens on them: nftables log rules only, and the box's own policy still answers. `address`: an unused
     address inside one of the networks. `tcp_ports` / `udp_ports` ("23", "23,3389", "5000-5010"): ports on the
-    box's own address in each of `networks`, which no service of the box uses."""
+    box's own address in each of `networks`, which no service of the box uses. `wan_tcp_ports`: the same towards
+    the internet, on every uplink; with CrowdSec on, a source that tries one is banned."""
     address: str | None = None
     tcp_ports: str | None = None
     udp_ports: str | None = None
     networks: list[str] = field(default_factory=list)
+    wan_tcp_ports: str | None = None
 
 
 @dataclass
@@ -547,10 +554,18 @@ class Actions:
 @dataclass
 class Backup:
     """Nightly backup of the box's own state (swirlgate.toml, its history, the secrets in /etc/swirlgate,
-    the console's accounts) as one tar.gz into `dir`, a directory the admin provides (a mounted USB
-    disk or network share: swirlgate never mounts anything). The newest `keep` archives stay."""
-    dir: str
+    the console's accounts) as one tar.gz, either into `dir`, a directory the admin provides and mounts, or onto a
+    `target` the box mounts itself for the length of the run (swirlgate/backup_target.py): the USB disk with the
+    filesystem `usb_uuid`, or the NFS share `nfs_export` of `nfs_server`, there in the directory `folder` (None: the
+    host name). The newest `keep` archives stay. `time`: when it runs, "HH:MM" on the box's own clock."""
+    dir: str | None = None
     keep: int = 14
+    time: str = BACKUP_TIME
+    target: str | None = None
+    usb_uuid: str | None = None
+    nfs_server: str | None = None
+    nfs_export: str | None = None
+    folder: str | None = None
 
 
 BRAIN_LINKS = ("direct", "lan")
@@ -559,8 +574,9 @@ BRAIN_MODES = ("management", "monitoring", "defense")   # low to high
 # among them. swirlgate/mcp_tokens.py builds a token's scopes from the same names.
 GROUPS_READ = ("health", "config", "alerts", "devices", "dns", "traffic")
 GROUPS_SAY = ("notify",)
+GROUPS_DRAFT = ("propose",)      # prepares something a person may apply; changes nothing itself
 GROUPS_ACT = ("maintain", "block", "isolate")
-GRANTABLE = GROUPS_READ + GROUPS_SAY + GROUPS_ACT
+GRANTABLE = GROUPS_READ + GROUPS_SAY + GROUPS_DRAFT + GROUPS_ACT
 CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirlgate-web.service)
 # How many connections one address may hold open to the console at once. A browser keeps about six, an MCP client
 # and the brain one or two each; without a cap a single device can hold every connection the console has and lock
@@ -603,7 +619,6 @@ def brain_window(window) -> tuple[int, int] | None:
     if start == end or (end - start) % 1440 < BRAIN_WINDOW_MIN:
         return None
     return start, end
-MODEL_LOCATIONS = ("on-brain", "private", "external")   # where the model's endpoint is, from its URL
 MODEL_NAME_RE = re.compile(r"^[!-~]{1,128}\Z")
 _PRIVATE_NETS = tuple(ipaddress.ip_network(n) for n in
                       ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"))
@@ -961,6 +976,49 @@ class Config:
         if isinstance(ovpn, dict) and ovpn.get("zone") == zone:
             out.append("ovpn0")
         return out
+
+
+def backup_path(d: str) -> str:
+    """`dir` as the kernel reads it: `//etc`, `/./etc` and `/etc/` are all /etc."""
+    return os.path.normpath("/" + d.lstrip("/"))
+
+
+def _backup_dir_ok(d: object) -> bool:
+    if not isinstance(d, str) or not re.fullmatch(r"/[A-Za-z0-9._/-]{1,200}", d) or "/.." in d:
+        return False
+    path = backup_path(d)
+    return path != "/" and not any(path == x or path.startswith(x + "/") for x in BACKUP_NOT_UNDER)
+
+
+def _check_backup_place(b: Backup, err) -> None:
+    """Where the nightly backup goes: exactly one of `dir` and `target`, and only the keys of the kind chosen."""
+    kinds = ", ".join(BACKUP_TARGETS)
+    if b.target is None:
+        if b.dir is None:
+            err("backup.dir", f"required: a directory you mounted, or `target` ({kinds}) for a place swirlgate mounts itself")
+        for key in ("usb_uuid", "nfs_server", "nfs_export", "folder"):
+            if getattr(b, key) is not None:
+                err(f"backup.{key}", f"belongs to a `target` ({kinds}), and there is no backup.target")
+        return
+    if b.target not in BACKUP_TARGETS:
+        err("backup.target", f"one of {kinds}")
+        return
+    if b.dir is not None:
+        err("backup.dir", f'contradicts backup.target = "{b.target}": the archives go to one place, take one of the two out')
+    for kind, keys in BACKUP_TARGETS.items():
+        for key in keys:
+            if kind == b.target and getattr(b, key) is None:
+                err(f"backup.{key}", f'required with backup.target = "{b.target}"')
+            elif kind != b.target and getattr(b, key) is not None:
+                err(f"backup.{key}", f'contradicts backup.target = "{b.target}": it belongs to target = "{kind}"')
+    if b.usb_uuid is not None and not BACKUP_UUID_RE.fullmatch(b.usb_uuid):
+        err("backup.usb_uuid", "the UUID of the disk's filesystem as `lsblk -f` prints it, never a /dev name")
+    if b.nfs_server is not None and not HOST_NAME_RE.match(b.nfs_server) and _ip(b.nfs_server, BOTH) is None:
+        err("backup.nfs_server", "the server's name (lower case) or address")
+    if b.nfs_export is not None and (not re.fullmatch(r"/[A-Za-z0-9._/@+-]{0,200}", b.nfs_export) or "/.." in b.nfs_export):
+        err("backup.nfs_export", "the path the server exports, e.g. /export/backup")
+    if b.folder is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}", b.folder):
+        err("backup.folder", "one directory name: letters, digits, '.', '_' and '-', starting with a letter or digit")
 
 
 def _check_fetch_url(url, path: str, err) -> None:
@@ -1796,12 +1854,13 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if _dupes(a.testers, lambda x: str(x).lower()):
             err("actions.testers", "an entry is listed twice")
     if cfg.backup is not None:
-        d = cfg.backup.dir
-        if not isinstance(d, str) or not re.fullmatch(r"/[A-Za-z0-9._/-]{1,200}", d) or "/.." in d \
-                or any(d == x or d.startswith(x + "/") for x in BACKUP_NOT_UNDER):
+        _check_backup_place(cfg.backup, err)
+        if cfg.backup.dir is not None and not _backup_dir_ok(cfg.backup.dir):
             err("backup.dir", "an absolute path outside the system's own directories, e.g. /srv/backup/swirlgate")
         if isinstance(cfg.backup.keep, bool) or not isinstance(cfg.backup.keep, int) or not 1 <= cfg.backup.keep <= 365:
             err("backup.keep", "1-365")
+        if not isinstance(cfg.backup.time, str) or not TIME_RE.match(cfg.backup.time):
+            err("backup.time", 'a time of day as "HH:MM", 00:00 to 23:59')
     if cfg.console is not None:
         _validate_console(cfg.console, err)
     if cfg.ddns is not None:
@@ -2240,7 +2299,6 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
             err(f"{p}.dest_ip", "an IPv4 address")
         elif not any(ip in n for _, n in subnets):
             err(f"{p}.dest_ip", "is not inside any network")
-    pairs = [(r.src, r.proto, r.src_dport) for r in cfg.redirects]
     for pair in _dupes(cfg.redirects, lambda r: (r.src, r.proto, r.src_dport)):
         err("redirect", f"{pair[1]} {pair[2]} from '{pair[0]}' is forwarded twice")
 
@@ -3077,6 +3135,8 @@ def dumps(cfg: Config) -> str:
         data["actions"] = {k: v for k, v in _clean(cfg.actions).items() if k != "testers" or v}
     if cfg.backup is not None:
         data["backup"] = _clean(cfg.backup)
+        if data["backup"].get("time") == BACKUP_TIME:
+            del data["backup"]["time"]                # the default stays out of the file
     if cfg.console is not None:
         data["console"] = _clean(cfg.console)
         for key, default in (("provider", "cloudflare"), ("staging", False), ("docs_public", False),

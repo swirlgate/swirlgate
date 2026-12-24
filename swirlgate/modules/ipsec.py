@@ -5,7 +5,7 @@ strongSwan connection by `if_id`: the interface is in a zone like a WireGuard on
 the forwardings and DNS forcing need no IPsec-specific rule. The tunnel's two ends are the child
 SA's traffic selectors (`local_ts`/`remote_ts`) and the routes on the interface.
 
-Two files are rendered, and neither holds a secret:
+Three files, and only the first is rendered; it holds no secret:
   /etc/swanctl/conf.d/swirlgate.conf            the connections (this module)
   /etc/swirlgate/ipsec/<name>.psk               the key, root 0600, written by `swirlgate ipsec-psk`
   /etc/swanctl/conf.d/swirlgate-secrets.conf    written at apply from those files, root 0600 — never
@@ -31,8 +31,8 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import fsio
-from swirlgate.config import Config, ConfigError, Ipsec, ipsec_device
+from swirlgate import fsio, netparse
+from swirlgate.config import Config, ConfigError, Ipsec
 
 CONF = Path("/etc/swanctl/conf.d/swirlgate.conf")
 SECRETS = Path("/etc/swanctl/conf.d/swirlgate-secrets.conf")
@@ -120,8 +120,8 @@ def connection(index: int, t: Ipsec) -> str:
               "\t}",
               "\tchildren {",
               f"\t\t{t.name} {{",
-              f"\t\t\tlocal_ts = {', '.join(t.local_subnets)}",
-              f"\t\t\tremote_ts = {', '.join(t.remote_subnets)}",
+              f"\t\t\tlocal_ts = {', '.join(map(netparse.plain_text, t.local_subnets))}",
+              f"\t\t\tremote_ts = {', '.join(map(netparse.plain_text, t.remote_subnets))}",
               f"\t\t\tesp_proposals = {p['esp']}",
               f"\t\t\tif_id_in = {if_id(index)}",
               f"\t\t\tif_id_out = {if_id(index)}",

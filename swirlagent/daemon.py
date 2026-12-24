@@ -101,7 +101,7 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
     period, and the monitor's incident ids continue from the firewall's."""
     if model is None:
         return [checkup_job()]
-    from . import monitor
+    from . import monitor, silence
     away = digest.Away(period) if period is not None else None
     # After a cold boot the model server is still loading when the agent starts; the start
     # waits for a probe that answers (or SETTLE_S), so the checkup gets its words and the catch-up its model
@@ -114,7 +114,9 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
                                 own_refused=own_refused,
                                 # A kept "not granted" refusal is forgotten with a new online period or apply
                                 stamp=(lambda: tuple((period() or {}).get(k) for k in ("online", "online_since", "config")))
-                                if period is not None else None)]
+                                if period is not None else None),
+            silence.silence_job(model, lambda: (period() or {}).get("silence_request") if period is not None else None,
+                                mode or (lambda: None))]
 
 
 _NO_PERIOD = object()             # before the first online heartbeat of this start
@@ -248,6 +250,11 @@ class Daemon:
             self.state.update(last_ok=int(now), mode=mode if isinstance(mode, str) else None, last_error=None,
                               incident_seq=seq if isinstance(seq, dict) else None,
                               fw_offset=fwclock.sample(fw, now, self.wall(), whole))
+            wanted = out.get("silence_request")                # a person waits for the brain's proposals (silence.py)
+            wanted = wanted if isinstance(wanted, str) and len(wanted) <= 64 else None
+            if wanted is not None and wanted != self.state.get("silence_request"):
+                self._kick.add("silence")
+            self.state["silence_request"] = wanted
             self._online(out)
             self._save(now)
             return True

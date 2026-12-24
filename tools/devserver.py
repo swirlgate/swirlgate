@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from swirlgate import (__version__, actions, audit, brain_reports, config, db, journal_log,  # noqa: E402
+from swirlgate import (__version__, actions, brain_reports, config, db, journal_log,  # noqa: E402
                        mcp_tokens, notify, sysinfo, users)
 from swirlgate.addons import REGISTRY, marker  # noqa: E402
 from swirlgate.web.app import create_app  # noqa: E402
@@ -47,7 +47,7 @@ ADMIN, PASSWORD = "admin", "swirlgate-dev"
 # NAME -> the page. tests/test_devserver.py renders each from the seeded demo.
 DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns": "/dns",
               "adblock": "/adblock", "adblock-policy-edit": "/adblock?edit=kids",
-              "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/security/canary",
+              "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/firewall/canary",
               "sqm": "/networks/sqm", "wireguard": "/wireguard", "changes": "/changes",
               "updates": "/updates", "snapshots": "/snapshots", "wizard": "/welcome/3",
               "feeds": "/firewall/feeds", "brain": "/brain", "mcp-tokens": "/mcp-tokens",
@@ -377,7 +377,7 @@ class DemoPriv:
         self.state = {"state": "idle"}
         self.wg_keys = {p.name: p.public_key for w in cfg.wireguard for p in cfg.wireguard_peers
                         if p.interface == w.name}
-        self.installed = {"suricata", "zeek", "crowdsec"}
+        self.installed = {"suricata", "zeek", "crowdsec", "metrics"}
         self._blocklist_state(int(time.time()))
 
     def _blocklist_state(self, now: int) -> dict:
@@ -504,6 +504,17 @@ class DemoPriv:
                  "description": "Game server"},
                 {"proto": "tcp", "external": 32400, "address": "192.168.4.121", "internal": 32400, "left": None,
                  "description": "Media server"}]}
+        if verb == "backup-status":
+            b, day = self.cfg.backup, 86_400
+            names = [(f"swirlgate-demo-{time.strftime('%Y%m%d', time.gmtime(now - i * day))}-031500.tar.gz", now - i * day)
+                     for i in range(3)]
+            return 0, {"applied": b is not None, "running": False, "nfs_client": "nfs-client" in self.installed, "folder": "demo",
+                       "disks": [{"uuid": "4a21-9c07", "label": "BACKUP", "fstype": "exfat", "size": 64_000_000_000,
+                                  "model": "USB Flash Disk", "problem": None}],
+                       "state": {"last": {"at": now, "ok": True, "error": None, "archive": names[0][0]}, "good": now,
+                                 "archives": [{"name": n, "size": 184_320, "at": at} for n, at in names]} if b else {}}
+        if verb == "backup-run":
+            return 0, {"started": True}
         if verb == "ddns-status":
             d = self.cfg.ddns
             return 0, {"enabled": d is not None, "secret_set": True, "name": d.name if d else None,
@@ -536,6 +547,8 @@ class DemoPriv:
                  "dest_ip": "198.51.100.200", "dest_port": 80, "proto": "TCP",
                  "signature": "ET INFO Suspicious .onion Proxy over HTTP", "signature_id": 2027014,
                  "severity": 2, "category": "A Network Trojan was detected"}]}
+        if verb == "ups-status":
+            return 0, {"configured": False, "secret_set": False}
         if verb == "zeek-status":
             return 0, {"nodes": [
                 {"name": "logger", "type": "logger", "status": "running", "pid": 41102},
@@ -547,6 +560,12 @@ class DemoPriv:
                 "logs": [{"name": n, "bytes": b} for n, b in
                          (("conn", 812_340), ("dns", 231_004), ("http", 96_120), ("ssl", 61_777),
                           ("notice", 12_003), ("known_hosts", 8_112), ("software", 5_330))]}
+        if verb == "metrics-status":
+            on = bool(self.cfg.extra.get("metrics", {}).get("enabled"))
+            return 0, {"configured": on, "units": {"swirlgate-node-exporter.service": "active",
+                                                   "swirlgate-metrics.service": "active"} if on else {},
+                       "missing": [], "elsewhere": [], "snapshot_age": 12 if on else None,
+                       "last_scrape": now - 9 if on else None}
         if verb == "wg-status":
             keys = list(self.wg_keys.values())
             peers = {}
@@ -567,6 +586,10 @@ class DemoPriv:
                            {"name": "192.0.2.124", "state": "combined", "stratum": 1, "reach": 377},
                            {"name": "2.debian.pool.ntp.org", "state": "not combined", "stratum": 2,
                             "reach": 371}]}
+        if verb == "unbound-status":
+            return 0, {"active": True, "answered": True, "validating": True, "ms": 21, "error": None,
+                       "queries": 18_204, "cached": 11_377, "failures": [
+                           {"name": "www.example.org", "type": "A", "reason": "signature expired from 192.0.2.53"}]}
         if verb == "netflow-status":
             # made-up but shaped like pmacctd's stats line: the home link drops a little, the others
             # do not, which is the number an operator is meant to notice. pmacctd does not report how

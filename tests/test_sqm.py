@@ -96,7 +96,7 @@ def test_the_script_passes_conservative_when_the_env_is_empty(tmp_path):
 # ---- several uplinks -------------------------------------------------------------------------------------------------
 
 def test_each_further_uplink_gets_its_own_env_file():
-    from tests.test_multiwan_config import DHCP, PPPOE, TWO, load
+    from tests.test_multiwan_config import TWO, load
     text = TWO.replace("[multiwan]", '[sqm]\nnetwork = "wan1"\ndownload = 900\nupload = 100\n'
                                       '[[sqm.also]]\nnetwork = "wan2"\ndownload = 800\nupload = 50\noverhead = 22\n[multiwan]')
     cfg, errs = load(text)
@@ -111,7 +111,7 @@ def test_each_further_uplink_gets_its_own_env_file():
 
 
 def test_the_further_uplinks_have_their_own_refusals():
-    from tests.test_multiwan_config import BASE, DHCP, PPPOE, TWO, load
+    from tests.test_multiwan_config import BASE, PPPOE, TWO, load
     def errs(also, base=TWO):
         t = base.replace("[multiwan]", '[sqm]\nnetwork = "wan1"\ndownload = 900\nupload = 100\n[[sqm.also]]\n' + also + "[multiwan]")
         return [str(e) for e in load(t)[1]]

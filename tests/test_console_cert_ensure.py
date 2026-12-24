@@ -2,7 +2,6 @@
 the install-time pair comes back when it is intact (same key), else a new self-signed pair is made, and the
 doctor says so."""
 import errno
-import json
 import os
 import subprocess
 import tempfile

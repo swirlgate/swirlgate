@@ -1,6 +1,9 @@
-"""System → Backup: the [backup] section (nightly archive into a directory the admin provides).
+"""System → Backup: the [backup] section (a nightly archive into a directory the admin mounted, onto a USB disk or
+onto an NFS share), and how the last run went.
 
-Routes: GET /backup; POST /backup  enabled ("on"), dir, keep.
+Routes: GET /backup; POST /backup  enabled ("on"), place (dir, usb, nfs), dir, usb_uuid, nfs_server, nfs_export, folder,
+                                   keep, time.
+        POST /backup/run  start the nightly backup of the applied settings now.
         POST /backup/download  password (the admin's own, asked again) → the archive as a download.
         GET  /backup/download  405 (no audit row: anyone signed in could flood the table).
 
@@ -21,7 +24,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, Response
 
 from swirlgate import audit, users
-from swirlgate.config import Backup, Config
+from swirlgate.config import BACKUP_TIME, Backup, Config
 from swirlgate.web import signin_wait
 from swirlgate.web.pages import FormError, editor
 
@@ -36,7 +39,10 @@ def register(app: FastAPI) -> None:
     edit = editor(app)
 
     def backup_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None):
-        return page(request, "backup.html", session, status_code, backup=stage.load()[0].backup, error=error)
+        # The archives and the last result are what the last run wrote down: no page view mounts a target.
+        code, st = stage.priv("backup-status")
+        return page(request, "backup.html", session, status_code, backup=stage.load()[0].backup, error=error,
+                    st=st if code == 0 and isinstance(st, dict) else None)
 
     @app.get("/backup", response_class=HTMLResponse)
     def backup_view(request: Request, session: users.Session = Depends(current)):
@@ -44,7 +50,8 @@ def register(app: FastAPI) -> None:
 
     @app.post("/backup", dependencies=[Depends(check_origin)])
     def backup_save(request: Request, csrf: str = Form(""), enabled: str = Form(""), dir: str = Form(""),
-                    keep: str = Form("14"), session: users.Session = Depends(admin),
+                    place: str = Form("dir"), usb_uuid: str = Form(""), nfs_server: str = Form(""),
+                    nfs_export: str = Form(""), folder: str = Form(""), keep: str = Form("14"), time: str = Form(BACKUP_TIME), session: users.Session = Depends(admin),
                     conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
             if not enabled:
@@ -54,9 +61,28 @@ def register(app: FastAPI) -> None:
                 k = int(keep.strip() or "14")
             except ValueError:
                 raise FormError("keep: a whole number") from None
-            cfg.backup = Backup(dir=dir.strip(), keep=k)
+            typed = {"dir": dir.strip(), "usb_uuid": usb_uuid.strip(), "nfs_server": nfs_server.strip().lower(),
+                     "nfs_export": nfs_export.strip(), "folder": folder.strip()}
+            wanted = {"dir": ("dir",), "usb": ("usb_uuid", "folder"), "nfs": ("nfs_server", "nfs_export", "folder")}.get(place, ())
+            # A field of a place that was not chosen goes when it only shows what was set before. One that was typed now is
+            # kept, and the validation refuses it with both names: the person meant one of the two.
+            kept = {k: v or None for k, v in typed.items()
+                    if k in wanted or v != (getattr(cfg.backup, k, None) or "")}
+            if place == "dir":
+                kept["dir"] = typed["dir"]
+            cfg.backup = Backup(keep=k, time=time.strip(), target=None if place == "dir" else place, **kept)
         return edit(request, session, conn, csrf, "backup", fn, "/backup",
                     lambda e: backup_page(request, session, 400, e))
+
+    @app.post("/backup/run", dependencies=[Depends(check_origin)])
+    def backup_run(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
+                   conn: sqlite3.Connection = Depends(get_conn)):
+        check_csrf(session, csrf)
+        code, out = stage.priv("backup-run")
+        audit.record(conn, session.user.username, "backup.run", "started" if code == 0 else "refused")
+        if code:
+            return backup_page(request, session, 400, (out or {}).get("error") or "the root helper did not answer")
+        return h["back"]("/backup")
 
     def refuse(conn: sqlite3.Connection, session: users.Session, why: str) -> None:
         audit.record(conn, session.user.username, "backup.download.refused", why)

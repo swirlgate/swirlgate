@@ -26,7 +26,7 @@ REAL_INSTALLED = ai.installed           # the marker check itself, taken before 
 
 
 class AddonSwitch:
-    """Which file-probed add-ons (suricata, zeek, crowdsec, openvpn) the box lacks (the `addon_files` fixture)."""
+    """Which file-probed add-ons (suricata, zeek, crowdsec, openvpn, unbound) the box lacks (the `addon_files` fixture)."""
     missing: set = set()
 
 

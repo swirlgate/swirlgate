@@ -105,6 +105,17 @@ def test_alerts_are_also_counted_per_rule_for_a_day(tmp_path):
     assert A.suricata(st, NOW + 86400 + 3600, eve, tmp_path)["by_rule"] == []
 
 
+def test_an_alert_without_a_severity_is_low_and_its_rule_s_severity_is_unknown(tmp_path):
+    from swirlgate.addons.suricata_rules import severe
+    eve = tmp_path / "eve.json"
+    eve.write_text(json.dumps({"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000000%z", time.localtime(NOW)),
+                               "event_type": "alert", "alert": {"signature_id": 7, "signature": "SURICATA x",
+                                                                "category": "Potentially Bad Traffic"}}) + "\n")
+    out = A.suricata({}, NOW, eve, tmp_path)
+    assert (out["alerts_24h"], out["low"]) == (1, 1)
+    assert out["by_rule"][0]["severity"] is None and severe(out["by_rule"][0])
+
+
 # --- the CrowdSec section ------------------------------------------------------------------
 
 def iso(t):
@@ -464,7 +475,9 @@ def test_the_box_service_ports_come_from_the_running_configuration(tmp_path):
     (conf / "swirlgate.toml").write_text('[[wireguard]]\nname = "wg0"\naddress = "10.8.0.1/24"\nzone = "vpn"\n'
                                          'listen_port = 51999\n\n[openvpn]\nport = 1195\n\n[brain]\n')
     served = A.box_service_ports(tmp_path)
-    assert {51999, 1195, 3128} <= served and not {500, 4500, 1194} & served
+    assert {51999, 1195, 3128} <= served and not {500, 4500, 1194, 9100, 10099} & served
+    from swirlgate.modules import metrics
+    assert A.METRICS_PORTS == metrics.PORTS
     box = frozenset({"192.0.2.1"})
     scan: dict = {}
     A._scan_add(scan, json.loads(conn_rec(SCANNER, "192.0.2.1", 4500, "S0", t=NOW - 30)), NOW, box, served)

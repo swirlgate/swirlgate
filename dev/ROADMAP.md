@@ -35,18 +35,13 @@ Suricata or Zeek. Every item comes in its narrowest form first.
 
 | Release | Item | Kind | Narrowest form |
 |---|---|---|---|
-| 0.0.63 | **Edit in place, the rest** | built in | A record's name is a link that opens its filled form, as firewall rules, port forwardings, VPN peers and static hosts already do: DNS records, DoH servers, block feeds, ad-blocking feeds, VLANs, and a quarantined device's name and note |
-| 0.0.63 | **Backup targets** | built in, NFS client as an add-on | System → Backup gets a target next to the box's own disk: an external USB disk or an NFS share. The box mounts the target itself, one way, for the backup only. The page warns that the archive holds secrets (WireGuard keys, the PPPoE password); doctor looks at "target mounted" and the last backup's age. Encrypting the archive with a passphrase follows; SMB later in the same shape |
-| 0.0.63 | **Nightly backup time** | built in | The hour of the nightly backup is a setting on the Backup page (`[backup]` has only the directory and how many to keep; the timer is fixed) |
-| 0.0.63 | **The brain proposes rules to silence** | built in, needs a paired brain | A button on the Suricata page: the brain's model reads "Alerts by rule, last 24 hours" and proposes rule ids for `[suricata] disable` as a staged change, a reason and a checkbox per rule. A person applies it; a rule of a severe class is never proposed; every proposal is in the audit log |
-| 0.0.63 | **Unbound** | add-on | A recursive, DNSSEC-validating resolver as dnsmasq's upstream: the alternative to DoH for a user who wants no upstream at all. dnsmasq stays in front (leases, records, feeds, policies) |
-| 0.0.63 | **UPS (NUT)** | add-on | A clean shutdown when the battery runs low, battery state on Status, a notification when power is lost and when it returns. A USB UPS on the box first; a NUT server on the LAN, with the box as its client, second |
-| 0.0.63 | **Prometheus metrics** | add-on | `prometheus-node-exporter` and a small swirlgate exporter (uplink state, cake, conntrack, DHCP leases, add-on health, doctor results): the "send it to your collector" pattern of NetFlow and journal export. It listens on chosen inside networks only, never on the WAN |
-| 0.0.63 | **Canary: CrowdSec scenario** | built in | A CrowdSec scenario that bans a WAN-side source that touches the decoy address or a decoy port. The inside decoys themselves (address, ports, hits, notification) are built in |
 | 0.0.64 | **Line quality** | built in | Continuous latency and loss to a few targets through each uplink, a 24-hour graph on Status, a doctor warning and a notification past a threshold. Evidence for SQM tuning and for the ISP; it tells the brain "the line is bad" apart from "an attack" |
 | 0.0.64 | **Adaptive SQM** | built in | The shaper's rate follows the line instead of one fixed number: on a line whose real rate moves (a provider whose upload limit comes and goes, LTE, a satellite link) a fixed rate either wastes capacity or stops shaping. The box already measures latency through each uplink (line quality above, and the probes of several uplinks); when latency rises under load the rate of that direction's cake steps down, and it climbs back slowly while the line is calm, between a floor and a ceiling the admin sets (`[sqm]` `download`/`upload` stay the ceiling; a new minimum and a target latency). One loop per uplink and direction, runtime state outside Apply and rollback, the current rate shown on the SQM page and in `swirlgate uplinks`. Works on a single uplink too. To settle by measurement before building: the step sizes and the damping, so the rate does not saw up and down |
 | 0.0.64 | **Tailscale** | add-on | For an uplink behind CGNAT, where nothing reaches WireGuard from outside. Subnet router and exit node, from the vendor's apt repository as Zeek is; the tailnet interface is a firewall zone like any VPN |
 | 0.0.64 | **AI use per device** | built in | The per-device summary and the Status card of "AI services: visibility" |
+| 0.0.64 | **Backup: an encrypted archive** | built in | The nightly archive is encrypted with a passphrase before it leaves the box, for a target that is somebody else's disk or share (an NFS share is neither encrypted nor authenticated). The passphrase is a secret of the box, shown once; restoring asks for it |
+| 0.0.64 | **UPS: network cards, and serving the inside** | add-on | A UPS reached over the network (SNMP or the vendor's XML card) next to the USB one, and the box as a NUT server for other machines on chosen inside networks |
+| 0.0.64 | **pppd without what uid 0 gives** | built in | A taken-over pppd keeps the network and nothing else: it cannot start an installed unit, read root's files, or use a socket that trusts uid 0 |
 
 Parked, for small and medium business, on demand: a captive portal with vouchers for a guest network;
 FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an ISP's IPTV; a 4G/5G modem as an uplink
@@ -54,7 +49,7 @@ FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an 
 
 ## Console
 
-- **More languages.** Translate the remaining console pages into Turkish in batches; keep the pseudo-locale
+- **More languages.** The console is translated into Turkish; keep the pseudo-locale
   test and `msgfmt --check` green so an unwrapped string fails the build. The community adds further
   languages the way LuCI's does.
 - **Theme packages and white-label.** An accent colour and logo setting. Theme packages, if ever, are CSS
@@ -100,13 +95,8 @@ FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an 
 
 ## Hardening
 
-Both items get a `swirlgate doctor` check and a line in `docs/explanation/hardening.md`.
+It gets a `swirlgate doctor` check and a line in `docs/explanation/hardening.md`.
 
-- **Blocklist rarely needed, CVE-heavy kernel modules.** Candidates: bluetooth, firewire, thunderbolt,
-  dccp, sctp, rds, tipc, n_hdlc, cramfs, udf (the list is to be finalised). Ship `install <mod> /bin/false`
-  in a `/usr/lib/modprobe.d/` file, because a plain `blacklist` line still allows an explicit modprobe.
-  First check that nothing swirlgate or an add-on loads them (Suricata and Zeek protocol parsers are
-  userspace). An owner who needs a module can override it in `/etc/modprobe.d/`.
 - **Module lock after boot.** `kernel.modules_disabled=1` once the modules the box needs are loaded; it is
   one-way until reboot. The full module set has to be preloaded first, derived from the config and the
   installed add-ons: NIC drivers, nftables and conntrack families, bridge, 8021q, ppp/pppoe, ifb and
@@ -156,8 +146,8 @@ Measure first, then calculate: a calculator is only as good as the measurements 
 
 ## Testing
 
-- **ACME bench suite.** The `acme` suite is a stub; the flow has been checked by hand against Let's
-  Encrypt staging (issue, name change, back to self-signed). Automate it against a test zone.
+- **ACME bench suite.** The `acme` suite is written and has not run against a real zone yet: it needs a test zone and
+  a DNS token. The flow has been checked by hand against Let's Encrypt staging (issue, name change, back to self-signed).
 
 ## Not planned
 

@@ -10,9 +10,46 @@ ConditionPathExists=/etc/swirlgate/pppoe-%i.secret
 
 [Service]
 Type=simple
-# `nolog`: see swirlgate-pppoe.service
-ExecStart=/usr/sbin/pppd nodetach nolog file /run/swirlgate/pppoe-%i.options
+# `nolog`, `noresolvconf`: see swirlgate-pppoe.service
+ExecStart=/usr/sbin/pppd nodetach nolog noresolvconf file /run/swirlgate/pppoe-%i.options
+ExecStop=+/usr/lib/swirlgate/pppd-stop
 Restart=always
 # pppd exits 5 when a signal ends it: the clean way out, not a failure
 SuccessExitStatus=5
 RestartSec=10
+# The same sandbox as swirlgate-pppoe.service, which says what each line is for.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+ProtectSystem=strict
+TemporaryFileSystem=/run:mode=0755,size=1M,nr_inodes=256,nodev,nosuid,noexec
+RuntimeDirectory=swirlgate/uplink-dns
+RuntimeDirectoryPreserve=yes
+BindPaths=/run/swirlgate/uplink-dns
+BindReadOnlyPaths=-/run/swirlgate/pppoe-%i.options /run/systemd/journal/dev-log
+PrivatePIDs=yes
+BindReadOnlyPaths=/dev /sys
+ReadOnlyPaths=/proc/sys
+ReadWritePaths=/proc/sys/net -/var/log/ppp-ipupdown.log
+ProtectHome=tmpfs
+PrivateTmp=yes
+DevicePolicy=strict
+DeviceAllow=/dev/ppp rw
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/zero rw
+DeviceAllow=/dev/full rw
+DeviceAllow=/dev/random r
+DeviceAllow=/dev/urandom r
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_PPPOX AF_PACKET AF_NETLINK AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

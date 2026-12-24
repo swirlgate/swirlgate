@@ -10,7 +10,10 @@ ConditionPathExists=/etc/swirlgate/pppoe.secret
 Type=simple
 # `nolog`: with nodetach pppd also writes every message to stdout, which the journal took as a second,
 # priority-less copy of each syslog line. Syslog alone keeps the priorities.
-ExecStart=/usr/sbin/pppd nodetach nolog file /run/swirlgate/pppoe.options
+# `noresolvconf`: no /etc/ppp/resolv.conf, which nothing reads: the ip-up hook gets the servers in its environment.
+ExecStart=/usr/sbin/pppd nodetach nolog noresolvconf file /run/swirlgate/pppoe.options
+# Asks pppd to end and waits, outside the sandbox: with PrivatePIDs= systemd may kill it before ip-down ran.
+ExecStop=+/usr/lib/swirlgate/pppd-stop
 # pppd's own `persist` redials a dropped session; this catches pppd itself dying.
 Restart=always
 # pppd exits 5 when a signal ends it (systemctl stop/restart, shutdown). That is the clean way out,
@@ -18,6 +21,62 @@ Restart=always
 # condition keeping it from starting again.
 SuccessExitStatus=5
 RestartSec=10
+# pppd parses what the ISP's side sends, as root (it creates the interface and sets the routes). systemd and others trust
+# uid 0 whatever its capabilities, so this is a list of what the process may reach, and everything else is not there:
+# what a session's change asks for beyond the network is done outside, by swirlgate-uplink-dns.service.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+# AmbientCapabilities: none, the process is already root within the set above.
+ProtectSystem=strict
+# An empty /run of its own: no socket that trusts root (systemd's, the bus, udev's, swirlgate's helper), and pppd's pidfile
+# and database are seen by nobody else. In it, only the session's options, the socket for syslog and the directory the
+# ip-up/ip-down hooks leave their notes in (swirlgate/ppp_state.py), which is made before the sandbox and kept after it.
+# The options may be gone (-): ExecStop=+/usr/lib/swirlgate/pppd-stop
+TemporaryFileSystem=/run:mode=0755,size=1M,nr_inodes=256,nodev,nosuid,noexec
+RuntimeDirectory=swirlgate/uplink-dns
+RuntimeDirectoryPreserve=yes
+BindPaths=/run/swirlgate/uplink-dns
+BindReadOnlyPaths=-/run/swirlgate/pppoe.options /run/systemd/journal/dev-log
+# No other process to see: /proc/<pid>/root of a root process with no more capabilities than these leads to its /run and
+# past this sandbox, and root may signal every root process.
+PrivatePIDs=yes
+# /dev: a root program writes to whatever stands at /dev/null. /proc/sys: core_pattern and modprobe run a program of the
+# writer's choice outside this sandbox, as does uevent_helper in /sys; the ip-up hook sets switches under net.
+# /dev and /sys are bound read-only: next to PrivatePIDs= systemd drops ReadOnlyPaths= for a path that
+# ProtectSystem=strict itself leaves writable, without a word.
+BindReadOnlyPaths=/dev /sys
+ReadOnlyPaths=/proc/sys
+# ppp-ipupdown.log: Debian's ip-up appends to it when it exists, and stops before any hook if it cannot.
+ReadWritePaths=/proc/sys/net -/var/log/ppp-ipupdown.log
+# tmpfs, not yes: pppd reads ~/.ppprc and an empty home is silent where an unreadable one is warned about
+ProtectHome=tmpfs
+PrivateTmp=yes
+# PrivateDevices: off, pppd opens /dev/ppp. `strict` and a list instead of `closed`, which also allows every
+# pseudo-terminal: uid 0 could open the terminal of a root login. A read-only /dev does not stop opening a device.
+DevicePolicy=strict
+DeviceAllow=/dev/ppp rw
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/zero rw
+DeviceAllow=/dev/full rw
+DeviceAllow=/dev/random r
+DeviceAllow=/dev/urandom r
+# The ppp modules are loaded by the kernel when pppd asks for the device and the socket, not by pppd.
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# AF_UNIX: syslog
+RestrictAddressFamilies=AF_PPPOX AF_PACKET AF_NETLINK AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# UMask: left at the default, others than root read the hooks' notes.
 
 [Install]
 WantedBy=multi-user.target

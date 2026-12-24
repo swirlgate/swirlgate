@@ -1,4 +1,5 @@
-"""Add-ons: applications swirlgate can install and drive (Suricata, Zeek, CrowdSec, OpenVPN, IPsec, AI).
+"""Add-ons: applications swirlgate can install and drive (Suricata, Zeek, CrowdSec, OpenVPN, IPsec, UPS, Unbound, Prometheus
+metrics, the NFS client, AI).
 
 An add-on is a manifest (what to install, from where, which services the distribution package would
 start on its own) plus a swirlgate module that renders its config. Installing is a root-helper verb that
@@ -60,6 +61,8 @@ class Addon:
     # every secret that swirlgate stores for the add-on must lie under one of them. A path that the owner writes
     # by hand (Suricata's local rules) is deliberately not listed.
     keeps: tuple[str, ...] = ()
+    # It has a config section of its own name. False: another section asks for it (swirlgate/addons/needs.py).
+    section: bool = True
 
 
 REGISTRY: dict[str, Addon] = {
@@ -84,7 +87,10 @@ REGISTRY: dict[str, Addon] = {
         mask=("suricata.service",),
         units=("swirlgate-suricata.service",),
         timers=("swirlgate-suricata-update.timer",),
-        after_install=(("suricata-update", "--no-reload"),),
+        # The user and its directories first, so the first ruleset is built by the user that rebuilds it.
+        after_install=(("/usr/bin/python3", "-I", "-m", "swirlgate.suricata_prep"),
+                       ("setpriv", "--reuid=suricata", "--regid=suricata", "--clear-groups",
+                        "suricata-update", "--no-reload")),
         keeps=("/etc/suricata", "/var/lib/suricata", "/var/log/suricata", "/etc/swirlgate/sources/suricata"),
     ),
     "zeek": Addon(
@@ -147,6 +153,64 @@ REGISTRY: dict[str, Addon] = {
         units=("swirlgate-openvpn.service",),
         keeps=("/etc/swirlgate/openvpn", "/etc/openvpn"),
     ),
+    "ups": Addon(
+        name="ups",
+        title="UPS",
+        summary="Watches a UPS (NUT): tells you when the power goes and returns, and shuts the box down in time.",
+        # nut-server brings the drivers, upsd and nut-client (upsmon, upsc) with it. Both are named so that removing the
+        # add-on takes both. The `nut` metapackage is the same two.
+        packages=("nut-server", "nut-client"),
+        # Debian's units read /etc/nut, which swirlgate does not write, and with a UPS set up there two monitors would
+        # run. The enumerator would make a driver unit out of /etc/nut/ups.conf each time that file changes.
+        mask=("nut-server.service", "nut-monitor.service", "nut-driver-enumerator.service",
+              "nut-driver-enumerator.path", "nut-driver.target", "nut.target"),
+        units=("swirlgate-ups-driver.service", "swirlgate-upsd.service", "swirlgate-upsmon.service"),
+        # The package's udev rules give a UPS to the group nut. One that was plugged in before is told of them here
+        # (the package's own step for that needs a file Debian 13 does not have).
+        after_install=(("udevadm", "trigger", "--subsystem-match=usb", "--action=change"),),
+        keeps=("/etc/swirlgate/ups", "/etc/nut"),
+    ),
+    "unbound": Addon(
+        name="unbound",
+        title="Unbound",
+        summary="A resolver of the box's own: names are looked up from the root servers down and their signatures "
+                "(DNSSEC) checked, with no DNS provider in between.",
+        # dns-root-data: the root key Unbound starts from; apt would leave it out (only a Recommends)
+        packages=("unbound", "dns-root-data"),
+        # Debian's unit would answer on port 53 with Debian's config, and its helper would write the resolver into
+        # /etc/resolv.conf where resolvconf is installed
+        mask=("unbound.service", "unbound-resolvconf.service"),
+        units=("swirlgate-unbound.service",),
+        timers=("swirlgate-unbound-clock.timer",),
+        # /var/lib/unbound (the root key's current copy) goes with the package
+        keeps=("/etc/unbound",),
+        page="/dns",
+    ),
+    "metrics": Addon(
+        name="metrics",
+        title="Prometheus metrics",
+        summary="Two exporters a Prometheus server reads on the networks you pick: the machine, and the firewall's own state.",
+        packages=("prometheus-node-exporter",),
+        # Debian's unit listens on every address with every default collector
+        mask=("prometheus-node-exporter.service",),
+        units=("swirlgate-node-exporter.service", "swirlgate-metrics.service"),
+        # the directory Debian's own unit would read hand-written metrics from; swirlgate's never reads it
+        keeps=("/var/lib/prometheus/node-exporter",),
+    ),
+    "nfs-client": Addon(
+        name="nfs-client",
+        title="NFS client",
+        summary="Lets the nightly backup go to an NFS share (System → Backup).",
+        # rpcbind comes with nfs-common in any case; named, a removal takes it away again. Left behind with its mask
+        # lifted, it would listen on port 111 from the next boot on.
+        packages=("nfs-common", "rpcbind"),
+        # NFS 4.1, which the backup uses, is one TCP connection to the server. These belong to version 3 and to block layouts, and rpcbind
+        # and statd would listen on a firewall.
+        mask=("rpcbind.service", "rpcbind.socket", "rpc-statd.service", "rpc-statd-notify.service", "nfs-blkmap.service"),
+        page="/backup",
+        keeps=("/etc/nfs.conf", "/var/lib/nfs"),
+        section=False,
+    ),
     "ai": Addon(
         name="ai",
         title="AI",
@@ -174,7 +238,7 @@ BRAIN_PROXY = Addon(
 )
 
 # Config sections owned by add-on modules. A built-in add-on owns no config section of its own.
-SECTIONS = frozenset(n for n, a in REGISTRY.items() if not a.builtin)
+SECTIONS = frozenset(n for n, a in REGISTRY.items() if not a.builtin and a.section)
 
 # Where the root helper records a built-in add-on as installed (root's, 0755; the files 0644 so the
 # console, the brain watch and the CLI can read them)

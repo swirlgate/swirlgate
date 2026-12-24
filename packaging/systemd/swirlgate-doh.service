@@ -1,4 +1,4 @@
-# Our own dnscrypt-proxy instance (dnscrypt-proxy-base is not a thing: the package's own unit and
+# Our own dnscrypt-proxy instance (the package's own unit and
 # socket are masked by postinst, the way swirlgate-dnsmasq.service replaces Debian's dnsmasq). It reads
 # only /run/swirlgate/dnscrypt-proxy.toml, never /etc/dnscrypt-proxy/, and dnsmasq forwards to it on
 # 127.0.0.1:5053. Port 5053 needs no capabilities, and its cache is off: dnsmasq caches.

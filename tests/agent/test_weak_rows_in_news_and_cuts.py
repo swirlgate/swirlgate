@@ -5,7 +5,7 @@ import time
 from swirlagent import cutnotice, digest, incidents, signals
 from agent_fakes import FakeTools
 from swirlagent.channel import ToolRefused
-from tests.test_rule_class_weight import ADMIN, ATTACK, HOST, POLICY, POLICY_RULE, found, line, severe
+from tests.test_rule_class_weight import ADMIN, ATTACK, HOST, POLICY, POLICY_RULE, found, severe
 
 INSIDE = "192.168.40.136"
 
@@ -67,7 +67,6 @@ def test_a_weak_alert_still_moves_the_hosts_last_severe_time(tmp_path):
     for that host (the signal's time is the weak alert's). Only the firewall can tell the classes apart there."""
     now = time.time()
     import json
-    from swirlgate.addons import suricata_alerts  # noqa: F401  (the reader the helper uses)
     from tests.test_rule_class_weight import read
     eve = tmp_path / "eve.json"
     eve.write_text("")

@@ -9,6 +9,8 @@
                      drop/disable/enable lists the owner set.
   POST /suricata/rules/drop   sid → appended to `drop` (refused when the rule is in `disable`).
   POST /suricata/rules/alert  matcher → removed from `drop` (refused when it is not there).
+  POST /suricata/rules/off    sid → turned off; /suricata/rules/on: matcher → turned on again.
+  POST /suricata/rules/stream-off   the stream-engine event rules back to off, their default.
                      Module validation runs inside edit (e.g. enabled with no network → 400).
 """
 from tests.web_util import env, viewer  # noqa: F401
@@ -404,7 +406,7 @@ def test_a_viewer_gets_no_block_button(viewer):
     assert "198.51.100.1" in page and "Block 30 min" not in page and "/firewall/actions/add" not in page
 
 
-# --- the mode on the page, and the drop list (IDS first, IPS later) ---------------------------------
+# --- the mode on the page, and the drop list ---------------------------------
 
 SCAN = [{"sid": 2001219, "signature": "ET SCAN Potential SSH Scan", "category": "c", "severity": 2,
          "count": 4, "last": 1700000000}]

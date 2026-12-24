@@ -13,9 +13,9 @@ and MACs are invented.
 import time
 
 import pytest
-from pipeline_fakes import ANSWER, MS, TOOLS, Chan, Scripted, alerts, poll, spread
+from pipeline_fakes import ANSWER, MS, TOOLS, Chan, Scripted, alerts, poll
 
-from swirlagent import incidents, reports, signals, verdicts
+from swirlagent import incidents, reports, signals
 from swirlagent.calibration import Owner
 from swirlagent.channel import ToolRefused
 from swirlagent.pipeline import Pipeline

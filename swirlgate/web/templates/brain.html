@@ -5,7 +5,7 @@
 {% block main %}
 <h1>{% trans %}Brain{% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-{% macro leak(g) %}{% if g == "devices" %}{% trans %}device names and addresses{% endtrans %}{% elif g == "dns" %}{% trans %}the names your devices look up{% endtrans %}{% elif g == "traffic" %}{% trans %}traffic totals{% endtrans %}{% elif g == "health" %}{% trans %}the box's health and settings checks{% endtrans %}{% elif g == "config" %}{% trans %}your firewall configuration{% endtrans %}{% elif g == "alerts" %}{% trans %}detections and the audit trail{% endtrans %}{% endif %}{% endmacro %}
+{% macro leak(g) %}{% if g == "devices" %}{% trans %}device names and addresses{% endtrans %}{% elif g == "dns" %}{% trans %}the names your devices look up{% endtrans %}{% elif g == "traffic" %}{% trans %}traffic totals{% endtrans %}{% elif g == "health" %}{% trans %}the box's health and settings checks{% endtrans %}{% elif g == "config" %}{% trans %}your firewall configuration{% endtrans %}{% elif g == "alerts" %}{% trans %}detections and the audit trail{% endtrans %}{% elif g == "propose" %}{% trans %}the names and counts of Suricata rules that alerted, when you ask for rules to silence{% endtrans %}{% endif %}{% endmacro %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
 {% if confirm %}
 <div class="banner pending" role="alert" id="confirm-external">
@@ -252,6 +252,7 @@
     {% call grow("dns", "read", true) %}{% trans %}see which names the devices looked up{% endtrans %}{% endcall %}
     {% call grow("traffic", "read", true) %}{% trans %}see counters of what flows through the box{% endtrans %}{% endcall %}
     {% call grow("notify", "say") %}{% trans %}send you a message through your notification channels{% endtrans %}{% endcall %}
+    {% call grow("propose", "draft") %}{% trans %}prepare a list of noisy Suricata rules when you ask for one; you pick, stage and apply{% endtrans %}{% endcall %}
     {% call grow("maintain", "act") %}{% trans %}refresh block lists, feeds and update lists{% endtrans %}{% endcall %}
     {% call grow("block", "act") %}{% trans %}block an address for a limited time{% endtrans %}{% endcall %}
     {% call grow("isolate", "act") %}{% trans %}cut a device off the network for a limited time{% endtrans %}{% endcall %}

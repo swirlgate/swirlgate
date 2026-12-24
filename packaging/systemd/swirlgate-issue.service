@@ -3,6 +3,9 @@
 Description=swirlgate: console address on the login screen
 After=swirlgate-web.service systemd-networkd.service
 Before=getty@tty1.service
+# swirlgate-issue.path starts this at every change of its files, twice or more for one apply. Past the default limit
+# (five starts in 10 s) systemd would fail the path unit as well, and the screen would keep an old address until a reboot.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

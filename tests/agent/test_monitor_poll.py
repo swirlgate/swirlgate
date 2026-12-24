@@ -3,7 +3,7 @@ ungranted tools, the interval per mode, and the daemon job that follows the mode
 import pytest
 from agent_fakes import FakeTools
 
-from swirlagent import channel, daemon, modelcfg, monitor
+from swirlagent import daemon, modelcfg, monitor
 from swirlagent.channel import ChannelDown, ToolRefused
 from swirlagent.signals import Poll
 
@@ -160,8 +160,8 @@ def test_the_job_follows_the_mode_and_hands_prev_and_cur_to_the_hook(monkeypatch
 
 def test_default_jobs_with_a_model_include_the_monitor():
     jobs = daemon.default_jobs(modelcfg.ModelState(), mode=lambda: "defense")
-    assert [j.name for j in jobs] == ["model", "checkup", "digest", "monitor"]
-    assert daemon.every(jobs[-1]) == 10
+    assert [j.name for j in jobs] == ["model", "checkup", "digest", "monitor", "silence"]
+    assert daemon.every(jobs[3]) == 10
     assert [j.name for j in daemon.default_jobs()] == ["checkup"]
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from test_decision_table import D, DST, MAC, NOW, OTHER, OTHER_MAC, SRC, WARN, ByHost, Fw, MS
+from test_decision_table import D, DST, MAC, NOW, OTHER, SRC, WARN, ByHost, Fw, MS
 from test_decision_and_clock_cases import owner_ms
 
 from swirlagent import defense, fwclock, incidents, log, reports, signals

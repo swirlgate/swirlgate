@@ -3,10 +3,9 @@ import threading
 import time
 
 import pytest
-from pipeline_fakes import ANSWER, TOOLS, Chan, Scripted, incident
+from pipeline_fakes import ANSWER, Chan, Scripted, incident
 
 from swirlagent import loop, triage
-from swirlagent.model import Reply, ToolCall
 from swirlagent.signals import Signal
 
 

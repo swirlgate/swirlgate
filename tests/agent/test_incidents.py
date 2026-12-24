@@ -161,10 +161,9 @@ def test_twenty_one_open_incidents_merge_the_lowest_into_noise():
 
 def test_a_flood_is_one_triage():
     b = Book()
-    needing = []
     for n in range(200):
-        needing = b.add([sig("a", host=f"192.0.2.{n % 250 + 1}", weight=2),
-                         sig("b", host=f"192.0.2.{n % 250 + 1}", weight=1)], T0 + n)
+        b.add([sig("a", host=f"192.0.2.{n % 250 + 1}", weight=2),
+               sig("b", host=f"192.0.2.{n % 250 + 1}", weight=1)], T0 + n)
     assert len([i for i in b.incidents.values() if i.is_open(T0 + 200)]) <= incidents.MAX_OPEN
     noise = [i for i in b.incidents.values() if i.host == incidents.NOISE_HOST]
     assert len(noise) == 1

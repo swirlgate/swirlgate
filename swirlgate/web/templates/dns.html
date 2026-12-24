@@ -1,23 +1,64 @@
 {% extends "base.html" %}
-{# Stays English: addresses, URLs, names, placeholder examples, NXDOMAIN, DoH, dnsmasq, rebind, MCP, the
-   <em>traffic</em> scope name, and the helper's status line ({{ doh.error }}). #}
+{# Stays English: addresses, URLs, names, placeholder examples, NXDOMAIN, DoH, rebind, MCP, the
+   <em>traffic</em> scope name, and the helper's status line ({{ doh.error }}), and the
+   reasons Unbound gives for a name that failed. #}
 {% block title %}{% trans %}DNS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}DNS{% endtrans %}</h1>
-<p class="muted">{% trans %}swirlgate answers DNS on the networks where it runs DHCP and asks the servers below when it does not know the answer — or the DNS over HTTPS proxy, when one is set. The ad block list and the never-block names are on the <a href="/adblock">Adblock</a> page. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}swirlgate answers DNS on the networks where it runs DHCP. This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href="/adblock">Adblock</a> page. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% set source = "unbound" if unbound and unbound.on else ("doh" if dns.doh else "upstream") %}
 
-<h2>{% trans %}DNS over HTTPS{% endtrans %}</h2>
+<h2>{% trans %}Where the answers come from{% endtrans %}</h2>
+<p><strong>{% trans %}Chosen:{% endtrans %}</strong>
+  {% if source == "unbound" %}{% trans %}Unbound, this box's own resolver.{% endtrans %}
+  {% elif source == "doh" %}{% trans names=dns.doh | map(attribute="name") | join(", ") %}DNS over HTTPS ({{ names }}).{% endtrans %}
+  {% elif dns.upstream %}{% trans servers=dns.upstream | join(", ") %}the upstream servers {{ servers }}, unencrypted.{% endtrans %}
+  {% else %}{% trans %}the servers your internet connection hands out, unencrypted.{% endtrans %}{% endif %}</p>
+<p class="help">{% trans %}One of the three below answers the names this box does not know; the one in use is open. Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature.{% endtrans %}{% if not unbound %} {% trans %}Unbound is an add-on: <a href="/addons">install it</a> to see it here.{% endtrans %}{% endif %}</p>
+
+<details{% if source == "upstream" or error %} open{% endif %}>
+<summary>{% trans %}Upstream servers{% endtrans %}</summary>
+<p class="muted">{% trans %}DNS servers you name, asked without encryption. Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/dns/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="rebind_domains" value="{{ dns.rebind_domains | join(', ') }}">
+  {% if dns.log_queries %}<input type="hidden" name="log_queries" value="on">{% endif %}
+  <label>{% if dns.doh %}{% trans %}Upstream servers — used only for the plain fallback{% endtrans %}{% else %}{% trans %}Upstream servers{% endtrans %}{% endif %}
+    <input name="upstream" value="{{ dns.upstream | join(', ') }}" placeholder="192.0.2.53"></label>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% trans upstream=dns.upstream | join(", ") or "—" %}Upstream: {{ upstream }}.{% endtrans %}</p>
+{% endif %}
+</details>
+
+<details{% if source == "doh" or server or error %} open{% endif %}>
+<summary>{% trans %}DNS over HTTPS{% endtrans %}</summary>
+<p class="muted">{% trans %}The queries leave the box encrypted, to the provider you add here. Choose it when you trust a DNS provider more than the networks between you and it.{% endtrans %}</p>
 {% if doh %}
 <p>{% if doh.answered %}<span class="ok">{% trans ms=doh.ms %}DoH is answering in {{ ms }} ms.{% endtrans %}</span>
   {% elif doh.active %}<span class="error">{% trans err=doh.error %}The proxy is running but nothing gets answered: {{ err }}{% endtrans %}</span>
   {% else %}<span class="muted">{{ doh.error }}</span>{% endif %}</p>
 {% endif %}
+{% if server %}
+<form method="post" action="/dns/doh/{{ editing_doh }}/edit" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ server.was }}">
+  <strong>{% trans name=editing_doh %}Edit {{ name }}{% endtrans %}</strong>
+  <input name="name" value="{{ server.name }}" placeholder="{% trans %}Name{% endtrans %}" size="12" required>
+  <input name="url" value="{{ server.url }}" placeholder="https://dns.example.org/dns-query" size="34" required>
+  <input name="ip" value="{{ server.ip }}" placeholder="198.51.100.9" size="14" required>
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+  <a href="/dns">{% trans %}Cancel{% endtrans %}</a>
+</form>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}URL{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for d in dns.doh %}
-  <tr><td><code>{{ d.name }}</code></td><td><code>{{ d.url }}</code></td><td>{{ d.ip }}</td>
+  <tr><td>{% if me.is_admin %}<a href="/dns?doh={{ d.name | urlencode }}"><code>{{ d.name }}</code></a>{% else %}<code>{{ d.name }}</code>{% endif %}</td><td><code>{{ d.url }}</code></td><td>{{ d.ip }}</td>
     {% if me.is_admin %}<td>
       <form method="post" action="/dns/doh/delete">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -51,7 +92,7 @@
     <label class="check"><input type="radio" name="fallback" value="none"{% if dns.doh_fallback != "plain" %} checked{% endif %}>
       {% trans %}None: if DoH is down, nothing resolves.{% endtrans %}</label>
     <label class="check"><input type="radio" name="fallback" value="plain"{% if dns.doh_fallback == "plain" %} checked{% endif %}>
-      {% trans %}Plain: falls back to the upstream servers below, unencrypted.{% endtrans %}</label>
+      {% trans %}Plain: falls back to the upstream servers, unencrypted.{% endtrans %}</label>
   </fieldset>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
@@ -60,30 +101,60 @@
 {% endif %}
 <p class="help">{% trans %}Firefox and iCloud Private Relay are told to step aside (NXDOMAIN for their canary names), so what a device resolves goes through swirlgate either way.{% endtrans %}</p>
 {% endif %}
+</details>
 
+{% if unbound %}
+<details{% if source == "unbound" or error %} open{% endif %}>
+<summary>{% trans %}Unbound{% endtrans %}</summary>
+<p class="muted">{% trans %}A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures. No DNS provider sees the queries; your internet provider can still read them. It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty. See <a href="/docs/guides/unbound/">Unbound</a> in the documentation.{% endtrans %}</p>
+{% if unbound.status %}
+{% set st = unbound.status %}
+<p>{% if st.validating %}<span class="ok">{% trans ms=st.ms %}Unbound answers and validates ({{ ms }} ms).{% endtrans %}</span>
+  {% elif st.active %}<span class="error">{% trans err=gettext(st.error) %}Unbound is running, but: {{ err }}{% endtrans %}</span>
+  {% else %}<span class="muted">{{ gettext(st.error) }}</span>{% endif %}
+  {% if st.queries %}{% trans queries=st.queries, cached=st.cached, share=(100 * st.cached / st.queries) | round | int %}Since its last start: {{ queries }} queries, {{ cached }} answered from its cache ({{ share }}%).{% endtrans %}{% endif %}</p>
+{% if me.is_admin and st.failures %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Last names that failed{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Reason{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for f in st.failures %}<tr><td><code>{{ f.name }}</code></td><td>{{ f.type }}</td><td>{{ f.reason }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endif %}
 {% if me.is_admin %}
-<form method="post" action="/dns/settings" class="narrow">
+<form method="post" action="/dns/unbound" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>{% if dns.doh %}{% trans %}Upstream servers — used only for the plain fallback{% endtrans %}{% else %}{% trans %}Upstream servers{% endtrans %}{% endif %}
-    <input name="upstream" value="{{ dns.upstream | join(', ') }}" placeholder="192.0.2.53"></label>
-  <label>{% trans %}Domains allowed to answer with private addresses (rebind exceptions){% endtrans %}
-    <input name="rebind_domains" value="{{ dns.rebind_domains | join(', ') }}" placeholder="example.org"></label>
-  <label class="check"><input type="checkbox" name="log_queries" value="on"{% if dns.log_queries %} checked{% endif %}>
-    {% trans %}Log every query (name, type, asking device) to the journal{% endtrans %}</label>
-  <p class="help">{% trans %}Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}An MCP client with the <em>traffic</em> scope can read them too.{% endtrans %}{% endif %}</p>
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if unbound.on %} checked{% endif %}>
+    {% trans %}Resolve names with Unbound{% endtrans %}</label>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
-{% else %}
-<p>{% trans upstream=dns.upstream | join(", ") or "—" %}Upstream: {{ upstream }}.{% endtrans %} {% trans rebind=dns.rebind_domains | join(", ") or "—" %}Rebind exceptions: {{ rebind }}.{% endtrans %} {% if dns.log_queries %}{% trans %}Query log: on.{% endtrans %}{% else %}{% trans %}Query log: off.{% endtrans %}{% endif %}</p>
+{% elif not unbound.on %}<p>{% trans %}Unbound is off.{% endtrans %}</p>{% endif %}
+</details>
 {% endif %}
 
-<h2>{% trans %}Local DNS records{% endtrans %}</h2>
+<h2>{% trans %}Names this box answers itself{% endtrans %}</h2>
+<details open>
+<summary>{% trans %}Local DNS records{% endtrans %}</summary>
 <p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream. A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan).{% endtrans %}</p>
+{% if form %}
+<form method="post" action="/dns/records/{{ editing }}/edit" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ form.was }}">
+  <strong>{% trans name=editing %}Edit {{ name }}{% endtrans %}</strong>
+  <input name="name" value="{{ form.name }}" placeholder="printer.lan" required>
+  <input name="ip" value="{{ form.ip }}" placeholder="192.168.10.30" required>
+  <label class="check" title="{% trans %}also answer x.name, y.x.name, …{% endtrans %}"><input type="checkbox" name="subdomains" value="on"{% if form.subdomains %} checked{% endif %}> {% trans %}with subdomains{% endtrans %}</label>
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+  <a href="/dns">{% trans %}Cancel{% endtrans %}</a>
+</form>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for r in records %}
-  <tr><td><code>{{ r.name }}</code></td><td>{{ r.ip }}</td>
+  <tr><td>{% if me.is_admin %}<a href="/dns?edit={{ r.name | urlencode }}"><code>{{ r.name }}</code></a>{% else %}<code>{{ r.name }}</code>{% endif %}</td><td>{{ r.ip }}</td>
     <td>{% if r.subdomains %}{% trans %}the name and every name below it{% endtrans %}{% else %}{% trans %}this name only{% endtrans %}{% endif %}</td>
     {% if me.is_admin %}<td>
       <form method="post" action="/dns/records/delete">
@@ -106,8 +177,10 @@
 </form>
 <p class="help">{% trans %}A record wins over a blocklist entry for the same name. Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
 {% endif %}
+</details>
 
-<h2>{% trans %}Names answered NXDOMAIN{% endtrans %}</h2>
+<details{% if dns.nxdomain or error %} open{% endif %}>
+<summary>{% trans %}Names answered NXDOMAIN{% endtrans %}</summary>
 <p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream. A short hand-written list — the blocklists on the <a href="/adblock">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
@@ -133,4 +206,25 @@
 </form>
 <p class="help">{% trans %}A name here cannot also have a local record: the NXDOMAIN answer would win and the record would never be seen.{% endtrans %}</p>
 {% endif %}
+</details>
+
+<h2>{% trans %}Advanced{% endtrans %}</h2>
+<details{% if error %} open{% endif %}>
+<summary>{% trans %}Rebind exceptions and the query log{% endtrans %}</summary>
+<p class="muted">{% trans %}Most boxes leave both as they are. A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for.{% endtrans %}</p>
+{% if me.is_admin %}
+<form method="post" action="/dns/settings" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="upstream" value="{{ dns.upstream | join(', ') }}">
+  <label>{% trans %}Domains allowed to answer with private addresses (rebind exceptions){% endtrans %}
+    <input name="rebind_domains" value="{{ dns.rebind_domains | join(', ') }}" placeholder="example.org"></label>
+  <label class="check"><input type="checkbox" name="log_queries" value="on"{% if dns.log_queries %} checked{% endif %}>
+    {% trans %}Log every query (name, type, asking device) to the journal{% endtrans %}</label>
+  <p class="help">{% trans %}Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}An MCP client with the <em>traffic</em> scope can read them too.{% endtrans %}{% endif %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+{% else %}
+<p>{% trans rebind=dns.rebind_domains | join(", ") or "—" %}Rebind exceptions: {{ rebind }}.{% endtrans %} {% if dns.log_queries %}{% trans %}Query log: on.{% endtrans %}{% else %}{% trans %}Query log: off.{% endtrans %}{% endif %}</p>
+{% endif %}
+</details>
 {% endblock %}

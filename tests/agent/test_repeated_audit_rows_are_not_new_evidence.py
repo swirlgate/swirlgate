@@ -66,7 +66,8 @@ def _urgents(a, mark=0):
 @pytest.mark.parametrize("skew", [0.0, 2.0, -2.0])
 def test_a_release_inside_the_window_is_not_overridden_by_the_same_rows(tmp_path, quiet, skew):
     """Model on: with the model off, failed logins alone isolate nothing (their weight is under the rule's), so there
-    is no release to override (see test_model_off_the_same_rows_act_on_nothing)."""
+    is no release to override (see
+    test_model_off_the_same_rows_act_on_nothing_and_are_told_once)."""
     fw, a = _agent(tmp_path, skew=skew)
     _logins(a, T0 + 10 + skew)
     a.round(T0 + 30)

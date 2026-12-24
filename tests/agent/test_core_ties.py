@@ -83,9 +83,6 @@ def test_address_mac_without_a_host_returns_the_conflict_but_remembers_nothing()
 
 # --- host_tie: the row the rules and the tester check read ----------------------------------------------------------
 
-LEASE_ROW = {"ip": HOST, "mac": MAC}
-
-
 def tie(ch):
     row = defense.host_tie(ch, HOST)
     return None if row is None else {k: v for k, v in row.items() if k != "hostname"}

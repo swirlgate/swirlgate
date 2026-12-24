@@ -2,7 +2,7 @@
 
 The console (user `swirlgate`) reaches this program only through the root helper's socket
 (`swirlgate/privsock.py`: `swirlgate-priv.socket` → `swirlgate-priv@.service` → `swirlgate-priv serve`, which runs
-`swirlgate-priv <verb>`), and it accepts a fixed set of verbs with no free arguments. `apply` reads the console's staged config from a fixed path; that file
+`swirlgate-priv <verb>`), and it accepts a fixed set of verbs, each with a fixed number of short arguments. `apply` reads the console's staged config from a fixed path; that file
 is untrusted input and goes through the same validation as anything else.
 
 The verbs, one line each:
@@ -720,6 +720,10 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         from swirlgate import doh_status
         print(json.dumps(doh_status.status(run)))
         return 0
+    if verb == "unbound-status":
+        from swirlgate.addons import unbound_status
+        print(json.dumps(unbound_status.status(run)))
+        return 0
     if verb == "upnp-mappings":
         from swirlgate import upnp_mappings
         from swirlgate.modules import upnp
@@ -753,9 +757,36 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         from swirlgate import wireguard_status
         print(json.dumps(wireguard_status.status(paths.root, apply._key_runner(run), paths.running)))
         return 0
+    if verb == "metrics-status":
+        from swirlgate.addons import metrics_status
+        print(json.dumps(metrics_status.status(paths.root, run)))
+        return 0
     if verb == "openvpn-status":
         from swirlgate.addons import openvpn_status
         print(json.dumps(openvpn_status.status(paths.root, paths.running, run)))
+        return 0
+    if verb == "ups-status":
+        from swirlgate.addons import ups_status
+        print(json.dumps(ups_status.status(paths.root, paths.running, run)))
+        return 0
+    if verb == "ups-secret":
+        from swirlgate import ups_secret
+        from swirlgate.modules import ups
+        line = _secret("ups-secret")
+        if line is None:
+            return 2
+        try:
+            if line == "":
+                out = {"set": False, "removed": ups_secret.remove(paths.root)}
+            else:
+                ups_secret.write(paths.root, line)
+                out = {"set": True}
+        except (ups_secret.SecretError, OSError) as e:
+            print(json.dumps({"error": str(e)}))     # SecretError's message never carries the password
+            return 2
+        # A running monitor signs in again with it; one that is off stays off.
+        run(["systemctl", "try-restart", "--no-block", ups.MONITOR_UNIT])
+        print(json.dumps(out))
         return 0
     if verb == "ipsec-status":
         from swirlgate.addons import ipsec_status
@@ -810,6 +841,27 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             return 2
         print(json.dumps({"name": backup.name(socket.gethostname(), time.time()), "size": len(data),
                           "data": base64.b64encode(data).decode("ascii")}))
+        return 0
+    if verb == "backup-status":
+        import socket
+        from swirlgate import backup, backup_target
+        r = run(["systemctl", "is-active", backup.UNIT])
+        place = backup.applied_id(paths.root)
+        print(json.dumps({"applied": place is not None,
+                          "state": backup.read_state(paths.root, place) if place else {}, "running": r.stdout.strip() == "activating",
+                          "disks": backup_target.disks(run), "nfs_client": backup_target.nfs_client(paths.root),
+                          "folder": backup_target.default_folder(socket.gethostname())}))
+        return 0
+    if verb == "backup-run":
+        from swirlgate import backup
+        if not paths.real(backup.PATH).exists():
+            print(json.dumps({"error": "no nightly backup is applied: apply the [backup] settings first"}))
+            return 2
+        r = run(["systemctl", "start", "--no-block", backup.UNIT])
+        if r.returncode != 0:
+            print(json.dumps({"error": f"the backup could not be started: {(r.stderr or r.stdout).strip()[-200:]}"}))
+            return 2
+        print(json.dumps({"started": True}))
         return 0
     if verb == "ipsec-psk":
         # The console's "Set key". The key arrives on STDIN like the PPPoE password and the
@@ -910,6 +962,9 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             elif verb == "addon-install":
                 out = install.install(argv[1], run, paths.root)
             else:
+                blocked = install.removal_blocked(argv[1], paths.running, *_configs_that_may_run(paths))
+                if blocked:
+                    raise install.AddonError(blocked)
                 out = install.remove(argv[1], run, paths.root)
         except install.AddonError as e:
             print(json.dumps({"error": str(e)}))

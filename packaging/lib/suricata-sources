@@ -26,13 +26,22 @@ SOURCES_DIR=${SWIRLGATE_UPDATE_SOURCES_DIR:-/var/lib/suricata/update/sources}
 # vendor/name counts. The shape is the one swirlgate's config validation accepts.
 NAMES='^[a-z0-9]+/[a-z0-9_-]+$'
 
+# suricata-update writes into directories that Suricata's own user owns, so root runs it as that user (a
+# link planted there must not steer a write made by root), after making sure the user and the ownership
+# are in place. Not root (the tests): as it is.
+AS_USER=
+if [ "$(id -u)" = 0 ]; then
+    python3 -I -m swirlgate.suricata_prep || exit 1
+    AS_USER="setpriv --reuid=suricata --regid=suricata --clear-groups"
+fi
+
 wanted() {
     [ -f "$LIST" ] || return 0
     tr -s ' \t\r' '\n' < "$LIST" | grep -E "$NAMES"
 }
 
 enabled() {
-    suricata-update list-enabled-sources 2>/dev/null | tr -s ' \t' '\n' | grep -E "$NAMES"
+    $AS_USER suricata-update list-enabled-sources 2>/dev/null | tr -s ' \t' '\n' | grep -E "$NAMES"
 }
 
 # The sources only fetchable with a code the vendor sold: the same small table as the module's.
@@ -69,16 +78,16 @@ for name in $(wanted); do
         # reads the answer from stdin. A copy enabled once and disabled since is re-enabled from
         # its old file without asking, keeping its old code; removing that file first makes a
         # stored code that changed since take effect.
-        rm -f "$SOURCES_DIR/$(printf '%s' "$name" | tr '/' '-').yaml.disabled"
-        head -n 1 "$file" | suricata-update enable-source "$name" >/dev/null || fail=1
+        $AS_USER rm -f "$SOURCES_DIR/$(printf '%s' "$name" | tr '/' '-').yaml.disabled"
+        head -n 1 "$file" | $AS_USER suricata-update enable-source "$name" >/dev/null || fail=1
     else
-        suricata-update enable-source "$name" || fail=1
+        $AS_USER suricata-update enable-source "$name" || fail=1
     fi
 done
 
 for name in $(enabled); do
     if ! wanted | grep -qxF "$name"; then
-        suricata-update disable-source "$name" || fail=1
+        $AS_USER suricata-update disable-source "$name" || fail=1
     fi
 done
 

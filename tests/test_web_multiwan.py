@@ -3,7 +3,6 @@ import pytest
 
 from swirlgate import config
 from swirlgate.web import pages_multiwan  # noqa: F401  (see tests/test_web_mdns.py)
-from tests.test_multiwan_off import EXPECTED  # noqa: F401
 from tests.web_util import env, viewer  # noqa: F401
 
 SECOND = '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n'

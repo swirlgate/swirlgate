@@ -12,7 +12,6 @@ import re
 
 import pytest
 
-from swirlgate import config
 from swirlgate.modules import ipsec
 from tests.web_util import env, viewer  # noqa: F401
 

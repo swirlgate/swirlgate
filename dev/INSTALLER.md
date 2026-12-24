@@ -136,9 +136,17 @@ box uses it (none of it needs a change to the swirlgate package):
   en_US), `python3-babel` + `python-babel-localedata` (jinja2's Recommends; swirlgate reads its own `.mo`
   files), `iso-codes` (python3-apt's Recommends, read only by `aptsources`), `xdg-user-dirs`. `gnupg-l10n`
   stays: the `gnupg` package depends on it.
+- **Also purged**: `os-prober` (as root it mounts every filesystem it finds, at each GRUB update), `tasksel`,
+  `tasksel-data`, `task-english` and `task-ssh-server` where the base brought them, and `ifupdown` + `dhcpcd-base`: the
+  ports are systemd-networkd's from the first boot. Then `apt-get autoremove --purge` for what only they had brought in.
+- **setuid bits off** (`late.sh`, `dpkg-statoverride`, so package upgrades keep it): `chfn`, `chsh`, `newgrp`,
+  `gpasswd`, `ssh-keysign`, `pppd`.
+- **No cron** (`late.sh`): `cron` and `cron-daemon-common` are purged; Debian's jobs in `/etc/cron.*` have systemd
+  timers. If a package came to depend on it, dpkg refuses and `cron.service` is disabled instead (the install log says
+  which happened).
 
-About 83 MiB less installed (Installed-Size, 28 packages). Debian brings none of them back on its own: apt installs Recommends only
-for packages it newly installs, and an add-on that needs one of them names it as a dependency.
+Debian brings none of these back on its own: apt installs Recommends only for packages it newly installs, and an add-on that needs
+one of them names it as a dependency.
 
 ### Harmless lines in the install log
 

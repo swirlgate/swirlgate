@@ -2,7 +2,6 @@
 tester or a protected host now (by address, prefix, or the address its MAC holds now), as `alerts` and `scans` mark
 their sources. Documentation-style addresses and MACs, no real device."""
 import time
-from pathlib import Path
 
 from swirlgate import audit, db, mcp
 from swirlgate.mcp_tokens import Client

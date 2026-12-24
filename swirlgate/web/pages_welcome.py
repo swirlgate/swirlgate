@@ -25,7 +25,6 @@ its address). Both are the shapes the examples and the reference config already 
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 import tomllib
 
@@ -34,8 +33,8 @@ from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, db, sshkeys, users
 from swirlgate.config import Config, Dhcp, Forwarding, Network, Ntp, Rule, SshKey
-from swirlgate.web.pages import FormError, editor
-from swirlgate.web.staging import MOVED_UNDER_STAGED, apply_audit_detail, apply_failed, canonical
+from swirlgate.web.pages import FormError, editor, _list
+from swirlgate.web.staging import canonical
 from swirlgate.web.pages_dhcp import dhcp_numbers
 from swirlgate.web.pages_firewall import set_zone, zone_fields
 from swirlgate.web.pages_general import keymap_names, zone_names
@@ -57,10 +56,6 @@ LAN_ADDRESS = "192.168.10.1/24"
 # The wizard offers three ways to get an address; `none` (a network with no address of its own) is the
 # Networks page's, for special setups.
 WAN_PROTOS = ("dhcp", "pppoe", "static")
-
-
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
 
 
 def port_choices(cfg: Config, mine: Network | None, mine_note: str = "the internet link today") -> list[dict]:

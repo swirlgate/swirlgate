@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from swirlgate import safefs
 from swirlgate.addons import BRAIN_PROXY, REGISTRY, Addon, Source, ai, marker
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
@@ -228,8 +229,38 @@ def pin(addon: Addon, root: Path = Path("/")) -> None:
         f"Package: {' '.join(addon.packages)}\nPin: origin \"{host}\"\nPin-Priority: 500\n")
 
 
-# What keeps a built-in add-on from being removed (a function of the root: the reason, or None)
-REFUSE_REMOVE: dict[str, Callable[[Path], str | None]] = {"ai": ai.refuse_remove}
+NFS_IN_USE = ("this box mounts an NFS share by itself, now or by a line in /etc/fstab, and without these packages it could "
+              "not. Unmount the share and take the line out first, then remove the add-on")
+RPCBIND_IN_USE = ("rpcbind is on this box already and is enabled or running: the add-on would mask it, and an NFS version 3 "
+                  "mount or an NFS server of your own needs it. If nothing here does, run systemctl disable --now "
+                  "rpcbind.socket rpcbind.service, then install the add-on")
+
+
+def _nfs_in_use(root: Path) -> str | None:
+    """nfs-common may have been here before the add-on, for a mount of the owner's. The nightly backup's own mount is
+    never seen here: it is in the namespace of its unit."""
+    for table in ("proc/mounts", "etc/fstab"):
+        try:
+            lines = (root / table).read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        if any(len(f) > 2 and not f[0].startswith("#") and f[2] in ("nfs", "nfs4") for f in (line.split() for line in lines)):
+            return NFS_IN_USE
+    return None
+
+
+def rpcbind_open(run: Run) -> bool:
+    """Is rpcbind enabled or running? It would listen on port 111. The doctor asks this too."""
+    for unit in ("rpcbind.socket", "rpcbind.service"):
+        if (run(["systemctl", "is-enabled", unit]).stdout or "").strip() in ("enabled", "enabled-runtime") \
+                or (run(["systemctl", "is-active", unit]).stdout or "").strip() == "active":
+            return True
+    return False
+
+
+# What keeps an add-on from being removed or installed: a function that gives the reason, or None.
+REFUSE_REMOVE: dict[str, Callable[[Path], str | None]] = {"ai": ai.refuse_remove, "nfs-client": _nfs_in_use}
+REFUSE_INSTALL: dict[str, Callable[[Run], str | None]] = {"nfs-client": lambda run: RPCBIND_IN_USE if rpcbind_open(run) else None}
 
 
 def _install_builtin(a: Addon, run: Run, root: Path) -> dict:
@@ -243,9 +274,6 @@ def _install_builtin(a: Addon, run: Run, root: Path) -> dict:
 
 
 def _remove_builtin(a: Addon, run: Run, root: Path) -> dict:
-    why = REFUSE_REMOVE[a.name](root) if a.name in REFUSE_REMOVE else None
-    if why:
-        raise AddonError(why)
     marker(a.name, root).unlink(missing_ok=True)
     return status(a.name, run, root)
 
@@ -254,6 +282,9 @@ def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[st
     a = get(name)
     if a.builtin:
         return _install_builtin(a, run, root)
+    why = REFUSE_INSTALL[name](run) if name in REFUSE_INSTALL else None
+    if why:
+        raise AddonError(why)
     warning = _install_packages(a, run, root, fetch_key)
     out = status(name, run, root)
     if warning:
@@ -378,14 +409,17 @@ def data_paths_present(a: Addon, root: Path = Path("/")) -> list[str]:
 
 def _named_in(name: str, data: dict) -> bool:
     """Does this configuration (the parsed TOML, no validation) still ask for the add-on? The same rules as
-    `needs.wanted`: Suricata and Zeek when switched on, CrowdSec and OpenVPN when the section is there, IPsec with
-    a tunnel."""
+    `needs.wanted`: Suricata, Zeek, the UPS, Unbound and the metrics exporters when switched on, CrowdSec and OpenVPN when
+    the section is there, IPsec with a tunnel, the NFS client with a backup to an NFS share."""
+    if name == "nfs-client":
+        backup = data.get("backup")
+        return isinstance(backup, dict) and backup.get("target") == "nfs"
     section = data.get(name)
     if name == "ipsec":
         return bool(section)
     if not isinstance(section, dict):
         return False
-    return bool(section.get("enabled")) if name in ("suricata", "zeek") else True
+    return bool(section.get("enabled")) if name in ("suricata", "zeek", "ups", "unbound", "metrics") else True
 
 
 def data_blocked(name: str, running: Path, staged: Path, *others: tuple[str, Path]) -> str | None:
@@ -394,7 +428,7 @@ def data_blocked(name: str, running: Path, staged: Path, *others: tuple[str, Pat
     renders from: the running one, the one on trial (a confirm then renders against whatever is left), the staged one,
     and each of `others` (labelled paths: the configuration a rollback or a boot fallback would run). Take the section
     out and apply first. A configuration that cannot be read is a refusal too, because it may name the add-on."""
-    section = "[[ipsec]]" if name == "ipsec" else f"[{name}]"
+    section = {"ipsec": "[[ipsec]]", "nfs-client": '[backup] target = "nfs"'}.get(name, f"[{name}]")
     for label, path in (("running", running), ("staged", staged), *others):
         try:
             text = path.read_text()
@@ -412,12 +446,31 @@ def data_blocked(name: str, running: Path, staged: Path, *others: tuple[str, Pat
     return None
 
 
+def removal_blocked(name: str, running: Path, *others: tuple[str, Path]) -> str | None:
+    """Why this add-on may not be removed now, or None. Only Unbound: while it is on it is the one upstream of the box's
+    DNS, so without it no device would resolve a name. The other add-ons can go at any time, and the configuration that
+    still names one is refused at the next apply. `others`: labelled paths, as in `data_blocked`. A file that cannot
+    be read or parsed holds nothing back here: nothing is lost that installing the add-on again does not bring back."""
+    if name != "unbound":
+        return None
+    for label, path in (("running", running), *others):
+        try:
+            data = tomllib.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if _named_in(name, data):
+            return (f"the {label} configuration resolves every name with Unbound ([unbound] enabled = true): switch it "
+                    "off on the DNS page, apply and confirm, then remove the add-on")
+    return None
+
+
 def data_plan(name: str, root: Path, running: Path, staged: Path, *others: tuple[str, Path]) -> dict:
     """What deleting an add-on's data would do now: the paths that exist, and why it is refused, if it is."""
     a = get(name)
     if a.builtin or not a.keeps:
         return {"name": name, "paths": [], "blocked": f"the {a.title} add-on has no data of its own to delete"}
-    return {"name": name, "paths": data_paths_present(a, root), "blocked": data_blocked(name, running, staged, *others)}
+    blocked = data_blocked(name, running, staged, *others) or (REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None)
+    return {"name": name, "paths": data_paths_present(a, root), "blocked": blocked}
 
 
 def _dev_of(st: os.stat_result) -> int:
@@ -470,16 +523,7 @@ def _remove_at(dir_fd: int, name: str, shown: str, parent_dev: int, left: list[d
 def _open_parent(root: Path, rel: str) -> int:
     """The directory that holds `rel`, opened one component at a time without following a link, so that a link
     in the way (a directory replaced by a symbolic link) is an error, not a way out of the tree."""
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        for part in rel.split("/")[:-1]:
-            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = nxt
-        return fd
-    except BaseException:
-        os.close(fd)
-        raise
+    return safefs.descend(root, rel.split("/")[:-1])
 
 
 def delete_data(a: Addon, root: Path = Path("/")) -> tuple[list[str], list[dict]]:
@@ -524,9 +568,12 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
     configuration files, so a later install writes them again) and the manifest's data paths are deleted; what
     cannot be deleted is named in `left` and the removal stands."""
     a = get(name)
+    if a.builtin and delete:
+        raise AddonError(f"the {a.title} add-on has no data of its own to delete")
+    why = REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None
+    if why:
+        raise AddonError(why)
     if a.builtin:
-        if delete:
-            raise AddonError(f"the {a.title} add-on has no data of its own to delete")
         return _remove_builtin(a, run, root)
     existed: list[str] = []
     if delete:
@@ -548,7 +595,8 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
         r = run(["systemctl", "unmask", unit])
         if r.returncode != 0:
             problems.append(f"unmasking {unit} failed: {(r.stderr or r.stdout).strip()[-200:]}")
-    run(["systemctl", "reset-failed", *a.timers, *a.units, *a.package_units])
+    if a.timers or a.units or a.package_units:          # without a name it would clear every failed unit of the box
+        run(["systemctl", "reset-failed", *a.timers, *a.units, *a.package_units])
     out = status(name, run, root)
     if delete:
         _, left = delete_data(a, root)

@@ -20,7 +20,11 @@ detail):
             and the bouncer running, how many addresses are banned (from the community and its
             lists, by the Console, by this box), alerts in 24 h and the top scenario, how many lists.
             Only the cheap local cscli calls (crowdsec_status.PARTS): never `capi status`, `console
-            status` or `decisions list -a`, which ask CrowdSec's servers or send megabytes."""
+            status` or `decisions list -a`, which ask CrowdSec's servers or send megabytes.
+
+The logs belong to the users the engines run as, and those engines parse what strangers send. So the files are opened
+through safefs (never a link, never a FIFO that would block the timer for good), a line may hold any JSON, and one
+sensor's bad log costs that sensor's figures only: a line that cannot be used is stepped over, never read again."""
 from __future__ import annotations
 
 import ipaddress
@@ -35,21 +39,22 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import fsio
+from swirlgate import fsio, safefs, textclean
 from swirlgate.addons import crowdsec_status as cs
+from swirlgate.addons import zeek_status
 
 SUMMARY = Path("/var/lib/swirlgate/addon-summary.json")
 CURSOR = Path("/var/lib/swirlgate/addon-summary-cursor.json")     # root-only: inode, offset, buckets
 SCANS = Path("/var/lib/swirlgate/zeek-scans.json")     # root:swirlgate 0640, read by `swirlgate-priv zeek-scans`
 SCANS_GROUP = "swirlgate"
-EVE =Path("/var/log/suricata/eve.json")
+EVE = Path("/var/log/suricata/eve.json")
 ZEEK_LOGS = Path("/opt/zeek/logs")
 RUNNING_CONFIG = Path("/etc/swirlgate/swirlgate.toml")
 CSCLI_PATH = Path("/usr/bin/cscli")      # the crowdsec package's CLI: there = the add-on is installed
 BOUNCER_ARGV = ["systemctl", "is-active", "crowdsec-firewall-bouncer.service"]
 # The card's 24 h alert count: plain `cscli alerts list` stops at cscli's default limit of 50, so a box
-# under real attack would read "50". Only the summary asks this way; PARTS (the CrowdSec page) is
-# unchanged. The created_at filter below stays as a second guard.
+# under real attack would read "50". Only the summary asks this way; PARTS (the CrowdSec page) has
+# cscli's default. The created_at filter below stays as a second guard.
 ALERTS_24H_ARGV = [cs.CSCLI, "alerts", "list", "--since", "24h", "--limit", "0", "-o", "json"]
 BOUNCER_FRESH = 300         # the bouncer pulls every few seconds: none for 5 minutes = it is not enforcing
 CSCLI_TIMEOUT = 30           # per call, as for crowdsec-status: a dying Local API must not hold the timer
@@ -102,20 +107,32 @@ LOST_KEEP = 4096
 # a home network holds a few KB.
 
 
-def read_appended(path: Path, cur: dict) -> tuple[list[bytes], dict]:
+def read_appended(path: Path, cur: dict, dir_fd: int | None = None) -> tuple[list[bytes], dict]:
     """The complete lines appended to `path` since `cur` ({"ino", "off"}). A new inode or a shorter
     file (rotated, truncated) starts from the top. A last line without its newline waits for the next
-    run."""
+    run. `dir_fd`: the open directory that holds the file, where the way to it is not root's."""
     try:
-        st = path.stat()
+        f = safefs.open_log(path) if dir_fd is None else safefs.open_regular(path.name, dir_fd)
     except OSError:
         return [], {}
-    off = cur.get("off", 0) if cur.get("ino") == st.st_ino and st.st_size >= cur.get("off", 0) else 0
-    with path.open("rb") as f:
+    with f:
+        st = os.fstat(f.fileno())
+        off = cur.get("off", 0) if cur.get("ino") == st.st_ino and st.st_size >= cur.get("off", 0) else 0
         f.seek(off)
         data = f.read(MAX_READ)
     end = data.rfind(b"\n") + 1
+    if not end and len(data) == MAX_READ:
+        end = len(data)              # no event is that long: past it, or this read would come back every minute
     return data[:end].splitlines(), {"ino": st.st_ino, "off": off + end}
+
+
+def event(raw: bytes) -> dict | None:
+    """The record on a line of a log, None when it is not a JSON object."""
+    try:
+        ev = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    return ev if isinstance(ev, dict) else None
 
 
 def _ts(value) -> float | None:
@@ -292,6 +309,41 @@ def _capture_window(samples: list, now: float) -> dict | None:
             "pct": round(100.0 * min(missed, seen) / seen, 2) if seen else 0.0}
 
 
+def _eve_event(ev: dict, state: dict, hours: dict, rules: dict, run: dict, now: float) -> None:
+    """Fold one record of eve.json into the state."""
+    kind = ev.get("event_type")
+    if kind == "alert":
+        t = _ts(ev.get("timestamp")) or now
+        al = ev.get("alert") or {}
+        # An alert without a severity counts as low, but its rule's severity stays unknown (None): whoever judges the
+        # rule must not take it for a harmless one.
+        sev = min(max(int(al["severity"]), 1), 3) if al.get("severity") else None
+        hours.setdefault(int(t // 3600), [0, 0, 0])[(sev or 3) - 1] += 1
+        state["last_alert"] = max(state.get("last_alert") or 0, t)
+        if al.get("action") == "blocked":
+            state["blk_pending"] = (state.get("blk_pending", []) + [t])[-PENDING_MAX:]
+        if _whole(al.get("signature_id")) is not None:
+            r = rules.setdefault(str(al["signature_id"]), {"hours": {}})
+            r.update(sig=str(al.get("signature") or "")[:200], cat=str(al.get("category") or "")[:100],
+                     sev=sev, last=max(r.get("last") or 0, t))
+            h = str(int(t // 3600))
+            r["hours"][h] = r["hours"].get(h, 0) + 1
+    elif kind == "stats":
+        s = ev.get("stats") or {}
+        cap = s.get("capture") or {}
+        engines = (s.get("detect") or {}).get("engines") or [{}]
+        state["prev_stats"], state["stats"] = state.get("stats"), {
+            "packets": cap.get("kernel_packets"), "drops": cap.get("kernel_drops"),
+            "rules": engines[0].get("rules_loaded")}
+        _ips_record(state, run, _ts(ev.get("timestamp")) or now, s)
+        if _whole(cap.get("kernel_packets")) is not None and _whole(cap.get("kernel_drops")) is not None:
+            t = _ts(ev.get("timestamp")) or now
+            state["cap"] = [x for x in state.get("cap", []) if now - x[0] <= CAPTURE_WINDOW][-CAPTURE_KEEP:] + \
+                [[t, cap["kernel_packets"], cap["kernel_drops"]]]
+        else:                      # ips mode (a queue, no capture) or stats without the capture block
+            state.pop("cap", None)
+
+
 def suricata(state: dict, now: float, eve: Path = EVE, root: Path = Path("/")) -> dict:
     lines, state["cur"] = read_appended(eve, state.get("cur", {}))
     hours = {int(k): v for k, v in state.get("hours", {}).items()}
@@ -301,38 +353,9 @@ def suricata(state: dict, now: float, eve: Path = EVE, root: Path = Path("/")) -
         if b'"alert"' not in raw and b'"stats"' not in raw:
             continue
         try:
-            ev = json.loads(raw)
-        except ValueError:
+            _eve_event(event(raw) or {}, state, hours, rules, run, now)
+        except Exception:            # noqa: BLE001 — an event of an unexpected shape: stepped over
             continue
-        kind = ev.get("event_type")
-        if kind == "alert":
-            t = _ts(ev.get("timestamp")) or now
-            al = ev.get("alert") or {}
-            sev = min(max(int(al.get("severity") or 3), 1), 3)
-            hours.setdefault(int(t // 3600), [0, 0, 0])[sev - 1] += 1
-            state["last_alert"] = max(state.get("last_alert") or 0, t)
-            if al.get("action") == "blocked":
-                state["blk_pending"] = (state.get("blk_pending", []) + [t])[-PENDING_MAX:]
-            if al.get("signature_id") is not None:
-                r = rules.setdefault(str(al["signature_id"]), {"hours": {}})
-                r.update(sig=str(al.get("signature") or "")[:200], cat=str(al.get("category") or "")[:100],
-                         sev=sev, last=max(r.get("last") or 0, t))
-                h = str(int(t // 3600))
-                r["hours"][h] = r["hours"].get(h, 0) + 1
-        elif kind == "stats":
-            s = ev.get("stats") or {}
-            cap = s.get("capture") or {}
-            engines = (s.get("detect") or {}).get("engines") or [{}]
-            state["prev_stats"], state["stats"] = state.get("stats"), {
-                "packets": cap.get("kernel_packets"), "drops": cap.get("kernel_drops"),
-                "rules": engines[0].get("rules_loaded")}
-            _ips_record(state, run, _ts(ev.get("timestamp")) or now, s)
-            if _whole(cap.get("kernel_packets")) is not None and _whole(cap.get("kernel_drops")) is not None:
-                t = _ts(ev.get("timestamp")) or now
-                state["cap"] = [x for x in state.get("cap", []) if now - x[0] <= CAPTURE_WINDOW][-CAPTURE_KEEP:] + \
-                    [[t, cap["kernel_packets"], cap["kernel_drops"]]]
-            else:                      # ips mode (a queue, no capture) or stats without the capture block
-                state.pop("cap", None)
     if run["seen"]:
         _inline(state, run)
     hours = {h: v for h, v in hours.items() if h * 3600 > now - DAY}
@@ -474,16 +497,9 @@ def _breakdown(reasons, blocked) -> dict | None:
     return {k: out[k] for k in BREAKDOWN_KEYS}
 
 
-def _dir_bytes(top: Path) -> int:
-    """The sizes of the files under `top`, links not followed (what `du --apparent-size` adds up)."""
-    size = 0
-    for dirpath, _, files in os.walk(top):
-        for name in files:
-            try:
-                size += os.lstat(os.path.join(dirpath, name)).st_size
-            except OSError:
-                pass
-    return size
+def _dir_bytes(dir_fd: int) -> int:
+    """The sizes of the files under the open directory, links not followed (what `du --apparent-size` adds up)."""
+    return sum(e.st.st_size for e in safefs.walk(dir_fd))
 
 
 def zeek(state: dict, now: float, logs: Path = ZEEK_LOGS, root: Path = Path("/")) -> dict:
@@ -500,10 +516,23 @@ def zeek(state: dict, now: float, logs: Path = ZEEK_LOGS, root: Path = Path("/")
     seen = {h: min(float(t), now) for h, t in state.get("seen", {}).items()}
 
     def saw(host, t) -> None:
-        if host:
+        if host and isinstance(host, str):
             seen[host] = max(seen.get(host, 0.0), min(t or now, now))
 
-    lines, state["conn"] = read_appended(current / "conn.log", state.get("conn", {}))
+    size = 0
+    lines, known, state["conn"], state["known"] = [], [], state.get("conn", {}), state.get("known", {})
+    try:
+        fd, linked = zeek_status.open_current(current)
+    except OSError:
+        pass
+    else:
+        try:
+            lines, state["conn"] = read_appended(current / "conn.log", state["conn"], fd)
+            known, state["known"] = read_appended(current / "known_hosts.log", state["known"], fd)
+            if linked:               # in the spool: not below `logs`, whose size is added up on its own
+                size = _dir_bytes(fd)
+        finally:
+            os.close(fd)
     minutes = {int(k): v for k, v in state.get("minutes", {}).items()}
     if lines:
         minutes[int(now // 60)] = minutes.get(int(now // 60), 0) + len(lines)
@@ -511,32 +540,30 @@ def zeek(state: dict, now: float, logs: Path = ZEEK_LOGS, root: Path = Path("/")
     for raw in lines:
         if b'"local_orig":true' not in raw and b'"local_orig": true' not in raw:
             continue
-        try:
-            ev = json.loads(raw)
-        except ValueError:
+        ev = event(raw)
+        if ev is None:
             continue
-        saw(ev.get("id.orig_h"), _ts(ev.get("ts")))
-        _scan_add(scan, ev, now, own, served, bcast)
+        try:
+            saw(ev.get("id.orig_h"), _ts(ev.get("ts")))
+            _scan_add(scan, ev, now, own, served, bcast)
+        except Exception:            # noqa: BLE001 — a record of an unexpected shape: stepped over
+            continue
     state["scan"] = _scan_trim(scan, now, known_addresses(root))
     minutes = {m: v for m, v in minutes.items() if m * 60 > now - 3600}
     state["minutes"] = minutes
-    known, state["known"] = read_appended(current / "known_hosts.log", state.get("known", {}))
     for raw in known:
-        try:
-            ev = json.loads(raw)
-        except ValueError:
-            continue
-        saw(ev.get("host"), _ts(ev.get("ts")))
+        ev = event(raw)
+        if ev is not None:
+            saw(ev.get("host"), _ts(ev.get("ts")))
     seen = {h: t for h, t in seen.items() if t > now - DAY}
     state["seen"] = seen                 # root-only cursor file; the summary carries the count only
     state.pop("hosts", None), state.pop("day", None)      # an older per-day form
-    size = _dir_bytes(logs)
     try:
-        # Zeek's own layout: `logs/current` is a link to its spool, which os.walk does not follow, so the logs
-        # being written would not be counted (only the archived ones, a day at a time).
-        target = current.resolve()
-        if current.is_symlink() and target.is_dir() and logs.resolve() not in (target, *target.parents):
-            size += _dir_bytes(target)
+        fd = safefs.descend(logs)
+        try:
+            size += _dir_bytes(fd)
+        finally:
+            os.close(fd)
     except OSError:
         pass
     return {"processes": _running("zeek", root), "connections_1h": sum(minutes.values()),
@@ -559,13 +586,14 @@ def _addr(value) -> str | None:
 BOX_SERVICE_PORTS = frozenset({53, 853, 67, 68, 546, 547, 123, 5353, 22, 8443})
 BRAIN_PROXY_PORT = 3128          # swirlgate.config.BRAIN_PROXY_PORT (this module reads the TOML, not Config)
 IPSEC_PORTS = (500, 4500)
+METRICS_PORTS = (9100, 10099)    # swirlgate/modules/metrics.py's
 OPENVPN_PORT = 1194              # swirlgate/modules/openvpn.py's default
 
 
 def box_service_ports(root: Path = Path("/")) -> frozenset:
     """The ports the box serves to its networks, from the running configuration: the fixed ones above,
     every WireGuard `listen_port`, IKE/NAT-T with an `[[ipsec]]`, OpenVPN's port with `[openvpn]`, the brain
-    proxy's with `[brain]`. A configuration that cannot be read: the fixed ones."""
+    proxy's with `[brain]`, the exporters' two with `[metrics]` on. A configuration that cannot be read: the fixed ones."""
     out = set(BOX_SERVICE_PORTS)
     try:
         data = tomllib.loads((root / RUNNING_CONFIG.relative_to("/")).read_text())
@@ -583,6 +611,8 @@ def box_service_ports(root: Path = Path("/")) -> frozenset:
         out.add(port if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535 else OPENVPN_PORT)
     if isinstance(data.get("brain"), dict):
         out.add(BRAIN_PROXY_PORT)
+    if isinstance(data.get("metrics"), dict) and data["metrics"].get("enabled") is True:
+        out.update(METRICS_PORTS)
     return frozenset(out)
 
 
@@ -993,6 +1023,29 @@ def crowdsec(run: cs.Run, now: float) -> dict:
     return out
 
 
+def _has_current(logs: Path) -> bool:
+    try:
+        os.close(zeek_status.open_current(logs / "current")[0])
+    except OSError:
+        return False
+    return True
+
+
+def _section(out: dict, state: dict, name: str, fill) -> None:
+    """One sensor's figures into `out`, at the cost of nobody else's. When its log or what was kept of it cannot be
+    used, the card has no figures this minute and counting starts again behind what was read: only the cursors stay, so
+    that nothing that broke it once is met again."""
+    st = state.get(name)
+    if not isinstance(st, dict):
+        st = state[name] = {}
+    try:
+        out[name] = fill(st)
+    except Exception as e:           # noqa: BLE001
+        state[name] = {k: v for k, v in st.items() if k in ("cur", "conn", "known") and isinstance(v, dict)}
+        why = textclean.clean(f"{type(e).__name__}: {e}", 200)          # it may quote the log
+        print(f"<3>{name} counters: started again after {why}", file=sys.stderr)
+
+
 def update(now: float | None = None, cursor: Path = CURSOR, summary: Path = SUMMARY,
            eve: Path = EVE, logs: Path = ZEEK_LOGS, root: Path = Path("/"), run: cs.Run | None = None,
            scans_file: Path | None = None) -> dict:
@@ -1004,10 +1057,20 @@ def update(now: float | None = None, cursor: Path = CURSOR, summary: Path = SUMM
     except (OSError, ValueError):
         state = {}
     out: dict = {"at": int(now)}
-    if eve.exists():
-        out["suricata"] = suricata(state.setdefault("suricata", {}), now, eve, root)
-    if (logs / "current").exists():
-        out["zeek"] = zeek(state.setdefault("zeek", {}), now, logs, root)
+    if not isinstance(state, dict):
+        state = {}
+    scan_window = None
+
+    def zeek_and_scans(st: dict) -> dict:
+        nonlocal scan_window
+        section = zeek(st, now, logs, root)
+        scan_window = scans(st, now, box_addresses(root), protected_networks(root))
+        return section
+
+    if safefs.is_log(eve):
+        _section(out, state, "suricata", lambda st: suricata(st, now, eve, root))
+    if _has_current(logs):
+        _section(out, state, "zeek", zeek_and_scans)
     if crowdsec_on(root):
         try:
             out["crowdsec"] = crowdsec(run or _cscli_run, now)
@@ -1015,10 +1078,8 @@ def update(now: float | None = None, cursor: Path = CURSOR, summary: Path = SUMM
             out["crowdsec"] = {"running": False, "bouncer": False, "error": f"crowdsec: {e}"[:200]}
     for path, data, mode in ((cursor, state, 0o600), (summary, out, 0o644)):
         fsio.atomic_write(path, json.dumps(data), mode=mode)
-    if "zeek" in out:
-        fsio.atomic_write(scans_file, json.dumps(scans(state["zeek"], now, box_addresses(root),
-                                                       protected_networks(root))), mode=0o640,
-                          prepare=_chown_group)
+    if scan_window is not None:
+        fsio.atomic_write(scans_file, json.dumps(scan_window), mode=0o640, prepare=_chown_group)
     else:                                # no Zeek: no window of an earlier one is left behind
         scans_file.unlink(missing_ok=True)
     return out

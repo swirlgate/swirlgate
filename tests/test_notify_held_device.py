@@ -9,13 +9,12 @@ NOT-done notice and ledger, and the agent's real notices.send (one clock for the
 - an unreadable running config never loses the message; no root-helper call under the notify lock."""
 import re
 import threading
-import time
 
 import pytest
 
 from swirlagent import notices, verdicts
 from swirlgate import actions, mcp
-from tests.test_brain_act import conn, limited, run_tool, sent  # noqa: F401  (fixtures)
+from tests.test_brain_act import conn, run_tool, sent  # noqa: F401  (fixtures)
 from tests.test_not_done_notice_hourly import ADDR, X, Ch, box, fill, leased, told  # noqa: F401  (fixtures)
 
 

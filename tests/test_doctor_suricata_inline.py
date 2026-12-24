@@ -2,7 +2,7 @@
 import json
 
 from swirlgate import doctor
-from tests.test_doctor import IPS, MINIMAL, by_name, hardened_tree, put, runner  # noqa: F401
+from tests.test_doctor import IPS, MINIMAL, hardened_tree, put, runner  # noqa: F401
 
 NOW = 1795600000
 

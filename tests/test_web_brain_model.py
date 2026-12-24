@@ -6,7 +6,7 @@ import pytest
 
 from swirlgate import brain_model, config
 from tests.conftest import EXAMPLE
-from tests.test_brain import GRANTS, LINK
+from tests.test_brain import LINK
 from tests.test_web_brain import audit_actions, brain_env, sent  # noqa: F401
 from tests.web_util import csrf_of, env, viewer  # noqa: F401
 
@@ -77,7 +77,6 @@ def test_an_external_model_without_the_confirmation_is_not_staged(brain_env):
 
 def test_the_confirmation_lists_exactly_the_granted_activity_groups_per_mode(brain_env):
     admin, bc, conn, sent = brain_env
-    stage = admin.app.state.staging
     ticked = {"management": ["health", "notify"], "monitoring": ["health", "dns"], "defense": ["alerts", "traffic", "block"]}
     data = {"csrf": csrf_of(admin), "may_enter": "defense", "defense_minutes": "60"}
     data |= {f"g_{m}_{g}": "on" for m, groups in ticked.items() for g in groups}

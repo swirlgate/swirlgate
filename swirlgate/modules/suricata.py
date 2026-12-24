@@ -52,6 +52,7 @@ ENV = Path("/run/swirlgate/suricata.env")
 LOCAL_RULES = "/etc/swirlgate/suricata.local.rules"
 UNIT = "swirlgate-suricata.service"
 UPDATE_UNIT = "swirlgate-suricata-update.service"
+PREP_UNIT = "swirlgate-suricata-prep.service"
 KEYS = {"enabled", "networks", "mode", "sources", "drop", "disable", "enable"}
 MODES = ("ids", "ips")
 # Rule sources: the names as `suricata-update list-sources` prints them, `vendor/name`. Absent

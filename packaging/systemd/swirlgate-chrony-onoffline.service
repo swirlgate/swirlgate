@@ -1,0 +1,18 @@
+# chrony marks its sources online or offline by the routes there are, which it is told when a PPP link comes or goes.
+# Debian's ppp hooks do that with chronyc, which needs /run/chrony, and there is none in pppd's sandbox:
+# swirlgate-uplink-dns.service starts this unit instead when a session came or went.
+[Unit]
+Description=swirlgate: tell chrony that a link came or went
+ConditionPathExists=/run/chrony/chronyd.pid
+# Sessions that flap start this more than five times in ten seconds, and the start that is refused would be the last change.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/chronyc onoffline
+NoNewPrivileges=yes
+ProtectSystem=strict
+# chronyc binds its reply socket beside chronyd's
+ReadWritePaths=/run/chrony
+ProtectHome=yes
+PrivateTmp=yes

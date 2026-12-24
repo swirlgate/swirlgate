@@ -64,7 +64,7 @@ def register(app: FastAPI) -> None:
         return page(request, "multiwan.html", session, status_code, mw=cfg.multiwan, uplinks=ups, inside=inside,
                     live=live, rules=rules, editing=editing, hosts=cfg.hosts, form=form,
                     targets=", ".join(cfg.multiwan.probe_targets if cfg.multiwan else config.MULTIWAN_PROBE_TARGETS),
-                    defaults=Multiwan(), fallbacks=config.MULTIWAN_FALLBACKS, error=error)
+                    defaults=Multiwan(), error=error)
 
     def fail(request, session):
         return lambda e: multiwan_page(request, session, 400, e)

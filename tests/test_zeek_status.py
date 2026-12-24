@@ -1,5 +1,8 @@
 import subprocess
 
+import pytest
+
+from swirlgate import apply, doctor
 from swirlgate.addons import zeek_status
 
 STATUS = """Name         Type    Host             Status    Pid    Started
@@ -34,3 +37,25 @@ def test_not_installed(tmp_path):
     def run(argv):
         raise FileNotFoundError(argv[0])
     assert zeek_status.status(run, tmp_path / "nope") == {"nodes": [], "logs": []}
+
+
+def test_zeekctl_never_runs_as_root_once_zeek_has_a_user(monkeypatch):
+    monkeypatch.setattr(zeek_status.pwd, "getpwnam", lambda name: object())
+    assert zeek_status.command() == ["setpriv", "--reuid=swirlgate-zeek", "--regid=swirlgate-zeek", "--init-groups",
+                                     "--no-new-privs", "--bounding-set=-all", "--inh-caps=-all",
+                                     zeek_status.ZEEKCTL, "status"]
+
+    def missing(name):
+        raise KeyError(name)
+    monkeypatch.setattr(zeek_status.pwd, "getpwnam", missing)
+    assert zeek_status.command() == [zeek_status.ZEEKCTL, "status"]
+
+
+@pytest.mark.parametrize("system_run", [apply.system_run, doctor._system_run])
+def test_a_command_that_drops_its_user_gets_no_input_and_no_terminal(monkeypatch, system_run):
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: seen.append(kw))
+    system_run(["setpriv", "--reuid=x", "true"])
+    system_run(["true"])
+    assert seen[0]["stdin"] == subprocess.DEVNULL and seen[0]["start_new_session"] is True
+    assert "stdin" not in seen[1] and "start_new_session" not in seen[1]

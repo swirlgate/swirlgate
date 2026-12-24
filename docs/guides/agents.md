@@ -47,7 +47,7 @@ The tools are named in [the full guide](mcp.md#groups). Every answer is small: l
 the cap cut them. **`traffic` shows what the people and devices on the network do:** it is for a model the owner runs
 on the same network, not for a hosted one.
 
-A token **never** has the groups that say or do something (`notify`, `maintain`, `block`, `isolate`) or the brain's
+A token **never** has the groups that say, draft or do something (`notify`, `propose`, `maintain`, `block`, `isolate`) or the brain's
 group, whatever its scope. A call to a tool outside the token's groups is refused with a message that names the scope
 and the group needed. So with a token you cannot:
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installed as /usr/lib/systemd/system-shutdown/swirlgate-ups: systemd runs it as the very last step, with everything
+# stopped and the disks read-only. When the battery was the reason for the shutdown, and the UPS is on this box, it tells
+# the UPS to switch its outlets off. The UPS switches them on again when the power is back, and that is what starts the
+# box (with its BIOS set to power on after a power loss). Without this a box that shut itself down would stay off after
+# a power cut that ended before the battery was empty.
+# Everything it reads is root's, except the flag, which upsmon (the user nut) makes: whether it exists is all it says.
+[ "$1" = poweroff ] || [ "$1" = halt ] || exit 0
+[ -f /run/swirlgate-ups/killpower ] && [ -f /run/swirlgate/ups/ups.conf ] || exit 0
+[ -x /usr/sbin/upsdrvctl ] || exit 0
+echo "swirlgate: telling the UPS to switch off" > /dev/console 2>/dev/null
+NUT_CONFPATH=/run/swirlgate/ups exec /usr/sbin/upsdrvctl shutdown

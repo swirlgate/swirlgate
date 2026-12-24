@@ -39,6 +39,9 @@ JSON, rotated hourly, under `/opt/zeek/logs` on the box: `conn.log`, `dns.log`, 
 `ssl.log`, and the inventory in `known_hosts.log`, `known_services.log` and `software.log`. Each
 connection carries a Community ID, so it can be matched with the same flow in Suricata's `eve.json`.
 
+The logs belong to Zeek's own user, `swirlgate-zeek`, and are closed to other accounts: read them with `sudo`, for
+example `sudo tail /opt/zeek/logs/current/conn.log`.
+
 ## On the Status page
 
 With Zeek on, **Status** has an *Inspection* card for it: the connections of the last hour, the
@@ -63,7 +66,9 @@ Suricata's rules do not see from inside: the brain raises `zeek.scan` for it (se
 ## How it runs
 
 One Zeek cluster on the box: a manager, a proxy, a logger, and one capture worker per watched network.
-Its internal ports listen on `127.0.0.1` only. `swirlgate-zeek.service` runs it and installs the
+Its internal ports listen on `127.0.0.1` only. None of its processes runs as root
+([Zeek without root](../explanation/hardening.md#in-place-zeek-without-root)). If you run `zeekctl` by hand, run it
+as that user (`sudo -u swirlgate-zeek /opt/zeek/bin/zeekctl status`), not as root. `swirlgate-zeek.service` runs the cluster and installs the
 config swirlgate rendered before every start, so an apply that changes `[zeek]`, or a network Zeek watches,
 restarts it (Zeek cannot re-read its layout while it runs). Systemd allows three starts in five minutes; an
 apply clears that count before it restarts Zeek, so a few changes applied and rolled back in a row do not leave
@@ -81,7 +86,8 @@ still warns.
 
 `swirlgate doctor` has a `zeek` check for a box with `[zeek]` on: it warns when the add-on is missing or its
 package is not fully installed, when `swirlgate-zeek.service` is not active (and says when systemd stopped
-because of the start limit, with the command that clears it), and when a cluster node is not running. It is a
+because of the start limit, with the command that clears it, or when `swirlgate-zeek-prepare.service`, which
+runs before it, failed), and when a cluster node is not running. It is a
 warning, never a failure. The Status page shows the same nodes.
 
 A worker per network costs memory: on a small box, watch the networks that matter.

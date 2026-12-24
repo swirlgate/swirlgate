@@ -3,7 +3,7 @@
 {% block main %}
 <h1>{% trans %}Ports{% endtrans %}</h1>
 <p class="muted">{% trans %}A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page. A renamed or re-pinned port takes effect after a reboot.{% endtrans %}</p>
-{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if error %}<p class="error">{{ error | reason }}</p>{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th></th><th>{% trans %}Port{% endtrans %}</th><th>MAC</th><th>{% trans %}Link{% endtrans %}</th><th>{% trans %}Network{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -53,12 +53,24 @@
 </table></div>
 <h2>{% trans %}VLANs{% endtrans %}</h2>
 <p class="muted">{% trans %}A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it cannot be bridged with other ports — bridge its VLAN instead. The switch or access point on the other end must send the same VLAN id tagged.{% endtrans %}</p>
+{% if form %}
+<form method="post" action="/ports/vlans/{{ editing }}/edit" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ form.was }}">
+  <strong>{% trans name=editing %}Edit {{ name }}{% endtrans %}</strong>
+  <input name="name" value="{{ form.name }}" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="guest">
+  <select name="port" required>{% for p in port_names %}<option{% if p == form.port %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+  <input name="id" value="{{ form.id }}" required size="5" inputmode="numeric" placeholder="20" title="{% trans %}VLAN id, 1-4094{% endtrans %}">
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+  <a href="/ports">{% trans %}Cancel{% endtrans %}</a>
+</form>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>VLAN</th><th>{% trans %}On port{% endtrans %}</th><th>Id</th><th>{% trans %}Network{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for r in vlans %}
   <tr>
-    <td>{{ r.vlan.name }}</td>
+    <td>{% if me.is_admin %}<a href="/ports?edit={{ r.vlan.name | urlencode }}">{{ r.vlan.name }}</a>{% else %}{{ r.vlan.name }}{% endif %}</td>
     <td>{{ r.vlan.port }}</td>
     <td>{{ r.vlan.id }}</td>
     <td>
@@ -126,7 +138,7 @@
   </tbody>
 </table></div>
 {% if me.is_admin %}
-<details{% if error %} open{% endif %}>
+<details{% if error and not form %} open{% endif %}>
 <summary>{% trans %}Add a port{% endtrans %}</summary>
 <form method="post" action="/ports/add" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">

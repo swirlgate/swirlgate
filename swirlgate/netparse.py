@@ -59,6 +59,14 @@ def net_text(net: Net) -> str:
     return str(net.network_address) if net.prefixlen == net.max_prefixlen else str(net)
 
 
+def plain_text(text: str) -> str:
+    """An address or a network of the config as validation read it and not as it was written, for a rendered file.
+    Programs do not agree on the other forms Python takes: systemd reads the prefix length /024 as octal, a /20, and
+    drops a line that has a netmask. An address written without a prefix length stays without one."""
+    net = parse_net(text)
+    return str(net) if "/" in text else str(net.network_address)
+
+
 def element(text: str) -> str:
     """The text, if and only if it is safe to put in an nft set element; else ValueError."""
     if not isinstance(text, str) or ELEMENT.fullmatch(text) is None:

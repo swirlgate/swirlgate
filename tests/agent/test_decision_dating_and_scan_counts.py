@@ -3,10 +3,7 @@ person's decision (the contract tests, test_contract_chain.py, hold the end-to-e
 invented."""
 from __future__ import annotations
 
-import time as _time
-
 import pytest
-from pipeline_fakes import Scripted
 from test_decision_table import D, DST, ISOLATE, MAC, NOW, OTHER, SRC, ByHost, Fw
 from test_decision_and_clock_cases import Slow, notes, owner_ms, rnd, severe
 

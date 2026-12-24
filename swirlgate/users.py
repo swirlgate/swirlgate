@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from swirlgate import audit, passwords
 
 ROLES = ("admin", "viewer")
-THEMES = ("auto", "light", "dark")   # auto follows the browser; the choice is per user
+THEMES = ("auto", "light", "dark", "terminal")   # auto follows the browser; the choice is per user
 # The console's languages. 'en' is the source language and needs no catalog; every other code
 # here must have swirlgate/web/locale/<code>/LC_MESSAGES/swirlgate.po next to it.
 LANGUAGES = ("en", "tr")
@@ -151,7 +151,7 @@ def _get(conn: sqlite3.Connection, user_id: int) -> sqlite3.Row:
 def set_theme(conn: sqlite3.Connection, user_id: int, theme: str) -> None:
     """Remember this user's appearance choice. Their own account only: the caller picks the id."""
     if theme not in THEMES:
-        raise UserError("Appearance: choose Auto, Light or Dark.")
+        raise UserError("Appearance: choose Auto, Light, Dark or Terminal.")
     _get(conn, user_id)
     conn.execute("UPDATE users SET theme = ? WHERE id = ?", (theme, user_id))
 

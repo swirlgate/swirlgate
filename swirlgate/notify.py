@@ -56,6 +56,12 @@ RETRY_BOOT_WINDOW = 180            # seconds of uptime
 RETRY_TRIES = 4
 RETRY_GAP = 5                      # seconds between tries
 
+# What a problem message and the message that closes it have in common, and how long a channel's record of having been
+# told of the problem waits for the second one (a box can be off for a while after a power cut).
+KEY_RE = re.compile(r"[a-z0-9][a-z0-9:._-]{0,63}")
+TOLD_S = 30 * 86400
+TOLD_MAX = 100                     # keys per channel; past it the oldest go
+
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")     # everything but \t and \n
 _CTRL_LINE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _URL = re.compile(r"https?://[^\s'\"<>]+")
@@ -121,10 +127,19 @@ def _spool_files(spool: Path) -> list[Path]:
         return []
 
 
+def _next_stamp(files: list[Path], t: float) -> int:
+    """The number a new spool file starts with, and so its place: the time in milliseconds, or one more than the last
+    waiting file's when that is not later (two messages in one millisecond, a clock that was set back). The spool is
+    sent in the order of the names, and the end of a problem must not come before the problem."""
+    last = max((int(p.name[:15]) for p in files if re.match(r"[0-9]{15}-", p.name)), default=-1)
+    return max(int(t * 1000), last + 1)
+
+
 def emit(event: str, severity: str, title: str, text: str, *, source: str = "swirlgate",
          only: str | None = None, spool: Path = SPOOL_DIR, state: Path = STATE_PATH,
          now: float | None = None, also: tuple[str, ...] = (), keep: bool = False,
-         mono: float | None = None, boot: str | None = None) -> bool:
+         mono: float | None = None, boot: str | None = None,
+         opens: str | None = None, answers: str | None = None) -> bool:
     """Queue one message. Returns True when it is in the spool; never raises and never blocks.
 
     `event` is one of config.NOTIFY_EVENTS, `severity` one of config.NOTIFY_SEVERITIES (anything else:
@@ -143,6 +158,11 @@ def emit(event: str, severity: str, title: str, text: str, *, source: str = "swi
     a suspend) and the boot id the message's age is counted by while the box stays in this boot (`_age`); by default
     the box's own, and none when the caller gives `now` without them.
 
+    `opens` and `answers`: a problem and its end, tied by a key of the caller's (KEY_RE), such as "ups-power". The
+    sender records which channels it told of the problem; the message that `answers` the key goes to those channels
+    whatever their min_severity (and is not suppressed), and to the others as any message of its severity does. So an
+    end can be the `info` it is and still reach whoever was alarmed. Several messages may open one key.
+
     `only`: a channel name. The message goes to that channel alone and skips its event class and
     min_severity filters, and its `enabled` flag too: `notify-test` must work on a disabled channel."""
     try:
@@ -155,7 +175,8 @@ def emit(event: str, severity: str, title: str, text: str, *, source: str = "swi
             return False
         t = time.time() if now is None else now
         top = SPOOL_MAX - (BOX_RESERVE if source.startswith("brain:") else 0)
-        if len(_spool_files(spool)) >= top:
+        waiting = _spool_files(spool)
+        if len(waiting) >= top:
             st = read_state(state)
             st["spool_dropped"] += 1
             _write(state, st, 0o640)
@@ -168,10 +189,13 @@ def emit(event: str, severity: str, title: str, text: str, *, source: str = "swi
             msg["also"] = extra
         if keep:
             msg["keep"] = True
+        for name, key in (("opens", opens), ("answers", answers)):
+            if isinstance(key, str) and KEY_RE.fullmatch(key):
+                msg[name] = key
         if now is None or mono is not None:       # the age within this boot is the boot clock's, not the date's
             msg["boot"], msg["mono"] = boot if boot is not None else bootclock.boot_id(), \
                 round(bootclock.boottime() if mono is None else mono, 3)
-        _write(spool / f"{int(t * 1000):015d}-{secrets.token_hex(4)}.json", msg, 0o660)
+        _write(spool / f"{_next_stamp(waiting, t):015d}-{secrets.token_hex(4)}.json", msg, 0o660)
         return True
     except Exception:                                  # noqa: BLE001 — a notification never breaks its caller
         return False
@@ -224,34 +248,70 @@ def _post(ch, msg, secrets_dir, opener, host) -> None:
             raise RuntimeError(f"HTTP {code}")
 
 
-def _wants(ch: config.Notify, msg: dict) -> bool:
+def still_open(told, t: float, boot: str) -> dict[str, list]:
+    """Of a record `key -> [when, boot id]` what counts at `t` in the boot `boot`: all that this boot made, whatever became
+    of the date since (a box that starts with an old one is set right by NTP), and of other boots what is younger than
+    TOLD_S. A time ahead of `t` counts: a box without a battery clock comes back from a power cut with an old date."""
+    out = {}
+    for key, entry in told.items() if isinstance(told, dict) else ():
+        at, made = entry if isinstance(entry, list) and len(entry) == 2 else (entry, "")
+        if isinstance(at, (int, float)) and (t - at < TOLD_S or made and made == boot):
+            out[key] = [at, made]
+    return out
+
+
+def _told(r: dict, t: float, boot: str) -> dict:
+    """The problems this channel was told of and not yet of their end: key -> [when, boot id]."""
+    return still_open(r.get("_told"), t, boot)
+
+
+def _answers(r: dict, msg: dict, t: float, boot: str) -> bool:
+    """Does the message close a problem this channel was told of?"""
+    return msg.get("answers") in _told(r, t, boot)
+
+
+def _note_told(r: dict, msg: dict, t: float, boot: str) -> bool:
+    """After a delivery: remember a problem the channel now knows of, forget one it now knows is over. True when the
+    record changed."""
+    old, told = r.get("_told", {}), _told(r, t, boot)
+    told.pop(msg.get("answers"), None)
+    if msg.get("opens"):
+        told[msg["opens"]] = [int(t), boot]
+    r["_told"] = dict(sorted(told.items(), key=lambda x: x[1][0])[-TOLD_MAX:])
+    return r["_told"] != old
+
+
+def _wants(ch: config.Notify, msg: dict, answers: bool = False) -> bool:
+    """`answers`: the message closes a problem the channel was told of, so its severity does not count."""
     if msg.get("only"):
         return ch.name == msg["only"]                  # a test message: no filters, not even `enabled`
     sev = config.NOTIFY_SEVERITIES
     events = [msg["event"], *(e for e in msg.get("also") or [] if isinstance(e, str))]
-    return ch.enabled and any(e in ch.events for e in events) and sev.index(msg["severity"]) >= sev.index(ch.min_severity)
+    return ch.enabled and any(e in ch.events for e in events) and (
+        answers or sev.index(msg["severity"]) >= sev.index(ch.min_severity))
 
 
 def _valid(msg) -> bool:
     return (isinstance(msg, dict) and msg.get("event") in config.NOTIFY_EVENTS
             and msg.get("severity") in config.NOTIFY_SEVERITIES
-            and isinstance(msg.get("title"), str) and isinstance(msg.get("text"), str))
+            and isinstance(msg.get("title"), str) and isinstance(msg.get("text"), str)
+            and all(msg.get(k) is None or isinstance(msg[k], str) for k in ("opens", "answers")))
 
 
 def _new_hour(r: dict, hour: int) -> None:
     r["_hour"], r["_count"], r["_urgent"], r["_burgent"], r["_heldany"] = hour, 0, 0, 0, False
 
 
-def _held_urgent(spool: Path, ch: config.Notify) -> int:
-    """Urgent messages waiting in the spool for this channel (held past its urgent ceiling, or not yet tried)."""
+def _held_urgent(spool: Path, ch: config.Notify, r: dict, t: float, boot: str) -> int:
+    """Messages under the urgent ceiling waiting in the spool for this channel (held past its urgent ceiling, or not yet tried)."""
     n = 0
     for path in _spool_files(spool):
         try:
             msg = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        if _valid(msg) and (msg["severity"] == "urgent" or msg.get("keep") is True) and not msg.get("only") \
-                and _wants(ch, msg) \
+        if _valid(msg) and (msg["severity"] == "urgent" or msg.get("keep") is True or _answers(r, msg, t, boot)) \
+                and not msg.get("only") and _wants(ch, msg, _answers(r, msg, t, boot)) \
                 and ch.name not in (msg.get("done") or []):
             n += 1
     return n
@@ -344,12 +404,14 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
     giving a response with `.status` — urllib.request.urlopen, or a fake in tests."""
     t = time.time() if now is None else now
     now_given = now is not None
+    here = boot if boot is not None else "" if now_given else bootclock.boot_id()      # as in emit: none with a given time
     host = host or socket.gethostname()
     st = read_state(state)
     chans = {c.name: c for c in cfg.notify}
     rec = {n: {**_blank_channel(), **st["channels"].get(n, {})} for n in chans}
     st["channels"] = rec
     hour = int(t // 3600)
+    unsaid: set[tuple[str, str]] = set()               # (channel, key) of a problem that still waits in the spool
     failed: set[str] = set()                           # a channel that failed is left alone for this run
 
     def attempt(ch, msg) -> bool:
@@ -371,7 +433,7 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
         r = rec[n]
         if r.get("_hour") == hour:
             continue
-        held = _held_urgent(spool, ch) if ch.enabled and r.get("_heldany") else 0
+        held = _held_urgent(spool, ch, r, t, here) if ch.enabled and r.get("_heldany") else 0
         if (r.get("_pending", 0) > 0 or held) and ch.enabled:
             if not attempt(ch, _summary(r, held, t)):
                 continue                               # still owed; tried again next run
@@ -392,14 +454,17 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
             continue
         done = [d for d in msg.get("done", []) if isinstance(d, str)]
         age = _age(msg, path, t, now_given, mono, boot)
-        left = [c for n, c in chans.items() if _wants(c, msg) and n not in done]
+        # The end of a problem waits behind its beginning: whether a channel is told of it depends on that delivery.
+        behind = {n for n in chans if (n, msg.get("answers")) in unsaid}
+        left = [c for n, c in chans.items()
+                if _wants(c, msg, _answers(rec[n], msg, t, here) or n in behind) and n not in done]
         for ch in left[:]:
             r = rec[ch.name]
-            if ch.name in failed:
+            if ch.name in failed or ch.name in behind:
                 continue
             if r.get("_hour") != hour:
                 _new_hour(r, hour)
-            urgent = msg.get("severity") == "urgent" or msg.get("keep") is True
+            urgent = msg.get("severity") == "urgent" or msg.get("keep") is True or _answers(r, msg, t, here)
             brain = str(msg.get("source", "")).startswith("brain:")
             if not msg.get("only"):
                 if urgent and (r.get("_urgent", 0) >= URGENT_CAP
@@ -427,6 +492,13 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
                     r["_count"] += 1
                 done.append(ch.name)
                 left.remove(ch)
+                if (msg.get("opens") or msg.get("answers")) and _note_told(r, msg, t, here):
+                    try:
+                        _write(state, st, 0o640)       # at once: the next channel may hang while the power goes
+                    except OSError:                    # a full disk: the message is delivered and must leave the spool
+                        pass
+        if msg.get("opens") and age < EXPIRY:
+            unsaid |= {(c.name, msg["opens"]) for c in left}
         if not left:
             path.unlink(missing_ok=True)
         elif age >= EXPIRY:

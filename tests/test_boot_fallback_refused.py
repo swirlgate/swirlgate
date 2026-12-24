@@ -5,7 +5,6 @@ import json
 import subprocess
 
 import pytest
-import tomli_w
 
 from swirlgate import apply, notify
 from tests.test_issue_script import _fallback_lines

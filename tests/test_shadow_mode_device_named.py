@@ -3,7 +3,6 @@ where the brain has no `devices` grant, so the model and the protected-host rule
 firewall adds the MAC to the owner's copy (`notify`'s `device`), and nothing claims "acted". This runs the setup end to end, the agent's pipeline against the firewall's real `notify`
 tool with a lease on the box, for both paths (the model's verdict, the rule) in management and in monitoring: the
 title and the text's first line say NOT isolated, with the MAC."""
-from pathlib import Path
 
 import pytest
 

@@ -1,7 +1,7 @@
 """netflow: [netflow] → `/run/swirlgate/netflow.json` + one pmacctd config per instance, and the flows
 a flow collector counts.
 
-**Shipped.** The exporter is pmacctd (Debian's softflowd 1.1.1-1 with libpcap 1.10.5-2 captures but never
+The exporter is pmacctd (Debian's softflowd 1.1.1-1 with libpcap 1.10.5-2 captures but never
 hands the packets to its flow tracker at ordinary rates). The package Depends on pmacct, postinst masks
 Debian's own pmacct units (their configs live under `/etc`, which swirlgate never writes) and enables
 `swirlgate-netflow.service`.
@@ -41,6 +41,8 @@ from swirlgate.config import Config, ConfigError, Network
 
 PATH = Path("/run/swirlgate/netflow.json")
 CONF_DIR = Path("/run/swirlgate/netflow")
+# The unit's RuntimeDirectory=: the runner is unprivileged and cannot write beside the root-rendered configs.
+PID_DIR = Path("/run/swirlgate-netflow")
 AGGREGATE = "src_host, dst_host, src_port, dst_port, proto, tos"
 
 
@@ -80,7 +82,7 @@ def pmacctd_conf(name: str, interface: str, collector: str, filter: str, version
         f"nfprobe_version: {version}\n"
         f"nfprobe_maxflows: {max_flows}\n"
         f"nfprobe_timeouts: maxlife={maxlife}\n"
-        f"pidfile: {CONF_DIR / (name + '.pid')}\n"
+        f"pidfile: {PID_DIR / (name + '.pid')}\n"
     )
 
 
@@ -112,7 +114,9 @@ class Netflow:
     def reload(self, changed: set[Path]) -> list[list[str]]:
         # With the section gone the files are gone too, and the restart stops the set: the unit's
         # ConditionPathExists skips the start, and the runner's SIGTERM handler stops its children.
-        return [["systemctl", "restart", "swirlgate-netflow.service"]] if PATH in changed else []
+        # A config alone can change (the JSON names only networks and paths): the running set must reread it.
+        ours = PATH in changed or any(p.parent == CONF_DIR for p in changed)
+        return [["systemctl", "restart", "swirlgate-netflow.service"]] if ours else []
 
 
 MODULE = Netflow()

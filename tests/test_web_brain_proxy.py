@@ -2,10 +2,7 @@
 direct link with updates waits for squid — admin only, audited `brain.proxy.install`."""
 from pathlib import Path
 
-import pytest
-
-from swirlgate import config
-from tests.test_web_brain_page import SPARE, bare  # noqa: F401
+from tests.test_web_brain_page import bare  # noqa: F401
 from tests.web_util import csrf_of, env, viewer  # noqa: F401
 from tests.conftest import EXAMPLE
 

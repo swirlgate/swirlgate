@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from pipeline_fakes import Scripted
-from test_decision_table import D, DST, ISOLATE, MAC, NOW, SRC, WARN, ByHost, Fw
+from test_decision_table import D, DST, NOW, SRC, WARN, ByHost, Fw
 from test_decision_and_clock_cases import owner_ms, rnd, severe
-from test_release_holds_and_clock_step import BLOCK, acts, released
+from test_release_holds_and_clock_step import BLOCK, released
 
 from swirlagent import defense, incidents, reports, signals
 from swirlagent.calibration import Owner

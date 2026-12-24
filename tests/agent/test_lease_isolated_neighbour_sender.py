@@ -2,7 +2,6 @@
 neighbour table names exactly one other device: that other device is the one on the address, so the tie is its MAC and
 not "two devices claim this address". Without the firewall's note, the general rule stands: lease and table disagree,
 nobody is isolated and a person is told. Invented addresses and MACs."""
-import pytest
 from test_core_ties import HOST, MAC, MAC2, NOW, _clean_globals, chan, tie  # noqa: F401
 
 from swirlagent import calibration, defense, device
@@ -62,7 +61,7 @@ def test_a_tester_or_protected_lease_mac_still_spares_the_address():
 
 # --- through the verdict ----------------------------------------------------------------------------------------
 
-from test_defense_act import HOST as DHOST, LEASES, answer, chan as act_chan, inc as act_inc  # noqa: E402
+from test_defense_act import HOST as DHOST, answer, chan as act_chan, inc as act_inc  # noqa: E402
 
 
 def verdict_chan(note, live=True):

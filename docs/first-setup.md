@@ -102,3 +102,19 @@ ends.
 - **System → Backup**: point the nightly backup at a disk or a share ([Backup](guides/backup.md)).
 - **Firewall**: check the zones the wizard made, then add what your network needs
   ([Firewall](guides/firewall.md)).
+
+## 5. Your own view of the console
+
+**System → Users** has three settings that belong to your account, not to the box: your password, the
+console's **language** and its **appearance**. Each signed-in user, admin or viewer, sets their own; none
+of them is a config change, so nothing waits on the Changes page.
+
+| Appearance | What you see |
+|---|---|
+| Auto | Light or dark, as your browser asks. The start value, and what the sign-in page always uses. |
+| Light | The light colours, whatever the browser asks. |
+| Dark | The dark colours, whatever the browser asks. |
+| Terminal | A dark, green-on-black look with every word in a fixed-width typeface and square corners. |
+
+The sun and moon button in the header switches between Light and Dark with one click. Terminal is chosen
+on **System → Users** only.

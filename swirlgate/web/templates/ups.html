@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_ups.html" import ups_state, ups_error with context %}
+{# Stays English: driver names, the UPS's own model, a server's name or address, `ups@…`, unit names and what a refused
+   edit says about a key of the config. #}
+{% block title %}{% trans %}UPS · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<h1>{% trans %}UPS{% endtrans %}</h1>
+
+{% if not installed %}
+<p>{% trans %}UPS is an add-on, and it is not on this box yet. <a href="/addons">Install the UPS add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
+{% else %}
+<p class="muted">{% trans %}Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href="/notifications">Notifications</a> page), and shuts the box down cleanly before the battery is empty. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
+
+{% if st is none %}
+<p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
+{% elif not st.configured %}
+<p>{% trans %}Off: no UPS is watched.{% endtrans %}</p>
+{% else %}{% set u = st.ups %}
+<div class="table-wrap"><table>
+  <tbody>
+  <tr><th>{% trans %}State{% endtrans %}</th>
+    <td>{% if u.error or u.state == "battery-low" %}<span class="error">{{ ups_state(u) }}</span>{% elif u.state == "online" %}<span class="ok">{{ ups_state(u) }}</span>{% else %}{{ ups_state(u) }}{% endif %}{% if not u.error and u.charging %} <span class="muted">({% trans %}charging{% endtrans %})</span>{% endif %}
+      {% if u.error %}<br>{{ ups_error(u.error) }}{% elif u.replace_battery %}<br><span class="error">{% trans %}The UPS asks for a new battery.{% endtrans %}</span>{% endif %}
+      {% if not u.error and u.told_to_stop and not st.on_box and not st.units.monitor %}<br><span class="error">{% trans %}The NUT server still tells the box to shut down, though the UPS is on mains power. The box stays on, and watches the UPS again when the server takes that back: restart the NUT server on that machine.{% endtrans %}</span>{% endif %}
+      {% if not u.error and u.simulated %}<br><span class="error">{% trans %}This is NUT's simulated UPS, for a rehearsal: a real power cut is not noticed.{% endtrans %}</span>{% endif %}</td></tr>
+  <tr><th>UPS</th><td><code>{{ st.target }}</code>{% if u.model %} {{ u.model }}{% endif %}</td></tr>
+  {% if not u.error %}
+  {% if u.charge is not none %}<tr><th>{% trans %}Battery{% endtrans %}</th><td>{{ u.charge | round | int }}%</td></tr>{% endif %}
+  {% if u.runtime is not none %}<tr><th>{% trans %}Lasts about{% endtrans %}</th><td>{% trans n=(u.runtime // 60) | int %}{{ n }} min{% endtrans %}</td></tr>{% endif %}
+  {% if u.load is not none %}<tr><th>{% trans %}Load{% endtrans %}</th><td>{{ u.load | round | int }}%</td></tr>{% endif %}
+  {% endif %}
+  <tr><th>{% trans %}Services{% endtrans %}</th>
+    <td>{% for name, unit in unit_names.items() if name in st.units %}<div><code>{{ unit }}</code> {% if st.units[name] %}<span class="ok">{% trans %}running{% endtrans %}</span>{% else %}<span class="error">{% trans %}not running{% endtrans %}</span>{% endif %}</div>{% endfor %}</td></tr>
+  <tr><th>{% trans %}Shuts down{% endtrans %}</th>
+    <td>{% if st.shutdown_after %}{% trans n=st.shutdown_after %}after {{ n }} min on battery, or earlier when the battery is low{% endtrans %}{% else %}{% trans %}when the battery is low{% endtrans %}{% endif %}</td></tr>
+  {% if not st.on_box %}
+  <tr><th>{% trans %}Password{% endtrans %}</th>
+    <td>{% if not st.secret_set %}<span class="error">{% trans %}not set{% endtrans %}</span>{% elif st.refused %}<span class="error">{% trans %}the server refused the user or the password{% endtrans %}</span>{% else %}{% trans %}set{% endtrans %}{% endif %}
+      {% if not st.secret_set or st.refused %}<br><span class="muted">{% trans %}The UPS is watched all the same, but the server does not know about this box and does not wait for it before it switches the UPS off.{% endtrans %}</span>{% endif %}</td></tr>
+  {% endif %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if me.is_admin %}
+<h2>{% trans %}Settings{% endtrans %}</h2>
+<form method="post" action="/ups" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Where the UPS is plugged in{% endtrans %}
+    <select name="shape">
+      <option value="off"{% if form.shape == "off" %} selected{% endif %}>{% trans %}no UPS (off){% endtrans %}</option>
+      <option value="usb"{% if form.shape == "usb" %} selected{% endif %}>{% trans %}this box, by USB{% endtrans %}</option>
+      <option value="server"{% if form.shape == "server" %} selected{% endif %}>{% trans %}another machine with a NUT server{% endtrans %}</option>
+    </select></label>
+  <fieldset>
+    <legend>{% trans %}This box, by USB{% endtrans %}</legend>
+    <label>{% trans %}Driver{% endtrans %}
+      <select name="driver">{% for d in drivers %}<option value="{{ d }}"{% if form.driver == d %} selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+    <p class="help">{% trans %}<code>usbhid-ups</code> fits most UPSes with a USB port. NUT's <a href="https://networkupstools.org/stable-hcl.html" rel="noopener noreferrer" target="_blank">hardware list</a> names the driver of each model.{% endtrans %}</p>
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}Another machine with a NUT server{% endtrans %}</legend>
+    <label>{% trans %}Server{% endtrans %}
+      <input name="server" value="{{ form.server }}" placeholder="192.0.2.10" maxlength="253"></label>
+    <label>{% trans %}Name of the UPS there{% endtrans %}
+      <input name="name" value="{{ form.name }}" placeholder="ups" maxlength="63"></label>
+    <label>{% trans %}User{% endtrans %}
+      <input name="user" value="{{ form.user }}" maxlength="63" autocomplete="off"></label>
+    <p class="help">{% trans %}The user is an account of that NUT server with the role secondary; its password is set below.{% endtrans %}</p>
+  </fieldset>
+  <label>{% trans %}Shut down after so many minutes on battery (optional){% endtrans %}
+    <input name="shutdown_after" value="{{ form.shutdown_after }}" inputmode="numeric" maxlength="4"></label>
+  <p class="help">{% trans %}Empty: when the UPS says that its battery is low. For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss.{% endtrans %}</p>
+  <button>{% trans %}Save{% endtrans %}</button>
+</form>
+
+{% if form.shape == "server" %}
+<h2>{% trans %}Password for the NUT server{% endtrans %}</h2>
+<form method="post" action="/ups/password" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Password{% endtrans %}
+    <input type="password" name="password" autocomplete="new-password" required maxlength="128"></label>
+  <button>{% if st and st.secret_set %}{% trans %}Replace password{% endtrans %}{% else %}{% trans %}Set password{% endtrans %}{% endif %}</button>
+</form>
+{% if st and st.secret_set %}
+<form method="post" action="/ups/password/remove" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Remove password{% endtrans %}</button>
+</form>
+{% endif %}
+<p class="help">{% trans %}It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back. NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endblock %}

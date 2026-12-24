@@ -5,7 +5,7 @@ import pytest
 from agent_fakes import heartbeat_answer
 from pipeline_fakes import ANSWER, MS, Chan, Scripted, alerts, fx, spread
 
-from swirlagent import daemon, defense, incidents, monitor
+from swirlagent import daemon, incidents, monitor
 from swirlagent.channel import ToolRefused
 from swirlagent.pipeline import Pipeline
 from swirlagent.signals import Signal

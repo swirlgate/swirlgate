@@ -15,8 +15,8 @@ documentation is the source. A correction is welcome as a pull request.
 
 | You need | Look at | Why |
 |---|---|---|
-| A firewall many people have run for years | OPNsense, OpenWrt | OPNsense has released since 2015 and OpenWrt since 2004, both with large communities and many eyes on the code. swirlgate has one maintainer so far and one public release. |
-| Two uplinks, failover or balancing | OPNsense, VyOS, OpenWrt | Gateway groups in OPNsense, WAN load balancing in VyOS, the `mwan3` package in OpenWrt. swirlgate has one uplink; multi-WAN is on the roadmap and not built. |
+| A firewall many people have run for years | OPNsense, OpenWrt | OPNsense has released since 2015 and OpenWrt since 2004, both with large communities and many eyes on the code. swirlgate has one maintainer so far and a few public releases. |
+| Two uplinks with IPv6 on both, or a failover many people have run | OPNsense, VyOS, OpenWrt | Gateway groups in OPNsense, WAN load balancing in VyOS, the `mwan3` package in OpenWrt. swirlgate has [balancing and failover](../guides/multiwan.md) too, but for IPv4 only, and it is new and little tested. |
 | Two boxes that take over from each other | OPNsense, VyOS | CARP in OPNsense, VRRP with connection-state sharing in VyOS. swirlgate has no high availability. |
 | OSPF or BGP | VyOS, OPNsense | Part of VyOS itself; a plugin (FRR) in OPNsense. swirlgate has static routes only. |
 | A router that is also your Wi-Fi access point | OpenWrt | swirlgate has no Wi-Fi. It expects access points behind it. |
@@ -35,8 +35,8 @@ Besides the rows above:
   starts with the people who join now (`CONTRIBUTING.md` and `GOVERNANCE.md` in the repository).
 - **A second line of work for the box.** No captive portal, no web proxy for users, no traffic accounting
   per user, no RADIUS.
-- **Console languages.** English, and Turkish for the main pages, for now. A translation into any other
-  language is welcome, and so is a missing Turkish page:
+- **Console languages.** English and Turkish, for now; what a refused configuration says stays English. A translation
+  into any other language is welcome:
   [`CONTRIBUTING.md`](https://github.com/swirlgate/swirlgate/blob/main/CONTRIBUTING.md#translating-the-console)
   says how.
 - **A wide hardware list.** Two boxes were measured ([Hardware](hardware.md)); reports from others are how

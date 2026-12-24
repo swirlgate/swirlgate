@@ -1,7 +1,6 @@
 """Final reports quote local time, not UTC; the model's verdict that comes after the rule isolated says first what
 was done (not "is not isolated", which its older reads would say); after a freeze the rule's urgent is not
 followed by a "no model verdict" warn for the same incident."""
-import os
 import threading
 import time
 

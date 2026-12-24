@@ -2,7 +2,7 @@
 import pytest
 
 from swirlgate import apply, notify
-from tests.test_apply import GOOD, OTHER, FakeModule, Runner
+from tests.test_apply import OTHER, FakeModule, Runner
 from tests.test_confirmed_basis import make, unreadable
 
 MODS = [FakeModule()]

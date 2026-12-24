@@ -15,7 +15,6 @@ box's own bans come from `cscli decisions list` without `-a`, which is small.
 """
 from __future__ import annotations
 
-import ipaddress
 import json
 import subprocess
 import time
@@ -493,10 +492,11 @@ def status(run: Run, cache: Path | str | None = None, now: Callable[[], float] =
 
 
 def unban(addr: str, run: Run) -> dict:
-    """Lift every decision for one address. The address is checked with `ipaddress` first: nothing
+    """Lift every decision for one address. The address is parsed first (netparse.parse_addr): nothing
     that is not an address ever reaches cscli, so the argument cannot become an option or a pattern.
 
-    {ok, ip, family, deleted, error}. Raises BadAddress for a value that is not an address."""
+    {ok, ip, family} with `detail` (what cscli said) or, when it failed, `error`. Raises BadAddress for a value
+    that is not an address."""
     text = (addr or "").strip()
     try:
         ip = netparse.parse_addr(text)           # plain text only: no zone id into cscli's argument

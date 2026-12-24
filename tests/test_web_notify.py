@@ -13,7 +13,7 @@ a string of the right shape and nothing more.
 import re
 from pathlib import Path
 
-from tests.web_util import PASSWORD, env, viewer, was  # noqa: F401,E402
+from tests.web_util import env, viewer, was  # noqa: F401,E402
 
 ROOT = Path(__file__).resolve().parents[1]
 

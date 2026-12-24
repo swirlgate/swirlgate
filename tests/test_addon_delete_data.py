@@ -75,7 +75,9 @@ def test_the_packages_are_purged_not_only_removed(name, tmp_path):
     _, run = deleted_with_data(name, tmp_path)
     words = {w for c in run.calls for w in c}
     assert "purge" in words and "remove" not in words and "autoremove" not in words
-    assert run.index("apt-get -q -y -o DPkg::Lock::Timeout=120 purge") > run.index("disable --now")
+    if REGISTRY[name].units or REGISTRY[name].timers:
+        assert run.index("apt-get -q -y -o DPkg::Lock::Timeout=120 purge") > run.index("disable --now")
+    assert ["systemctl", "reset-failed"] not in run.calls          # bare, it clears the failed units of the whole box
 
 
 def test_a_plain_removal_is_unchanged_and_deletes_nothing(tmp_path):
@@ -369,6 +371,7 @@ def test_the_plain_removal_writes_no_deletion_row(helper):
 @pytest.mark.parametrize("name,section", [("openvpn", "[openvpn]\nclients = []\n"), ("crowdsec", "[crowdsec]\n"),
                                            ("suricata", "[suricata]\nenabled = true\n"),
                                            ("zeek", "[zeek]\nenabled = true\n"),
+                                           ("unbound", "[unbound]\nenabled = true\n"),
                                            ("ipsec", '[[ipsec]]\nname = "site1"\n')])
 @pytest.mark.parametrize("where", ["running", "staged", "on trial", "boot fallback"])
 def test_data_is_not_deleted_while_a_configuration_still_names_the_add_on(name, section, where, helper):

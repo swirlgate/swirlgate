@@ -1,0 +1,13 @@
+# Unbound keeps "this signature is not valid" with a time to look again, counted on the clock of the day. When a clock
+# that ran ahead is set back, that time lies as far in the future as the clock was wrong, and no signed name resolves
+# until then. So a jump of the clock starts Unbound afresh. Enabled by the add-on's install.
+[Unit]
+Description=swirlgate: start Unbound afresh when the clock jumps
+
+[Timer]
+OnClockChange=yes
+AccuracySec=1s
+Unit=swirlgate-unbound-clock.service
+
+[Install]
+WantedBy=timers.target

@@ -5,8 +5,8 @@ one. Addresses and MACs are invented."""
 from __future__ import annotations
 
 import pytest
-from test_decision_and_clock_cases import owner_ms, rnd, severe
-from test_decision_table import D, DST, ISOLATE, MAC, NOW, SRC, Fw
+from test_decision_and_clock_cases import owner_ms, severe
+from test_decision_table import DST, MAC, NOW, SRC, Fw
 
 from swirlagent import defense, device, incidents, log, reports, triage
 from swirlagent.channel import ChannelDown, ToolRefused

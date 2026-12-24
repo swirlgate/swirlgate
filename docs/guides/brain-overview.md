@@ -37,6 +37,7 @@ This page is the short version. The [full guide](brain.md) is a set of pages wit
 | Release an action it started itself | Touch users, tokens or notification channels |
 | Refresh block lists, feeds and update lists | Change its own permissions or limits |
 | Send you a message | Release an action a person started |
+| Propose noisy Suricata rules to turn off, when you ask | Turn one off: you pick, stage and apply |
 
 Every action it takes **ends by itself** (the kernel removes it when its time is up) and is limited per hour.
 You can end any action early on **Firewall → Actions**.

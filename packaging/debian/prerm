@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-brain-wake.path swirlgate-issue.path swirlgate-ddns.path >/dev/null 2>&1 || true
+    # swirlgate-uplink-dns.service: a run in progress would write /etc/resolv.conf after postrm put it back. The stop waits
+    # until that run has finished its files, so postrm finds them whole.
+    systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-uplink-dns.service swirlgate-brain-wake.path swirlgate-issue.path swirlgate-ddns.path >/dev/null 2>&1 || true
 fi
 # A downgrade runs the installed version's prerm with `upgrade <the older version>`. A timer that only the
 # newer version ships has no unit file in the older one, so its enablement link would be left naming a unit
@@ -12,8 +14,28 @@ fi
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.62~~; then
     systemctl disable --now swirlgate-ddns.timer swirlgate-ddns.path >/dev/null 2>&1 || true
 fi
+# A version whose ppp hooks count on Debian's to write /etc/resolv.conf gets those back (postinst diverted them). Asked of
+# every version lower than 0.0.63, its pre-releases included: one that diverts them too does it again when it is configured.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63; then
+    for d in up down; do
+        dpkg-divert --package swirlgate --remove --rename --quiet --divert "/etc/ppp/ip-$d.d/0000usepeerdns.swirlgate.disabled" \
+            "/etc/ppp/ip-$d.d/0000usepeerdns" >/dev/null 2>&1 || true
+    done
+fi
 # The same for the canary's timer, which a version without its unit file leaves enabled.
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.62~~; then
     systemctl disable --now swirlgate-canary.timer >/dev/null 2>&1 || true
+fi
+# The Unbound add-on's units, which its install enables: an older version has no unit files for them.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63~~; then
+    systemctl disable --now swirlgate-unbound-clock.timer swirlgate-unbound.service >/dev/null 2>&1 || true
+fi
+# The UPS add-on's units, for the same reason. NUT's own units stay masked until the add-on is removed.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63~~; then
+    systemctl disable --now swirlgate-upsmon.service swirlgate-upsd.service swirlgate-ups-driver.service >/dev/null 2>&1 || true
+fi
+# The metrics add-on's exporters, enabled by the add-on's install: an older version has neither the units nor their code.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63~~; then
+    systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service >/dev/null 2>&1 || true
 fi
 exit 0

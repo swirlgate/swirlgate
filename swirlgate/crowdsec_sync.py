@@ -13,6 +13,11 @@ CrowdSec 1.8 made `cscli console enable|disable console_management` a no-op. Whe
 changed, its sets are emptied and it is restarted: its start is a full pull, and a ban from an origin it
 no longer takes must not stay behind.
 
+While `[canary] wan_tcp_ports` is set ("decoy" in the state file), its parsers and scenario are linked into
+/etc/crowdsec and the allowlist also holds what the uplinks learnt by themselves (their addresses, gateways and DNS
+servers), read at each sync and at each `--bouncer-key`, so at every Apply. The allowlist comes first: without it
+nothing is linked.
+
 Behaviour that shapes this:
 - the bouncer never recovers a table that vanished under it: when this load creates the table, the
   bouncer is restarted (its start is a full resync of every decision);
@@ -40,12 +45,13 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+from swirlgate import canary
 from swirlgate.addons import crowdsec_status
 
 DIR = Path("/run/swirlgate/crowdsec")
 MARKER = DIR / "on"
 TABLE_FILE = DIR / "table.nft"
-STATE = DIR / "state.json"          # {"allow": [...], "community": "share|receive|off"}
+STATE = DIR / "state.json"          # {"allow": [...], "community": "share|receive|off", "decoy": true when set}
 CAPI_CREDENTIALS = Path("/etc/crowdsec/online_api_credentials.yaml")
 ENGINE = "crowdsec.service"
 BOUNCER = "crowdsec-firewall-bouncer.service"
@@ -55,6 +61,12 @@ TABLE = ["inet", "swirlgate_crowdsec"]
 ALLOWLIST = "swirlgate"
 STOCK_WHITELIST = "crowdsecurity/whitelists"      # every private address; kept out
 LOOPBACK = ("127.0.0.0/8", "::1")                  # the narrow part of it that stays allowed
+SHARE = Path("/usr/share/swirlgate/crowdsec")      # swirlgate's own parsers and scenarios
+ETC = Path("/etc/crowdsec")
+# (file under SHARE, its link under ETC): what the internet side's decoy ports need
+CANARY_ITEMS = (("parsers/swirlgate-canary.yaml", "parsers/s01-parse/swirlgate-canary.yaml"),
+                ("parsers/swirlgate-canary-whitelist.yaml", "parsers/s02-enrich/swirlgate-canary-whitelist.yaml"),
+                ("scenarios/swirlgate-wan-canary.yaml", "scenarios/swirlgate-wan-canary.yaml"))
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
 
@@ -250,9 +262,75 @@ def ensure_bouncer(run: Run = _run, path: Path = BOUNCER_YAML, section_on: bool 
     return True, None
 
 
+def allow_then_link(run: Run, state: dict, share: Path | None = None, etc: Path | None = None,
+                    cache: Path | str = crowdsec_status.CAPI_CACHE) -> list[str]:
+    """The allowlist, and only when it holds what it should the decoy ports' scenario: that one bans on a single
+    packet, which can be forged, so it never goes live before the addresses it must not ban are listed. The engine is
+    restarted when something was linked."""
+    problems = reconcile_allowlist(run, state)
+    if not state.get("decoy"):
+        return problems
+    if problems:
+        if not all((((etc or ETC) / link).is_symlink()) for _, link in CANARY_ITEMS):
+            problems.append("the decoy ports towards the internet ban nothing yet: that waits for the allowlist, and "
+                            "the next apply tries again")
+        return problems
+    linked, problems = canary_items(True, share, etc)
+    if linked:
+        if not _ok(run, ["systemctl", "restart", ENGINE]):
+            problems.append("crowdsec.service did not start (journalctl -u crowdsec)")
+        crowdsec_status.clear_cache(cache)
+    return problems
+
+
+def canary_items(wanted: bool, share: Path | None = None, etc: Path | None = None) -> tuple[bool, list[str]]:
+    """Link swirlgate's decoy parsers and scenario into CrowdSec, or take the links out. Returns (something
+    changed, so the engine must read its files again; problems)."""
+    share, etc = share or SHARE, etc or ETC
+    changed, problems = False, []
+    for source, link in CANARY_ITEMS:
+        source, link = share / source, etc / link
+        try:
+            if not wanted:
+                if link.is_symlink():
+                    link.unlink()
+                    changed = True
+            elif not source.is_file():
+                problems.append(f"{source} is missing: a decoy port tried from the internet bans nothing")
+            elif not (link.is_symlink() and os.readlink(link) == str(source)):
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.unlink(missing_ok=True)
+                link.symlink_to(source)
+                changed = True
+        except OSError as e:
+            problems.append(f"could not {'link' if wanted else 'remove'} {link}: {e.strerror or 'error'}")
+    return changed, problems
+
+
+def reconcile_allowlist(run: Run, state: dict) -> list[str]:
+    """CrowdSec's allowlist `swirlgate` holds what the state file says, loopback and, with decoy ports on the
+    internet side, what the uplinks learnt."""
+    want = set(state.get("allow", [])) | set(LOOPBACK)
+    if state.get("decoy"):
+        want |= set(canary.learnt_addresses(run))
+    r = run(["cscli", "allowlists", "inspect", ALLOWLIST, "-o", "json"])
+    if r.returncode != 0:
+        if not _ok(run, ["cscli", "--error", "allowlists", "create", ALLOWLIST, "-d", "managed by swirlgate"]):
+            return ["could not create the CrowdSec allowlist 'swirlgate'"]
+        have: set[str] = set()
+    else:
+        have = allowlist_values(r.stdout)
+    problems = []
+    if want - have and not _ok(run, ["cscli", "--error", "allowlists", "add", ALLOWLIST, *sorted(want - have)]):
+        problems.append("adding to the CrowdSec allowlist failed")
+    if have - want and not _ok(run, ["cscli", "--error", "allowlists", "remove", ALLOWLIST, *sorted(have - want)]):
+        problems.append("removing from the CrowdSec allowlist failed")
+    return problems
+
+
 def sync(run: Run = _run, engine_changed: bool = False, bouncer_changed: bool = False, marker: Path = MARKER, state_file: Path = STATE,
          credentials: Path = CAPI_CREDENTIALS, cache: Path | str = crowdsec_status.CAPI_CACHE,
-         bouncer_yaml: Path = BOUNCER_YAML) -> list[str]:
+         bouncer_yaml: Path = BOUNCER_YAML, share: Path | None = None, etc: Path | None = None) -> list[str]:
     """Returns the problems, one line each; an empty list is success.
 
     `cache` is the file the status page's kept capi/console answer lives in: an Apply that restarts
@@ -266,6 +344,7 @@ def sync(run: Run = _run, engine_changed: bool = False, bouncer_changed: bool = 
         if _ok(run, ["nft", "list", "table", *TABLE]):
             if not _ok(run, ["nft", "delete", "table", *TABLE]):
                 problems.append("could not delete the nftables table inet swirlgate_crowdsec")
+        problems += canary_items(False, share, etc)[1]
         crowdsec_status.clear_cache(cache)
         return problems
 
@@ -284,6 +363,10 @@ def sync(run: Run = _run, engine_changed: bool = False, bouncer_changed: bool = 
     removed, hub_problems = keep_out_stock_whitelist(run)
     problems += hub_problems
     engine_changed = engine_changed or removed     # the running engine still has the parser loaded
+    if not state.get("decoy"):
+        unlinked, item_problems = canary_items(False, share, etc)
+        problems += item_problems
+        engine_changed = engine_changed or unlinked
 
     # The engine restarts only for a reason: a file it reads changed in content (apply's install
     # compares before and after, so `--engine` means exactly that), the stock parser just went, or it is
@@ -307,20 +390,16 @@ def sync(run: Run = _run, engine_changed: bool = False, bouncer_changed: bool = 
             if not _ok(run, ["systemctl", "restart", BOUNCER]):
                 problems.append("the firewall bouncer did not start (journalctl -u crowdsec-firewall-bouncer)")
 
-    want = set(state.get("allow", [])) | set(LOOPBACK)
-    r = run(["cscli", "allowlists", "inspect", ALLOWLIST, "-o", "json"])
-    if r.returncode != 0:
-        if not _ok(run, ["cscli", "--error", "allowlists", "create", ALLOWLIST, "-d", "managed by swirlgate"]):
-            problems.append("could not create the CrowdSec allowlist 'swirlgate'")
-            return problems
-        have: set[str] = set()
-    else:
-        have = allowlist_values(r.stdout)
-    if want - have and not _ok(run, ["cscli", "--error", "allowlists", "add", ALLOWLIST, *sorted(want - have)]):
-        problems.append("adding to the CrowdSec allowlist failed")
-    if have - want and not _ok(run, ["cscli", "--error", "allowlists", "remove", ALLOWLIST, *sorted(have - want)]):
-        problems.append("removing from the CrowdSec allowlist failed")
+    problems += allow_then_link(run, state, share, etc, cache)
     return problems
+
+
+def _read_state(path: Path | None = None) -> dict:
+    try:
+        d = json.loads((path or STATE).read_text())
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,6 +428,11 @@ def _main(argv: list[str] | None = None) -> int:
         if problem:
             print(problem, file=sys.stderr)
             return 1
+        # an Apply that changes no CrowdSec file still finds the uplinks' gateways and resolvers as they are now, and
+        # links the scenario when an earlier one could not
+        if MARKER.exists() and (state := _read_state()).get("decoy"):
+            for p in allow_then_link(_run, state):
+                print(p, file=sys.stderr)
         # A bouncer that is running (or looping on a refused key) takes the new key at a restart; with the
         # section off nothing runs it, and the install step leaves it to the first Apply.
         if made and MARKER.exists() and not _ok(_run, ["systemctl", "restart", BOUNCER]):

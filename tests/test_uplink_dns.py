@@ -1,7 +1,10 @@
 """DNS from the uplink — with no [dns] upstream and no DoH, dnsmasq asks the servers the uplink
 learnt (networkd's DHCP client, pppd's usepeerdns) instead of nobody."""
 import subprocess
+import types
 from pathlib import Path
+
+import pytest
 
 from swirlgate import config, doctor, uplink_dns
 from swirlgate.modules import dhcp, pppoe
@@ -81,6 +84,7 @@ zone = "wan"
 def _tree(tmp_path: Path, links: dict[str, str] = {}, ppp: dict[str, str] = {}) -> Path:
     for name, text in links.items():
         put(tmp_path, f"run/systemd/netif/links/{name}", text)
+    put(tmp_path, "run/swirlgate/pppoe.options", "ifname ppp-wan\n")
     for name, text in ppp.items():
         put(tmp_path, f"run/swirlgate/uplink-dns/{name}", text)
     return tmp_path
@@ -138,6 +142,7 @@ def _hook(name: str, tmp_path: Path, env: dict[str, str]) -> None:
 
 
 def test_ppp_hooks_write_and_remove_the_servers(tmp_path):
+    _tree(tmp_path)
     _hook("swirlgate-uplink-dns-up", tmp_path, {"PPP_IFACE": "ppp-wan", "DNS1": "198.51.100.1", "DNS2": "198.51.100.2"})
     f = tmp_path / "run/swirlgate/uplink-dns/ppp-wan"
     assert f.read_text() == "nameserver 198.51.100.1\nnameserver 198.51.100.2\n"
@@ -329,3 +334,29 @@ def test_an_apply_keeps_the_uplinks_dns_files(tmp_path):
     assert (tmp_path / "run/swirlgate/uplink-resolv.conf").exists()
     assert (tmp_path / "run/swirlgate/uplink-dns/ppp-wan").exists()
     assert not (tmp_path / "run/swirlgate/stale.conf").exists()
+
+
+class _Systemctl:
+    """Stands in for subprocess.run: answers `systemctl show` with a state and records every call."""
+    def __init__(self, state: str):
+        self.state, self.calls = state, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv)
+        return types.SimpleNamespace(stdout=self.state if argv[1] == "show" else "", returncode=0)
+
+
+def test_a_running_dnsmasq_gets_the_signal_on_its_main_process_only():
+    run = _Systemctl("active\nrunning\n")
+    assert uplink_dns.tell_dnsmasq(run) is True
+    assert run.calls[-1] == ["systemctl", "kill", "--kill-whom=main", "--signal=HUP", "swirlgate-dnsmasq.service"]
+
+
+@pytest.mark.parametrize("state", ["activating\nstart-pre\n", "activating\nstart-post\n", "inactive\ndead\n",
+                                   "activating\nauto-restart\n", "failed\nfailed\n", ""])
+def test_a_dnsmasq_that_is_not_up_yet_is_left_alone(state):
+    """A SIGHUP during the unit's start ends a start step, and the start fails; the new dnsmasq reads the file itself."""
+    run = _Systemctl(state)
+    assert uplink_dns.tell_dnsmasq(run) is False
+    assert not any(c[1] == "kill" for c in run.calls)
+

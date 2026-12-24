@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from swirlagent import cli as agent_cli  # noqa: E402
 from swirlgate import cli, config  # noqa: E402
-from swirlgate.modules import crowdsec, openvpn, suricata, zeek  # noqa: E402
+from swirlgate.modules import crowdsec, metrics, openvpn, suricata, unbound, ups, zeek  # noqa: E402
 
 KEYS_FILE = ROOT / "tools" / "config-keys.toml"
 CONFIG_PAGE = ROOT / "docs" / "reference" / "configuration.md"
@@ -84,6 +84,9 @@ ADDONS = [
     ("crowdsec", crowdsec.KEYS),
     ("suricata", suricata.KEYS),
     ("zeek", zeek.KEYS),
+    ("ups", ups.KEYS),
+    ("unbound", unbound.KEYS),
+    ("metrics", metrics.KEYS),
 ]
 # Fields that are not keys of their own section: sub-tables documented as their own sections, and
 # the legacy spelling the loader turns into [[dns.feed]] and never writes back.

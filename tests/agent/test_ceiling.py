@@ -1,5 +1,4 @@
 """`max_action_minutes` below 30 must not switch defense off."""
-import pytest
 from pipeline_fakes import ANSWER, Chan, incident
 
 from swirlagent import backstop, calibration, defense, modelcfg, triage

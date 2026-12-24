@@ -1,10 +1,9 @@
 """Two uplinks that share a subnet, an address or a resolver; metrics that differ; a device that is absent; a /32
 prefix; the nft table gone; routes of an earlier layout; a standby's place in main; the output chain's matches."""
-import json
 
 from swirlgate import multiwan
 from swirlgate.multiwan import Service
-from tests.test_multiwan_config import BASE, DHCP, PPPOE
+from tests.test_multiwan_config import BASE, DHCP
 from tests.test_multiwan_render import settings_of
 from tests.test_multiwan_runtime import Clock, GOOD, Kernel, _tmp, defaults, tick
 

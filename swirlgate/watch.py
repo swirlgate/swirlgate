@@ -83,12 +83,14 @@ def watch(run_checks: Callable[[], list[doctor.Check]] = doctor.run_all, path: P
             if level == "fail" and before.get(name) != "fail":
                 c = by_name[name]
                 text = c.detail + (f"\nFix: {c.fix}" if c.fix else "")
-                sent += bool(emit("system", "warn", f"Doctor check failed: {name}", text, source=SOURCE))
+                sent += bool(emit("system", "warn", f"Doctor check failed: {name}", text, source=SOURCE,
+                                 opens=f"doctor:{name}"))
         for name, level in sorted(before.items()):
             if level == "fail" and now.get(name, "gone") != "fail":
                 text = (f"The check is {now[name]} again." if name in now
                         else "Doctor no longer reports this check.")
-                sent += bool(emit("system", "info", f"Doctor check recovered: {name}", text, source=SOURCE))
+                sent += bool(emit("system", "info", f"Doctor check recovered: {name}", text, source=SOURCE,
+                                 answers=f"doctor:{name}"))
     _save(path, now)
     return sent
 

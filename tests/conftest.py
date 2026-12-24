@@ -63,7 +63,7 @@ def squid(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def addon_files(monkeypatch):
-    """Suricata, Zeek, CrowdSec and OpenVPN are on the box in every test; the tests of the refusal name what is
+    """Suricata, Zeek, CrowdSec, OpenVPN and Unbound are on the box in every test; the tests of the refusal name what is
     missing (`addon_files.missing = {"zeek"}`)."""
     from swirlgate.addons import needs
     from tests.ai_switch import ADDON_FILES

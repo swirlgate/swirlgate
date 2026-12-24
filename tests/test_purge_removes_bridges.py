@@ -72,5 +72,5 @@ if [ "$1" = stop ]; then kill -HUP $PPID; sleep 0.2; fi
 exit 0
 ''')
     calls = purge(box)
-    assert len(index(calls, "ip link delete dev")) == 2 and len(index(calls, "nft")) == 4
+    assert len(index(calls, "ip link delete dev")) == 2 and len(index(calls, "nft")) == 6
     assert not (box.root / "run/systemd/network/20-swirlgate-br-srv.netdev").exists()

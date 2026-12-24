@@ -818,7 +818,6 @@ def test_never_not_isolated_and_done_for_the_same_device_in_one_round(second_iso
 
 TESTER_REFUSAL = ("that target is a declared tester ([actions] testers): the firewall never lets the brain block or "
                   "isolate it")
-PROTECTED_REFUSAL = "that target is protected: the firewall never lets the brain block or isolate it"
 
 
 class Refuses(Firewall):

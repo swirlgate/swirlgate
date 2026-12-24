@@ -62,6 +62,7 @@ install -m 644 packaging/systemd/systemd-networkd-wait-online.service.d/50-swirl
     "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d/"
 install -d "$ROOT/usr/lib/swirlgate"
 install -m 755 packaging/lib/zeek-setup "$ROOT/usr/lib/swirlgate/zeek-setup"
+install -m 755 packaging/lib/zeek-prepare "$ROOT/usr/lib/swirlgate/zeek-prepare"
 install -m 755 packaging/lib/crowdsec-setup "$ROOT/usr/lib/swirlgate/crowdsec-setup"
 # CrowdSec: the vendor units run only while [crowdsec] is configured
 for u in crowdsec crowdsec-firewall-bouncer crowdsec-hubupdate; do
@@ -69,6 +70,11 @@ for u in crowdsec crowdsec-firewall-bouncer crowdsec-hubupdate; do
     install -m 644 "packaging/systemd/$u.service.d/50-swirlgate.conf" "$ROOT/usr/lib/systemd/system/$u.service.d/"
 done
 install -m 755 packaging/lib/sqm "$ROOT/usr/lib/swirlgate/sqm"
+install -m 755 packaging/lib/pppd-stop "$ROOT/usr/lib/swirlgate/pppd-stop"
+# The UPS add-on: upsmon's hook, and the very last step of a shutdown on battery (it ends at once in any other).
+install -m 755 packaging/lib/ups-notify "$ROOT/usr/lib/swirlgate/ups-notify"
+install -d "$ROOT/usr/lib/systemd/system-shutdown"
+install -m 755 packaging/lib/ups-killpower "$ROOT/usr/lib/systemd/system-shutdown/swirlgate-ups"
 install -m 755 packaging/lib/issue "$ROOT/usr/lib/swirlgate/issue"
 install -m 755 packaging/lib/hostname "$ROOT/usr/lib/swirlgate/hostname"
 install -m 755 packaging/lib/timezone "$ROOT/usr/lib/swirlgate/timezone"
@@ -82,15 +88,14 @@ printf '' > "$ROOT/usr/lib/swirlgate/upgrade.d/post/.keep"
 install -d "$ROOT/etc/ppp/ip-up.d"
 install -m 755 packaging/ppp/swirlgate-forwarding "$ROOT/etc/ppp/ip-up.d/swirlgate-forwarding"
 install -d "$ROOT/etc/ppp/ip-down.d"
-install -m 755 packaging/ppp/swirlgate-resolv "$ROOT/etc/ppp/ip-up.d/swirlgate-resolv"
-install -m 755 packaging/ppp/swirlgate-resolv "$ROOT/etc/ppp/ip-down.d/swirlgate-resolv"
 install -m 755 packaging/ppp/swirlgate-uplink-dns-up "$ROOT/etc/ppp/ip-up.d/swirlgate-uplink-dns"
-install -m 755 packaging/ppp/swirlgate-upnp "$ROOT/etc/ppp/ip-up.d/swirlgate-upnp"
 install -m 755 packaging/ppp/swirlgate-uplink-dns-down "$ROOT/etc/ppp/ip-down.d/swirlgate-uplink-dns"
 # Hardening: sysctls (vendor dir, admin overrides in /etc), the sshd drop-in postinst places only
 # when nobody can be locked out, and daily security updates (a conffile: the admin may tune it).
 install -d "$ROOT/usr/lib/sysctl.d" "$ROOT/usr/share/swirlgate" "$ROOT/etc/apt/apt.conf.d"
 install -m 644 packaging/sysctl/90-swirlgate.conf "$ROOT/usr/lib/sysctl.d/90-swirlgate.conf"
+install -d "$ROOT/usr/lib/modprobe.d"
+install -m 644 packaging/modprobe/swirlgate.conf "$ROOT/usr/lib/modprobe.d/swirlgate.conf"
 # The egress chain of a network device that udev adds or renames (swirlgate/egress.py)
 install -d "$ROOT/usr/lib/udev/rules.d"
 install -m 644 packaging/udev/90-swirlgate-egress.rules "$ROOT/usr/lib/udev/rules.d/90-swirlgate-egress.rules"
@@ -117,7 +122,7 @@ install -m 644 examples/example.toml "$ROOT/usr/share/doc/swirlgate/example.toml
 install -m 644 packaging/copyright "$ROOT/usr/share/doc/swirlgate/copyright"
 install -m 755 packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm \
     "$ROOT/DEBIAN/"
-printf '/etc/ppp/ip-up.d/swirlgate-forwarding\n/etc/ppp/ip-up.d/swirlgate-uplink-dns\n/etc/ppp/ip-down.d/swirlgate-uplink-dns\n/etc/ppp/ip-up.d/swirlgate-resolv\n/etc/ppp/ip-down.d/swirlgate-resolv\n/etc/ppp/ip-up.d/swirlgate-upnp\n/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades\n/etc/apt/apt.conf.d/53swirlgate-addon-services\n/etc/ssh/sshd_config.d/09-swirlgate-keys.conf\n' > "$ROOT/DEBIAN/conffiles"
+printf '/etc/ppp/ip-up.d/swirlgate-forwarding\n/etc/ppp/ip-up.d/swirlgate-uplink-dns\n/etc/ppp/ip-down.d/swirlgate-uplink-dns\n/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades\n/etc/apt/apt.conf.d/53swirlgate-addon-services\n/etc/ssh/sshd_config.d/09-swirlgate-keys.conf\n' > "$ROOT/DEBIAN/conffiles"
 # Suggests (not Recommends: apt installs those, and a firewall must not start announcing itself
 # over mDNS) avahi-daemon — it is only the mDNS reflector's program ([mdns], modules/mdns.py): a box that never
 # turns it on should not have gained a running avahi, and one that wants the reflector can

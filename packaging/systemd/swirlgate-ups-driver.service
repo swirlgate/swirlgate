@@ -1,0 +1,56 @@
+# NUT's driver for the UPS on this box's USB port ([ups] driver, swirlgate/modules/ups.py). Debian's own units for it are
+# masked by the add-on install. It runs as `nut` from the first instruction: the udev rules of the nut-server package
+# give the device nodes of the UPSes NUT knows to that group, so no part of it needs root.
+[Unit]
+Description=swirlgate: the driver of the UPS on this box
+After=local-fs.target swirlgate-render.service systemd-udevd.service
+ConditionPathExists=/run/swirlgate/ups/ups.conf
+ConditionPathExists=/usr/sbin/upsdrvctl
+# A UPS that is unplugged, or slow to appear, is looked for again for as long as it takes.
+StartLimitIntervalSec=0
+
+[Service]
+User=nut
+Group=nut
+Environment=NUT_CONFPATH=/run/swirlgate/ups
+EnvironmentFile=-/run/swirlgate/ups/nut.conf
+# With one UPS and -F it becomes the driver itself (exec), so systemd watches the driver and not a wrapper.
+ExecStart=/usr/sbin/upsdrvctl -F start ups
+Restart=always
+RestartSec=15
+# The driver's socket, where upsd looks for it. Shared by the three services, so one that stops leaves it to the others.
+RuntimeDirectory=nut
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+# USB devices and nothing else of /dev: which of them it may write to is decided by the udev rules (group nut).
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+# libusb hears of devices from the kernel over netlink; the driver has no network.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+UMask=0007
+
+[Install]
+WantedBy=multi-user.target

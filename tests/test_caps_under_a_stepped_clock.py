@@ -7,7 +7,7 @@ import pytest
 
 from swirlgate import actions, brain, brain_act, brain_reports, db, mcp
 from tests.test_brain import NOW, cfg, conn as brain_conn, paired, sent as brain_sent    # noqa: F401 — fixtures
-from tests.test_brain_act import T0, block, conn, limited, mono, rig, run_tool, sent      # noqa: F401 — fixtures
+from tests.test_brain_act import block, conn, limited, mono, rig, run_tool, sent      # noqa: F401 — fixtures
 from tests.test_not_done_notice_hourly import X
 
 YEAR = 365 * 86400

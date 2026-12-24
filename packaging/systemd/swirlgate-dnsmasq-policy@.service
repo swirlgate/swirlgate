@@ -11,3 +11,29 @@ ExecStartPre=/usr/bin/install -d -m 755 /var/lib/swirlgate/dns-policy.d/%i
 ExecStartPre=/usr/sbin/dnsmasq --test --conf-file=/run/swirlgate/dnsmasq-policy-%i.conf
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/run/swirlgate/dnsmasq-policy-%i.conf --user=dnsmasq --pid-file
 Restart=on-failure
+# dnsmasq answers every client, so it gets what it needs to start as root, bind, and drop to its user.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID
+# AmbientCapabilities: none, dnsmasq keeps the capabilities it needs across its own change of user.
+ProtectSystem=strict
+# The policy's block list directory (ExecStartPre).
+ReadWritePaths=/var/lib/swirlgate
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX AF_PACKET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# UMask: left at the default, others read the lease file and the block list directories.
