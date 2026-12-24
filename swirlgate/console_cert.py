@@ -599,6 +599,12 @@ def _note_failure(root: Path | str, error: str | None) -> None:
         pass
 
 
+# A self-signed pair is a server's certificate and nothing more: whoever trusts it to reach the console does not
+# thereby trust its key to sign certificates for other names. packaging/debian/postinst makes the first pair the same way.
+SELF_SIGNED_EXT = ("-addext", "basicConstraints=critical,CA:FALSE", "-addext", "keyUsage=critical,digitalSignature",
+                   "-addext", "extendedKeyUsage=serverAuth")
+
+
 def ensure(root: Path | str, run: Run, host: str | None = None, now: float | None = None) -> dict:
     """Make sure the console has a certificate and key to start with, run before every start of the console.
 
@@ -633,6 +639,7 @@ def ensure(root: Path | str, run: Run, host: str | None = None, now: float | Non
             with _scratch(d) as tmp:
                 r = run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
                          "-days", "3650", "-subj", f"/CN={name}", "-addext", f"subjectAltName=DNS:{name}",
+                         *SELF_SIGNED_EXT,
                          "-keyout", f"{tmp}/k.pem", "-out", f"{tmp}/c.pem"])
                 if r.returncode != 0:
                     raise CertError("cannot make a certificate: " + ((r.stderr or r.stdout or "").strip()[-200:] or "openssl failed"))

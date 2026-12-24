@@ -1,7 +1,8 @@
 # A trusted certificate for the console
 
 The console answers on port 8443 with a certificate made when swirlgate was installed. It is
-self-signed, so every browser warns about it, and you click through once per device. This page is
+self-signed, so every browser warns about it, and you click through once per device. (One made by 0.0.64 or
+later is a server's certificate and nothing else: its key cannot sign a certificate for another name.) This page is
 for the day you would rather open `https://swirlgate.example.net:8443` and see a padlock. The
 [MCP endpoint](mcp.md) and the [brain](brain.md)'s channel are on the same port and use the same
 certificate, so they get it too.

@@ -214,3 +214,24 @@ def test_the_command_remembers_a_failure_and_forgets_it_after_a_success(tmp_path
     monkeypatch.setattr(console_cert, "ensure", lambda root, run: {"made": None, "key_changed": False, "why": None})
     console_cert.main(["ensure"])
     assert console_cert.ENSURE_FAILED not in console_cert.read_state(tmp_path)
+
+
+def test_a_new_self_signed_pair_is_a_servers_certificate_and_cannot_sign_another(tmp_path):
+    console_cert.ensure(tmp_path, real, host="gw.example.net")
+    crt, key = served(tmp_path)
+    text = real(["openssl", "x509", "-in", str(crt), "-noout", "-text"]).stdout
+    assert "CA:FALSE" in text and "CA:TRUE" not in text
+    assert "Digital Signature" in text and "Certificate Sign" not in text and "TLS Web Server Authentication" in text
+    leaf = tmp_path / "leaf"
+    subprocess.run(["openssl", "req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-subj",
+                    "/CN=other.example", "-keyout", f"{leaf}.key", "-out", f"{leaf}.csr"], check=True, capture_output=True)
+    subprocess.run(["openssl", "x509", "-req", "-in", f"{leaf}.csr", "-CA", str(crt), "-CAkey", str(key),
+                    "-CAcreateserial", "-days", "1", "-out", f"{leaf}.crt"], check=True, capture_output=True)
+    assert real(["openssl", "verify", "-CAfile", str(crt), f"{leaf}.crt"]).returncode != 0
+    assert real(["openssl", "verify", "-CAfile", str(crt), str(crt)]).returncode == 0      # itself is still trusted when pinned
+
+
+def test_the_install_makes_its_first_pair_with_the_same_extensions():
+    postinst = (UNIT.parent.parent / "debian/postinst").read_text()
+    for ext in console_cert.SELF_SIGNED_EXT[1::2]:
+        assert f'-addext "{ext}"' in postinst, ext
