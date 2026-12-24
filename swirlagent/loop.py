@@ -61,11 +61,12 @@ CONTEXT_USE = 0.9                      # of context_tokens, the conversation may
 CHARS_PER_TOKEN = 4
 
 # The firewall decides what the brain may do; this is the agent's own second belt. These never reach the
-# model in any task: the model's key (`brain_config`), the heartbeat, and the two tools the *agent* uses
-# to report (the model's words go out as a report through the caller's code, not by the model's hand).
-NEVER = frozenset({"brain_config", "heartbeat", "report", "notify"})
+# model in any task: the model's key (`brain_config`), the heartbeat, and the tools the *agent* uses
+# to report and to answer a request (the model's words go out through the caller's code, not by the model's hand).
+NEVER = frozenset({"brain_config", "heartbeat", "report", "notify", "silence_request", "propose_silence"})
 ACT = frozenset({"block_ip", "isolate_device", "action_release", "mode_set", "maintain"})
 DENY = {"checkup": NEVER | ACT, "digest": NEVER | ACT, "triage": NEVER | ACT, "incident_report": NEVER | ACT}
+TOOLLESS = frozenset({"silence"})       # tasks whose packet is all there is: the model gets `finish` and nothing else
 
 SEVERITIES = ("info", "warn", "urgent")
 TRIAGE_SCHEMA = {
@@ -97,6 +98,11 @@ SCHEMAS = {
                                        **{k: {"type": "array", "maxItems": n,
                                               "items": {"type": "string", "minLength": 1, "maxLength": 200}}
                                           for k, n in (("timeline", 20), ("done", 10), ("open", 10), ("for_a_person", 5))}}},
+    "silence": {"type": "object", "additionalProperties": False, "required": ["proposals"],
+                "properties": {"proposals": {"type": "array", "maxItems": 50, "items": {
+                    "type": "object", "additionalProperties": False, "required": ["sid", "reason"],
+                    "properties": {"sid": {"type": "integer", "minimum": 1, "maximum": 2**32 - 1},
+                                   "reason": {"type": "string", "minLength": 1, "maxLength": 200}}}}}},
 }
 
 # The free-text fields of each answer: trimmed to their maxLength rather than refused. Only these; an
@@ -106,6 +112,7 @@ TRIM = {
     "checkup": ("summary", "first_step"),
     "digest": ("title", "body"),
     "incident_report": ("title", "timeline[]", "done[]", "open[]", "for_a_person[]"),
+    "silence": ("proposals[].reason",),
 }
 ELLIPSIS = "…"
 
@@ -151,7 +158,10 @@ class Budget:
 BUDGETS = {"checkup": Budget(12, 240), "triage": Budget(12, 180), "digest": Budget(20, 300, 8192),
            # A final report (title, timeline, done, open) with a thinking model needs more than 4096 tokens: 8192 fits it,
            # and the retry stays.
-           "incident_report": Budget(20, 300, 8192), "investigation": Budget(40, 900)}
+           "incident_report": Budget(20, 300, 8192), "investigation": Budget(40, 900),
+           # One packet, one answer: the steps are for a cut or an answer that does not fit. Its wait for the slot and
+           # its run together fit the firewall's deadline for the request (8 minutes), unless a triage takes the slot.
+           "silence": Budget(4, 200, 8192)}
 MAX_TOKENS_CAP = 16384                # the retry after a cut asks for double, never more than this
 GIVE_WAY_MAX_S = 600                  # how long a task that gave the slot to a triage waits to get it back
 
@@ -439,7 +449,7 @@ def _run(task, packet, channel, model, budget, out, clock, started, slot=None) -
     except ChannelDown:
         return _fail(out, "firewall: tools not listed")
     deny = DENY.get(task, NEVER | ACT)
-    tools = [t for t in listed if t["name"] != FINISH and t["name"] not in deny]
+    tools = [t for t in listed if t["name"] != FINISH and t["name"] not in deny and task not in TOOLLESS]
     allowed = {t["name"] for t in tools}
     window = max(1024, int(model.context_tokens * CHARS_PER_TOKEN * CONTEXT_USE))
     share = max(500, model.context_tokens * CHARS_PER_TOKEN // (2 * budget.steps))

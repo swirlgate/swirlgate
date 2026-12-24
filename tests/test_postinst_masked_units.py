@@ -32,3 +32,15 @@ def test_restarts_of_the_console_and_its_sockets_tolerate_failure_and_say_so():
 
 def test_daemon_reload_stays_strict():
     assert lines_with(r"systemctl daemon-reload") == ["systemctl daemon-reload"]
+
+
+def test_the_upgrade_restarts_the_sandboxed_services_and_leaves_pppd_alone():
+    ln = next(x for x in lines_with(r"try-restart swirlgate-dnsmasq"))
+    for unit in ("swirlgate-dnsmasq.service", "'swirlgate-dnsmasq-policy@*.service'", "swirlgate-netflow.service",
+                 "swirlgate-mdns.service", "swirlgate-node-exporter.service", "swirlgate-metrics.service",
+                 "swirlgate-upsmon.service", "swirlgate-unbound.service"):
+        assert unit in ln
+    assert ln.endswith("|| true")
+    crowdsec = next(x for x in lines_with(r"try-restart crowdsec"))
+    assert "crowdsec-firewall-bouncer.service" in crowdsec and crowdsec.endswith("|| true")
+    assert not lines_with(r"systemctl .*restart.*swirlgate-pppoe")

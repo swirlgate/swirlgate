@@ -21,29 +21,13 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import addon_summary, fsio, sysinfo, users
+from swirlgate import addon_summary, brain_proposals, db, fsio, sysinfo, users
+from swirlgate.addons.suricata_rules import KINDS, rule_kind  # noqa: F401  (KINDS: the catalog's test)
 from swirlgate.config import Config
 from swirlgate.modules import suricata as sur_module
 from swirlgate.modules.suricata import MODES
 from swirlgate.web.pages import FormError, editor
-
-# What a rule's name says about it, for the table's "What it is" column: ET's and Suricata's own
-# naming (ET INFO, ET HUNTING, …; SURICATA … for the engine's protocol checks). The first match wins.
-KINDS = (
-    ("SURICATA ", "Suricata's own protocol check: on a typical network usually noise"),
-    ("ET INFO ", "Information: not a threat by itself"),
-    ("ET HUNTING ", "Hunting: worth a look only if you did not expect it"),
-    ("ET POLICY ", "Policy: something a network's owner may or may not allow"),
-    ("ET GAMES ", "Policy: something a network's owner may or may not allow"),
-    ("ET P2P ", "Policy: something a network's owner may or may not allow"),
-    ("ET USER_AGENTS ", "Information: not a threat by itself"),
-    ("ET SCAN ", "Scan: something probing for open services"),
-)
-THREAT = "Look at it: the rule is written for real attacks or malware"
-
-
-def rule_kind(signature: str) -> str:
-    return next((k for prefix, k in KINDS if signature.startswith(prefix)), THREAT)
+from swirlgate.web.pages_brain import running_config
 
 
 def doh_rule(signature: str) -> bool:
@@ -189,6 +173,28 @@ def rule_tables(seen: list[dict], disable: list,
     return on, off
 
 
+def turn_off(section: dict, sid: int) -> None:
+    """Turn one rule off in the staged [suricata] section. A rule the admin turned on is turned off again by taking
+    it out of `enable` (a rule that is off by default is then off again); one that is on by itself goes into
+    `disable`."""
+    if sid <= 0:
+        raise FormError("pick a rule")
+    if sid in (section.get("drop") or []):
+        raise FormError("that rule drops: set it back to alert only before turning it off")
+    on = [m for m in (section.get("enable") or []) if str(m) != str(sid)]
+    if len(on) != len(section.get("enable") or []):
+        if on:
+            section["enable"] = on
+        else:
+            section.pop("enable", None)
+        if sid in sur_module.STREAM_SIDS:
+            return
+    off = list(section.get("disable") or [])
+    if sid not in off:
+        off.append(sid)
+    section["disable"] = off
+
+
 # Recent alerts, a page at a time. The helper hands over at most 200, newest first; page 1 is the newest.
 ALERTS_PER_PAGE = 20
 
@@ -275,9 +281,20 @@ def register(app: FastAPI) -> None:
         got = out.get("alerts", [])
         return sorted(got, key=lambda a: str(a.get("timestamp") or ""), reverse=True)
 
+    def proposals_view(cfg: Config) -> dict | None:
+        from swirlgate.addons import ai
+        if not ai.installed(app.state.sys_root):
+            return None
+        conn = db.connect(app.state.state_dir)
+        try:
+            return brain_proposals.view(conn, running_config(stage), cfg)
+        finally:
+            conn.close()
+
     def suricata_page(request: Request, session: users.Session, status_code: int = 200,
                       error: str | None = None):
         cfg, _ = stage.load()
+        proposals = proposals_view(cfg)
         s = cfg.extra.get("suricata", {})
         chosen = set(s.get("networks", []))
         seen = by_rule(app.state.sys_root)
@@ -304,11 +321,13 @@ def register(app: FastAPI) -> None:
                     ram_short=ram_too_small(app.state.sys_root),
                     inline=inline_numbers(app.state.sys_root) if mode == "ips" and s.get("enabled") else None,
                     capture=capture_numbers(app.state.sys_root) if mode == "ids" and s.get("enabled") else None,
-                    capture_warn_pct=addon_summary.CAPTURE_WARN_PCT,
                     networks=[{"net": n, "watched": n.name in chosen} for n in cfg.networks],
                     alerts=alerts_page([a | {"block": block_target(a, own)} for a in alerts()],
                                        request.query_params.get("alerts"), request.query_params.get("sid")),
-                    error=error, rules=on, disabled=off, dropping=drops, names=signatures)
+                    error=error, rules=on, disabled=off, dropping=drops, names=signatures, proposals=proposals,
+                    # Only the page the asker was sent to reloads itself: anybody else may be filling in the form
+                    reload=int(time.time()) if proposals and proposals["state"] == "waiting"
+                    and "proposals" in request.query_params else None)
 
     def fail(request, session):
         return lambda e: suricata_page(request, session, 400, e)
@@ -355,32 +374,55 @@ def register(app: FastAPI) -> None:
     @app.post("/suricata/rules/off", dependencies=[Depends(check_origin)])
     def rule_off(request: Request, csrf: str = Form(""), sid: int = Form(0),
                  session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        was: dict = {}
+
         def fn(cfg: Config):
-            if sid <= 0:
-                raise FormError("pick a rule")
             section = cfg.extra.setdefault("suricata", {})
-            if sid in (section.get("drop") or []):
-                raise FormError("that rule drops: set it back to alert only before turning it off")
-            # A rule the admin turned on is turned off again by taking it out of `enable` (a rule that is off
-            # by default is then off again); one that is on by itself goes into `disable`.
-            on = [m for m in (section.get("enable") or []) if str(m) != str(sid)]
-            if len(on) != len(section.get("enable") or []):
-                if on:
-                    section["enable"] = on
-                else:
-                    section.pop("enable", None)
-                if sid not in sur_module.STREAM_SIDS:
-                    off = list(section.get("disable") or [])
-                    if sid not in off:
-                        off.append(sid)
-                    section["disable"] = off
-            else:
-                off = list(section.get("disable") or [])
-                if sid not in off:
-                    off.append(sid)
-                section["disable"] = off
+            was["off"] = sid in (section.get("disable") or [])
+            turn_off(section, sid)
             remember_names(stage.state, by_rule(app.state.sys_root), {sid})
-        return edit(request, session, conn, csrf, "suricata.rule.off", fn, "/suricata", fail(request, session))
+        out = edit(request, session, conn, csrf, "suricata.rule.off", fn, "/suricata", fail(request, session))
+        if out.status_code == 303 and not was["off"]:
+            brain_proposals.forget_picks(conn, {sid})      # turned off by hand now, whoever picked it from a list earlier
+        return out
+
+    # Rules to silence, proposed by the paired brain and picked by a person (swirlgate/brain_proposals.py)
+
+    @app.post("/suricata/proposals/ask", dependencies=[Depends(check_origin)])
+    def proposals_ask(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
+                      conn: sqlite3.Connection = Depends(get_conn)):
+        from swirlgate.addons import ai
+        h["check_csrf"](session, csrf)
+        if not installed() or not ai.installed(app.state.sys_root):
+            return h["back"]("/addons")
+        try:
+            brain_proposals.ask(conn, running_config(stage), stage.load()[0], by_rule(app.state.sys_root), stage.priv,
+                                actor=session.user.username)
+        except brain_proposals.ProposalError as e:
+            return suricata_page(request, session, 400, str(e))
+        return h["back"]("/suricata?proposals=1#proposals")
+
+    @app.post("/suricata/proposals/stage", dependencies=[Depends(check_origin)])
+    def proposals_stage(request: Request, csrf: str = Form(""), rid: str = Form("", alias="request"),
+                        sid: list[int] = Form(default=[]), session: users.Session = Depends(admin),
+                        conn: sqlite3.Connection = Depends(get_conn)):
+        picked: dict = {}
+
+        def fn(cfg: Config):
+            seen = by_rule(app.state.sys_root)
+            try:
+                picked["take"], picked["left"] = brain_proposals.pick(conn, rid, sid, seen, cfg)
+            except brain_proposals.ProposalError as e:
+                raise FormError(str(e)) from None
+            section = cfg.extra.setdefault("suricata", {})
+            for s in picked["take"]:
+                turn_off(section, s)
+            remember_names(stage.state, seen, set(picked["take"]))
+        out = edit(request, session, conn, csrf, "suricata.proposal", fn, "/suricata?proposals=1#proposals",
+                   fail(request, session))
+        if out.status_code == 303:
+            brain_proposals.record_pick(conn, rid, picked["take"], picked["left"], actor=session.user.username)
+        return out
 
     @app.post("/suricata/rules/stream-off", dependencies=[Depends(check_origin)])
     def stream_off(request: Request, csrf: str = Form(""),

@@ -129,6 +129,8 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "updates-status", "updates-running", "updates-refresh", "updates-run", "reboot", "poweroff",
         "snapshots-rollback", "snapshots-rollback-cancel", "snapshots-drop-old-root",
         "openvpn-status", "openvpn-profile",      # the page's read and the admin's download
+        "ups-status", "ups-secret",               # the UPS page's read, and the NUT server's password as input only
+        "metrics-status",                         # the Prometheus exporters: units, listeners, last scrape (read-only)
         "ipsec-status", "ipsec-psk",              # the page's read, and the key as input only
         "notify-status", "notify-secret", "notify-test",   # the page's read, the secret as input only, a test message
         "doctor-accept", "doctor-withdraw",       # an accepted warning: one JSON object as input, the audit row is the helper's
@@ -136,7 +138,7 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "brain-model-key",                        # the model's API key, as input only
         "brain-proxy-install",                    # squid for a direct link's update proxy, no argument (admin, audited)
         "actions-status", "action-add", "action-release",   # timed actions (the helper validates again)
-        "wg-status", "ntp-status", "doh-status", "netflow-status", "journal-status",
+        "wg-status", "ntp-status", "doh-status", "unbound-status", "netflow-status", "journal-status",
         "multiwan-status",                         # the uplinks used together: each one's state (read-only)
         "upnp-mappings", "upnp-remove",            # the open port mappings (read-only), and the admin's removal of one
         "services-status",                         # the brain tools' `services`
@@ -144,6 +146,7 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "neighbour-probe",                         # one ARP/NDP probe of an inside address (read-only)
         "ddns-status", "ddns-secret", "ddns-update",   # dynamic DNS: the page's read, the token as input only, update now
         "cert-status", "acme-secret", "cert-renew",   # the certificate page's read, the token as input only, renew now
+        "backup-status", "backup-run",            # the page's read (state, removable disks), and the nightly unit started now
         "backup-download",                        # the console's backup download (admin, password again, audited)
         "blocklist-update", "pppoe-password", "pppoe-network-password", "pppoe-status", "addon-install", "addon-remove",
         "addon-data", "addon-remove-data"}                # the data an add-on's removal would delete; and the removal with it

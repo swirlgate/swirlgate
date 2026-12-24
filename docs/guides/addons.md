@@ -6,7 +6,8 @@ The console only ever names an add-on: what gets installed comes from the regist
 page. Installing and removing act on the box at once, are written to **System → Audit**
 (`addon.install`, `addon.remove`) and are not part of the staged configuration.
 
-An installed add-on's pages appear in the **Add-ons** menu beside **Install**; when it is removed, they
+An installed add-on's pages appear in the **Add-ons** menu beside **Install** (the Prometheus exporters' in **System**,
+beside Export); when it is removed, they
 go away and their addresses lead back to **Add-ons → Install**.
 
 | Add-on | What it is | Guide |
@@ -16,9 +17,13 @@ go away and their addresses lead back to **Add-ons → Install**.
 | Zeek | Network metadata as JSON logs | [Zeek](zeek.md) |
 | CrowdSec | Bans attackers from the box's logs and the community blocklist | [CrowdSec](crowdsec.md) |
 | OpenVPN | A VPN server for clients that cannot use WireGuard | [OpenVPN](openvpn.md) |
+| UPS | Watches a UPS, tells you about the power and shuts the box down in time | [UPS](ups.md) |
+| Unbound | A resolver of the box's own that checks DNSSEC, with no DNS provider in between | [Unbound](unbound.md) |
+| Prometheus metrics | Two exporters a Prometheus server reads: the machine, and the firewall's own state | [Metrics](metrics.md) |
+| NFS client | Lets the nightly backup go to an NFS share | [Backup](backup.md#an-nfs-share) |
 | AI | MCP access for AI clients and the brain | [below](#ai) |
 
-The first five are packages: installing one runs apt on the box (from Debian, or from the project's own
+All but the last are packages: installing one runs apt on the box (from Debian, or from the project's own
 signed repository with its key pinned), which can take several minutes. When another apt run holds apt's
 lock at that moment (Debian's daily package update, unattended-upgrades), the install waits for it, up to two
 minutes each for the package lists, the download and dpkg; if it is still held then, the install is refused with
@@ -39,12 +44,12 @@ names the package and says `sudo dpkg --configure -a`, not "install it".
 One exception, on purpose: when the configuration **already in force** names Zeek or CrowdSec and the box has lost
 them (removed by hand, or a package that did not finish), an unrelated change (a firewall rule, a DHCP lease) is
 still accepted, so a missing monitor does not lock you out of every other change. `swirlgate doctor` reports the
-missing add-on (checks `zeek` and `packages`). A *new* use of them, and Suricata or OpenVPN in any case, is
+missing add-on (checks `zeek` and `packages`). A *new* use of them, and Suricata, OpenVPN, a UPS, Unbound or the metrics exporters in any case, is
 refused until the add-on is installed.
 
 ## Updating an add-on
 
-Debian's add-on packages (Suricata, OpenVPN, IPsec) are in the nightly update run. The ones from the project's own
+Debian's add-on packages (Suricata, OpenVPN, IPsec, UPS, Unbound, the Prometheus node exporter, the NFS client) are in the nightly update run. The ones from the project's own
 repository (Zeek, CrowdSec) are upgraded by **Install now** on System → Updates, or `swirlgate upgrade`, not at night
 ([why](updates.md#zeek-crowdsec-and-the-nightly-run)). After any package run, an add-on service that a failed
 step left stopped is started again, and one that still runs a program the package replaced is restarted
@@ -53,19 +58,26 @@ step left stopped is started again, and one that still runs a program the packag
 ## Removing an add-on
 
 **Remove** stops the add-on's units, takes its packages off with `apt remove` and drops the repository, key and
-pin that came with it. Units that the install masked so that Debian's own copy would never run (Suricata's and
-OpenVPN's) are unmasked again, and CrowdSec's hub-update timer, which would stay failed without its package, is
+pin that came with it. Units that the install masked so that Debian's own copy would never run (Suricata's,
+OpenVPN's, NUT's, Unbound's, the node exporter's and those that come with the NFS client) are unmasked again, and CrowdSec's hub-update timer, which would stay failed without its package, is
 cleared. **It does not delete what you may want to keep**: the page says which of the paths in the table exist on
 the box after a removal, and they stay until you delete them.
 
-**Also delete its data** is a choice on the same button, off by default. Tick it and the console does not remove
+Two removals can be refused:
+
+- **Unbound**, while the running configuration, or one on trial, resolves names with it: no name would resolve without
+  it. Switch it off first ([Unbound](unbound.md#turning-it-on)).
+- **The NFS client**, while the box mounts an NFS share of your own or `/etc/fstab` names one. Its packages may have been
+  here before the add-on, and that mount needs them. Unmount the share and take the line out first.
+
+**Delete its data** is a choice on the same button, off by default. Tick it and the console does not remove
 anything yet: it lists the paths that exist on this box and say, per add-on, what is lost, and deletes only when you
 press the second button. It purges the packages (so that a later install writes their settings again) and deletes
 exactly the paths in the table, which are fixed in swirlgate and never taken from the request. Everything you stored
 for the add-on through swirlgate's secret commands (IPsec pre-shared keys, Suricata's rule-source codes, the
-CrowdSec Console enrolment) lives in those paths and goes with them. It cannot be brought back from here: only a
+CrowdSec Console enrolment, the NUT server's password) lives in those paths and goes with them. It cannot be brought back from here: only a
 backup or a snapshot has it. Deleting is refused while any configuration that is, or can become, the running one still names the
-add-on (the running one, a change on trial, the staged one, and the history entry a boot fell back to) (`[openvpn]`, `[crowdsec]`, an enabled `[suricata]` or `[zeek]`, an `[[ipsec]]` tunnel): take the section
+add-on (the running one, a change on trial, the staged one, and the history entry a boot fell back to) (`[openvpn]`, `[crowdsec]`, an enabled `[suricata]`, `[zeek]`, `[ups]`, `[unbound]` or `[metrics]`, an `[[ipsec]]` tunnel, a `[backup]` with `target = "nfs"`): take the section
 out, apply and confirm first.
 
 | Add-on | Kept by a plain removal | Also deleted with the option | What is lost |
@@ -75,6 +87,10 @@ out, apply and confirm first.
 | Zeek | `/opt/zeek`, with its logs | the same | everything Zeek recorded |
 | CrowdSec | `/etc/crowdsec`, `/var/lib/crowdsec` (hub, database, the box's credentials), `/etc/swirlgate/sources/crowdsec` (the Console enrolment) | the same | the decisions database and the enrolment, which is done again |
 | OpenVPN | `/etc/swirlgate/openvpn` (the CA, the server key, the issued certificates), `/etc/openvpn` | the same | the certificate authority and every client certificate: all client profiles stop working for good |
+| UPS | `/etc/swirlgate/ups` (the passwords), `/etc/nut` | the same | the password for another machine's NUT server, which is typed again |
+| Unbound | `/etc/unbound` (Debian's settings, which swirlgate does not use) | the same | nothing of yours |
+| Prometheus metrics | `/var/lib/prometheus/node-exporter`, which swirlgate does not use | the same | nothing swirlgate stored |
+| NFS client | `/etc/nfs.conf`, `/var/lib/nfs` | the same | nothing of the backups: they are on the share |
 
 What the option leaves on purpose: the sections in `swirlgate.toml`, your own `/etc/swirlgate/suricata.local.rules`,
 the console's accounts and audit, and the packages that came with the add-on as dependencies. A path that is a
@@ -92,7 +108,7 @@ sudo swirlgate addon-remove openvpn --delete-data --yes      # no question (scri
 ```
 
 Packages that were installed only as dependencies stay too, until you run `sudo apt autoremove`: that command removes every package nobody needs any more,
-not only this add-on's, so swirlgate leaves it to you. An `[openvpn]` or `[suricata]` section in a configuration is
+not only this add-on's, so swirlgate leaves it to you. An `[openvpn]` section, or an enabled `[suricata]`, `[unbound]` or `[metrics]`, in a configuration is
 refused while its add-on is missing (apply says so); take the section out, or install the add-on again.
 
 ## AI

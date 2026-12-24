@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from pipeline_fakes import Scripted
-from test_decision_table import D, DST, ISOLATE, MAC, NOW, OTHER, OTHER_MAC, SRC, Fw
+from test_decision_table import D, DST, MAC, NOW, OTHER, OTHER_MAC, SRC, Fw
 from test_decision_and_clock_cases import owner_ms, rnd, severe
 
 from swirlagent import backstop, defense, incidents, log, reports, verdicts

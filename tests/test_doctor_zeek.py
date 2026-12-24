@@ -111,3 +111,28 @@ def test_the_check_is_never_a_failure(tmp_path, installed):
     box(tmp_path)
     for kw in ({"state": "failed"}, {"worker": "crashed"}, {"nodes": False}):
         assert doctor.check_zeek(tmp_path, runner(**kw), is_root=True).level != "fail"
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_no_hint_runs_zeekctl_as_root(tmp_path, installed, unreadable):
+    """An empty or unreadable node list is a state a taken-over Zeek can bring about, and zeekctl
+    sources shell from the directory it writes."""
+    box(tmp_path)
+
+    def run(argv, inner=runner(nodes=False)):
+        if unreadable and argv[-1] == "status":
+            raise OSError("unreadable")
+        return inner(argv)
+    c = doctor.check_zeek(tmp_path, run, is_root=True)
+    assert c.level == "warn" and c.fix == "sudo -u swirlgate-zeek /opt/zeek/bin/zeekctl status"
+
+
+def test_a_failed_prepare_unit_is_named_with_its_own_journal(tmp_path, installed):
+    box(tmp_path)
+
+    def run(argv, inner=runner(state="inactive")):
+        if argv[:2] == ["systemctl", "show"] and argv[-1] == "swirlgate-zeek-prepare.service":
+            return subprocess.CompletedProcess(argv, 0, "failed\n", "")
+        return inner(argv)
+    c = doctor.check_zeek(tmp_path, run, is_root=True)
+    assert c.level == "warn" and c.fix.startswith("journalctl -u swirlgate-zeek-prepare.service;")

@@ -64,12 +64,12 @@ ssh $SWIRLGATE_BENCH 'sudo bash /opt/swirlgate/tests/vm/bench.sh <suite>'
 
 ## Suites
 
-`bench.sh` with no argument prints the list (the header comment in `tests/vm/bench.sh`).
+The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argument runs `all`.
 
 - `all`: setup, apply, check, rollback test. Run it after anything that touches the firewall, network
   or apply path.
 - The feature suites: `hostname`, `builtins`, `vlan`, `records`, `blocklist`, `doh`, `ntp`, `pppoe`, `sqm`,
-  `suricata`, `zeek` (the others, `openvpn`, `mac`, `wg`, `policy`, `mdns`, `counters`, …, are listed in the header of `tests/vm/bench.sh`).
+  `suricata`, `zeek`, `unbound` (the others, `openvpn`, `metrics`, `mac`, `wg`, `policy`, `mdns`, `counters`, …, are listed in the header of `tests/vm/bench.sh`).
 - `actions`, `brainlink` and `brain` (= `brainlink`, then the pairing, the brain's timed actions and the model
   endpoint rules): see their lines in the header of `tests/vm/bench.sh`. `brainlink` and `brain` need a spare
   port (`lan6`); `brain` needs the .deb and the console running, and takes more than ten minutes (the pairing part alone is about eight).
@@ -80,19 +80,22 @@ ssh $SWIRLGATE_BENCH 'sudo bash /opt/swirlgate/tests/vm/bench.sh <suite>'
 - `acme`: the console's certificate from Let's Encrypt **staging** by DNS-01. Needs a zone and a DNS token of the
   operator's (`SWIRLGATE_BENCH_ACME_ZONE`, `SWIRLGATE_BENCH_ACME_TOKEN_FILE`; neither is in the repository) and skips with one
   line without them. Not yet run against a real zone.
+- `backup`: `[backup]` with a directory, a loop device as the USB disk, and an NFS 4 server (one round with 4.0 only) in the `up` netns. Needs the .deb
+  of the tree. The NFS part needs `nfs-kernel-server` on the host (its own unit disabled) and is one SKIP line without it. For
+  a moment it adds a line to `/etc/fstab`, holds `nfs-common` and `rpcbind` in apt and stops the VM's own `rpcbind`; it puts all three back.
 - `notify`: a `[[notify]]` webhook channel against a POST-recording listener the suite
   writes and starts itself (python3; `python3 -m http.server` does not take POST) on the box's own inside
   address `192.168.40.1:18080` — **not** `127.0.0.1`: a webhook's `http://` is allowed only to a private
   address that is not the loopback, so a loopback URL is refused by the apply. Needs the .deb installed
   (`swirlgate-notify.service`, `swirlgate-priv` and its `notify-secret` / `notify-test` / `notify-status`
-  verbs). 23 checks: the secret file 0640 root:swirlgate, the delivered body's keys
+  verbs). 27 checks: the secret file 0640 root:swirlgate, the delivered body's keys
   (title, text, severity, event, source, at, host) with severity info / event system and the
   `Authorization: Bearer …` header, the spool holding a message through a listener outage with a
   `last_error` in the state (and no token in that error text), delivery within 120 s once the listener
   is back (the minute timer retries), and the secret file gone with the channel. It clears only the
   contents of `/var/lib/swirlgate/notify` and `/etc/swirlgate/notify`, never the directories: the sender
   runs as `swirlgate` and needs the spool's `2770 root:swirlgate`, which it checks.
-- `crowdsec`: 52 checks by default, 61 with `SWIRLGATE_BENCH_CAPI=1`, 67 when a
+- `crowdsec`: 9 checks more with `SWIRLGATE_BENCH_CAPI=1`, and 6 more again when a
   Console key is set too (2 more on a box that lacks the add-on package, where its install is tested).
   It turns the add-on on, attacks it
   from the upstream netns, then checks the Console side: `pull.blocklists` rendered for
@@ -118,6 +121,8 @@ ssh $SWIRLGATE_BENCH 'sudo bash /opt/swirlgate/tests/vm/bench.sh <suite>'
 - `snapshots` / `snapshots-check`: the btrfs root and the rollback by rename. The first half
   ends by staging a rollback and rebooting the bench host; the second half checks the box that came back.
   Needs a host whose `/` is btrfs — the default bench host is ext4 and the suite skips there with one line.
+- `pppoe-reboot-arm` or `multiwan-reboot-arm`, then `pppoe-reboot-check`, reboot the bench host too (a cold boot with one PPPoE
+  session, or with two and `[multiwan]`).
 - `reboot-arm` / `reboot-check` and `pin-arm` / `pin-check` reboot the bench host. Run them only when asked; after `*-arm`, wait for SSH to come back, then run `*-check`.
 - `teardown` at the end of a session, so the next run starts clean. It also empties `/var/log/suricata/eve.json`
   (replayed alerts of an interrupted run read as a live incident by the next pairing) and, with

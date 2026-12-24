@@ -46,20 +46,111 @@ watch run as it and can ask the root helper for the archive.
 
 </div>
 
-- Every night: System → Backup, or in `swirlgate.toml`
+- Every night: see below. **Back up now** on System → Backup runs the nightly backup at once, with the settings that are
+  applied (`sudo systemctl start swirlgate-backup.service` does the same).
 
-  ```toml
-  [backup]
-  dir = "/srv/backup/swirlgate"   # a mounted USB disk or network share — swirlgate never mounts anything
-  keep = 14                   # newest archives of this box kept, older ones deleted
-  ```
+## Every night
 
-  Several boxes can share the directory: each prunes only its own archives (matched by host name and time
-  stamp, so `box` never touches `box-2`). Hosts whose names differ only in characters outside letters, digits,
-  `.` and `-` (`my_host`, `my-host`) get the same file name and so share one set of archives.
+System → Backup, or `[backup]` in `swirlgate.toml`. The archives go to one of three places:
 
-  `swirlgate-backup.timer` runs at about 03:10. When `dir` does not exist (the disk is not mounted) the
-  run fails rather than writing to the box's own disk: `journalctl -u swirlgate-backup`. `swirlgate doctor` has a `backup` check that warns when `dir` is missing or not writable, when the newest archive is more than three days old, and when the last run failed.
+| Place | You | swirlgate |
+|---|---|---|
+| [A directory](#a-directory-you-mounted) | mount something there, or use a local disk | writes into it |
+| [A USB disk](#a-usb-disk) | plug it in and choose it | mounts it for the backup, then lets it go |
+| [An NFS share](#an-nfs-share) | name the server and the path | mounts it for the backup, then lets it go |
+
+Two keys belong to all three:
+
+```toml
+[backup]
+keep = 14          # the newest archives of this box that stay, older ones are deleted
+time = "03:10"     # when it runs, on the box's own clock; this is the default
+```
+
+`swirlgate-backup.timer` starts the backup within 20 minutes after `time` (**Hour** on the page). A box that was off at
+that hour makes it up after it starts.
+
+<div class="admonition warning" markdown>
+<p class="admonition-title"><strong>The archives are not encrypted</strong></p>
+
+On a disk or a share the archive has left the box, with every secret in it. Whoever finds the disk, administers the server
+or can read the share has the WireGuard keys, the PPPoE password and the console's accounts. Keep the disk locked away, and
+give the box a share nobody else can read.
+
+</div>
+
+### A directory you mounted
+
+```toml
+[backup]
+dir = "/srv/backup/swirlgate"
+```
+
+A directory of the box. If it is a disk or a share, mounting it is yours to do (`/etc/fstab`). When `dir` does not exist the run
+fails.
+
+A mount point is still a directory while nothing is mounted on it, and then it is on the box's own disk. So run a backup
+once while the disk or share is mounted (**Back up now**): swirlgate remembers that `dir` was not on the box's own disk, and
+from then on a run that finds it there fails and writes nothing. Before the first good run it cannot tell the two apart.
+
+The box's own disk is a place you may choose. The page and the doctor then say so, because those archives are lost with
+the disk. To go from a mounted disk to the box's own one, name another directory.
+
+Several boxes can share the directory: each prunes only its own archives (matched by host name and time
+stamp, so `box` never touches `box-2`). Hosts whose names differ only in characters outside letters, digits,
+`.` and `-` (`my_host`, `my-host`) get the same file name and so share one set of archives.
+
+### A USB disk
+
+```toml
+[backup]
+target = "usb"
+usb_uuid = "0b2c6a52-6c1e-4d1f-9a57-3f0e6c1d2b3a"
+folder = "gw"      # optional: the directory on the disk, the host name when left out
+```
+
+Plug the disk in and open System → Backup: the page lists the removable disks that are there. It has to be formatted as **ext4,
+exFAT or FAT32**; other filesystems are listed with the reason they cannot be chosen. The disk is remembered by the UUID of its
+filesystem, not by the socket it is in, so formatting it again means choosing it again.
+
+The disk is mounted only while a backup runs. You can pull it at any other time, and a second disk with a copy of the
+filesystem is refused while both are plugged in. A disk that is mounted on the box already is refused too.
+A disk that is not removable is not on the page; its UUID (`lsblk -f`) can be written into the file.
+
+### An NFS share
+
+```toml
+[backup]
+target = "nfs"
+nfs_server = "nas.example.org"
+nfs_export = "/export/backup"
+folder = "gw"      # optional, as above
+```
+
+It needs the **NFS client**, an [add-on](addons.md): install it on Add-ons → Install first. The install masks `rpcbind`, which would
+listen on port 111. If `rpcbind` is already enabled or running on the box, for an NFS version 3 mount or an NFS server
+of your own, the install is refused and says what to do; the `backup` check of the doctor names an `rpcbind` that is not
+masked. The server has to speak NFS version 4.1: with
+an older one the kernel would open a port on this box for the server's calls. The export has to let this box write. With root squash, the usual setting, the box writes as the server's anonymous
+user: the shared directory has to be writable for that user.
+
+NFS proves nothing and hides nothing: the server is trusted by its address, and the archive crosses the network readable. Use a
+network you trust, or reach the server through a VPN.
+
+### When a backup fails
+
+A disk or share that cannot be reached fails the run, and nothing is written anywhere else: always for a disk or share that
+swirlgate mounts, and for `dir` from the first good run on ([above](#a-directory-you-mounted)). The archives already there stay. The reason is one line on System → Backup, with the
+last good backup under it, and in `journalctl -u swirlgate-backup`. A [notification](notifications.md) (`system`) goes out
+for the first failed night, not for the failed nights that follow it, and another when a backup works again.
+
+A place that lets the box write and not delete (an append-only share) is fine: the backup counts as good, and the page and the
+doctor say that the old archives stay. Then delete them yourself before the place is full.
+
+The `backup` check of `swirlgate doctor` warns when the last run failed, when the last good backup is more than three days old, and
+when the place could not be used now: `dir` is missing, not writable or not mounted, the disk is not plugged in, the NFS client is
+not installed. It also says when the file that opens the service's sandbox for the place is missing, as it can be after
+an upgrade during a change that waited for its confirmation; `sudo swirlgate-priv reactivate` writes it again. For a disk or a share the page and the check show what the last run saw. Neither mounts it to look.
 
 ## Restore
 
@@ -81,7 +172,7 @@ one that is missing, in one run, each with the command that installs it (for exa
 `brain: needs the AI add-on, which is not installed: …` and `suricata: needs the Suricata add-on …`; Zeek and
 CrowdSec are named too when their sections are on, also though the restored file is the one the box runs). Install them on
 the console's Add-ons page, or with `sudo swirlgate priv addon-install NAME` (`ai`, `suricata`, `zeek`, `crowdsec`,
-`ipsec`, `openvpn`); the brain's
+`ipsec`, `openvpn`, `ups`, `unbound`, `metrics`, `nfs-client`); the brain's
 update proxy with `sudo swirlgate brain proxy-install`. When `validate` is quiet:
 
 ```

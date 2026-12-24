@@ -1,7 +1,8 @@
 """Which add-ons a configuration needs, and which of them the box lacks.
 
-A section that belongs to an add-on (`[suricata]`, `[zeek]`, `[crowdsec]`, `[openvpn]`, `[brain]`, the brain's
-update proxy) is accepted by the schema whether or not the add-on is there. Apply would then fail on the
+A section that belongs to an add-on (`[suricata]`, `[zeek]`, `[crowdsec]`, `[openvpn]`, `[ups]`, `[unbound]`, `[metrics]`,
+`[brain]`, the brain's update proxy; `[backup] target = "nfs"` asks for the NFS client) is accepted by the schema
+whether or not the add-on is there. Apply would then fail on the
 first one missing, then on the next. This module answers for all of them at once, with the command that
 installs each, so `swirlgate validate`, the apply's own check and the console's staging all say the same
 complete thing. Where a section is tolerated without its add-on on purpose (a switched-off one renders
@@ -20,9 +21,14 @@ PROBES = {
     "zeek": "opt/zeek/bin/zeekctl",
     "crowdsec": "usr/bin/cscli",
     "openvpn": "usr/sbin/openvpn",
+    "ups": "usr/lib/nut/upsd",
+    "unbound": "usr/sbin/unbound",
+    "metrics": "usr/bin/prometheus-node-exporter",
+    "nfs-client": "usr/sbin/mount.nfs",
 }
 
-TITLES = {"suricata": "Suricata", "zeek": "Zeek", "crowdsec": "CrowdSec", "openvpn": "OpenVPN"}
+TITLES = {"suricata": "Suricata", "zeek": "Zeek", "crowdsec": "CrowdSec", "openvpn": "OpenVPN", "ups": "UPS",
+          "unbound": "Unbound", "metrics": "Prometheus metrics", "nfs-client": "NFS client"}
 
 
 def install_command(name: str) -> str:
@@ -79,6 +85,14 @@ def wanted(cfg) -> list[tuple[str, str]]:
         out.append(("crowdsec", "crowdsec"))
     if _on(cfg, "openvpn", False):
         out.append(("openvpn", "openvpn"))
+    if cfg.backup is not None and cfg.backup.target == "nfs":
+        out.append(("nfs-client", "backup.target"))
+    if _on(cfg, "ups", True):
+        out.append(("ups", "ups"))
+    if _on(cfg, "unbound", True):
+        out.append(("unbound", "unbound"))
+    if _on(cfg, "metrics", True):
+        out.append(("metrics", "metrics"))
     return out
 
 
@@ -89,8 +103,8 @@ def errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     removed after it was applied must still take an unrelated change, and the doctor says what is missing
     there. That holds only for a configuration that differs from the running one. The running file itself (what a
     restore puts on a new box) is judged in full: nothing is being changed, so there is nothing to let through,
-    and the question is whether the box can run it. Suricata and OpenVPN are not exempted: apply refuses those on
-    every run anyway."""
+    and the question is whether the box can run it. Suricata, OpenVPN, Unbound and the metrics exporters are not
+    exempted: apply refuses those on every run anyway."""
     from swirlgate.addons import ai
     from swirlgate.config import ConfigError
     from swirlgate.modules import brain_proxy

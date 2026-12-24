@@ -285,10 +285,10 @@ def test_the_agents_page_points_to_the_text_forms_and_to_the_contributors_files(
 
 def test_the_agents_page_says_what_a_token_can_never_have():
     text = (DOCS / "guides" / "agents.md").read_text()
-    never = {"notify", "maintain", "block", "isolate", "brain"}
+    never = {"notify", "propose", "maintain", "block", "isolate", "brain"}
     for group in never:
         assert not any(group in groups for groups in mcp_tokens.SCOPE_GROUPS.values())
-    for group in ("notify", "maintain", "block", "isolate"):
+    for group in ("notify", "propose", "maintain", "block", "isolate"):
         assert f"`{group}`" in text
     for scope in mcp_tokens.SCOPES:
         assert f"| `{scope}` |" in text

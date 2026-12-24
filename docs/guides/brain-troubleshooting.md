@@ -106,6 +106,7 @@ On the **firewall**:
 | The update proxy's config (direct link, `updates = true`) | `/run/swirlgate/brain-proxy.conf`, rendered at apply; squid's own `/etc/squid` is never read |
 | The pairing (the token's hash), the mode, online or offline, the last heartbeat | the console's database |
 | The brain's reports (the newest 200) | the console's database, shown on **Add-ons → Brain** |
+| The last request for rules to silence, its table and its answer | the console's database (one, replaced by the next) |
 | Its timed actions | the actions ledger in the console's database, and the kernel's sets while they run |
 | Everything it did and was refused | the audit trail, actor `brain:<name>` |
 

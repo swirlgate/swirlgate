@@ -18,9 +18,10 @@ NAME = "cloudflare.com"
 ADDR, PORT = "127.0.0.1", 5053
 
 
-def build_query(name: str = NAME, qid: int = 0x4869) -> bytes:
+def build_query(name: str = NAME, qid: int = 0x4869, flags: int = 0x0100) -> bytes:
+    """`flags`: 0x0100 asks for recursion; with 0x0020 (AD) a validating resolver also says whether it validated."""
     qname = b"".join(bytes([len(p)]) + p.encode() for p in name.rstrip(".").split(".")) + b"\x00"
-    return struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">HH", 1, 1)
+    return struct.pack(">HHHHHH", qid, flags, 1, 0, 0, 0) + qname + struct.pack(">HH", 1, 1)
 
 
 def answered(data: bytes, qid: int) -> bool:

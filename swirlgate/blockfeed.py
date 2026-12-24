@@ -9,7 +9,8 @@ Sets: block_v4 / block_v6 (interval sets, dropped both ways at the box, see modu
 quarantine_feed (MACs, treated like [[quarantine]]; when the ruleset has `table bridge swirlgate`, its
 own quarantine_feed is filled from the same list in the same transaction, so a listed device is cut off
 between the box's bridged ports too). A feed that fails keeps its cache; one that was
-never fetched contributes nothing. Parsing drops whatever could lock the box out or block its own
+never fetched contributes nothing. A feed whose url or kind was edited is fetched at the next run, whatever its
+`every` says; its old cache stays in force until then. Parsing drops whatever could lock the box out or block its own
 networks: loopback, link-local, multicast, unspecified, 0.0.0.0/8, and anything overlapping one of
 swirlgate's own static networks. A MAC feed never puts the paired brain's own MACs into quarantine_feed
 (swirlgate/brain_host.py; the brain's address is already in one of the box's own networks)."""
@@ -237,6 +238,11 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
         if not f.enabled:
             continue
         rec = st.get(f.name, {}) if isinstance(st.get(f.name), dict) else {}
+        source = {"url": f.url, "kind": f.kind}
+        if any(rec.get(k, v) != v for k, v in source.items()):
+            rec = {}          # another list under the same name: due now, and what the old one held says nothing about it
+        rec.update(source)
+        st[f.name] = rec
         due = force or "tried" not in rec or now - rec["tried"] >= (config.every_seconds(f.every) or 86400)
         if not due:
             continue
@@ -254,7 +260,6 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
             rec.update(ok=int(now), entries=len(entries), error=None)
         except Exception as e:                    # noqa: BLE001 — any failure keeps the cache
             rec["error"] = str(e)[:200]
-        st[f.name] = rec
     st = {k: v for k, v in st.items() if k in {f.name for f in cfg.block_feeds}}
     _write(state, json.dumps(st))
     return st

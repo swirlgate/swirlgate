@@ -15,12 +15,7 @@ from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, config, pppoe_secret, users
 from swirlgate.config import Config, Network, Sqm, SqmLine
-from swirlgate.web.pages import FormError, SecretStep, check_unchanged, editor
-
-
-def _blank(text: str) -> str | None:
-    """An empty form field is "not set"."""
-    return text.strip() or None
+from swirlgate.web.pages import FormError, SecretStep, _blank, check_unchanged, editor
 
 
 def _pppoe(proto: str, username: str, mtu: str) -> tuple[str | None, int | None]:

@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from swirlgate import backup, config
+from swirlgate import backup, backup_target, config
 from swirlgate.modules import backup as backup_module
 from tests.conftest import EXAMPLE
 
@@ -117,16 +117,122 @@ def test_scheduled_writes_prunes_and_refuses_a_missing_dir(tmp_path, monkeypatch
         backup.scheduled(root)
 
 
+@pytest.fixture
+def nightly(tmp_path, monkeypatch):
+    """A run into the directory `share` as the host gw; nightly(keep) returns what `scheduled` does."""
+    root, share = box(tmp_path), tmp_path / "share"
+    share.mkdir()
+    (root / "run/swirlgate").mkdir(parents=True)
+    monkeypatch.setattr(backup.socket, "gethostname", lambda: "gw")
+
+    def conf(keep=2):
+        (root / "run/swirlgate/backup.json").write_text(json.dumps({"dir": str(share), "keep": keep}))
+
+    def run(keep=2, now=1_700_000_000):
+        conf(keep)
+        return backup.scheduled(root, now=now)
+    run.share, run.root, run.conf = share, root, conf
+    return run
+
+
+def test_archives_of_the_future_in_a_directory_cannot_push_out_the_one_just_written(nightly):
+    for day in ("20380101", "20380102"):
+        (nightly.share / f"swirlgate-gw-{day}-000000.tar.gz").write_text("")
+    out = nightly(keep=2)
+    assert os.path.getsize(out["archive"]) > 0
+    assert sorted(a["name"] for a in out["archives"]) == sorted(p.name for p in nightly.share.iterdir())
+    assert out["pruned"] == [str(nightly.share / "swirlgate-gw-20380101-000000.tar.gz")]
+
+
+@pytest.mark.parametrize("by", ["the nightly run", "swirlgate backup --out"])
+def test_the_owner_of_the_directory_cannot_redirect_the_archive_into_a_file_of_its_own(nightly, monkeypatch, tmp_path, by):
+    theirs = tmp_path / "theirs"
+    theirs.write_text("")
+    opened, chmod = tarfile.open, os.chmod
+
+    def swap():
+        for p in nightly.share.iterdir():                # the temporary file: another one stands at its name now
+            p.unlink()
+            p.symlink_to(theirs)
+
+    def tar_open(*a, **kw):
+        swap()
+        return opened(*a, **kw)
+    monkeypatch.setattr(tarfile, "open", tar_open)
+    monkeypatch.setattr(os, "chmod", lambda p, m, **kw: (chmod(p, m, **kw), swap()))
+    if by == "the nightly run":
+        nightly()
+    else:
+        backup.make(nightly.root, nightly.share / "b.tar.gz")
+    assert theirs.read_text() == "" and theirs.stat().st_size == 0
+
+
+def test_a_directory_is_not_given_up_on_for_its_many_files(nightly, monkeypatch):
+    monkeypatch.setattr(backup_target, "MAX_ENTRIES", 3)
+    for i in range(5):
+        (nightly.share / str(i)).write_text("")
+    assert len(nightly()["archives"]) == 1
+
+
+def test_a_directory_whose_disk_is_not_mounted_any_more_fails_the_run_and_gets_nothing(nightly, monkeypatch):
+    def go(day):
+        nightly.conf()
+        return backup.run_scheduled(nightly.root, 1_700_000_000 + day * 86400, emit=lambda *a, **kw: True)
+    monkeypatch.setattr(backup, "on_own_disk", lambda *a: False)
+    go(0)
+    before = list(nightly.share.iterdir())
+    monkeypatch.setattr(backup, "on_own_disk", lambda *a: True)
+    for day in (1, 2):                                   # a failed run does not make it forget
+        with pytest.raises(backup.BackupError, match="the disk or share is not mounted there"):
+            go(day)
+    assert list(nightly.share.iterdir()) == before
+    monkeypatch.setattr(backup, "on_own_disk", lambda *a: False)
+    go(3)
+    assert backup.read_state(nightly.root)["last"]["ok"] is True
+
+
+def test_a_directory_on_the_boxs_own_disk_from_the_first_run_on_keeps_working(nightly):
+    nightly.conf()
+    for day in range(3):
+        backup.run_scheduled(nightly.root, 1_700_000_000 + day * 86400, emit=lambda *a, **kw: True)
+        assert backup.read_state(nightly.root)["own_disk"] is backup.on_own_disk(nightly.share)
+
+
+def test_what_counts_as_the_boxs_own_disk(tmp_path, monkeypatch):
+    mounts = ("/dev/sda2 / btrfs rw 0 0\n/dev/sda2 /var/log btrfs rw 0 0\n/dev/sdb1 /srv/the\\040disk ext4 rw 0 0\n"
+              "auto /srv/nas autofs rw 0 0\nnas:/x /srv/nas nfs4 rw 0 0\n")
+    for path, device in (("/", "/dev/sda2"), ("/srv", "/dev/sda2"), ("/var/log/x", "/dev/sda2"), ("/srv/nas/gw", "nas:/x"),
+                         ("/srv/the disk/a", "/dev/sdb1"), ("/srv/nas2", "/dev/sda2")):
+        assert backup._source(path, mounts) == device, path
+    assert backup._source("/x", "") == ""
+    # another device number, as each btrfs subvolume has: the device that is mounted decides
+    (tmp_path / "proc").mkdir()
+    (tmp_path / "proc/mounts").write_text(mounts)
+    stat = os.stat
+    monkeypatch.setattr(backup.os, "stat", lambda p, **kw: (
+        os.stat_result((0, 0, 99, *[0] * 7)) if str(p) == str(tmp_path) else stat(p, **kw)))
+    for path, own in (("var/log/x", True), ("srv/nas/gw", False)):
+        (tmp_path / path).mkdir(parents=True)
+        assert backup.on_own_disk(tmp_path / path, tmp_path) is own, path
+
+
 def test_config_and_render():
     base = EXAMPLE.read_text()
     cfg, e = config.loads(base + '\n[backup]\ndir = "/srv/backup/swirlgate"\n')
     assert e == [] and cfg.backup.keep == 14
-    assert backup_module.MODULE.render(cfg) == {backup.PATH: '{"dir": "/srv/backup/swirlgate", "keep": 14}\n'}
+    files = backup_module.MODULE.render(cfg)
+    assert files.pop(backup.PATH) == '{"dir": "/srv/backup/swirlgate", "keep": 14}\n'
+    drop = files.pop(backup_module.PLACE_DROP_IN)
+    assert files == {} and drop.endswith("\n[Service]\nReadWritePaths=-/srv/backup/swirlgate\n")
     assert config.loads(config.dumps(cfg))[0].backup == cfg.backup
     assert backup_module.MODULE.render(config.loads(base)[0]) == {}
     for bad in ('dir = "/etc/swirlgate"', 'dir = "/var/lib/swirlgate/x"', 'dir = "rel/path"', 'dir = "/srv/../etc"',
-                'dir = "/tmp"', 'dir = "/srv/a b"'):
+                'dir = "/tmp"', 'dir = "/srv/a b"', 'dir = "//"', 'dir = "/."', 'dir = "//etc/swirlgate"', 'dir = "/./etc"',
+                'dir = "/etc/"', 'dir = "/var//lib/swirlgate"'):
         assert any("backup.dir" in str(x) for x in config.loads(base + f"\n[backup]\n{bad}\n")[1]), bad
+    for odd in ("/srv//backup/", "//srv/./backup"):              # another way to write a good one: opened as what it is
+        cfg, e = config.loads(base + f'\n[backup]\ndir = "{odd}"\n')
+        assert e == [] and "\nReadWritePaths=-/srv/backup\n" in backup_module.MODULE.render(cfg)[backup_module.PLACE_DROP_IN]
     for keep in (0, 366, "3"):
         k = f'"{keep}"' if isinstance(keep, str) else keep
         assert any("backup.keep" in str(x) for x in config.loads(base + f'\n[backup]\ndir = "/srv/b"\nkeep = {k}\n')[1])

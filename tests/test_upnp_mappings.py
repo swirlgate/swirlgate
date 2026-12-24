@@ -224,39 +224,3 @@ def test_remove_finds_a_line_the_engine_wrote_in_capitals(tmp_path):
     run = Fake(f)
     assert upnp_mappings.remove("tcp:20050", run, f) == {"ok": True}
     assert f.read_text() == sample(f"UDP:20050:192.0.2.10:18080:{FUTURE}:b")
-
-
-# --- the pppd hook: a session that comes up is a new device, and the engine wrote its mappings by the old index ----
-
-def _ppp_hook(tmp_path, iface, conf):
-    repo = Path(__file__).resolve().parent.parent
-    run = tmp_path / "run/swirlgate"
-    run.mkdir(parents=True, exist_ok=True)
-    if conf is not None:
-        (run / "miniupnpd.conf").write_text(conf)
-    fake = tmp_path / "bin"
-    fake.mkdir(exist_ok=True)
-    (fake / "systemctl").write_text(f'#!/bin/sh\necho "$@" >> {tmp_path}/calls\n')
-    (fake / "systemctl").chmod(0o755)
-    script = (repo / "packaging/ppp/swirlgate-upnp").read_text().replace("/run/swirlgate", str(run))
-    subprocess.run(["sh", "-c", script], env={"PATH": f"{fake}:/usr/bin:/bin", "PPP_IFACE": iface}, check=True)
-    calls = tmp_path / "calls"
-    return calls.read_text().splitlines() if calls.exists() else []
-
-
-def test_the_ppp_hook_restarts_the_engine_when_its_uplink_session_comes_up(tmp_path):
-    conf = "ext_ifname=ppp-wan2\nlistening_ip=192.0.2.1/24\n"
-    assert _ppp_hook(tmp_path, "ppp-wan2", conf) == ["--no-block restart swirlgate-upnp.service"]
-
-
-def test_the_ppp_hook_leaves_the_engine_alone_for_another_session_or_without_upnp(tmp_path):
-    assert _ppp_hook(tmp_path, "ppp-wan", "ext_ifname=ppp-wan2\n") == []
-    assert _ppp_hook(tmp_path, "ppp-wan2", "ext_ifname=ppp-wan22\n") == []
-    assert _ppp_hook(tmp_path, "ppp0", "ext_ifname=ppp0\n") == []
-    (tmp_path / "run/swirlgate/miniupnpd.conf").unlink()
-    assert _ppp_hook(tmp_path, "ppp-wan2", None) == []
-
-
-def test_the_ppp_hook_is_installed_and_a_conffile():
-    build = (Path(__file__).resolve().parent.parent / "packaging/build-deb.sh").read_text()
-    assert build.count("ip-up.d/swirlgate-upnp") == 2

@@ -2,8 +2,10 @@
   GET  /firewall/actions                running / add / ended
   POST /firewall/actions/add            kind, target, minutes, reason, back
   POST /firewall/actions/{id}/release
+  POST /firewall/actions/protected      protected: one address, prefix or MAC per line (staged)
+  POST /firewall/actions/testers        testers: the same, no prefix wider than /24 (staged)
 
-Not config: the page calls the root helper's verbs through the fake `priv` (the real verbs are
+An action is not config: for it the page calls the root helper's verbs through the fake `priv` (the real verbs are
 tests/test_priv_actions.py's), stages nothing and writes no audit row itself — the helper does."""
 import json
 from pathlib import Path

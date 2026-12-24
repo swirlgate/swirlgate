@@ -1,30 +1,38 @@
 # Console theme guide
 
-Read this before touching the console's look. One stylesheet, two palettes, a handful of rules
+Read this before touching the console's look. One stylesheet, three palettes (dark, light, terminal), a handful of rules
 the tests enforce. Nothing here is optional: the tests named below fail the build when broken.
 
 ## 1. How it works
 
 `swirlgate/web/static/style.css` holds everything, in section order: palette blocks first, then
 `header`, `subnav`, `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
-`buttons`, `status bits`. Colour literals live **only** in the three palette blocks at the top:
+`buttons`, `status bits`. Colour literals live **only** in the palette blocks at the top:
 
 ```
 :root { … }                                          ← dark palette, the default; color-scheme: dark
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { … }               ← light, when the browser asks and the user said Auto
+  :root:not([data-theme="dark"]):not([data-theme="terminal"]) { … }
+                                                     ← light, when the browser asks and the user said Auto
 }
 :root[data-theme="light"] { … }                      ← light, forced by the user's choice
+:root[data-theme="terminal"] { … }                   ← terminal, a named theme: only the user's choice leads here
 ```
 
 The two light blocks must hold **the same values** — a test compares them. There is deliberately
 no `[data-theme="dark"]` block: dark is what plain `:root` already is.
 
+**Terminal** is a named theme: a whole dark palette of its own (every colour variable), plus the
+only non-colour tokens a theme may set, its typeface (`--font-sans` becomes the fixed-width stack)
+and its corners (`--radius`, `--radius-sm`, `--radius-pill` are 0). It adds no font file: the
+stack is the system's. Rules that only it needs are written `html[data-theme="terminal"] …`, never
+`:root[…] …`: a selector that starts with `:root` is read as a palette block by the tests.
+
 How the theme is chosen:
 
-- The signed-in user picks **Auto / Light / Dark** under *System → Users* (Appearance, below Add a user). The choice is
-  stored per user (`users.theme`) and `base.html` writes `<html … data-theme="light|dark">` only
-  for Light or Dark.
+- The signed-in user picks **Auto / Light / Dark / Terminal** under *System → Users* (Appearance, below Add a user). The choice is
+  stored per user (`users.theme`) and `base.html` writes `<html … data-theme="light|dark|terminal">` for
+  every choice but Auto.
 - **Auto** writes no attribute, so the browser's `prefers-color-scheme` decides via the media
   block. The sign-in and setup pages never carry the attribute — they are always Auto.
 
@@ -34,6 +42,10 @@ How the theme is chosen:
 | Auto | dark | dark (`:root`) |
 | Light | any | light (`[data-theme="light"]`) |
 | Dark | any | dark (`:root`; the media block is skipped by `:not([data-theme="dark"])`) |
+| Terminal | any | terminal (`[data-theme="terminal"]`; the media block is skipped the same way) |
+
+The header's sun and moon button knows light and dark only. On a terminal page it shows the sun and
+goes to Light; the way back to Terminal is *System → Users*.
 
 ## 2. Variable reference
 
@@ -121,7 +133,7 @@ A component rule may not hand-write a size, weight, radius, shadow or duration �
 }
 ```
 
-Pick the nearest step by eye in both themes; never add a one-off value.
+Pick the nearest step by eye in every theme; never add a one-off value.
 
 ## 4. Rules the tests enforce
 
@@ -132,13 +144,15 @@ Pick the nearest step by eye in both themes; never add a one-off value.
 - `test_all_var_references_are_declared` — every `var(--x)` names a variable some palette
   declares.
 - `test_light_blocks_agree_and_declare_color_scheme` — exactly one plain `:root` (dark), one
-  media-query light palette (guarded with `:root:not([data-theme="dark"])`) and one
+  media-query light palette (guarded with `:root:not([data-theme="dark"])…`) and one
   `:root[data-theme="light"]`; the two light blocks are identical and all three set
   `color-scheme`; every dark colour variable is overridden in light.
 - `test_no_data_theme_dark_block` — no unscoped palette inside a media query; dark needs no
   `data-theme` block.
-- `test_dark_palette_contrast` / `test_light_palette_contrast` — WCAG 2.1 AA (**4.5:1**) for
-  these foreground/background pairs, in **both** palettes:
+- `test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches` — the terminal block overrides
+  every dark colour variable, and the light media block and the header's light-page rules exclude it.
+- `test_dark_palette_contrast` / `test_light_palette_contrast` / `test_terminal_palette_contrast` —
+  WCAG 2.1 AA (**4.5:1**) for these foreground/background pairs, in **every** palette:
   `--text` on `--bg` / `--panel` / `--panel-2`; `--muted` on `--bg` / `--panel` / `--panel-2`;
   `--accent` on `--bg` / `--panel`; `--ok` on `--bg` / `--panel`; `--danger` on `--bg` /
    `--panel`; `--warn` on `--bg` / `--panel`; `--accent-ink` on `--accent`; `--danger-ink` on
@@ -171,12 +185,12 @@ Other rules that bite UI work:
 ### Adding a new colour
 
 Name it by **role, not hue** (`--row-hover`, not `--grey-3`), and give it a value in **all
-three** palette blocks — the dark `:root`, the media-query block and the
-`[data-theme="light"]` block. The two light blocks must match exactly.
+four** palette blocks — the dark `:root`, the media-query block, the `[data-theme="light"]` block
+and the `[data-theme="terminal"]` block. The two light blocks must match exactly.
 
 ```css
 /* before — nowhere */
-/* after — one line in each of the three blocks */
+/* after — one line in each of the four blocks */
 :root {                              /* dark */
   --tooltip-bg: #26313f;
 }
@@ -187,6 +201,9 @@ three** palette blocks — the dark `:root`, the media-query block and the
 }
 :root[data-theme="light"] {          /* light, again — same value */
   --tooltip-bg: #e8e8e8;
+}
+:root[data-theme="terminal"] {       /* terminal */
+  --tooltip-bg: #1c2821;
 }
 ```
 
@@ -229,7 +246,7 @@ Hover uses `--hover-line` / `--hover-bg`; focus uses `--focus-ring` and the glob
 
 ### A status colour used as text
 
-Text must meet **4.5:1 on both `--bg` and `--panel`, in both themes**. Put the colour in the
+Text must meet **4.5:1 on both `--bg` and `--panel`, in every theme**. Put the colour in the
 palette, use it via `var()`, and add the pairs to `PAIRS`:
 
 ```python
@@ -241,7 +258,7 @@ PAIRS = [
 ]
 ```
 
-If the ratio fails, darken/lighten the value until both themes pass — do not special-case one.
+If the ratio fails, darken/lighten the value until every theme passes — do not special-case one.
 
 ## 6. Checklist before committing UI work
 
@@ -253,8 +270,8 @@ make test T=test_i18n
 WEB=1 make test
 ```
 
-Then look at the console in **both themes**: sign in → *System → Users* → Appearance → Light, then
-Dark (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
+Then look at the console in **every theme**: sign in → *System → Users* → Appearance → Light, then
+Dark, then Terminal (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
 and focus states.
 
 ## 7. Don'ts

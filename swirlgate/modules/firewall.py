@@ -76,6 +76,9 @@ Shape (OpenWrt fw4, simplified):
                              jumped to from dstnat, srcnat and forward for traffic of the uplink only (forward:
                              only for translated connections); the engine's ports open to the listed networks
                              and refused to every other interface
+  metrics                    with [metrics] (modules/metrics.py), right before the zones in input: the exporters' two
+                             ports from the listed networks (from `allow` only, when set), then dropped on those
+                             addresses for everybody else
   dstnat                     DNS forcing (force_dns) and the port forwardings ([[redirect]])
   srcnat                     masquerade out of zones with masquerade = true (only if any)
   mangle_forward             TCP MSS clamped to the route MTU on a PPPoE device (only with PPPoE): its
@@ -89,7 +92,7 @@ import ipaddress
 import json
 from pathlib import Path
 
-from swirlgate import brain_model
+from swirlgate import brain_model, netparse
 from swirlgate import config as _config
 from swirlgate.config import Config, ConfigError, Rule, Zone
 from swirlgate.modules import upnp as _upnp
@@ -279,17 +282,23 @@ def _family(value: str) -> int:
     return ipaddress.ip_network(value, strict=False).version
 
 
+def _written(value: str) -> str:
+    """The address or network as validation read it and not as it was written: nft reads the prefix length /024 as
+    octal, a /20, and takes no netmask."""
+    return netparse.net_text(netparse.parse_net(value))
+
+
 def _match(rule: Rule) -> list[str]:
     out = []
     fams = set()
     if rule.src_ip:
         fam = _family(rule.src_ip)
         fams.add(fam)
-        out.append(("ip saddr " if fam == 4 else "ip6 saddr ") + rule.src_ip)
+        out.append(("ip saddr " if fam == 4 else "ip6 saddr ") + _written(rule.src_ip))
     if rule.dest_ip:
         fam = _family(rule.dest_ip)
         fams.add(fam)
-        out.append(("ip daddr " if fam == 4 else "ip6 daddr ") + rule.dest_ip)
+        out.append(("ip daddr " if fam == 4 else "ip6 daddr ") + _written(rule.dest_ip))
     if rule.proto in ("tcp", "udp"):
         out.append(f"{rule.proto} dport {_ports(rule.dest_port)}" if rule.dest_port
                    else f"meta l4proto {rule.proto}")
@@ -373,9 +382,11 @@ class Firewall:
         console_cap = [f"tcp dport {_config.CONSOLE_PORT} ct state new add @console_conn_v{v} "
                        f"{{ {fam} saddr ct count over {cap} }} reject with tcp reset "
                        'comment "console: connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+        from swirlgate.modules import metrics as _metrics
+        L += _metrics.set_lines(cfg)
         from swirlgate import canary
         if canary.needs_inet(cfg):
-            L += canary.set_lines()
+            L += canary.set_lines(cfg)
         eg = brain_model.egress(cfg)
         if eg is not None and eg.by_name:
             L += [f"\tset {brain_model.SET_V4} {{", "\t\ttype ipv4_addr", "\t\tflags timeout", "\t}", ""]
@@ -518,9 +529,11 @@ class Firewall:
                        f'{only} udp dport {{ {_upnp.SSDP_PORT}, {_upnp.NATPMP_PORT} }} drop comment "upnp"']
             upnp_fwd = [f'iifname {_ifset(upnp_up)} ct status dnat meta nfproto ipv4 jump {_upnp.FORWARD_CHAIN} '
                         'comment "upnp"']
+        # [metrics] (modules/metrics.py): the exporters' two ports, open from the listed networks (or `allow`) and
+        # closed on those addresses for every other source, whatever a zone's input says.
         chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo,
                         "ct state established,related accept", "ct state invalid drop",
-                        *console_cap, *brain_in, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in,
+                        *console_cap, *brain_in, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in, *_metrics.input_rules(cfg),
                         *dispatch("input", "iifname")],
               "type filter hook input priority filter; policy drop;")
         chain("forward", [*quarantine_fwd, *block_fwd, *geo, *geo_out, *brain_fwd, *count_rules,

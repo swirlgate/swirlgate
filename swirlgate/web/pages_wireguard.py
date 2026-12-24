@@ -12,7 +12,6 @@ root shell.
 from __future__ import annotations
 
 import ipaddress
-import re
 import sqlite3
 
 from fastapi import Depends, FastAPI, Form, Query, Request
@@ -21,11 +20,7 @@ from fastapi.responses import HTMLResponse
 from swirlgate import users
 from swirlgate.config import Config, Wireguard, WireguardPeer
 from swirlgate.web.pages import (RECORD_GONE, STALE, FormError, apply_fields, check_unchanged, edit_form,
-                                 editor)
-
-
-def _list(text: str) -> list[str]:
-    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+                                 editor, _list)
 
 
 def _opt_int(text: str, what: str) -> int | None:

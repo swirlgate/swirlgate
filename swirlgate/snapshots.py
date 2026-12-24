@@ -332,13 +332,6 @@ def read_rollback_state(root: Path) -> dict | None:
     return doc if isinstance(doc, dict) else None
 
 
-def rollback_marker(root: Path = Path("/")) -> dict | None:
-    """The rollback record on its own, for a caller that only wants to know whether this box staged
-    or finished a rollback. None when there is no record or it cannot be read: a box that cannot
-    say is a box we say nothing about, not a box we warn on."""
-    return read_rollback_state(root)
-
-
 def rollback_page_state(root: Path = Path("/"), uptime: float | None = None,
                         now: float | None = None) -> dict:
     """status()'s banner question — staged or done — without asking root anything.

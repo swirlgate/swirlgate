@@ -47,8 +47,12 @@ class FakePriv:
         self.alerts: list[dict] = []
         self.neigh: list[dict] = []               # what `neighbours` answers (the pairing reads it)
         self.zeek: dict = {"nodes": [], "logs": []}
+        self.metrics: dict | None = {"configured": False, "units": {}, "missing": [], "elsewhere": [],
+                                     "snapshot_age": None, "last_scrape": None}
         self.wg: dict = {"interfaces": []}
         self.ntp: dict = {"running": False, "tracking": {}, "sources": []}
+        self.unbound: dict = {"active": False, "answered": False, "validating": False, "ms": None, "queries": None,
+                              "cached": None, "failures": [], "error": "the Unbound service is not running"}
         self.doh: dict = {"active": False, "answered": False, "ms": None, "error": "the DoH service is not running"}
         self.pppoe: dict = {"password_set": False, "device": None, "up": False}
         self.flows: dict = {"configured": False, "active": False, "collector": None, "instances": []}
@@ -69,12 +73,15 @@ class FakePriv:
         self.cs_unban: dict = {"ok": True, "ip": "192.0.2.9", "family": 4, "detail": "1 decision deleted"}
         self.cs_unban_fail: str | None = None
         self.inputs: list = []
+        self.ups: dict | None = {"configured": False, "secret_set": False}
         self.ovpn: dict = {"configured": False, "running": False, "clients": [], "connected": [],
                            "server_expires": None, "ca_expires": None}
         # what `backup-download` answers: one valid-looking gzip, or `backup_answer` when a test sets it
         gz = base64.b64encode(gzip.compress(b"TEST-ARCHIVE")).decode()
         self.backup = {"name": "swirlgate-box-20251207-101500.tar.gz", "size": len(base64.b64decode(gz)), "data": gz}
         self.backup_answer: tuple | None = None
+        self.backup_state: dict = {"applied": False, "state": {}, "running": False, "disks": [], "nfs_client": False,
+                                   "folder": "box"}
         self.ovpn_profile: tuple = (0, {"name": "laptop", "profile": "client\n<key>\nSECRET-KEY\n</key>\n"})
         # the page's read and the key form. The fake helper runs ipsec_psk's own checks, so a
         # page test can see what a refused key looks like without a root helper.
@@ -245,6 +252,8 @@ class FakePriv:
             return 0, self.pppoe
         if verb == "neighbours":
             return 0, {"error": None, "neighbours": self.neigh}
+        if verb == "metrics-status":
+            return (0, self.metrics) if self.metrics is not None else (1, {"error": "x"})
         if verb == "addons":
             return 0, {"addons": [{"name": "suricata", "title": REGISTRY["suricata"].title, "summary": REGISTRY["suricata"].summary,
                                    "installed": "suricata" in self.installed,
@@ -258,9 +267,22 @@ class FakePriv:
                                   {"name": "openvpn", "title": REGISTRY["openvpn"].title, "summary": REGISTRY["openvpn"].summary,
                                    "installed": "openvpn" in self.installed,
                                    "versions": {"openvpn": "2.6.14-1" if "openvpn" in self.installed else None}},
+                                  {"name": "ups", "title": REGISTRY["ups"].title, "summary": REGISTRY["ups"].summary,
+                                   "installed": "ups" in self.installed,
+                                   "versions": {"nut-server": "2.8.1-5" if "ups" in self.installed else None}},
                                   {"name": "ipsec", "title": REGISTRY["ipsec"].title, "summary": REGISTRY["ipsec"].summary,
                                    "installed": "ipsec" in self.installed,
                                    "versions": {"charon-systemd": "2.0.2-1" if "ipsec" in self.installed else None}},
+                                  {"name": "unbound", "title": REGISTRY["unbound"].title, "summary": REGISTRY["unbound"].summary,
+                                   "installed": "unbound" in self.installed, "page": "/dns",
+                                   "versions": {"unbound": "1.26.3-0" if "unbound" in self.installed else None}},
+                                  {"name": "metrics", "title": REGISTRY["metrics"].title, "summary": REGISTRY["metrics"].summary,
+                                   "installed": "metrics" in self.installed,
+                                   "versions": {"prometheus-node-exporter": "1.9.0-1" if "metrics" in self.installed else None}},
+                                  {"name": "nfs-client", "title": REGISTRY["nfs-client"].title,
+                                   "summary": REGISTRY["nfs-client"].summary, "installed": "nfs-client" in self.installed,
+                                   "versions": {"nfs-common": "1:2.8.3-1" if "nfs-client" in self.installed else None},
+                                   "page": "/backup"},
                                   # built in, no packages; its link is /brain
                                   {"name": "ai", "title": REGISTRY["ai"].title, "summary": REGISTRY["ai"].summary,
                                    "installed": AI.on, "versions": {}, "page": "/brain"}]}
@@ -316,6 +338,8 @@ class FakePriv:
             return 0, {"alerts": self.alerts}
         if verb == "ntp-status":
             return 0, self.ntp
+        if verb == "unbound-status":
+            return 0, self.unbound
         if verb == "doh-status":
             return 0, self.doh
         if verb == "wg-status":
@@ -324,10 +348,32 @@ class FakePriv:
             return 0, self.zeek
         if verb == "openvpn-status":
             return 0, self.ovpn
+        if verb == "ups-status":
+            return (2, {"error": "the helper died"}) if self.ups is None else (0, self.ups)
+        if verb == "ups-secret":
+            from swirlgate import ups_secret
+            password, refused = self._secret(verb, input)
+            if refused:
+                return refused
+            if password == "":
+                self.ups["secret_set"] = False
+                return 0, {"set": False, "removed": True}
+            try:
+                ups_secret.check(password)
+            except ups_secret.SecretError as e:
+                return 2, {"error": str(e)}
+            self.ups["secret_set"] = True
+            return 0, {"set": True}
         if verb == "openvpn-profile":
             return self.ovpn_profile
         if verb == "backup-download":
             return self.backup_answer or (0, dict(self.backup))
+        if verb == "backup-status":
+            return 0, self.backup_state
+        if verb == "backup-run":
+            if not self.backup_state["applied"]:
+                return 2, {"error": "no nightly backup is applied: apply the [backup] settings first"}
+            return 0, {"started": True}
         if verb == "ipsec-status":
             return 0, self.ip
         if verb == "ipsec-psk":

@@ -6,8 +6,7 @@ swirlgate/snapshots.py keeps. A part of that read that failed is one error line 
 renders; if the helper did not answer at all, that is the one line.
 
 A box whose layout is wrong (ext4, snapshots nested in the root) is reported and nothing else is
-offered: there is no subvolume here to rename, and the doctor page explains the install that would
-give one.
+offered: there is no subvolume here to rename, and the page says which install would give one.
 
 The actions are the three verbs `snapshots-rollback N`, `snapshots-rollback-cancel` and
 `snapshots-drop-old-root NAME`; the two that change the boot order go behind a confirmation that says what

@@ -100,13 +100,16 @@ def test_the_vars_block_takes_a_network_of_either_family_verbatim():
 
 
 def test_the_drop_in_for_the_released_unit_still_matches_the_unit():
-    """The hand-made drop-in the guide gives is the unit's ExecStart plus the three options, so it stays in
-    step with the unit's own command line."""
+    """The hand-made drop-in the guide gives (for a box on an older version) is the unit's ExecStart plus the
+    three options, so it stays in step with the unit's own command line. It leaves out the command socket's
+    path: the older unit runs as root and has no /run/suricata."""
     unit = next(l for l in (REPO / "packaging/systemd/swirlgate-suricata.service").read_text().splitlines()
                 if l.startswith("ExecStart="))
     guide = (REPO / "docs/guides/suricata.md").read_text()
     drop_in = next(l for l in guide.splitlines() if l.startswith("ExecStart=/usr/bin/suricata"))
-    assert drop_in == unit.removesuffix("$EXCEPTIONS") + " ".join(
+    socket = "--set unix-command.filename=/run/suricata/command.socket "
+    assert socket in unit
+    assert drop_in == unit.replace(socket, "").removesuffix("$EXCEPTIONS") + " ".join(
         f"--set {k}={v}" for k, v in suricata.EXCEPTIONS)
 
 
@@ -400,6 +403,8 @@ def test_a_changed_list_updates_the_ruleset_then_reloads_the_engine():
     # (tests/test_rule_update_reloads_only_on_change.py)
     text = (REPO / "packaging" / "systemd" / "swirlgate-suricata-update.service").read_text()
     assert "|| /bin/systemctl reload swirlgate-suricata.service || true'" in text
+    # a Suricata that is not running is not asked: systemd would log the refused reload as an error
+    assert "|| ! /bin/systemctl -q is-active swirlgate-suricata.service ||" in text
 
 
 def test_the_three_conf_files_are_managed_outside_run(tmp_path):

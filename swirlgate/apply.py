@@ -9,7 +9,7 @@ States (state.json): `idle` or `pending`. Files:
   /var/lib/swirlgate/history/        every confirmed config, by time
   /run/systemd/network/*swirlgate-*  rendered by the network module
   /etc/systemd/network/10-swirlgate-*.link  port names (must reach the initramfs, see modules/network.py)
-  /run/swirlgate/*                   rendered by the firewall and dhcp modules
+  /run/swirlgate/*                   rendered by the other modules
   /etc/swirlgate/wireguard/*.key     private WireGuard keys, generated on the box (modules/wireguard_keys)
   /etc/swirlgate/wireguard/*.psk     the peers' preshared keys, same rule
 
@@ -47,8 +47,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pwd
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -58,9 +60,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from swirlgate import blocklist, brain_model, config, console_cert, fsio, notify_secret, pending_secrets
+from swirlgate import blocklist, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, suricata_prep
 from swirlgate.config import Config, ConfigError
-from swirlgate.modules import Module, all_modules, crowdsec, ipsec, suricata, wireguard_keys
+from swirlgate.modules import Module, all_modules, backup, crowdsec, ipsec, metrics, suricata, unbound, wireguard_keys
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
 ROLLBACK_UNIT = "swirlgate-rollback"
@@ -70,7 +72,10 @@ DEFAULT_WINDOW = 90
 def system_run(argv: list[str]) -> subprocess.CompletedProcess:
     # update-initramfs takes most of a minute on a small box; the ceiling must also outlast the
     # blocklist unit's TimeoutStartSec (360 s), or a slow run looks like a crash.
-    return subprocess.run(argv, capture_output=True, text=True, timeout=380)
+    # A command that drops to another user (setpriv) runs that user's code: no input of root's and a session
+    # of its own, so it cannot read from or type into the terminal this was started on.
+    apart = {"stdin": subprocess.DEVNULL, "start_new_session": True} if argv[0] == "setpriv" else {}
+    return subprocess.run(argv, capture_output=True, text=True, timeout=380, **apart)
 
 
 class ApplyError(Exception):
@@ -188,7 +193,8 @@ class Paths:
         # the journal uploader's drop-ins: systemd reads these under /run exactly as it reads the
         # ones under /etc, and nothing else here would ever remove them again.
         for drop in ("/run/systemd/journal-upload.conf.d/swirlgate.conf", "/run/systemd/networkd.conf.d/swirlgate.conf",
-                     "/run/systemd/system/systemd-journal-upload.service.d/swirlgate.conf", str(NO_UPLINK_WAIT)):
+                     "/run/systemd/system/systemd-journal-upload.service.d/swirlgate.conf", str(NO_UPLINK_WAIT),
+                     *map(str, backup.DROP_INS)):
             if self._p(drop).is_file():
                 out.append(self._p(drop))
         # IPsec: strongSwan reads its connections from /etc, so the rendered file lives there too and
@@ -200,16 +206,15 @@ class Paths:
         run = self._p("/run/swirlgate")
         if run.is_dir():
             # Files that belong to something running, not to the render, are not swept:
-            # - pmacctd's own pidfiles in the directory swirlgate renders its configs into
-            #   (/run/swirlgate/netflow/<network>.pid and the plugin's <network>.pid-nfprobe-*):
-            #   sweeping them on an apply that never touched [netflow] would leave the status verb
-            #   with no PID to poke until the next restart.
             # - the uplink's DNS servers (uplink_dns.OUT, kept by swirlgate-uplink-dns) and pppd's
             #   ip-up hook files: swept on every apply, a DHCP or PPPoE uplink without DoH would lose
-            #   its DNS until the next lease.
+            #   its DNS until the next lease. Nothing below the hooks' directory is touched: pppd may write there, and a
+            #   directory it swaps for a link would have the sweep delete what the link leads to.
             # - the per-uplink servers file (uplink_dns.SERVERS) that dnsmasq's config names with servers-file=, and the
             #   multi-uplink service's state: swept, dnsmasq would be left pointing at a file nobody makes again until
             #   an uplink's servers change.
+            # - the PPPoE sessions the last run acted on (ppp_state.SEEN): swept, every apply would restart the
+            #   [upnp] engine at the next change of any uplink.
             # - storage.json, written by logs-tune (the facts it read).
             # - the egress chains' ifindex record and their lock (swirlgate/egress.py): swept, every
             #   apply (a no-op too) would leave the doctor unable to prove a chain that is still bound.
@@ -217,11 +222,11 @@ class Paths:
             #   swept, every apply would cost a cold start of up to 512 MiB and lose the rows only it held.
             # - the CrowdSec Central API answer the page keeps: swept, every apply would cost one more
             #   CAPI login.
-            from swirlgate import egress, multiwan, storage, uplink_dns
+            from swirlgate import egress, multiwan, ppp_state, storage, uplink_dns
             from swirlgate.addons import crowdsec_status, suricata_alerts
-            keep_dir = self._p(str(uplink_dns.PPP_DIR))
+            keep_dir = self._p(str(ppp_state.DIR))
             index = suricata_alerts.INDEX
-            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, index,
+            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, ppp_state.SEEN, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, index,
                                               index.with_name(index.name + ".lock"), crowdsec_status.CAPI_CACHE)]
 
             def kept(p: Path) -> bool:
@@ -231,9 +236,7 @@ class Paths:
                                                      or (p.name.startswith(f".{k.name}.") and p.suffix == ".tmp"))
                            for k in keep)
             out += [p for p in _files_under(run)
-                    if p.is_file() and not (p.parent == self._p("/run/swirlgate/netflow")
-                                            and (p.suffix == ".pid" or "-nfprobe-" in p.name))
-                    and p.parent != keep_dir and not kept(p)]
+                    if keep_dir not in p.parents and p.is_file() and not kept(p)]
         return out
 
 
@@ -274,6 +277,7 @@ def render(cfg: Config, modules: list[Module] | None = None, root: Path = Path("
 # rendered file, HOME_NET and these is not run again: it loads every rule (53 000 with ET Open, ~17 s
 # on a small x86 box), and most applies do not touch Suricata at all.
 SURICATA_INPUTS = ("/etc/suricata/suricata.yaml", "/var/lib/suricata/rules", "/usr/bin/suricata")
+SURICATA_RULES = "/var/lib/suricata/rules/suricata.rules"
 
 
 def _suricata_env(files: dict[Path, str], name: str) -> str | None:
@@ -330,6 +334,58 @@ def _suricata_key(text: str, home: str | None, exceptions: str | None = None) ->
     return h.hexdigest()
 
 
+def _test_suricata(text: str, home: str | None, exceptions: str | None, run: Run) -> subprocess.CompletedProcess:
+    """`suricata -T` with the rendered file, as the user the engine runs as.
+
+    That user's updater writes the rules, and a rule can name a file for Suricata to save a dataset in, which the end
+    of a test does too. With a link planted there, a test run as root would overwrite any file. The log directory is a
+    private one: the test must not write into the engine's. Without that user (the add-on has never run) nobody but
+    root has written the rules, and the test runs as the caller.
+
+    A pipe or a device in place of the ruleset would keep the test reading until its time limit, and the console gives
+    up on an apply before that and could not say why. So that is refused first; a rule that names such a file still
+    runs into the limit."""
+    try:
+        mode = os.stat(SURICATA_RULES).st_mode
+    except OSError:
+        mode = None                                      # missing: Suricata says so itself
+    if mode is not None and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+        raise ApplyError(f"{SURICATA_RULES} is not a file, so Suricata's rules cannot be tested: "
+                         f"sudo systemctl start {suricata.UPDATE_UNIT} puts a new ruleset there, then apply again")
+    try:
+        user = pwd.getpwnam(suricata_prep.USER)
+    except KeyError:
+        user = None
+    with tempfile.TemporaryDirectory(prefix="swirlgate-check-") as tmp:
+        f, logs = Path(tmp) / "suricata.yaml", Path(tmp) / "log"
+        f.write_text(text)
+        logs.mkdir(0o700)
+        argv = ["suricata", "-T", "-c", "/etc/suricata/suricata.yaml", "--include", str(f), "-l", str(logs)]
+        if home:
+            argv += ["--set", f"vars.address-groups.HOME_NET={home}"]
+        if exceptions:
+            argv += exceptions.split()
+        if user is not None:
+            os.chmod(tmp, 0o711)                         # root's, so the user can reach its files and add none
+            f.chmod(0o644)
+            os.chown(logs, user.pw_uid, user.pw_gid)
+            local = Path(suricata.LOCAL_RULES)           # the administrator may have saved it for root only
+            if local.exists() and local.stat().st_mode & 0o044 != 0o044:
+                local.chmod(local.stat().st_mode & 0o777 | 0o044)
+            argv = ["setpriv", f"--reuid={suricata_prep.USER}", f"--regid={suricata_prep.USER}", "--clear-groups",
+                    "--no-new-privs", "--bounding-set=-all", "--inh-caps=-all", *argv]
+        try:
+            r = run(argv)
+            if user is not None and r.returncode == 127:            # setpriv found no such program
+                raise FileNotFoundError
+            return r
+        except FileNotFoundError:
+            raise ApplyError("suricata is not installed: install the add-on first") from None
+        except subprocess.TimeoutExpired:
+            raise ApplyError("suricata did not finish testing its config and rules; look for a file in "
+                             "/var/lib/suricata/rules that is no regular file") from None
+
+
 def check(files: dict[Path, str], run: Run, progress: Callable[..., None] = lambda *a: None,
           stamp: Path | None = None) -> None:
     """Ask the tools themselves before installing anything. Raises ApplyError with their output.
@@ -343,11 +399,9 @@ def check(files: dict[Path, str], run: Run, progress: Callable[..., None] = lamb
                 if r.returncode != 0:
                     raise ApplyError(f"nft refused the ruleset:\n{r.stderr.strip()}")
             elif path == Path(suricata.PATH):          # not CrowdSec's acquis.d/suricata.yaml
-                f = Path(tmp) / "suricata.yaml"
-                f.write_text(text)
                 home = _suricata_home(files)
-                # The config names swirlgate's local rules file; the unit creates it before every start
-                # (ExecStartPre=touch), but this test runs before the first start, and Suricata fails a
+                # The config names swirlgate's local rules file; the unit's preparation step creates it before
+                # every start, but this test runs before the first start, and Suricata fails a
                 # test whose rule file is missing, so the first apply with [suricata] on a fresh box would
                 # be refused. Create it the same way the unit would.
                 local = Path(suricata.LOCAL_RULES)
@@ -365,15 +419,7 @@ def check(files: dict[Path, str], run: Run, progress: Callable[..., None] = lamb
                 except OSError:
                     pass
                 progress("check-suricata")
-                argv = ["suricata", "-T", "-c", "/etc/suricata/suricata.yaml", "--include", str(f)]
-                if home:
-                    argv += ["--set", f"vars.address-groups.HOME_NET={home}"]
-                if exceptions:
-                    argv += exceptions.split()
-                try:
-                    r = run(argv)
-                except FileNotFoundError:
-                    raise ApplyError("suricata is not installed: install the add-on first") from None
+                r = _test_suricata(text, home, exceptions, run)
                 if r.returncode != 0:
                     out = (r.stderr or r.stdout).strip()
                     raise ApplyError("suricata refused its config (is the add-on installed?):\n" + out[-1500:])
@@ -389,6 +435,28 @@ def check(files: dict[Path, str], run: Run, progress: Callable[..., None] = lamb
                     run(["openvpn", "--version"])     # exits 1 on some versions; only presence counts
                 except FileNotFoundError:
                     raise ApplyError("openvpn is not installed: install the OpenVPN add-on first") from None
+            elif path == Path("/run/swirlgate/ups/upsmon.conf"):
+                try:
+                    run(["/usr/lib/nut/upsmon", "-V"])
+                except FileNotFoundError:
+                    raise ApplyError("NUT is not installed: install the UPS add-on first") from None
+            elif path == unbound.CONF:
+                # A file Unbound refuses is a box with no DNS at all. The root key's own copy is made when the unit
+                # starts, and the check insists that the file named is there: it is given the one Debian ships.
+                f = Path(tmp) / "unbound.conf"
+                f.write_text(text.replace(unbound.ANCHOR, unbound.PACKAGED_ANCHOR))
+                try:
+                    r = run(["unbound-checkconf", str(f)])
+                except FileNotFoundError:
+                    raise ApplyError("unbound is not installed: install the Unbound add-on first") from None
+                if r.returncode != 0:
+                    raise ApplyError("unbound refused its config:\n" + (r.stderr or r.stdout).strip()[-1500:])
+            elif path == metrics.LISTEN:
+                try:
+                    run([str(metrics.NODE_BIN), "--version"])
+                except FileNotFoundError:
+                    raise ApplyError("prometheus-node-exporter is not installed: install the Prometheus metrics add-on "
+                                     "first") from None
             elif path == Path("/run/swirlgate/console-tls.json"):
                 # certbot and the provider's plugin are Debian packages the box may not have; say so
                 # before anything is installed, not as a unit that fails in the background.
@@ -555,6 +623,7 @@ def activate(cfg: Config, paths: Paths, run: Run, modules: list[Module] | None =
     progress("install")
     _make_wireguard_keys(cfg, paths, run)
     _make_openvpn_pki(cfg, paths, run)
+    _make_ups_password(cfg, paths)
     # networkd never applies a .netdev to a netdev that already exists (a new WireGuard peer, a new
     # key, a bridge option): when the file is new or changed and the device is there, delete the
     # device first and `networkctl reload` creates it again from the file.
@@ -566,6 +635,7 @@ def activate(cfg: Config, paths: Paths, run: Run, modules: list[Module] | None =
                 if p.suffix == ".netdev" and "-swirlgate-" in p.name and stale(p, text)]
     changed, removed = install(files, paths, keep)
     _open_ovpn_dirs(files, paths)
+    _open_ups_dir(files, paths)
     _remember_drivers(cfg, paths)
     # A client's file left the server's allow-list (openvpn.CCD): the server must restart to end the session
     # that client may still have open. A file that appeared needs nothing: OpenVPN reads it at the next connection.
@@ -668,6 +738,22 @@ def _open_ovpn_dirs(files: dict[Path, str], paths: Paths) -> None:
     for d in (openvpn.DIR, openvpn.CCD):
         if paths.real(d).is_dir():
             paths.real(d).chmod(0o755)
+
+
+def _open_ups_dir(files: dict[Path, str], paths: Paths) -> None:
+    """NUT's services read their rendered files as the user `nut` (no password is in them: modules/ups.py)."""
+    from swirlgate.modules import ups
+    if ups.UPSMON_CONF in files and paths.real(ups.DIR).is_dir():
+        paths.real(ups.DIR).chmod(0o755)
+
+
+def _make_ups_password(cfg: Config, paths: Paths) -> None:
+    """The password between upsd and upsmon, before their units start (swirlgate/ups_secret.py). Made in both shapes of
+    [ups]: the monitor's unit loads the directory it is in."""
+    from swirlgate import ups_secret
+    from swirlgate.modules import ups
+    if ups.settings(cfg) is not None:
+        ups_secret.ensure(paths.root)
 
 
 def _make_openvpn_pki(cfg: Config, paths: Paths, run: Run) -> None:
@@ -1451,10 +1537,6 @@ def not_confirmable(paths: Paths, st: dict) -> str | None:
     return NOT_CONFIRMABLE_UNDONE if un else None
 
 
-def trial_confirmable(paths: Paths, st: dict) -> bool:
-    return not_confirmable(paths, st) is None
-
-
 def _confirm_locked(paths: Paths, run: Run, audit: Audit | None = None) -> dict:
     st = read_state(paths)
     was_red = _was_red(st)
@@ -1876,6 +1958,7 @@ def boot(paths: Paths, modules: list[Module] | None = None, run: Run | None = No
         return []
     changed, _ = install(files, paths)
     _open_ovpn_dirs(files, paths)
+    _open_ups_dir(files, paths)
     from swirlgate.modules import hostname
     if run is None:                       # the real box runs the helper; a test root only if asked to
         run = system_run if paths.root == Path("/") else None
@@ -1885,7 +1968,7 @@ def boot(paths: Paths, modules: list[Module] | None = None, run: Run | None = No
     return _run_all(cmds + _restore_macs(paths), run)
 
 
-FALLBACK_FIRST = ("hostname", "timezone", "keymap", "network", "firewall", "doh", "dhcp", "ntp", "pppoe",
+FALLBACK_FIRST = ("hostname", "timezone", "keymap", "network", "firewall", "doh", "unbound", "dhcp", "ntp", "pppoe",
                   "ssh_keys", "console_tls")
 """The modules whose files bring the box back: ports and networks, the firewall, DNS and DHCP, the clock, the SSH keys
 and the console's certificate. A fallback activates these inside the boot unit; everything else (add-ons, flow export,
@@ -2318,9 +2401,12 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
     except Exception:                            # noqa: BLE001 — no readable config, or nothing to write to: nothing to remember
         pass
     failures += _run_all(_restore_macs(paths), run)
+    if any(paths.real(p).exists() for p in backup.DROP_INS):
+        # The early boot wrote them after systemd had read its units. swirlgate-backup.service waits for this unit.
+        failures += _run_all([DAEMON_RELOAD], run)
     if paths.root == Path("/"):                  # journald, mount options, add-on log caps
         from swirlgate import storage
-        failures += storage.tune(run)
+        failures += storage.tune(run, wait=False)
     if rest:        # a rebuild takes seconds and only matters for the next boot: not in the unit the console waits for
         return failures
     return failures + ([f] if (f := sync_initramfs(paths, run)) else [])

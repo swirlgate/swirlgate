@@ -69,11 +69,11 @@ def test_one_pmacctd_per_instance_reading_its_own_rendered_config(tmp_path):
     code = netflow.supervise(INSTANCES, run_dir, spawn=spawn, stopping=lambda: True)
     assert code == 0
     assert [f.argv for f in made] == [
-        ["/usr/sbin/pmacctd", "-f", "/run/swirlgate/netflow/lan.conf"],
-        ["/usr/sbin/pmacctd", "-f", "/run/swirlgate/netflow/srv.conf"]]
+        ["/usr/sbin/pmacctd", "-z", "-f", "/run/swirlgate/netflow/lan.conf", "-F", str(run_dir / "lan.pid")],
+        ["/usr/sbin/pmacctd", "-z", "-f", "/run/swirlgate/netflow/srv.conf", "-F", str(run_dir / "srv.pid")]]
     # everything fixed here — v9, 16384 flows, maxlife 300, no sampling — is in that file, so
     # there is nothing here that a restart could get wrong.
-    assert all(len(f.argv) == 3 for f in made)
+    assert all(len(f.argv) == 6 for f in made)
     assert all(f.terminated and f.waited and not f.killed for f in made)
 
 
@@ -119,7 +119,7 @@ def test_run_reads_the_json_makes_the_directory_and_takes_sigterm(tmp_path):
     threading.Timer(0.05, os.kill, args=(os.getpid(), signal.SIGTERM)).start()
     assert netflow.run(source, tmp_path / "netflow", spawn=spawn, poll=0.01) == 0
     assert (tmp_path / "netflow").is_dir()
-    assert [f.argv[1:] for f in made] == [["-f", i["config"]] for i in INSTANCES]
+    assert [f.argv[1:4] for f in made] == [["-z", "-f", i["config"]] for i in INSTANCES]
     assert all(f.terminated for f in made)
 
 

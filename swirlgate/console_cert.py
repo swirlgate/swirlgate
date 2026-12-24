@@ -91,13 +91,6 @@ def _selfsigned_of(root: Path | str) -> tuple[Path, Path]:
     return d / "selfsigned.crt", d / "selfsigned.key"
 
 
-def _unsafe_selfsigned_of(root: Path | str) -> tuple[Path, Path]:
-    """Where earlier versions kept the saved pair: in the console's own directory, which its user can write."""
-    d = _p(root, CONSOLE_DIR)
-    return d / "selfsigned.crt", d / "selfsigned.key"
-
-
-
 def _epoch(text: str) -> int | None:
     """openssl's `notAfter=Feb  3 12:00:00 2027 GMT`."""
     try:

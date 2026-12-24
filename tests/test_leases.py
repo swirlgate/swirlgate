@@ -1,6 +1,5 @@
 """Leases of a network that left the configuration are dropped when the change is confirmed, never when it is
 only applied (a rollback must find them), and dnsmasq is stopped around the edit."""
-import subprocess
 
 import pytest
 

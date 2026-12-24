@@ -1,20 +1,19 @@
-"""System → Updates: what the box still needs, and the administrator's two buttons.
+"""System → Updates: what the box still needs, and the administrator's buttons: check, install, reboot, shut down.
 
 Everything live comes from the root helper (`priv("updates-status")`): apt is root's, and the
 console only sees the fixed fields swirlgate/updates.py keeps. A part of the status that failed is one
 error line and the page still renders; if the helper itself did not answer, that is the one line.
 
-The actions are the three admin verbs — `updates-refresh` (check now), `updates-run` (install now,
-in the transient unit) and `reboot`. All three are refused by the helper while apt is busy, and the
-page shows the reason instead of a button that would only fail. The reboot is the one action behind
-a confirmation: the Reboot button POSTs to /updates/reboot, which only renders a page that says
+The actions are four admin verbs — `updates-refresh` (check now), `updates-run` (install now, in the
+transient unit), `reboot` and `poweroff`. The helper refuses each of them while apt is busy, and the
+page shows the reason instead of a button that would only fail. Reboot and shut down are behind a
+confirmation: the Reboot button POSTs to /updates/reboot, which only renders a page that says
 what will happen ("the network is down for about a minute"), and the second POST
-(/updates/reboot/confirm) is what asks the helper for it. The shut down works the same way: `poweroff`,
-two POSTs (/updates/poweroff, /updates/poweroff/confirm); the box stays down until someone presses its
-power button.
+(/updates/reboot/confirm) is what asks the helper for it. The shut down works the same way
+(/updates/poweroff, /updates/poweroff/confirm); the box stays down until someone presses its power button.
 
 While swirlgate-upgrade.service runs the page follows the run (`/static/updates-watch.js`, the console's one
-script): the run restarts the console under itself, for 4 to 21 seconds, and a plain meta refresh that lands
+script): the run restarts the console under itself, for up to half a minute, and a plain meta refresh that lands
 in that gap leaves the browser on its own error page for good, because nothing retries. The script asks for
 its state every few seconds, shrugs off the refused connections, and reloads once the page says the
 run is over (`/updates/state`: running, idle or unknown, one helper call, no page render). Without script the page falls
@@ -39,15 +38,6 @@ from swirlgate import audit, users
 
 # Shorter than the script's poll interval (4 s), so each poll of a lone tab reads fresh and several tabs share one.
 STATE_TTL = 3.0
-
-
-def _age(seconds) -> str:
-    """The lists' age the way a person reads it."""
-    if seconds is None:
-        return "unknown"
-    if seconds < 7200:
-        return "fresh"
-    return f"{seconds / 86400:.1f} days old"
 
 
 def register(app: FastAPI) -> None:
@@ -76,14 +66,14 @@ def register(app: FastAPI) -> None:
         running = bool((st.get("upgrade") or {}).get("running"))
         state = "unknown" if d["error"] else ("running" if running else "idle")
         return page(request, "updates.html", session, status_code, u=st, u_error=d["error"],
-                    age=_age(st.get("lists_age")), running=running, upgrade_state=state,
+                    upgrade_state=state,
                     watch=running and request.query_params.get("refresh") != "0",
                     actor=last_run_actor(conn), error=error, confirm_reboot=confirm_reboot,
                     confirm_poweroff=confirm_poweroff)
 
     # What the following script asks: one small answer, shared by every open tab for the length of one poll
-    # interval, from a helper verb that makes one systemctl call. The page itself costs a render and the whole
-    # status, and every tab asked for it every few seconds.
+    # interval, from a helper verb that makes one systemctl call. The page itself would cost a render and the
+    # whole status, for every tab, every few seconds.
     seen: dict = {"at": 0.0, "state": "unknown"}
 
     @app.get("/updates/state")

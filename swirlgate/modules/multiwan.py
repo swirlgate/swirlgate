@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from swirlgate import config, multiwan
+from swirlgate import config, multiwan, netparse
 from swirlgate.config import Config, ConfigError
 
 PATH = Path("/run/swirlgate/multiwan-settings.json")
@@ -54,7 +54,11 @@ def _rule(cfg: Config, r: config.MultiwanRule) -> dict:
     mac = r.src_mac if r.host is None else next(h.mac for h in cfg.hosts if h.name == r.host)
     if mac is not None:
         out["src_mac"] = mac.lower()
-    for key in ("src_ip", "dest", "proto", "dest_port"):
+    # The addresses as validation read them and not as they were written: nft reads the prefix length /024 as octal
+    for key, values in (("src_ip", [r.src_ip] if r.src_ip else None), ("dest", config.multiwan_dests(r.dest))):
+        if values:
+            out[key] = ", ".join(netparse.net_text(netparse.parse_net(v)) for v in values)
+    for key in ("proto", "dest_port"):
         if getattr(r, key) is not None:
             out[key] = getattr(r, key)
     if r.domains:

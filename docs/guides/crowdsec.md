@@ -124,6 +124,15 @@ A list of zone names. Each listed zone logs the input traffic it is about to dro
 into a port-scan alert. A zone whose input verdict is `accept` drops nothing, so it adds no log rule.
 `[]` (the default) logs nothing, so the scenario has nothing to read.
 
+### Decoy ports towards the internet
+
+[`[canary] wan_tcp_ports`](canary.md#decoy-ports-towards-the-internet) names ports you offer to nobody: one connection
+attempt to one of them on an uplink bans its source, through swirlgate's own parsers and scenario
+(`swirlgate/wan-canary`). They ship with swirlgate (nothing comes from the hub) and are linked into CrowdSec only
+while the key is set, and only once the allowlist is written. Private sources, the uplinks' gateways, the DNS servers and
+peers the configuration names by address and your `allow` list are never banned. Unlike the port scan it takes one
+packet, and a source address can be forged, so the key is refused together with [`outbound = true`](#outbound).
+
 ### allow
 
 Addresses or networks (IPv4 or IPv6, one per line in the form) that are never banned and never
@@ -160,7 +169,8 @@ through an SSH tunnel is logged from 127.0.0.1). Check with `cscli parsers list`
 ### outbound
 
 `false` (default): a ban stops traffic *coming in*. An inside machine can still open a connection *to*
-a banned address. `true` also drops those, for the box itself and for anything behind it.
+a banned address. `true` also drops those, for the box itself and for anything behind it. It is refused together with
+[`[canary] wan_tcp_ports`](canary.md#decoy-ports-towards-the-internet), where one packet with a forged source bans.
 
 ### remote
 
@@ -352,7 +362,7 @@ itself is root's, and works as usual on the box.
   the table is deleted, and swirlgate's two files under `/etc/crowdsec/` are removed. Stopping the bouncer
   flushes the sets, so nothing is left blocking. Then *Remove* on **Add-ons → Install**, or
   `sudo swirlgate priv addon-remove crowdsec`, takes the packages and the repository out. CrowdSec's own
-  leftovers (its database, hub items, credentials) stay unless you tick *Also delete its data* (or add
+  leftovers (its database, hub items, credentials) stay unless you tick *Delete its data* (or add
   `--delete-data` to `sudo swirlgate addon-remove crowdsec`): [Removing an add-on](addons.md#removing-an-add-on)
   lists what goes.
 
@@ -469,7 +479,7 @@ again):
 | Path | What |
 |---|---|
 | `on` | empty marker: while it exists, the three vendor units may run |
-| `acquis.d/sshd.yaml`, `console.yaml`, `portscan.yaml`, `suricata.yaml` | what to read, for the sources you picked |
+| `acquis.d/sshd.yaml`, `console.yaml`, `portscan.yaml`, `suricata.yaml`, `canary.yaml` | what to read, for the sources you picked (`canary.yaml`: the kernel log for the canary's internet-side ports, when `portscan` does not read it already) |
 | `profiles.yaml` | one ban profile, with the duration from `ban` |
 | `table.nft` | the `inet swirlgate_crowdsec` table: sets and rules, loaded with `nft -f` |
 | `state.json` | what the sync step needs to know (the allow set, the community mode, whether Console blocklists are pulled) |

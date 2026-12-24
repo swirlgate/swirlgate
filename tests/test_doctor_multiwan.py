@@ -2,9 +2,8 @@
 import json
 import subprocess
 
-from swirlgate import doctor, multiwan, multiwan_status
-from swirlgate.modules import multiwan as module
-from tests.test_multiwan_config import BASE, DHCP, PPPOE, TWO, net
+from swirlgate import doctor, multiwan_status
+from tests.test_multiwan_config import BASE, DHCP, PPPOE, TWO
 
 NOW = 2_000_000_000.0
 

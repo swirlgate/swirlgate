@@ -1,7 +1,6 @@
 """A boot that cannot render the configuration must not leave a window in which the network is up and nothing
 filters it: a locked ruleset is loaded before the network exists, and the fallback's own ruleset replaces it."""
 import re
-import subprocess
 from pathlib import Path
 
 from swirlgate import apply

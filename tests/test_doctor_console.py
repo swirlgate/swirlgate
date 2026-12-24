@@ -133,7 +133,6 @@ def test_name_check_skips_without_a_name(tmp_path):
 # --- a paired brain and a new console key ------------------------------------------------------
 
 def _brain_tree(root, last_seen, silent, key_changed_at=1_000_000):
-    import sqlite3
     (root / doctor.CONFIG_FILE).parent.mkdir(parents=True, exist_ok=True)
     (root / doctor.CONFIG_FILE).write_text(
         '[[port]]\nname = "lan1"\nmac = "02:00:00:00:00:01"\n[[zone]]\nname = "brain"\n'

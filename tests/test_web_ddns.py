@@ -3,7 +3,7 @@ and back out of nothing: not a response, not the staged config, not the audit ro
 swirlgate/ddns.py's (tests/test_ddns.py); the fake helper in tests/web_util.py stands in for it."""
 import sqlite3
 
-from tests.web_util import PASSWORD, csrf_of, env, viewer  # noqa: F401,E402
+from tests.web_util import env, viewer  # noqa: F401,E402
 
 TOKEN = "cf-token-not-real-0123456789"
 NAME = "home.example.org"

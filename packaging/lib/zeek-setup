@@ -34,4 +34,6 @@ MetricsAddress = 127.0.0.1
 CFG
 # zeekctl creates logs/current as a symlink on deploy; a plain directory left by the package breaks it.
 [ -d $Z/logs/current ] && [ ! -L $Z/logs/current ] && rmdir $Z/logs/current 2>/dev/null || true
+# the user Zeek runs as, and the directories it writes
+/usr/lib/swirlgate/zeek-prepare
 exit 0

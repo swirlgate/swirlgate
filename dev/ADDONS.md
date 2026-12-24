@@ -11,8 +11,8 @@ Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) first: this page adds to it and doe
 ## What an add-on is here, and what it is not
 
 An add-on is an application swirlgate knows how to install, configure and remove. The firewall is complete
-without any of them. Today there are six: IPsec, Suricata, Zeek, CrowdSec, OpenVPN and AI (the last one is built
-in and has no package).
+without any of them. Today there are ten: IPsec, Suricata, Zeek, CrowdSec, OpenVPN, UPS, Unbound, Prometheus metrics, the NFS client and AI (the last one
+is built in and has no package; the NFS client has no section and no page of its own, `[backup] target = "nfs"` asks for it).
 
 **An add-on is part of the source tree, and a new one arrives as a pull request.** There is no plugin API, and
 there is no way to add an add-on to a running box from outside the tree. This is deliberate:
@@ -103,7 +103,7 @@ a fixed list of verbs.
 
 | Piece | File and what to copy | Fails without it |
 |---|---|---|
-| The entry | `swirlgate/addons/__init__.py:REGISTRY`, the `"openvpn"` entry: `name`, `title`, `summary`, `packages`, `mask` (the distribution's unit), `units` (swirlgate's own unit, enabled for boot and never started by the install), `timers` if any, `keeps` (where its settings and data live: removal leaves them and names them; "also delete its data" deletes exactly these, so every secret swirlgate stores for the add-on must lie under one), `package_units` (units of the package itself that would stay failed once it is gone). Adding the entry puts the add-on on **Add-ons → Install** and makes `[name]` a known section (`swirlgate/addons/__init__.py:SECTIONS`). | `tests/test_priv.py:test_addons_lists_the_registry` pins the list, so add yours there |
+| The entry | `swirlgate/addons/__init__.py:REGISTRY`, the `"openvpn"` entry: `name`, `title`, `summary`, `packages`, `mask` (the distribution's unit), `units` (swirlgate's own unit, enabled for boot and never started by the install), `timers` if any, `keeps` (where its settings and data live: removal leaves them and names them; "Delete its data" deletes exactly these, so every secret swirlgate stores for the add-on must lie under one), `package_units` (units of the package itself that would stay failed once it is gone). Adding the entry puts the add-on on **Add-ons → Install** and makes `[name]` a known section (`swirlgate/addons/__init__.py:SECTIONS`). | `tests/test_priv.py:test_addons_lists_the_registry` pins the list, so add yours there |
 | A vendor source | `swirlgate/addons/__init__.py:Source`, as in the `"zeek"` entry: `uri`, `suite` (`"/"` for a flat repository), `key_url`, `key_fingerprint` (uppercase, no spaces), `components`. Comment where the fingerprint came from and the date you checked it. | `tests/test_addons.py:test_zeek_manifest_pins_obs_and_core_packages` is the model for your own |
 | After-install steps | `after_install`, a tuple of argv tuples run as root once the packages are in. Keep them short and offline; a step that needs the add-on's own service to answer can hang the install. Ship the script in `packaging/lib/` and add it to `packaging/build-deb.sh`, as `zeek-setup` is. | `tests/test_addons.py:test_suricata_masks_the_debian_unit_before_installing` shows how an install is traced |
 | Debconf answers | `debconf`, lines fed to `debconf-set-selections` before apt runs (CrowdSec uses it to refuse registering with the vendor's service). | `tests/test_crowdsec.py` |
@@ -331,9 +331,9 @@ code, so a new add-on should not copy them:
   box (`keeps`, the answer's `kept`, the Add-ons page). Packages that came in as dependencies stay until the owner
   runs `apt autoremove`. A new add-on lists its own `keeps` and `package_units`, and states in its proposal what
   else it leaves.
-- **Only some add-ons refuse a config that names them after removal.** An `[openvpn]` or `[suricata]` apply says
+- **Only some add-ons refuse a config that names them after removal.** An `[openvpn]`, `[suricata]`, `[ups]`, `[unbound]` or `[metrics]` apply says
   the add-on is not installed (`swirlgate/apply.py:check`); the other add-ons have no such check of their own.
-- **Not every add-on has its own doctor check.** OpenVPN and IPsec do, Suricata has two, CrowdSec's covers only
+- **Not every add-on has its own doctor check.** OpenVPN, IPsec, UPS, Unbound and Prometheus metrics do, Suricata has two, CrowdSec's covers only
   its Console management setting, and Zeek has none of its own (only `check_listen` knows its sockets).
 - **The vendor repository's packages are not updated by the nightly run.** Zeek and CrowdSec come from a vendor,
   and Debian's unattended upgrades do not touch them.

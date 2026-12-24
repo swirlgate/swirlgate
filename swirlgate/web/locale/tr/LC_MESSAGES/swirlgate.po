@@ -201,6 +201,9 @@ msgstr "Açık"
 msgid "Dark"
 msgstr "Koyu"
 
+msgid "Terminal — dark, in a fixed-width typeface"
+msgstr "Terminal — koyu, eş aralıklı yazı tipiyle"
+
 msgid "Save"
 msgstr "Kaydet"
 
@@ -239,8 +242,8 @@ msgstr "Dil kaydedildi."
 msgid "Password changed. Your other sessions were signed out."
 msgstr "Şifre değiştirildi. Diğer oturumlarınız kapatıldı."
 
-msgid "Appearance: choose Auto, Light or Dark."
-msgstr "Görünüm: Otomatik, Açık ya da Koyu seçin."
+msgid "Appearance: choose Auto, Light, Dark or Terminal."
+msgstr "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin."
 
 msgid "Language: choose English or Türkçe."
 msgstr "Dil: English ya da Türkçe seçin."
@@ -865,20 +868,125 @@ msgstr "Genel bakışa dön"
 msgid "Backup · swirlgate"
 msgstr "Yedekleme · swirlgate"
 
-msgid "Every night at about 03:10 swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) into a directory you provide, such as a mounted USB disk or share. swirlgate never mounts anything; if the directory is missing the run fails. The newest archives are kept, older ones deleted. The archives hold secrets: protect the directory. An archive right now: <code>sudo swirlgate backup</code>."
-msgstr "Aşağıda bir hedef alan belirttiğinizde swirlgate her gece 03:10-03:30 arasında bir arşiv yedeği (yapılandırma ve geçmişi, <code>/etc/swirlgate</code> içindeki sırlar, konsol hesapları) oluşturur ve hedefe kopyalar. Bu bir USB disk ya da paylaşımlı alan olabilir. Hedef dizine erişilemezse kopyalama gerçekleşmez. Kaç kopya saklanacağını aşağıdan belirleyebilirsiniz. Arşivler sır içerir: dizini koruyun. Hemen bir arşiv için <code>sudo swirlgate backup</code> kullanabilirsiniz."
+msgid "Every night, within 20 minutes after the hour set here, swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) to the place you choose. If the disk or share cannot be reached the run fails and nothing is written anywhere else. The newest archives are kept, older ones deleted."
+msgstr "swirlgate her gece, belirlediğiniz saatten sonraki 20 dakika içinde bir arşiv yedeği (yapılandırma ve geçmişi, <code>/etc/swirlgate</code> içindeki sırlar, konsol hesapları) oluşturur ve seçtiğiniz hedefe yazar. Diske ya da paylaşıma erişilemezse yedek alınmaz ve başka bir yere yazılmaz. En yeni arşivler saklanır, eskiler silinir."
 
 msgid "Nightly backup"
 msgstr "Gecelik yedek"
 
+msgid "Back up every night"
+msgstr "Her gece yedek al"
+
 msgid "Directory"
 msgstr "Dizin"
 
-msgid "Keep"
-msgstr "Saklanacak"
+msgid "Archives to keep"
+msgstr "Saklanacak arşiv sayısı"
 
-msgid "Nightly into <code>%(dir)s</code>, the newest %(keep)s kept."
-msgstr "Her gece <code>%(dir)s</code> dizinine; en yeni %(keep)s arşiv tutulur."
+msgid "Last backup"
+msgstr "Son yedek"
+
+msgid "A backup is running now. Reload the page to see how it went."
+msgstr "Şu anda bir yedek alınıyor. Sonucu görmek için sayfayı yenileyin."
+
+msgid "No backup has run with these settings yet."
+msgstr "Bu ayarlarla henüz yedek alınmadı."
+
+msgid "Written"
+msgstr "Yazıldı"
+
+msgid "The backup of %(when)s failed:"
+msgstr "%(when)s tarihli yedek alınamadı:"
+
+msgid "it did not finish."
+msgstr "tamamlanmadı."
+
+msgid "The last good one: %(when)s."
+msgstr "Son başarılı yedek: %(when)s."
+
+msgid "There is no good one yet."
+msgstr "Henüz başarılı bir yedek yok."
+
+msgid "%(count)s archive(s) of this box there, as the last run left them"
+msgstr "Hedefte bu kutunun %(count)s arşivi var (son yedek sonrasındaki durum)"
+
+msgid "Archive"
+msgstr "Arşiv"
+
+msgid "Back up now"
+msgstr "Şimdi yedekle"
+
+msgid "Runs the nightly backup at once, with the settings that are applied."
+msgstr "Gecelik yedeği, uygulanmış ayarlarla hemen çalıştırır."
+
+msgid "A directory you mounted"
+msgstr "Kendi bağladığınız bir dizin"
+
+msgid "A USB disk"
+msgstr "USB disk"
+
+msgid "Disk"
+msgstr "Disk"
+
+msgid "(not usable now)"
+msgstr "(şu anda kullanılamıyor)"
+
+msgid "already mounted on this box; unmount it to choose it."
+msgstr "bu kutuda zaten bağlı; seçebilmek için ayırın."
+
+msgid "another disk here has the same UUID; unplug one of them."
+msgstr "takılı başka bir disk aynı UUID değerini taşıyor; birini çıkarın."
+
+msgid "not a filesystem swirlgate writes to; format the disk as ext4, exFAT or FAT32."
+msgstr "swirlgate bu dosya sistemine yazmaz; diski ext4, exFAT ya da FAT32 olarak biçimlendirin."
+
+msgid "The disks plugged in now. swirlgate mounts the disk for the backup only and takes it off again: you can pull it at any other time."
+msgstr "Şu anda takılı olan diskler. swirlgate diski yalnızca yedek süresince bağlar ve sonra ayırır: bunun dışında istediğiniz zaman çıkarabilirsiniz."
+
+msgid "An NFS share"
+msgstr "NFS paylaşımı"
+
+msgid "Needs the NFS client, an add-on that is not on this box yet. <a href=\"/addons\">Install the NFS client add-on first</a>."
+msgstr "NFS istemcisi gerekir; bu eklenti kutuda henüz kurulu değil. <a href=\"/addons\">Önce NFS istemcisi eklentisini kurun</a>."
+
+msgid "Server"
+msgstr "Sunucu"
+
+msgid "Exported path"
+msgstr "Paylaşılan yol"
+
+msgid "NFS version 4.1. The share is mounted for the backup only. NFS does not encrypt: the archive crosses the network readable."
+msgstr "NFS sürüm 4.1. Paylaşım yalnızca yedek süresince bağlanır. NFS şifreleme yapmaz: arşiv ağdan okunabilir halde geçer."
+
+msgid "Folder on the disk or share"
+msgstr "Disk ya da paylaşımdaki klasör"
+
+msgid "Empty: the box's host name. Several boxes can share one disk or share, each in a folder of its own."
+msgstr "Boş bırakılırsa kutunun ana makine adı kullanılır. Birden çok kutu, her biri kendi klasöründe olmak üzere aynı diski ya da paylaşımı kullanabilir."
+
+msgid "The archives hold every secret of this box (WireGuard keys, the PPPoE password, console accounts, tokens) and are not encrypted. On a disk or a share they leave the box: whoever has the disk, or can read the share, has them."
+msgstr "Arşivler bu kutunun bütün sırlarını içerir (WireGuard anahtarları, PPPoE parolası, konsol hesapları, token'lar) ve şifreli değildir. Diske ya da paylaşıma yazıldıklarında kutunun dışına çıkarlar: diski ele geçiren ya da paylaşımı okuyabilen herkes bu sırlara sahip olur."
+
+msgid "Nightly after %(time)s onto the USB disk <code>%(uuid)s</code>, the newest %(keep)s kept."
+msgstr "Her gece %(time)s sonrasında <code>%(uuid)s</code> USB diskine; en yeni %(keep)s arşiv tutulur."
+
+msgid "Nightly after %(time)s onto the NFS share <code>%(share)s</code>, the newest %(keep)s kept."
+msgstr "Her gece %(time)s sonrasında <code>%(share)s</code> NFS paylaşımına; en yeni %(keep)s arşiv tutulur."
+
+msgid "no nightly backup is applied: apply the [backup] settings first"
+msgstr "uygulanmış bir gecelik yedek yok: önce [backup] ayarlarını uygulayın"
+
+msgid "The directory is on the box's own disk: the archives are lost when that disk is."
+msgstr "Dizin kutunun kendi diskinde: disk bozulursa arşivler de kaybolur."
+
+msgid "Mounting a disk or share there is yours to do. Run a backup once while it is mounted: from then on a run fails when it is not. Before that swirlgate cannot tell, and a directory with nothing mounted on it is the box's own disk."
+msgstr "Buraya bir disk ya da paylaşım bağlamak size aittir. Bağlıyken bir kez yedek alın: sonrasında bağlı değilse yedekleme hata verir. Öncesinde swirlgate bunu ayırt edemez; üzerine hiçbir şey bağlanmamış bir dizin kutunun kendi diskindedir."
+
+msgid "Hour"
+msgstr "Saat"
+
+msgid "Nightly after %(time)s into <code>%(dir)s</code>, the newest %(keep)s kept."
+msgstr "Her gece %(time)s sonrasında <code>%(dir)s</code> dizinine; en yeni %(keep)s arşiv tutulur."
 
 msgid "Off."
 msgstr "Kapalı."
@@ -1530,8 +1638,50 @@ msgstr "başka bir sabit kiralamanın adı zaten bu"
 msgid "DNS · swirlgate"
 msgstr "DNS · swirlgate"
 
-msgid "swirlgate answers DNS on the networks where it runs DHCP and asks the servers below when it does not know the answer — or the DNS over HTTPS proxy, when one is set. The ad block list and the never-block names are on the <a href=\"/adblock\">Adblock</a> page. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "swirlgate, DHCP çalıştırdığı ağlarda DNS sorularını kendisi yanıtlar. Yanıtı bilmediğinde upstream sunucuları alanına yazılan DNS sunucularına (ör. 1.1.1.1, 9.9.9.9 ya da operatörünüzün DNS'i) ya da ayarlanmışsa \"DNS over HTTPS\" vekiline sorar. Reklam engelleme listesi ve engellenmeyecek istisna adlar <a href=\"/adblock\">Reklam engelleme</a> sayfasındadır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "swirlgate answers DNS on the networks where it runs DHCP. This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href=\"/adblock\">Adblock</a> page. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "swirlgate, DHCP çalıştırdığı ağlarda DNS sorularını kendisi yanıtlar. Bu sayfa üç bölümdür: yanıtların nereden geldiği, bu kutunun kendi yanıtladığı adlar ve çoğu kutuda dokunulmayan iki ayar. Reklam engelleme listesi ve engellenmeyecek istisna adlar <a href=\"/adblock\">Reklam engelleme</a> sayfasındadır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+
+msgid "Where the answers come from"
+msgstr "Yanıtlar nereden gelir"
+
+msgid "Chosen:"
+msgstr "Seçili:"
+
+msgid "Unbound, this box's own resolver."
+msgstr "Unbound, bu kutunun kendi çözümleyicisi."
+
+msgid "DNS over HTTPS (%(names)s)."
+msgstr "DNS over HTTPS (%(names)s)."
+
+msgid "the upstream servers %(servers)s, unencrypted."
+msgstr "üst akış sunucuları %(servers)s, şifresiz."
+
+msgid "the servers your internet connection hands out, unencrypted."
+msgstr "internet bağlantınızın verdiği sunucular, şifresiz."
+
+msgid "One of the three below answers the names this box does not know; the one in use is open. Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature."
+msgstr "Bu kutunun bilmediği adları aşağıdaki üç yoldan biri yanıtlar; kullanılan yol açık gelir. Üst akış sunucuları yalın yoldur: hızlıdır, şifresizdir ve sunucu her sorguyu görür. DNS over HTTPS sorguları seçtiğiniz sağlayıcıya giderken şifreler; sağlayıcı yine de görür. Unbound hiçbir sağlayıcıya sormaz: her yanıtı kendisi bulur ve imzasını doğrular."
+
+msgid "Unbound is an add-on: <a href=\"/addons\">install it</a> to see it here."
+msgstr "Unbound bir eklentidir: burada görmek için <a href=\"/addons\">kurun</a>."
+
+msgid "DNS servers you name, asked without encryption. Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change."
+msgstr "Sizin yazdığınız DNS sunucuları; şifrelemeden sorulur. Listeyi boş bırakırsanız kutu, internet bağlantınızın verdiği sunuculara sorar ve değiştiklerinde onları izler."
+
+msgid "The queries leave the box encrypted, to the provider you add here. Choose it when you trust a DNS provider more than the networks between you and it."
+msgstr "Sorgular kutudan, buraya eklediğiniz sağlayıcıya şifreli çıkar. Bir DNS sağlayıcısına, aradaki ağlardan daha çok güveniyorsanız bunu seçin."
+
+msgid "Names this box answers itself"
+msgstr "Bu kutunun kendi yanıtladığı adlar"
+
+msgid "Advanced"
+msgstr "Gelişmiş"
+
+msgid "Rebind exceptions and the query log"
+msgstr "Rebind istisnaları ve sorgu günlüğü"
+
+msgid "Most boxes leave both as they are. A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for."
+msgstr "Çoğu kutuda ikisi de olduğu gibi kalır. Rebind istisnası, adları ağınızın içindeki adresleri gösteren kendi alan adınız içindir; sorgu günlüğü, bir cihazın neyi sorduğunu bulmak içindir."
 
 msgid "DNS over HTTPS"
 msgstr "DNS over HTTPS"
@@ -1576,8 +1726,8 @@ msgstr "DoH hiçbir sunucuya ulaşamadığında"
 msgid "None: if DoH is down, nothing resolves."
 msgstr "Hiçbiri: DoH kapalıysa hiçbir şey çözümlenmez."
 
-msgid "Plain: falls back to the upstream servers below, unencrypted."
-msgstr "Düz: şifrelemeden aşağıdaki upstream sunucularına döner."
+msgid "Plain: falls back to the upstream servers, unencrypted."
+msgstr "Düz: şifrelemeden üst akış sunucularına döner."
 
 msgid "When DoH is down: the unencrypted upstream servers."
 msgstr "DoH kapalıyken: şifrelenmemiş upstream sunucuları."
@@ -1764,6 +1914,56 @@ msgstr "Liste yok — hiçbir şey engellenmiyor."
 
 msgid "Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes. A feed that is down falls back to its last good copy."
 msgstr "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır. Yeni bir liste eklediyseniz ya da bir listeyi değiştirdiyseniz önce <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayın. Açık olan her listeyi indirir; liste değiştiyse DNS servisi yeniden başlar. Birkaç dakika sürebilir. İndirilemeyen bir listenin son geçerli hali kullanılır."
+
+# dns.html, the Unbound add-on's section: its status, the last names that failed, the switch, and the two refusals. A
+# name, a record type and the reason Unbound gives are its own words.
+msgid "Unbound"
+msgstr "Unbound"
+
+msgid "A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures. No DNS provider sees the queries; your internet provider can still read them. It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty. See <a href=\"/docs/guides/unbound/\">Unbound</a> in the documentation."
+msgstr "Bu kutunun kendi çözümleyicisi: her adı kökten başlayarak doğrudan o adın ad sunucularına sorar ve DNSSEC imzalarını doğrular. Sorguları hiçbir DNS sağlayıcısı görmez; internet sağlayıcınız yine de okuyabilir. Upstream sunucularının ve DNS over HTTPS'in yerine geçer; bu yüzden ikisi de boş olmalıdır. Belgelerde: <a href=\"/docs/guides/unbound/\">Unbound</a>."
+
+msgid "Unbound answers and validates (%(ms)s ms)."
+msgstr "Unbound yanıt veriyor ve doğruluyor (%(ms)s ms)."
+
+msgid "Unbound is running, but: %(err)s"
+msgstr "Unbound çalışıyor, ancak: %(err)s"
+
+msgid "Since its last start: %(queries)s queries, %(cached)s answered from its cache (%(share)s%%)."
+msgstr "Son başlatılmasından beri: %(queries)s sorgu, %(cached)s tanesi önbellekten yanıtlandı (%%%(share)s)."
+
+msgid "Last names that failed"
+msgstr "Son çözülemeyen adlar"
+
+msgid "Resolve names with Unbound"
+msgstr "Adları Unbound ile çöz"
+
+msgid "Unbound is off."
+msgstr "Unbound kapalı."
+
+msgid "the Unbound service is not running"
+msgstr "Unbound servisi çalışmıyor"
+
+msgid "Unbound could not resolve or could not validate debian.org"
+msgstr "Unbound debian.org adını çözemedi ya da doğrulayamadı"
+
+msgid "Unbound found no address for debian.org"
+msgstr "Unbound debian.org için adres bulamadı"
+
+msgid "Unbound answered debian.org without having validated it"
+msgstr "Unbound debian.org adını doğrulamadan yanıtladı"
+
+msgid "Unbound sent something that is not an answer"
+msgstr "Unbound yanıt olmayan bir şey gönderdi"
+
+msgid "unbound.enabled: Unbound asks no provider and [[dns.doh]] names one: remove the DNS over HTTPS servers, or switch Unbound off"
+msgstr "unbound.enabled: Unbound hiçbir sağlayıcıya sormaz, [[dns.doh]] ise bir sağlayıcı belirtir: DNS over HTTPS sunucularını kaldırın ya da Unbound'u kapatın"
+
+msgid "unbound.enabled: Unbound asks no forwarder and [dns] upstream names one: empty the upstream servers, or switch Unbound off"
+msgstr "unbound.enabled: Unbound hiçbir yönlendiriciye sormaz, [dns] upstream ise bir sunucu belirtir: upstream sunucularını boşaltın ya da Unbound'u kapatın"
+
+msgid "A resolver of the box's own: names are looked up from the root servers down and their signatures (DNSSEC) checked, with no DNS provider in between."
+msgstr "Kutunun kendi çözümleyicisi: adlar kök sunuculardan başlanarak aranır, imzaları (DNSSEC) doğrulanır; arada bir DNS sağlayıcısı olmaz."
 
 # mdns.html, the reflector's one status line, the network checkboxes and the help line. mDNS, Chromecast,
 # AirPlay, .local, avahi-daemon, apt and Apply are the box's own words or a name; a network name with its
@@ -2176,8 +2376,11 @@ msgstr "Atlandı"
 msgid "Canary"
 msgstr "Tuzak"
 
-msgid "A decoy address or port that no device has a reason to touch. A device that touches one is a hit, at most once in ten minutes, also in the <a href=\"/audit\">audit log</a> and sent to the notification channels."
-msgstr "Hiçbir cihazın iletişime geçmeyeceği tuzak adres ya da port. On dakikada bir kez erişim isabet sayılır; <a href=\"/audit\">denetim kaydına</a> da yazılır ve bildirim kanallarına gönderilir."
+msgid "A device that touches a decoy is a hit, at most once in ten minutes. It is also in the <a href=\"/audit\">audit log</a> and sent to the notification channels."
+msgstr "Tuzağa erişen cihaz isabet sayılır, on dakikada en çok bir kez. <a href=\"/audit\">Denetim kaydına</a> da yazılır ve bildirim kanallarına gönderilir."
+
+msgid "Hits"
+msgstr "İsabetler"
 
 msgid "No <code>[canary]</code> section is applied: these hits are from before it was removed."
 msgstr "Uygulanmış bir <code>[canary]</code> bölümü yok: bu isabetler bölüm kaldırılmadan öncesine ait."
@@ -2284,8 +2487,8 @@ msgstr "Bunlar silinemedi ve hâlâ bu kutuda:"
 msgid "And %(count)s more."
 msgstr "Ve %(count)s tane daha."
 
-msgid "Also delete its data"
-msgstr "Verilerini de sil"
+msgid "Delete its data"
+msgstr "Verilerini sil"
 
 msgid "is a symbolic link: left alone"
 msgstr "sembolik bağ: dokunulmadı"
@@ -3154,9 +3357,6 @@ msgstr "Güncellemeler sayfasına yönlendirir, 2 aşamalı onay sonrasında yen
 
 msgid "A zone's Forward is the answer for everything from it that no forwarding or rule covers, to every other zone — including zones added later. Accept opens the zone to all of them. Leave it at reject and open the way with a forwarding."
 msgstr "Bir zone'un yönlendirme ayarı, o zone'dan çıkıp hiçbir yönlendirmenin ya da kuralın kapsamadığı her trafiğe cevabıdır — sonradan eklenen bütün zone'lar da dahildir. accept, zone'u hepsine açar. Yolu yönlendirme ile açacaksanız reject'i seçmelisiniz."
-
-msgid "Edit"
-msgstr "Düzenle"
 
 msgid "Disk writes"
 msgstr "Disk yazımı"
@@ -4720,6 +4920,9 @@ msgstr "Kutunun kendi ağları zaten asla yasaklanmaz; buradakiler onlara ekledi
 msgid "Also drop connections from inside to a banned address"
 msgstr "İçeriden yasaklı bir adrese giden bağlantıları da düşür"
 
+msgid "Not together with the canary's <a href=\"/firewall/canary\">TCP ports towards the internet</a>: there one packet with a forged source bans an address, and nothing inside could reach it then."
+msgstr "Tuzağın <a href=\"/firewall/canary\">internete bakan TCP portlarıyla</a> birlikte kullanılamaz: orada kaynağı sahte tek bir paket bir adresi yasaklatır ve içeriden o adrese erişilemez."
+
 msgid "Other machines that may ask the local API"
 msgstr "Yerel API'ye soru sorabilecek diğer makineler"
 
@@ -4872,6 +5075,18 @@ msgstr "Saldırganları kutunun loglarından ve topluluk engelleme listesinden y
 msgid "A VPN server for remote clients that cannot use WireGuard or only get TCP 443 out."
 msgstr "WireGuard kullanamayan ya da yalnızca TCP 443'ten dışarı çıkabilen uzak istemciler için bir VPN sunucusu."
 
+msgid "NFS client"
+msgstr "NFS istemcisi"
+
+msgid "this box mounts an NFS share by itself, now or by a line in /etc/fstab, and without these packages it could not. Unmount the share and take the line out first, then remove the add-on"
+msgstr "bu kutu kendisi bir NFS paylaşımı bağlıyor (şu anda ya da /etc/fstab içindeki bir satırla) ve bu paketler olmadan bağlayamaz. Önce paylaşımı ayırıp satırı çıkarın, sonra eklentiyi kaldırın"
+
+msgid "rpcbind is on this box already and is enabled or running: the add-on would mask it, and an NFS version 3 mount or an NFS server of your own needs it. If nothing here does, run systemctl disable --now rpcbind.socket rpcbind.service, then install the add-on"
+msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu maskeler; oysa size ait bir NFS sürüm 3 bağlantısı ya da NFS sunucusu ona gerek duyar. Burada kullanan yoksa systemctl disable --now rpcbind.socket rpcbind.service komutunu çalıştırın, sonra eklentiyi kurun"
+
+msgid "Lets the nightly backup go to an NFS share (System → Backup)."
+msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
+
 msgid "MCP access for AI clients and the brain (a second box with a local model that watches and, within limits, acts)."
 msgstr "AI istemcileri ve beyin için MCP erişimi (yerel bir modelle izleyen ve sınırlar içinde işlem yapan ikinci bir kutu)."
 
@@ -5022,26 +5237,11 @@ msgstr "güncelleme başarısız oldu"
 msgid "8-256 characters: letters, digits and . _ ~ + / = - (no spaces, no quotes)"
 msgstr "8-256 karakter: harf, rakam ve . _ ~ + / = - (boşluk ve tırnak olmadan)"
 
-msgid "Set up"
-msgstr "Kur"
-
-msgid "Off: no decoy is set, so nothing is watched."
-msgstr "Kapalı: tuzak tanımlı değil, bu yüzden hiçbir şey izlenmiyor."
-
-msgid "A decoy is staged and not watched yet: apply it on the <a href=\"/changes\">Changes</a> page."
-msgstr "Bir tuzak hazırlandı ama henüz izlenmiyor: <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayın."
-
-msgid "Turning the canary off is staged: the decoys are watched until you apply it on the <a href=\"/changes\">Changes</a> page."
-msgstr "Tuzağın kapatılması hazırlandı: <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayana kadar tuzaklar izlenmeye devam eder."
-
-msgid "On: the decoys are being watched."
-msgstr "Açık: tuzaklar izleniyor."
-
 msgid "Canary · swirlgate"
 msgstr "Tuzak · swirlgate"
 
-msgid "A decoy address or port that no device has a reason to touch. Nothing listens on it: the firewall only logs a touch, and the console records it as a hit and tells the notification channels. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page. The latest hits are on the <a href=\"/security\">Security</a> page."
-msgstr "Hiçbir cihazın iletişime geçmeyeceği tuzak adres ya da port. Üzerinde hiçbir şey dinlemez: firewall yalnızca erişimi kaydeder, konsol bunu isabet olarak yazar ve bildirim kanallarına haber verir. Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur. Son isabetler <a href=\"/security\">Güvenlik</a> sayfasındadır."
+msgid "A decoy address or port that no device has a reason to touch. Nothing listens on it: the firewall only logs a touch, and the console records it as a hit and tells the notification channels. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Hiçbir cihazın iletişime geçmeyeceği tuzak adres ya da port. Üzerinde hiçbir şey dinlemez: firewall yalnızca erişimi kaydeder, konsol bunu isabet olarak yazar ve bildirim kanallarına haber verir. Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
 msgid "Off: no decoy is set."
 msgstr "Kapalı: tuzak tanımlı değil."
@@ -5078,6 +5278,30 @@ msgstr "%(name)s: %(net)s, kutu %(box)s, DHCP havuzu yok, statik kira: %(leases)
 
 msgid "TCP ports"
 msgstr "TCP portları"
+
+msgid "TCP ports <code>%(ports)s</code> towards the internet"
+msgstr "İnternete bakan TCP portları: <code>%(ports)s</code>"
+
+msgid "CrowdSec bans a source on the internet that tries one of those ports; the bans are listed on the <a href=\"/crowdsec\">CrowdSec</a> page."
+msgstr "CrowdSec, internetten bu portlardan birine erişim deneyen kaynağı yasaklar; yasaklar <a href=\"/crowdsec\">CrowdSec</a> sayfasında listelenir."
+
+msgid "Nothing bans a source that tries one of those ports: CrowdSec is not on. The hits are still recorded."
+msgstr "Bu portlardan birine erişim deneyen kaynağı yasaklayan bir şey yok: CrowdSec açık değil. İsabetler yine de kaydedilir."
+
+msgid "TCP ports towards the internet"
+msgstr "İnternete bakan TCP portları"
+
+msgid "Ports on the box's own address on every uplink, for services you do not offer to the internet; a port the box serves there is refused. With the <a href=\"/crowdsec\">CrowdSec</a> add-on on, a source that tries one is banned for the ban duration set there, on its first try. A source address can be forged, so a ban can hit an address that did not try; for that reason these ports are refused while CrowdSec also drops connections from inside to a banned address. Tries from the internet send no notification: the hits above get one summary row a day."
+msgstr "Kutunun her uplink'teki kendi adresinde, internete sunmadığınız servislerin portları; kutunun orada sunduğu bir port reddedilir. <a href=\"/crowdsec\">CrowdSec</a> eklentisi açıkken, bunlardan birine erişim deneyen kaynak ilk denemesinde, orada ayarlanan yasak süresi boyunca yasaklanır. Kaynak adresi sahte olabilir; bu yüzden yasak, deneme yapmamış bir adrese de gelebilir. Aynı nedenle, CrowdSec içeriden yasaklı bir adrese giden bağlantıları da düşürürken bu portlar reddedilir. İnternetten gelen denemeler bildirim göndermez: yukarıdaki isabetlere günde bir özet satırı yazılır."
+
+msgid "Uplinks: %(names)s"
+msgstr "Uplink'ler: %(names)s"
+
+msgid "No uplink in the configuration."
+msgstr "Yapılandırmada uplink yok."
+
+msgid "Tried from the internet since the last daily row: attempts %(attempts)s, sources %(sources)s."
+msgstr "Son günlük satırdan beri internetten: %(attempts)s deneme, %(sources)s kaynak."
 
 msgid "UDP ports"
 msgstr "UDP portları"
@@ -5297,3 +5521,411 @@ msgstr "Trafik taşımayan kısıtlı uplink'in yoklamaları arası saniye"
 
 msgid "Restricted: a metered line, such as a mobile one, that carries only what a rule names, when the ordinary uplinks are down. It has no weight and no priority, and the box's own traffic does not use it."
 msgstr "Kısıtlı: kotalı bir hat, örneğin mobil hat; normal uplink'ler kapalıyken yalnızca bir kuralın adını verdiği trafiği taşır. Ağırlığı ve önceliği yoktur; kutunun kendi trafiği de onu kullanmaz."
+
+# ups.html, _ups.html and the UPS card on Status. Driver, unit and server names, and the UPS's own model, stay as they are.
+msgid "UPS"
+msgstr "UPS"
+
+msgid "UPS · swirlgate"
+msgstr "UPS · swirlgate"
+
+msgid "Watches a UPS (NUT): tells you when the power goes and returns, and shuts the box down in time."
+msgstr "Bir UPS'i izler (NUT): elektrik kesilince ve geri gelince haber verir, kutuyu zamanında kapatır."
+
+msgid "UPS is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the UPS add-on first</a>; its settings appear here once it is installed."
+msgstr "UPS bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">UPS eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
+msgid "Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href=\"/notifications\">Notifications</a> page), and shuts the box down cleanly before the battery is empty. Active once applied on the <a href=\"/changes\">Changes</a> page."
+msgstr "Kesintisiz güç kaynağını izler: elektrik kesilince ve geri gelince haber verir (<a href=\"/notifications\">Bildirimler</a> sayfasındaki kanallar), akü bitmeden kutuyu düzgünce kapatır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+
+msgid "does not answer"
+msgstr "yanıt vermiyor"
+
+msgid "on mains power"
+msgstr "şebekede"
+
+msgid "on battery"
+msgstr "aküde"
+
+msgid "battery low"
+msgstr "akü zayıf"
+
+msgid "switched off"
+msgstr "kapalı durumda"
+
+msgid "state unknown"
+msgstr "durumu bilinmiyor"
+
+msgid "The driver runs, but the UPS does not answer it."
+msgstr "Sürücü çalışıyor ama UPS yanıt vermiyor."
+
+msgid "The driver has not found the UPS."
+msgstr "Sürücü UPS'i bulamadı."
+
+msgid "The NUT server has no UPS of that name."
+msgstr "NUT sunucusunda bu adda bir UPS yok."
+
+msgid "The NUT server refuses this box."
+msgstr "NUT sunucusu bu kutuyu reddediyor."
+
+msgid "The NUT server cannot be reached."
+msgstr "NUT sunucusuna erişilemiyor."
+
+msgid "The UPS cannot be read; the log of swirlgate-upsmon says why."
+msgstr "UPS okunamıyor; nedeni swirlgate-upsmon günlüğünde yazar."
+
+msgid "The UPS asks for a new battery."
+msgstr "UPS yeni bir akü istiyor."
+
+msgid "Off: no UPS is watched."
+msgstr "Kapalı: izlenen bir UPS yok."
+
+msgid "charging"
+msgstr "şarj oluyor"
+
+msgid "The NUT server still tells the box to shut down, though the UPS is on mains power. The box stays on, and watches the UPS again when the server takes that back: restart the NUT server on that machine."
+msgstr "UPS şebeke elektriğinde olduğu halde NUT sunucusu kutuya hâlâ kapanmasını söylüyor. Kutu açık kalır ve sunucu bunu geri aldığında UPS'i yeniden izler: o makinedeki NUT sunucusunu yeniden başlatın."
+
+msgid "This is NUT's simulated UPS, for a rehearsal: a real power cut is not noticed."
+msgstr "Bu, NUT'un deneme amaçlı sanal UPS'i: gerçek bir elektrik kesintisi fark edilmez."
+
+msgid "Battery"
+msgstr "Akü"
+
+msgid "Lasts about"
+msgstr "Yaklaşık süre"
+
+msgid "%(n)s min"
+msgstr "%(n)s dk"
+
+msgid "Load"
+msgstr "Yük"
+
+msgid "Services"
+msgstr "Servisler"
+
+msgid "Shuts down"
+msgstr "Kutu ne zaman kapanır"
+
+msgid "after %(n)s min on battery, or earlier when the battery is low"
+msgstr "aküde %(n)s dk sonra, akü daha önce zayıflarsa o zaman"
+
+msgid "when the battery is low"
+msgstr "akü zayıflayınca"
+
+msgid "the server refused the user or the password"
+msgstr "sunucu kullanıcıyı ya da parolayı reddetti"
+
+msgid "The UPS is watched all the same, but the server does not know about this box and does not wait for it before it switches the UPS off."
+msgstr "UPS yine de izlenir; ama sunucu bu kutuyu tanımaz ve UPS'i kapatmadan önce onu beklemez."
+
+msgid "Where the UPS is plugged in"
+msgstr "UPS nereye bağlı"
+
+msgid "no UPS (off)"
+msgstr "UPS yok (kapalı)"
+
+msgid "this box, by USB"
+msgstr "bu kutuya, USB ile"
+
+msgid "another machine with a NUT server"
+msgstr "NUT sunucusu olan başka bir makineye"
+
+msgid "This box, by USB"
+msgstr "Bu kutuya, USB ile"
+
+msgid "Another machine with a NUT server"
+msgstr "NUT sunucusu olan başka bir makine"
+
+msgid "<code>usbhid-ups</code> fits most UPSes with a USB port. NUT's <a href=\"https://networkupstools.org/stable-hcl.html\" rel=\"noopener noreferrer\" target=\"_blank\">hardware list</a> names the driver of each model."
+msgstr "USB girişli UPS'lerin çoğuna <code>usbhid-ups</code> uyar. Her modelin sürücüsü NUT'un <a href=\"https://networkupstools.org/stable-hcl.html\" rel=\"noopener noreferrer\" target=\"_blank\">donanım listesinde</a> yazar."
+
+msgid "Name of the UPS there"
+msgstr "UPS'in oradaki adı"
+
+msgid "The user is an account of that NUT server with the role secondary; its password is set below."
+msgstr "Kullanıcı, o NUT sunucusunda secondary rolündeki bir hesaptır; parolası aşağıda girilir."
+
+msgid "Shut down after so many minutes on battery (optional)"
+msgstr "Aküde bu kadar dakika geçince kapat (isteğe bağlı)"
+
+msgid "Empty: when the UPS says that its battery is low. For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss."
+msgstr "Boşsa: UPS aküsünün zayıfladığını söyleyince. Elektrik gelince kutunun kendiliğinden açılması için BIOS'unda elektrik kesintisinden sonra açılma ayarı seçili olmalıdır."
+
+msgid "Password for the NUT server"
+msgstr "NUT sunucusunun parolası"
+
+msgid "Set password"
+msgstr "Parolayı kaydet"
+
+msgid "Remove password"
+msgstr "Parolayı kaldır"
+
+msgid "It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back. NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere."
+msgstr "Hemen bu kutuya yazılır (/etc/swirlgate/ups/server.secret); yapılandırmada, geçmişinde, denetim satırında ya da bir sayfada yer almaz, geri gösterilmez. Sunucu şifreleme sunmuyorsa NUT onu LAN üzerinden şifresiz gönderir; başka yerde kullanılan bir parola vermeyin."
+
+msgid "battery %(pct)s%%"
+msgstr "akü %%%(pct)s"
+
+msgid "about %(n)s min"
+msgstr "yaklaşık %(n)s dk"
+
+msgid "load %(pct)s%%"
+msgstr "yük %%%(pct)s"
+
+msgid "not watched: the monitor is not running, the box would not shut down in time"
+msgstr "izlenmiyor: izleyici çalışmıyor, kutu zamanında kapanmaz"
+
+msgid "the password for the NUT server, which has to be typed again, and NUT's own settings."
+msgstr "NUT sunucusunun parolası (yeniden girilmesi gerekir) ve NUT'un kendi ayarları."
+
+msgid "give the server's address and the user"
+msgstr "sunucunun adresini ve kullanıcıyı girin"
+
+msgid "choose where the UPS is plugged in"
+msgstr "UPS'in nereye bağlı olduğunu seçin"
+
+msgid "the minutes on battery must be a whole number"
+msgstr "aküde geçecek dakika tam sayı olmalı"
+
+msgid "type the password"
+msgstr "parolayı yazın"
+
+msgid "1-128 printable characters without a space, a quote (\"), a backslash, # or = (NUT cannot carry those)"
+msgstr "1-128 yazdırılabilir karakter; boşluk, tırnak (\"), ters bölü, # ve = olmaz (NUT bunları taşıyamaz)"
+
+msgid "the password is stored on this box"
+msgstr "parola bu kutuya kaydedildi"
+
+msgid "the password is removed from this box"
+msgstr "parola bu kutudan kaldırıldı"
+
+msgid "the root helper did not store the password"
+msgstr "root yardımcısı parolayı kaydetmedi"
+
+msgid "the root helper did not remove the password"
+msgstr "root yardımcısı parolayı kaldırmadı"
+
+msgid "feed '%(feed)s' is used by policy %(policies)s: untick it there before renaming it"
+msgstr "'%(feed)s' beslemesini %(policies)s ilkesi kullanıyor: yeniden adlandırmadan önce orada işaretini kaldırın"
+
+msgid "VLAN '%(vlan)s' is used by network %(networks)s: take it out of the network before renaming it"
+msgstr "'%(vlan)s' VLAN'ini %(networks)s ağı kullanıyor: yeniden adlandırmadan önce ağdan çıkarın"
+
+# metrics.html, and the add-on's title and summary on the Add-ons page. Unit names, addresses and the snippet stay.
+msgid "Metrics"
+msgstr "Metrikler"
+
+msgid "Metrics · swirlgate"
+msgstr "Metrikler · swirlgate"
+
+msgid "Prometheus metrics"
+msgstr "Prometheus metrikleri"
+
+msgid "Two exporters a Prometheus server reads on the networks you pick: the machine, and the firewall's own state."
+msgstr "Prometheus sunucusunun seçtiğiniz ağlarda okuduğu iki exporter: makinenin ve firewall'un kendi durumu."
+
+msgid "The Prometheus exporters are an add-on, and it is not on this box yet. <a href=\"/addons\">Install the Prometheus metrics add-on first</a>; its settings appear here once it is installed."
+msgstr "Prometheus exporter'ları bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">Prometheus metrikleri eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
+msgid "A Prometheus server on one of your networks can read this box's figures: the machine (processor, memory, disks, interfaces) and the firewall (uplinks, shaping, connections, DHCP leases, add-ons, doctor results). They hold no device's address, MAC or name. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Ağlarınızdan birindeki Prometheus sunucusu bu kutunun değerlerini okuyabilir: makine (işlemci, bellek, diskler, arayüzler) ve firewall (uplink'ler, trafik şekillendirme, bağlantılar, DHCP kiraları, eklentiler, doctor sonuçları). Hiçbir cihazın adresi, MAC'i ya da adı bunların içinde yoktur. Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+
+msgid "Neither exporter has a password or encryption. Whoever can reach the two ports can read the figures: pick the network your collector is in, and name the collector under “Only these sources”."
+msgstr "İki exporter'da da şifre ve şifreleme yoktur. İki porta erişebilen herkes değerleri okur: toplayıcınızın bulunduğu ağı seçin ve toplayıcıyı “Yalnızca şu kaynaklar” alanına yazın."
+
+msgid "Off: nothing listens."
+msgstr "Kapalı: hiçbir şey dinlemiyor."
+
+msgid "Both exporters are running."
+msgstr "İki exporter da çalışıyor."
+
+msgid "Last scrape: %(n)s s ago."
+msgstr "Son okuma: %(n)s sn önce."
+
+msgid "Not scraped since the exporter started."
+msgstr "Exporter başladığından beri okunmadı."
+
+msgid "Configured, but not running:"
+msgstr "Yapılandırıldı ama çalışmıyor:"
+
+msgid "Answer Prometheus (off = nothing listens)"
+msgstr "Prometheus'a yanıt ver (kapalı = hiçbir şey dinlemez)"
+
+msgid "Networks that may scrape"
+msgstr "Okuma yapabilen ağlar"
+
+msgid "Only these sources (IPv4 addresses or networks, separated by commas; empty = every device of the networks above)"
+msgstr "Yalnızca şu kaynaklar (virgülle ayrılmış IPv4 adresleri ya da ağlar; boş = yukarıdaki ağların tüm cihazları)"
+
+msgid "Answering on: %(names)s."
+msgstr "Yanıt verdiği ağlar: %(names)s."
+
+msgid "Only to: %(sources)s."
+msgstr "Yalnızca şunlara: %(sources)s."
+
+msgid "Scrape addresses"
+msgstr "Okuma adresleri"
+
+msgid "The machine"
+msgstr "Makine"
+
+msgid "The firewall"
+msgstr "Firewall"
+
+msgid "For prometheus.yml"
+msgstr "prometheus.yml için"
+
+msgid "One address of the box is enough: every one gives the same figures."
+msgstr "Kutunun tek bir adresi yeterlidir: hepsi aynı değerleri verir."
+
+msgid "metrics.networks: pick at least one inside network whose address answers the collector"
+msgstr "metrics.networks: toplayıcıya yanıt verecek en az bir iç ağ seçin"
+
+# suricata.html, the rules the brain proposes to silence; brain.html, the propose group. The group's name stays.
+msgid "Rules the brain would silence"
+msgstr "Beynin susturacağı kurallar"
+
+msgid "The brain's model reads the table above and proposes rules that look like noise. You pick, review and apply; the brain changes nothing. A rule for real attacks or malware is never proposed, whatever the model answers. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">How it works</a>."
+msgstr "Beynin modeli yukarıdaki tabloyu okur ve gürültüye benzeyen kuralları önerir. Seçen, gözden geçiren ve uygulayan sizsiniz; beyin hiçbir şeyi değiştirmez. Gerçek saldırılar ya da zararlı yazılımlar için yazılmış bir kural, model ne yanıt verirse versin önerilmez. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">Nasıl çalışır</a>."
+
+msgid "not known"
+msgstr "bilinmiyor"
+
+msgid "none of yours"
+msgstr "sizinkilerden hiçbiri"
+
+msgid "at least %(n)s"
+msgstr "en az %(n)s"
+
+msgid "and %(n)s more"
+msgstr "ve %(n)s cihaz daha"
+
+msgid "A severe alert came from one of these devices too."
+msgstr "Bu cihazların birinden ciddi bir uyarı da geldi."
+
+msgid "Not known whether a severe alert came from the same device: the log was not read back 24 hours."
+msgstr "Aynı cihazdan ciddi bir uyarı gelip gelmediği bilinmiyor: günlük 24 saat geriye kadar okunamadı."
+
+msgid "No severe alert from the same devices."
+msgstr "Aynı cihazlardan ciddi uyarı yok."
+
+msgid "The brain is reading the table."
+msgstr "Beyin tabloyu okuyor."
+
+msgid "Waiting for the brain to pick up the request."
+msgstr "Beynin isteği alması bekleniyor."
+
+msgid "Asked at %(when)s by %(by)s. It usually takes a minute or two; after %(mins)s minutes the request ends."
+msgstr "%(by)s, %(when)s zamanında sordu. Genelde bir iki dakika sürer; %(mins)s dakika sonra istek sona erer."
+
+msgid "Follow it"
+msgstr "Takip et"
+
+msgid "The brain picked up the request but did not answer within %(mins)s minutes."
+msgstr "Beyin isteği aldı ama %(mins)s dakika içinde yanıt vermedi."
+
+msgid "The brain did not pick up the request within %(mins)s minutes. An agent older than this version does not know it: update the agent."
+msgstr "Beyin isteği %(mins)s dakika içinde almadı. Bu sürümden eski bir ajan bu isteği tanımaz: ajanı güncelleyin."
+
+msgid "The brain is handling an incident, which goes first. Ask again when it is over."
+msgstr "Beyin bir olayla ilgileniyor; öncelik onda. Olay bitince yeniden sorun."
+
+msgid "The brain's model was busy with other work. Ask again in a few minutes."
+msgstr "Beynin modeli başka bir işle meşguldü. Birkaç dakika sonra yeniden sorun."
+
+msgid "The brain has no model it can use."
+msgstr "Beynin kullanabileceği bir model yok."
+
+msgid "The model did not give a usable answer."
+msgstr "Model kullanılabilir bir yanıt vermedi."
+
+msgid "The list of %(when)s is more than an hour old, so it is not shown any more. Ask again."
+msgstr "%(when)s tarihli liste bir saatten eski olduğu için artık gösterilmiyor. Yeniden sorun."
+
+msgid "Rules staged by %(by)s at %(when)s: %(n)s. Review and apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "%(by)s tarafından %(when)s zamanında hazırlanan kural sayısı: %(n)s. <a href=\"/changes\">Değişiklikler</a> sayfasında gözden geçirip uygulayın."
+
+msgid "left out, it is turned off already"
+msgstr "alınmadı, zaten kapalı"
+
+msgid "left out, it is marked Drop now"
+msgstr "alınmadı, artık Engelle olarak işaretli"
+
+msgid "left out, your configuration turns it on by name"
+msgstr "alınmadı, yapılandırmanız onu adıyla açıyor"
+
+msgid "left out, the rules changed and it is not in the table any more"
+msgstr "alınmadı, kurallar değişti ve artık tabloda yok"
+
+msgid "left out, it counts as severe now"
+msgstr "alınmadı, artık ciddi sayılıyor"
+
+msgid "left out, the brain did not propose it"
+msgstr "alınmadı, beyin onu önermedi"
+
+msgid "Devices"
+msgstr "Cihazlar"
+
+msgid "What the firewall knows"
+msgstr "Firewall'un bildiği"
+
+msgid "The model's reason"
+msgstr "Modelin gerekçesi"
+
+msgid "The table is of %(when)s; the list can be used until %(until)s. The reasons are the model's own words: check them against the columns beside them."
+msgstr "Tablo %(when)s zamanına ait; liste %(until)s zamanına kadar kullanılabilir. Gerekçeler modelin kendi sözleridir: yanlarındaki sütunlarla karşılaştırın."
+
+msgid "Stage the picked rules"
+msgstr "Seçilen kuralları hazırla"
+
+msgid "The brain found no rule it would silence."
+msgstr "Beyin susturacağı bir kural bulmadı."
+
+msgid "Dropped from the model's answer: %(n)s (severe rules, rules that were not in the table, or items without a proper reason). The audit trail has the details."
+msgstr "Modelin yanıtından elenen: %(n)s (ciddi kurallar, tabloda olmayan kurallar ya da düzgün bir gerekçesi olmayan öğeler). Ayrıntılar denetim kaydında."
+
+msgid "For a person to judge"
+msgstr "Kararı bir insan vermeli"
+
+msgid "These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud. Look at them before you turn one off in the table above."
+msgstr "Bu kurallar da uyarı verdi, ama saldırılar için yazılmışlar ya da öyle olmadıklarını gösteren bir şey yok. Beyin bunları öneremez: yoksa bir saldırgan çok gürültü yaparak kendi uyarısını susturtabilirdi. Yukarıdaki tabloda birini kapatmadan önce inceleyin."
+
+msgid "Ask the brain for rules to silence"
+msgstr "Susturulacak kuralları beyne sor"
+
+msgid "the names and counts of Suricata rules that alerted, when you ask for rules to silence"
+msgstr "susturulacak kuralları sorduğunuzda, uyarı veren Suricata kurallarının adları ve sayıları"
+
+msgid "prepare a list of noisy Suricata rules when you ask for one; you pick, stage and apply"
+msgstr "siz isteyince gürültülü Suricata kurallarının bir listesini hazırlar; seçen, hazırlayan ve uygulayan sizsiniz"
+
+msgid "no brain is paired and online"
+msgstr "eşleştirilmiş ve çevrimiçi bir beyin yok"
+
+msgid "the brain may not prepare proposals in its current mode: tick propose for it on Add-ons → Brain"
+msgstr "beyin şu anki kipinde öneri hazırlayamaz: Eklentiler → Beyin sayfasında o kip için propose grubunu işaretleyin"
+
+msgid "the brain is in defense mode: the incident goes first, ask again when it is over"
+msgstr "beyin savunma kipinde: öncelik olayda, bitince yeniden sorun"
+
+msgid "the brain has no model: set one on Add-ons → Brain"
+msgstr "beynin modeli yok: Eklentiler → Beyin sayfasında bir model ayarlayın"
+
+msgid "the brain is already working on a request"
+msgstr "beyin zaten bir istek üzerinde çalışıyor"
+
+msgid "the brain was asked too often in the last hour: try again later"
+msgstr "beyne son bir saatte çok sık soruldu: daha sonra yeniden deneyin"
+
+msgid "no rule in the table is one the brain may propose to silence"
+msgstr "tabloda beynin susturulmasını önerebileceği bir kural yok"
+
+msgid "there is no list of proposals to pick from any more: ask the brain again"
+msgstr "seçim yapılacak bir öneri listesi artık yok: beyne yeniden sorun"
+
+msgid "tick at least one rule"
+msgstr "en az bir kural işaretleyin"
+
+msgid "nothing was staged: none of the rules you ticked can be turned off from this list any more"
+msgstr "hiçbir şey hazırlanmadı: işaretlediğiniz kuralların hiçbiri artık bu listeden kapatılamaz"

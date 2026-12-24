@@ -80,7 +80,7 @@ def test_purge_turns_every_interfaces_forwarding_off_before_anything_stops_and_b
     assert set(router.switches().values()) == {"0"}, router.switches()
     stops = [c for c in calls if c.startswith("systemctl stop")]
     nfts = [c for c in calls if c.startswith("nft")]
-    assert len(stops) == 2 and len(nfts) == 4
+    assert len(stops) == 2 and len(nfts) == 6
     for c in stops + nfts:
         assert on_of(c) == "", c                          # nothing stopped, no table deleted while a port forwards
 
@@ -106,7 +106,7 @@ echo "systemctl $*" >> {router.log}; else echo "systemctl $*" >> {router.log}; f
 exit 0
 ''')
     calls = purge(router)
-    assert [on_of(c) for c in calls if c.startswith("nft")] == ["", "", "", ""]
+    assert [on_of(c) for c in calls if c.startswith("nft")] == [""] * 6
     assert router.switches()["ipv4/conf/lan2/forwarding"] == "0"
 
 

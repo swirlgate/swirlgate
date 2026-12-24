@@ -1,7 +1,7 @@
 """What the box's OS updates look like right now, and how one is started.
 
-Everything here runs as root behind `swirlgate-priv` (verbs `updates-status`, `updates-refresh`,
-`updates-run`, `reboot`); the console only sees the fixed fields this module keeps. Every external command
+Everything here runs as root behind `swirlgate-priv` (verbs `updates-status`, `updates-running`,
+`updates-refresh`, `updates-run`, `reboot`, `poweroff`); the console only sees the fixed fields this module keeps. Every external command
 goes through `run(argv)` so the tests can stand in for apt, and every part of the status fails on its own
 into `errors`, one line each: a page that shows the pending table is worth more than a page that refuses
 to render over a broken log file.
@@ -43,8 +43,6 @@ STATE_DIR = "/var/lib/swirlgate/upgrade"
 CURRENT = "current.json"
 LAST = "last.json"
 LAST_LOG = "last.log"
-HOOK_PRE = "/usr/lib/swirlgate/upgrade.d/pre"
-HOOK_POST = "/usr/lib/swirlgate/upgrade.d/post"
 UPGRADE_SCRIPT = "/usr/lib/swirlgate/upgrade"
 AUTO_LOG = "/var/log/unattended-upgrades/unattended-upgrades.log"
 LISTS_DIR = "/var/lib/apt/lists"
@@ -55,7 +53,6 @@ DPKG_LOCK = "/var/lib/dpkg/lock-frontend"
 RUNNING = frozenset({"active", "activating", "deactivating", "reloading"})
 REFRESH_TIMEOUT = 120
 MAX_ERROR = 200
-MAX_LOG_LINES = 50
 
 
 def _line(text: str) -> str:

@@ -11,9 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "agent"))
 from test_decision_table import ISOLATE, MAC  # noqa: E402
 from test_hold_end_to_end import MAC_A, attack, isolates, rig  # noqa: E402
 
-from swirlagent import defense  # noqa: E402
 from swirlgate import mcp  # noqa: E402
-from tests.test_brain_act import conn, limited, run_tool, sent  # noqa: E402,F401  (fixtures)
+from tests.test_brain_act import conn, sent  # noqa: E402,F401  (fixtures)
 from tests.test_not_isolated_offered_again import state  # noqa: E402,F401  (fixture)
 
 BY_ADDRESS = {**ISOLATE, "actions": [{"kind": "isolate_device", "target": "192.168.10.140", "minutes": 30,

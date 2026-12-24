@@ -20,6 +20,9 @@ Conflicts=miniupnpd.service
 # restarting the rule set's unit empties the engine's chains: the engine adds its mappings again from its lease file
 PartOf=swirlgate-firewall.service
 ConditionPathExists=/run/swirlgate/miniupnpd.conf
+# Restarted for every new PPPoE session: a line that flaps must not leave the engine failed. A crash loop is slowed by
+# RestartSec=.
+StartLimitIntervalSec=0
 
 [Service]
 Type=forking

@@ -1,0 +1,70 @@
+# NUT's monitor ([ups], swirlgate/modules/ups.py): it watches the UPS on this box, or the one another machine's NUT server
+# has, tells the owner what happens and shuts the box down in time. Debian's nut-monitor.service is masked by the add-on
+# install.
+#
+# upsmon is made to keep a root process that runs the shutdown command. Here none is kept (-p, one process, the user
+# nut): the command makes a file, and swirlgate-ups-shutdown.path starts the one root command there is, a poweroff. So
+# nothing that talks to the network, or to a device through upsd, is root (the root helper and doctor ask the UPS as nut
+# too: swirlgate/addons/ups_status.py); what the user nut can do to the box is to switch it off and to send its owner a
+# few fixed messages.
+[Unit]
+Description=swirlgate: the UPS monitor
+After=swirlgate-render.service swirlgate-upsd.service network-online.target swirlgate-ups-event.path swirlgate-ups-shutdown.path
+Wants=network-online.target swirlgate-ups-event.path swirlgate-ups-event.timer
+# Without the path that carries out the shutdown the monitor would watch for nothing: then it does not run, and the
+# doctor says so.
+Requires=swirlgate-ups-shutdown.path
+ConditionPathExists=/run/swirlgate/ups/upsmon.conf
+ConditionPathExists=/usr/lib/nut/upsmon
+StartLimitIntervalSec=0
+
+[Service]
+User=nut
+Group=nut
+Environment=NUT_CONFPATH=/run/swirlgate-upsmon
+EnvironmentFile=-/run/swirlgate/ups/nut.conf
+# The whole directory: which of the two passwords is there depends on where the UPS is, and a file that is missing
+# would fail the start. A box with no password stored still watches and still shuts down.
+LoadCredential=ups:/etc/swirlgate/ups
+# Waits up to 30 s for the UPS to answer: upsmon calls one that does not answer at once lost. With the UPS on another machine
+# it fails while there is no answer, or one that would switch the box off on mains power, and Restart= tries again.
+ExecStartPre=/usr/bin/python3 -I -m swirlgate.ups_files upsmon
+ExecStart=/usr/lib/nut/upsmon -F -p
+# It ends by itself, with success, after it has asked for the shutdown: that is not a failure to restart from.
+Restart=on-failure
+RestartSec=10
+# swirlgate-ups: its request to shut down, and the flag for the last step of the shutdown, which is read when this unit is
+# long stopped. swirlgate-ups-events: its news. Beside it and not in it: systemd sets a runtime directory up as root at
+# every start, so none may be in a directory where the unit's user can put a link in its place (systemd 257 refuses
+# such a link, and the unit then does not start again).
+RuntimeDirectory=nut swirlgate-upsmon swirlgate-ups swirlgate-ups-events
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+UMask=0007
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,56 @@
+# NUT's server for the UPS on this box ([ups] driver, swirlgate/modules/ups.py): it reads the driver's socket and answers
+# upsmon and upsc on 127.0.0.1. Debian's nut-server.service is masked by the add-on install.
+[Unit]
+Description=swirlgate: the UPS's state for this box (NUT upsd, loopback only)
+After=swirlgate-render.service swirlgate-ups-driver.service
+Wants=swirlgate-ups-driver.service
+ConditionPathExists=/run/swirlgate/ups/ups.conf
+ConditionPathExists=/usr/lib/nut/upsd
+StartLimitIntervalSec=0
+
+[Service]
+User=nut
+Group=nut
+Environment=NUT_CONFPATH=/run/swirlgate-upsd
+EnvironmentFile=-/run/swirlgate/ups/nut.conf
+# The password between upsd and upsmon is root's: systemd copies it for this unit.
+LoadCredential=monitor.secret:/etc/swirlgate/ups/monitor.secret
+ExecStartPre=/usr/bin/python3 -I -m swirlgate.ups_files upsd
+# The program itself: /usr/sbin/upsd is a script that reads /etc/nut/nut.conf and does nothing on a box where that is
+# still Debian's.
+ExecStart=/usr/lib/nut/upsd -F
+Restart=always
+RestartSec=10
+RuntimeDirectory=nut swirlgate-upsd
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+UMask=0007
+
+[Install]
+WantedBy=multi-user.target

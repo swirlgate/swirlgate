@@ -36,7 +36,7 @@ out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns": "/dns",
          "adblock": "/adblock", "adblock-policy-edit": "/adblock?edit=kids",
-         "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/security/canary",
+         "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/firewall/canary",
          "sqm": "/networks/sqm", "wireguard": "/wireguard", "changes": "/changes", "updates": "/updates",
          "snapshots": "/snapshots", "wizard": "/welcome/3", "feeds": "/firewall/feeds", "brain": "/brain",
          "mcp-tokens": "/mcp-tokens", "notifications": "/notifications", "actions": "/firewall/actions",

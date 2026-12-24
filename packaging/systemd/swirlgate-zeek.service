@@ -2,7 +2,12 @@
 # `zeekctl install` before every start picks up a changed node.cfg / local.zeek.
 [Unit]
 Description=swirlgate: Zeek network monitor
-After=network.target swirlgate-render.service
+# Not after swirlgate-boot-state.service: whatever that one waited for would then wait for itself. When it puts the
+# logs in memory it stops a Zeek that is up or starting around the mount.
+After=network.target swirlgate-render.service swirlgate-zeek-prepare.service
+# Wants, not Requires: a failed requirement fails this start as "dependency", which Restart= does not retry.
+# With Wants a start without the user or the directories fails by itself, is retried, and runs the preparation again.
+Wants=swirlgate-zeek-prepare.service
 ConditionPathExists=/run/swirlgate/zeek/on
 ConditionPathExists=/opt/zeek/bin/zeekctl
 StartLimitIntervalSec=300
@@ -10,6 +15,10 @@ StartLimitBurst=3
 
 [Service]
 Type=forking
+# Every process here reads what strangers put on the wire: none of them is root. zeekctl runs as the
+# same user, because it writes into the spool and sources shell from it.
+User=swirlgate-zeek
+Group=swirlgate-zeek
 Environment=PATH=/opt/zeek/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStartPre=/opt/zeek/bin/zeekctl cleanup --all
 ExecStartPre=/opt/zeek/bin/zeekctl install
@@ -24,6 +33,37 @@ Restart=on-failure
 RestartSec=30
 Nice=5
 CPUWeight=50
+# AF_PACKET capture is all Zeek needs beyond an ordinary user. The set is the unit's, so the logger,
+# manager and proxy that zeekctl starts hold it as the workers do.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/zeek/spool /opt/zeek/logs
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# AF_PACKET: capture. AF_INET/6: the cluster's loopback ports. AF_NETLINK: interface lookups.
+RestrictAddressFamilies=AF_PACKET AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# @resources stays: zeekctl's run-zeek sets ulimits
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+# the logs are the household's traffic: root and Zeek's own group only
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

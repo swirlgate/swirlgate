@@ -13,11 +13,15 @@ Nice=10
 IOSchedulingClass=idle
 # systemd's own Starting/Finished lines about the unit too (a pair a minute)
 LogLevelMax=notice
+# a oneshot waits for ever by default, and the timer with it; the slowest honest run is cscli's four calls of 30 s each
+TimeoutStartSec=200
 
 # Root, but read-only but for what it writes: the counters, the cursor and the scan window under /var/lib/swirlgate,
 # the CrowdSec CLI's database. It reads logs an attacker on the wire can shape, so it keeps no way to change the box.
 ProtectSystem=strict
 ReadWritePaths=/var/lib/swirlgate -/run/swirlgate -/var/lib/crowdsec/data
+# read the engines' logs in directories closed to others; give the scan window to the console's group
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_CHOWN
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes

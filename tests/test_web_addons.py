@@ -3,8 +3,9 @@
   POST /addons/{name}/install     priv("addon-install", name)  (admin, CSRF, check_origin) → 303 /addons
   POST /addons/{name}/remove      priv("addon-remove", name)   (admin, CSRF, check_origin) → 303 /addons, or the page
                                   itself when the helper names data that stays
-A refused call (exit code 2) re-renders the page with status 400 and the error. Both POSTs are audited
-as addon.install / addon.remove with the name as detail. An installed add-on links to its own page
+  POST /addons/{name}/remove-data priv("addon-remove-data", name), the signed-in name on stdin
+A refused call (exit code 2) re-renders the page with status 400 and the error. Install and remove
+are audited as addon.install / addon.remove with the name as detail; the helper audits a deletion. An installed add-on links to its own page
 (/suricata for Suricata).
 """
 import pytest
@@ -176,7 +177,7 @@ def test_the_remove_form_offers_the_choice_to_installed_add_ons_with_data(env):
     client, csrf, stage, priv, _ = env
     client.post("/addons/suricata/install", data={"csrf": csrf})
     page = client.get("/addons").text
-    assert 'name="delete_data"' in page and "Also delete its data" in page
+    assert 'name="delete_data"' in page and "Delete its data" in page
 
 
 def test_the_builtin_add_on_offers_no_data_deletion(env, ai_addon):

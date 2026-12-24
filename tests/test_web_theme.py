@@ -1,6 +1,6 @@
 """The chosen theme reaches every console page, and the account form sets it.
 
-base.html writes `data-theme` only for light/dark; Auto writes nothing (the browser decides).
+base.html writes `data-theme` for light, dark and terminal; Auto writes nothing (the browser decides).
 POST /account/theme: csrf + origin, any signed-in role, own account only; an unknown value gets 400
 and the page says so. Not staged, not audited.
 """
@@ -64,7 +64,7 @@ def test_an_unknown_value_gets_400_and_the_page_says_so(env):
     client, csrf, *_ = env
     r = set_theme(client, csrf, "neon")
     assert r.status_code == 400
-    assert "Auto, Light or Dark" in r.text
+    assert "Auto, Light, Dark or Terminal" in r.text
     assert '<html lang="en">' in client.get("/account").text   # nothing changed
 
 
@@ -113,3 +113,12 @@ def test_back_to_never_leaves_the_console(env):
         r = client.post("/account/theme", data={"csrf": csrf, "theme": "dark", "back_to": target},
                         follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/users?saved=theme", target
+
+
+def test_terminal_is_offered_on_the_users_page_and_reaches_every_page(env):
+    client, csrf, *_ = env
+    assert 'name="theme" value="terminal"' in client.get("/users").text
+    assert set_theme(client, csrf, "terminal").status_code == 303
+    for path in ("/", "/firewall", "/users"):
+        assert '<html lang="en" data-theme="terminal">' in client.get(path).text
+    assert 'name="theme" value="terminal" checked' in client.get("/users").text

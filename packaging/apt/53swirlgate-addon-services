@@ -1,4 +1,7 @@
-// swirlgate: a package run can leave an add-on's own service on the program it replaced (Zeek, Suricata and OpenVPN
+// swirlgate: a package run can leave an add-on's own service on the program it replaced (Zeek, Suricata, OpenVPN and NUT
 // run as swirlgate units, which their packages never restart). After every dpkg run, whoever started it, the
 // services that still run a replaced program are restarted. Nothing here can fail the package run.
 DPkg::Post-Invoke { "if [ -d /run/systemd/system ]; then timeout 120 python3 -I -m swirlgate.addons.units restart-stale >/dev/null 2>&1 || true; fi"; };
+// Before a package run: Zeek's vendor postinst changes spool/tmp by name, as root. A link that Zeek's user put there
+// is replaced by a directory first. This does not cover a link planted while dpkg is already running.
+DPkg::Pre-Invoke { "[ ! -L /opt/zeek/spool/tmp ] || /usr/lib/swirlgate/zeek-prepare || true"; };

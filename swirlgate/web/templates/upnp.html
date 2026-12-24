@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# Stays English: UPnP, NAT-PMP, PCP, IGD, tcp, udp, Apply, the network names with their device and address, and
+{# Stays English: UPnP, NAT-PMP, PCP, tcp, udp, Apply, the network names with their device and address, and
    the device names, ports and descriptions the table shows. #}
 {% block title %}{% trans %}UPnP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
@@ -47,7 +47,7 @@
 {% else %}
 {% if not state.running %}<p class="muted">{% trans %}The engine is not running: apply the change, then check Security.{% endtrans %}</p>{% endif %}
 {% if state.rows %}
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Inside{% endtrans %}</th><th>{% trans %}Outside{% endtrans %}</th>
     <th>{% trans %}Time left{% endtrans %}</th><th>{% trans %}Description{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -67,7 +67,7 @@
   </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 <p class="help">{% trans %}Remove restarts the engine without that mapping. Every other mapping is down for a moment and comes back with the time it had left. A device that asks again gets it back.{% endtrans %}</p>
 {% elif state.running %}<p class="muted">{% trans %}No device has asked for a port.{% endtrans %}</p>{% endif %}
 {% endif %}

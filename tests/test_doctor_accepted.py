@@ -343,7 +343,7 @@ def test_the_brain_still_reads_an_accepted_warning_as_a_warning(root):
 
 # --- the Security page -----------------------------------------------------------------------------------------
 
-from tests.web_util import csrf_of, env, viewer  # noqa: E402,F401
+from tests.web_util import env, viewer  # noqa: E402,F401
 
 
 @pytest.fixture

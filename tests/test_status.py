@@ -1,7 +1,7 @@
 """status.py reads the running system through a root prefix, so a fake sysfs works in tests."""
 from pathlib import Path
 
-from swirlgate import config, status
+from swirlgate import status
 
 
 def fake_iface(root: Path, name: str, **attrs):

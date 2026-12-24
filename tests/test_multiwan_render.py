@@ -371,32 +371,6 @@ def test_a_packet_with_a_mark_follows_the_mark_before_it_follows_its_source_addr
     assert multiwan.MARK_PRIO < multiwan.FROM_PRIO < multiwan.UNREACH_PRIO
 
 
-PPP = Path(__file__).resolve().parent.parent / "packaging" / "ppp"
-
-
-def test_the_hook_runs_after_debians_and_does_nothing_without_the_section(tmp_path):
-    text = (PPP / "swirlgate-resolv").read_text()
-    assert "[ -f /run/swirlgate/multiwan-settings.json ] || exit 0" in text
-    assert "swirlgate.multiwan resolver" in text
-    assert "swirlgate-resolv" > "0000usepeerdns"               # run-parts runs the names in this order
-    deb = (Path(__file__).resolve().parent.parent / "packaging/build-deb.sh").read_text()
-    for d in ("up", "down"):
-        f = f"/etc/ppp/ip-{d}.d/swirlgate-resolv"
-        assert f'"$ROOT{f}"' in deb and f + "\\n" in deb      # shipped, and a conffile
-    assert (PPP / "swirlgate-resolv").stat().st_mode & 0o111
-    import os
-    import subprocess
-    env = {"PATH": "/usr/bin:/bin"}
-    # without the settings file the hook exits before it asks for anything (the python entry point does not exist here)
-    script = tmp_path / "hook"
-    script.write_text(text.replace("/run/swirlgate/multiwan-settings.json", str(tmp_path / "none.json"))
-                      .replace("exec /usr/bin/python3 -m swirlgate.multiwan resolver", "touch " + str(tmp_path / "ran")))
-    assert subprocess.run(["sh", str(script)], env=env).returncode == 0 and not (tmp_path / "ran").exists()
-    (tmp_path / "none.json").write_text("{}")
-    assert subprocess.run(["sh", str(script)], env=env).returncode == 0 and (tmp_path / "ran").exists()
-    assert os.access(script, os.R_OK)
-
-
 def test_the_entry_point_writes_only_while_the_section_is_applied(tmp_path, monkeypatch):
     f = tmp_path / "resolv.conf"
     f.write_text("nameserver 192.0.2.1\n")

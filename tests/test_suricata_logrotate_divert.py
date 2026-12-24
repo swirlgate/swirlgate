@@ -54,7 +54,7 @@ class DivertBox(Box):
     def configure(self):
         """postinst's diversion step, as `configure` runs it."""
         text = (REPO / "packaging/debian/postinst").read_text()
-        block = text[text.index("    # Debian's /etc/logrotate.d/suricata (suricata's conffile)"):text.index("    # swirlgate-actions runs in sysinit.target")]
+        block = text[text.index("    # Debian's /etc/logrotate.d/suricata (suricata's conffile)"):text.index("    # Debian's ppp hooks write")]
         return self.run("postinst-divert", text="#!/bin/sh\nset -e\n" + block)
 
     def diverted(self) -> list[str]:

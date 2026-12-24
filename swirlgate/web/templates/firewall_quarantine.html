@@ -6,13 +6,24 @@
 <p class="muted">{% trans %}A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box. Matched by MAC, so it holds on every network. It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
+{% if form %}
+<form method="post" action="/firewall/quarantine/{{ editing }}/edit" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ form.was }}">
+  <strong>{% trans name=editing %}Edit {{ name }}{% endtrans %}</strong>
+  <input name="name" value="{{ form.name }}" placeholder="{% trans %}name (optional){% endtrans %}">
+  <input name="note" value="{{ form.note }}" placeholder="{% trans %}why (optional){% endtrans %}" maxlength="200">
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+  <a href="/firewall/quarantine">{% trans %}Cancel{% endtrans %}</a>
+</form>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Current lease{% endtrans %}</th><th>{% trans %}Note{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for q in quarantine %}
   {% set l = lease_of.get(q.mac | lower) %}
   <tr>
-    <td>{{ q.name }}</td>
+    <td>{% if me.is_admin %}<a href="/firewall/quarantine?edit={{ q.mac | urlencode }}">{{ q.name }}</a>{% else %}{{ q.name }}{% endif %}</td>
     <td><code>{{ q.mac }}</code></td>
     <td>{% if l %}{{ l.ip }}{% if l.hostname %} ({{ l.hostname }}){% endif %}{% else %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endif %}</td>
     <td>{{ q.note or "" }}</td>

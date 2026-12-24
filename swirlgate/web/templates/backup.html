@@ -4,13 +4,72 @@
 {% block main %}
 <h1>{% trans %}Backup{% endtrans %}</h1>
 {% if error %}<p class="error">{{ error|reason }}</p>{% endif %}
-<p class="muted">{% trans %}Every night at about 03:10 swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) into a directory you provide, such as a mounted USB disk or share. swirlgate never mounts anything; if the directory is missing the run fails. The newest archives are kept, older ones deleted. The archives hold secrets: protect the directory. An archive right now: <code>sudo swirlgate backup</code>.{% endtrans %}</p>
+<p class="muted">{% trans %}Every night, within 20 minutes after the hour set here, swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) to the place you choose. If the disk or share cannot be reached the run fails and nothing is written anywhere else. The newest archives are kept, older ones deleted.{% endtrans %}</p>
+{% if st and st.applied %}
+<h2>{% trans %}Last backup{% endtrans %}</h2>
+{% set last = st.state.last %}
+{% if st.running %}<p>{% trans %}A backup is running now. Reload the page to see how it went.{% endtrans %}</p>
+{% elif not last %}<p class="muted">{% trans %}No backup has run with these settings yet.{% endtrans %}</p>
+{% elif last.ok %}<p><span class="ok">{% trans %}Written{% endtrans %}</span> {{ last.at | ts }}: <code>{{ last.archive }}</code></p>
+{% if last.warning %}<p class="warn">{{ last.warning }}</p>{% endif %}
+{% else %}
+<p class="error">{% trans when=last.at | ts %}The backup of {{ when }} failed:{% endtrans %} {% if last.error %}{{ last.error }}{% else %}{% trans %}it did not finish.{% endtrans %}{% endif %}</p>
+<p>{% if st.state.good %}{% trans when=st.state.good | ts %}The last good one: {{ when }}.{% endtrans %}{% else %}{% trans %}There is no good one yet.{% endtrans %}{% endif %}</p>
+{% endif %}
+{% if st.state.own_disk %}<p class="warn">{% trans %}The directory is on the box's own disk: the archives are lost when that disk is.{% endtrans %}</p>{% endif %}
+{% if st.state.archives %}
+<details><summary>{% trans count=st.state.archives | length %}{{ count }} archive(s) of this box there, as the last run left them{% endtrans %}</summary>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Archive{% endtrans %}</th><th>{% trans %}Size{% endtrans %}</th><th>{% trans %}Written{% endtrans %}</th></tr></thead>
+  <tbody>{% for a in st.state.archives %}<tr><td><code>{{ a.name }}</code></td><td>{{ a.size | bytes }}</td><td>{{ a.at | ts }}</td></tr>{% endfor %}</tbody>
+</table></div></details>
+{% endif %}
+{% if me.is_admin and not st.running %}
+<form method="post" action="/backup/run" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>{% trans %}Back up now{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}Runs the nightly backup at once, with the settings that are applied.{% endtrans %}</p>
+{% endif %}
+{% endif %}
 {% if me.is_admin %}
+{% set place = (backup.target or "dir") if backup else "dir" %}
+<h2>{% trans %}Nightly backup{% endtrans %}</h2>
 <form method="post" action="/backup" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="check"><input type="checkbox" name="enabled" value="on"{% if backup %} checked{% endif %}> {% trans %}Nightly backup{% endtrans %}</label>
-  <label>{% trans %}Directory{% endtrans %} <input name="dir" value="{{ backup.dir if backup else '' }}" placeholder="/srv/backup/swirlgate"></label>
-  <label>{% trans %}Keep{% endtrans %} <input name="keep" value="{{ backup.keep if backup else 14 }}" inputmode="numeric" size="4"></label>
+  <label class="check"><input type="checkbox" name="enabled" value="on"{% if backup %} checked{% endif %}> {% trans %}Back up every night{% endtrans %}</label>
+  <fieldset>
+    <legend><label class="check"><input type="radio" name="place" value="dir"{% if place == "dir" %} checked{% endif %}> {% trans %}A directory you mounted{% endtrans %}</label></legend>
+    <label>{% trans %}Directory{% endtrans %} <input name="dir" value="{{ backup.dir or '' if backup else '' }}" placeholder="/srv/backup/swirlgate"></label>
+    <p class="help">{% trans %}Mounting a disk or share there is yours to do. Run a backup once while it is mounted: from then on a run fails when it is not. Before that swirlgate cannot tell, and a directory with nothing mounted on it is the box's own disk.{% endtrans %}</p>
+  </fieldset>
+  <fieldset>
+    <legend><label class="check"><input type="radio" name="place" value="usb"{% if place == "usb" %} checked{% endif %}> {% trans %}A USB disk{% endtrans %}</label></legend>
+    {% set chosen = backup.usb_uuid if backup else none %}
+    {% set disks = st.disks if st else [] %}
+    <label>{% trans %}Disk{% endtrans %}
+      <select name="usb_uuid"><option value="">—</option>
+      {% if chosen and chosen | lower not in disks | selectattr("problem", "none") | map(attribute="uuid") | map("lower") | list %}<option value="{{ chosen }}" selected>{{ chosen }} {% trans %}(not usable now){% endtrans %}</option>{% endif %}
+      {% for d in disks if d.problem is none %}<option value="{{ d.uuid }}"{% if chosen and d.uuid | lower == chosen | lower %} selected{% endif %}>{{ d.label or d.model or d.uuid }} · {{ d.size | bytes }} · {{ d.fstype }} · {{ d.uuid }}</option>{% endfor %}
+      </select></label>
+    {% for d in disks if d.problem %}<p class="help"><code>{{ d.label or d.model or d.uuid or "?" }}</code> ({{ d.size | bytes }}, {{ d.fstype }}):
+      {% if d.problem == "mounted" %}{% trans %}already mounted on this box; unmount it to choose it.{% endtrans %}
+      {% elif d.problem == "twice" %}{% trans %}another disk here has the same UUID; unplug one of them.{% endtrans %}
+      {% else %}{% trans %}not a filesystem swirlgate writes to; format the disk as ext4, exFAT or FAT32.{% endtrans %}{% endif %}</p>{% endfor %}
+    <p class="help">{% trans %}The disks plugged in now. swirlgate mounts the disk for the backup only and takes it off again: you can pull it at any other time.{% endtrans %}</p>
+  </fieldset>
+  <fieldset>
+    <legend><label class="check"><input type="radio" name="place" value="nfs"{% if place == "nfs" %} checked{% endif %}> {% trans %}An NFS share{% endtrans %}</label></legend>
+    {% if st and not st.nfs_client %}<p class="warn">{% trans %}Needs the NFS client, an add-on that is not on this box yet. <a href="/addons">Install the NFS client add-on first</a>.{% endtrans %}</p>{% endif %}
+    <label>{% trans %}Server{% endtrans %} <input name="nfs_server" value="{{ backup.nfs_server or '' if backup else '' }}" placeholder="nas.example.org" maxlength="253"></label>
+    <label>{% trans %}Exported path{% endtrans %} <input name="nfs_export" value="{{ backup.nfs_export or '' if backup else '' }}" placeholder="/export/backup" maxlength="201"></label>
+    <p class="help">{% trans %}NFS version 4.1. The share is mounted for the backup only. NFS does not encrypt: the archive crosses the network readable.{% endtrans %}</p>
+  </fieldset>
+  <label>{% trans %}Folder on the disk or share{% endtrans %} <input name="folder" value="{{ backup.folder or '' if backup else '' }}" placeholder="{{ st.folder if st else '' }}" maxlength="63"></label>
+  <p class="help">{% trans %}Empty: the box's host name. Several boxes can share one disk or share, each in a folder of its own.{% endtrans %}</p>
+  <label>{% trans %}Archives to keep{% endtrans %} <input name="keep" value="{{ backup.keep if backup else 14 }}" inputmode="numeric" size="4"></label>
+  <label>{% trans %}Hour{% endtrans %} <input type="time" name="time" value="{{ backup.time if backup else '03:10' }}" required></label>
+  <p class="warn">{% trans %}The archives hold every secret of this box (WireGuard keys, the PPPoE password, console accounts, tokens) and are not encrypted. On a disk or a share they leave the box: whoever has the disk, or can read the share, has them.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 <h2>{% trans %}Download a backup{% endtrans %}</h2>
@@ -21,7 +80,10 @@
 </form>
 <p class="help">{% trans %}Makes the archive now (same content as <code>sudo swirlgate backup</code>) and sends it to your browser; no copy stays on this box. It holds every secret the box has (WireGuard keys, the PPPoE password, console accounts, tokens): anyone who has the file has them. Keep it where only you can read it, never in a mail or a shared folder, and delete it when you no longer need it. Every download is written to the audit log.{% endtrans %}</p>
 {% else %}
-<p>{% if backup %}{% trans dir=backup.dir, keep=backup.keep %}Nightly into <code>{{ dir }}</code>, the newest {{ keep }} kept.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
+<p>{% if not backup %}{% trans %}Off.{% endtrans %}
+{% elif backup.target == "usb" %}{% trans uuid=backup.usb_uuid, keep=backup.keep, time=backup.time %}Nightly after {{ time }} onto the USB disk <code>{{ uuid }}</code>, the newest {{ keep }} kept.{% endtrans %}
+{% elif backup.target == "nfs" %}{% trans share=backup.nfs_server ~ ":" ~ backup.nfs_export, keep=backup.keep, time=backup.time %}Nightly after {{ time }} onto the NFS share <code>{{ share }}</code>, the newest {{ keep }} kept.{% endtrans %}
+{% else %}{% trans dir=backup.dir, keep=backup.keep, time=backup.time %}Nightly after {{ time }} into <code>{{ dir }}</code>, the newest {{ keep }} kept.{% endtrans %}{% endif %}</p>
 {% endif %}
 <p class="help">{% trans %}Restore on a fresh install: <code>sudo tar --numeric-owner -xpzf swirlgate-….tar.gz -C /</code>, then <code>sudo systemctl restart swirlgate-web swirlgate-priv.socket swirlgate-priv-ro.socket</code> and apply <code>/etc/swirlgate/swirlgate.toml</code> with <code>sudo swirlgate apply /etc/swirlgate/swirlgate.toml</code> + <code>swirlgate confirm</code>.{% endtrans %}</p>
 {% endblock %}

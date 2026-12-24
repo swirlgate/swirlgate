@@ -3,7 +3,6 @@ between addresses, its persistence, its bound, IPv6 grouping, clock steps, and t
 import pytest
 
 from swirlgate import cli, db
-from swirlgate.web import signin_wait
 from swirlgate.web.app import FAIL_LIMIT, create_app
 from swirlgate.web.signin_wait import LADDER, MAX_ROWS, QUIET, Ladder, source_of
 from tests.web_util import PASSWORD, env  # noqa: F401

@@ -9,8 +9,8 @@ from swirlgate import config, multiwan
 from swirlgate.modules import multiwan as mw_module
 from tests.test_multiwan_config import TWO, errors, load, net
 from tests.test_multiwan_render import check, render, settings_of
-from tests.test_multiwan_rules import HOST, with_rules
-from tests.test_multiwan_runtime import GOOD, FakeSocket, build, defaults, state, tick
+from tests.test_multiwan_rules import with_rules
+from tests.test_multiwan_runtime import FakeSocket, build, defaults, state, tick
 
 ERP = ('[[multiwan.rule]]\nname = "erp"\ndest = "203.0.113.0/24"\nuplink = ["wan1", "wan2"]\n'
        '[[multiwan.rule]]\nname = "mail"\ndomains = ["mail.example.org"]\nproto = "tcp"\ndest_port = "443,993"\n'

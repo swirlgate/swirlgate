@@ -1,7 +1,5 @@
 """`swirlgate rollback` and the console's Roll back with nothing on trial, the set-aside directory, and a restore of
 an archive made before the confirmed copy existed."""
-import errno
-import os
 import tarfile
 import time
 
@@ -10,7 +8,7 @@ import pytest
 from swirlgate import apply, backup, cli, priv
 from swirlgate.apply import Paths
 from tests.test_apply import GOOD, OTHER, FakeModule, Runner
-from tests.web_util import PASSWORD, FakePriv, csrf_of, env  # noqa: F401
+from tests.web_util import env  # noqa: F401
 
 MODS = [FakeModule()]
 EDITED = GOOD.replace("192.168.10.1/24", "192.168.30.1/24")

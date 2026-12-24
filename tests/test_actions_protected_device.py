@@ -134,7 +134,6 @@ def test_force_on_a_block_is_the_only_way_past_a_protected_address(conn, tmp_pat
 
 def test_the_gate_is_in_add_so_the_helper_request_of_a_brain_meets_it_without_force(conn, tmp_path):
     """The brain's request to the root helper carries no `force`, so what add refuses it never gets."""
-    from tests.test_brain_act import EnginePriv, make_cfg  # noqa: F401  (the engine's request shape is tested there)
     import inspect
 
     from swirlgate import brain_act

@@ -1,11 +1,12 @@
-"""A read-only MCP server: JSON-RPC 2.0 over MCP's streamable HTTP transport, answered on the console's
+"""The MCP server: JSON-RPC 2.0 over MCP's streamable HTTP transport, answered on the console's
 own port and TLS at `POST /mcp` (swirlgate/web/pages_mcp.py does the HTTP side: the Bearer token,
 the Origin check, the audit line).
 
-Everything here only reads. There is no tool that changes the box: a model that wants a change
-proposes it, and a person applies it. The console process runs unprivileged and sandboxed, so
-root-only facts come through the same read-only `swirlgate-priv` verbs the console pages use
-(doctor, ipv6-status, state).
+An MCP token's tools only read: a model that wants a change proposes it, and a person applies it. The paired
+brain has more: the `brain` group (its heartbeat, reports and mode) always, and what its mode's grants add, up to
+messages, rules to silence for a person to pick from, timed actions and refreshes (swirlgate/brain_act.py has the
+limits). No tool changes the configuration. The console process runs unprivileged and sandboxed, so root-only facts come through the same
+`swirlgate-priv` verbs the console pages use.
 
 Untrusted data: DHCP host names are chosen by the devices, so anyone on a network can put text in
 front of the model. Tools that return such fields say which ones in `untrusted` next to the data,
@@ -33,7 +34,7 @@ from pathlib import Path
 
 from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
-from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
+from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
 from swirlgate.mcp_tokens import Client
 from swirlgate.modules import brain_proxy
 
@@ -47,7 +48,7 @@ class Context:
     priv: Callable[..., tuple[int, dict]]
     sys_root: Path
     sampler: sysinfo.Sampler | None = None
-    conn: sqlite3.Connection | None = None      # the console's database: only the brain's tools use it
+    conn: sqlite3.Connection | None = None      # the console's database: the audit trail, the actions, the brain's rows
     client: Client | None = None
     clock: Callable[[], float] = time.time      # the brain's rolling windows count from this (tests set it)
     # What handle() saw, for the audit: a tool's refusal (cap: only a full hourly cap) and the name of
@@ -260,6 +261,13 @@ def _heartbeat(ctx: Context, args: dict) -> dict:
         out["config"] = hashlib.sha256(ctx.running_text().encode()).hexdigest()[:16]
     except Exception:                       # noqa: BLE001 — a stamp never costs the heartbeat
         pass
+    # A person waits for rules to silence: said here, so the brain need not poll for it
+    try:
+        waiting = brain_proposals.open_id(ctx.conn, ctx.client, ctx.clock())
+        if waiting is not None:
+            out["silence_request"] = waiting
+    except Exception:                       # noqa: BLE001 — nor does this hint
+        pass
     if learn is not None and before is not None:
         try:
             learn.learn_on_direct_link(ctx.conn, ctx.running(), ctx.priv, peer=ctx.peer, before=before)
@@ -327,10 +335,14 @@ def _backup(ctx: Context, args: dict) -> dict:
     out: dict = {"configured": True, "keep": b.keep, "readable": True, "kept": 0,
                  "last_success_at": None, "last_success_age_s": None, "last_error": None}
     newest = None
-    try:
-        out["kept"], newest = backup_files.newest_archive(ctx.sys_root / b.dir.lstrip("/"))
-    except OSError:
-        out["readable"] = False        # the console may not read that directory; the nightly run still can
+    if b.target is not None:              # mounted only while a backup runs: the last run says what is there
+        st = backup_files.read_state(ctx.sys_root, backup_files.target_id(b))
+        out["kept"], newest = len(st.get("archives", [])), st.get("good")
+    else:
+        try:
+            out["kept"], newest = backup_files.newest_archive(ctx.sys_root / b.dir.lstrip("/"))
+        except OSError:
+            out["readable"] = False    # the console may not read that directory; the nightly run still can
     if newest is not None:
         out["last_success_at"] = int(newest)
         out["last_success_age_s"] = max(0, int(time.time() - newest))
@@ -1626,6 +1638,23 @@ def _brain_host(ctx: Context, args: dict) -> dict:
     return {"address": b.address, "network": b.network, "answers_from": now, "own": own}
 
 
+# The one draft: rules to silence, for a person to pick from (swirlgate/brain_proposals.py has the guard).
+
+def _silence_request(ctx: Context, args: dict) -> dict:
+    if ctx.conn is None or ctx.client is None or ctx.client.kind != "brain":
+        raise ToolError("no brain is paired")
+    return brain_proposals.for_brain(ctx.conn, ctx.clock())
+
+
+def _propose_silence(ctx: Context, args: dict) -> dict:
+    if ctx.conn is None:
+        raise ToolError("no brain is paired")
+    try:
+        return brain_proposals.answer(ctx.conn, ctx.client, args, ctx.clock())
+    except brain_proposals.AnswerRefused as e:
+        raise ToolError(str(e)) from None
+
+
 # Tools that act: swirlgate/brain_act.py has the rules and the limits.
 
 def _act(ctx: Context, fn, *args) -> dict:
@@ -1850,6 +1879,21 @@ TOOLS = (
          f"every {brain_act.COOLDOWN // 60} minutes.", _maintain,
          {"task": {"type": "string", "enum": list(brain_act.TASK_NAMES)}},
          writes=True, act=True, required=("task",)),
+    Tool("silence_request", brain_proposals.GROUP, "The open request of a person on the console for Suricata rules to "
+         "silence, or `request: null`: the last 24 hours' alerts by rule, each with its SID, name, class, severity, count, "
+         "number of inside devices and whether a severe alert came from one of them. Only rules with `may_propose` true "
+         "can be proposed.", _silence_request),
+    Tool("propose_silence", brain_proposals.GROUP, "Answer that request: the rules you would silence, each with a reason, "
+         "or `cannot` with why there is no answer. It changes nothing: a person picks from the list, and stages and "
+         "applies the change. A rule that was not in the request or is severe is dropped, whatever the reason says.",
+         _propose_silence,
+         {"request": {"type": "string", "description": "the id silence_request gave"},
+          "proposals": {"type": "array", "maxItems": brain_proposals.RULES_MAX + brain_proposals.JUDGE_MAX, "items": {
+              "type": "object", "additionalProperties": False, "required": ["sid", "reason"],
+              "properties": {"sid": {"type": "integer", "minimum": 1},
+                             "reason": {"type": "string", "minLength": 1, "maxLength": brain_proposals.REASON_MAX}}}},
+          "cannot": {"type": "string", "enum": list(brain_proposals.CANNOT)}},
+         writes=True, required=("request",)),
     Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and the API key or "
          "null), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
          f"testers and the brain's own host ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default), and 'updates': {{\"port\": {config.BRAIN_PROXY_PORT}}} when this firewall runs the update "

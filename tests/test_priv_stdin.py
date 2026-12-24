@@ -34,6 +34,7 @@ SECRET_VERBS = {
     "brain-model-key": ([], "test-key-NOT-a-real-secret-0123"),
     "acme-secret": ([PROVIDER], "token-for-tests-0123456"),
     "ddns-secret": ([], "ddns-token-for-tests-0123456"),
+    "ups-secret": ([], "nut-password-for-tests"),
     "ipsec-psk": (["office"], "a-long-enough-pre-shared-key-2026"),
     "pppoe-password": ([], "pw-for-tests"),
     "pppoe-network-password": (["wanb"], "pw-for-tests"),

@@ -41,7 +41,7 @@ def test_removing_crowdsec_clears_its_hub_update_timer(tmp_path):
 
 
 def test_it_is_a_remove_never_a_purge_and_never_an_autoremove(tmp_path):
-    for name in ("suricata", "zeek", "crowdsec", "openvpn", "ipsec"):
+    for name in ("suricata", "zeek", "crowdsec", "openvpn", "ipsec", "unbound"):
         _, run = removed(name, tmp_path)
         words = {w for c in run.calls for w in c}
         assert "remove" in words and not words & {"purge", "autoremove", "--purge"}, name
@@ -112,14 +112,14 @@ def test_the_masked_and_package_units_are_not_swirlgates():
     for a in [*REGISTRY.values(), BRAIN_PROXY]:
         for unit in (*a.mask, *a.package_units):
             assert not unit.startswith("swirlgate-"), unit
-            assert re.fullmatch(r"[a-z0-9@._-]+\.(service|timer|socket)", unit), unit
+            assert re.fullmatch(r"[a-z0-9@._-]+\.(service|timer|socket|path|target)", unit), unit
 
 
 def test_every_add_on_with_packages_has_a_module_of_its_own():
     from swirlgate.modules import all_modules
     names = {m.name for m in all_modules()}
     for name, a in REGISTRY.items():
-        if not a.builtin:
+        if not a.builtin and a.section:
             assert name in names, f"{name}: no module in modules/__init__.py all_modules()"
 
 

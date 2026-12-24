@@ -59,7 +59,6 @@ def test_viewer_sees_the_row(viewer):
 
 def test_the_docs_carry_the_attribution():
     """The page and docs/ both say where the geolocation comes from."""
-    from pathlib import Path
     from tests.conftest import ROOT
     text = (ROOT / "docs" / "guides" / "geoip.md").read_text()
     assert "DB-IP" in text and "CC BY 4.0" in text and "db-ip.com" in text

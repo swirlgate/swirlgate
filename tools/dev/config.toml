@@ -328,6 +328,10 @@ networks = ["iot", "home", "srv"]
 enabled = true
 networks = ["iot", "home", "srv"]
 
+[metrics]
+enabled = true
+networks = ["srv"]
+
 [netflow]
 collector = "192.0.2.10:2055"
 networks = ["iot", "home", "srv"]

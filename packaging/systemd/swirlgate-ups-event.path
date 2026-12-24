@@ -1,0 +1,13 @@
+# upsmon's hook (/usr/lib/swirlgate/ups-notify) leaves an empty file per event here. The condition is looked at again
+# each time the service has ended, so an event that comes while it runs is not missed.
+[Unit]
+Description=swirlgate: watch for news of the UPS
+PartOf=swirlgate-upsmon.service
+
+[Path]
+DirectoryNotEmpty=/run/swirlgate-ups-events
+Unit=swirlgate-ups-event.service
+# Whoever runs as nut can make this true again and again. The limit ends that: the unit fails, and doctor (ups) says so. A UPS
+# has news a few times a minute at most.
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=60

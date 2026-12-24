@@ -6,6 +6,7 @@
 #   c_iot    client on lan2      c_home   client on lan3
 #   c_srv1   client on lan4 (MAC = the example's static host "web" → 192.168.50.6)
 #   c_srv2   client on lan5 (same bridge as c_srv1)
+#   c_spare  client on lan6, a port no network uses until a suite does (the brain suites, the VLAN trunk)
 # eth0 (management) is added to the example config as network "mgmt" (proto none, zone accept),
 # because swirlgate drops input on every interface it does not manage.
 # The test machine's own LAN may be 192.168.0.0/24 (a common default), so the reference config's srv segment
@@ -16,7 +17,18 @@
 #   bench.sh reboot-arm   apply a change WITHOUT confirming, then reboot (run reboot-check after)
 #   bench.sh vlan         VLANs on a trunk port: leases per tag, untagged gets nothing, id change
 #   bench.sh ntp          chrony drop-ins, NTP answered only where served, option 42, removal
-#   bench.sh pppoe        PPPoE against pppoe-server in the upstream netns: dial, route, MSS, redial, back
+#   bench.sh pppoe        PPPoE against pppoe-server in the upstream netns: dial, route, MSS, redial, back; what
+#                pppd's sandbox refuses, what follows a session outside it (DNS, resolv.conf, chrony, upnp),
+#                sessions that flap, hostile notes, two sessions with [multiwan]
+#   bench.sh pppoe-upgrade  a session started by an older package, upgraded under it: its next ip-down and ip-up
+#                leave DNS, resolv.conf and chrony right, and a remove gives Debian's hooks back. Needs
+#                SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB (paths on this machine); ends with the new one installed
+#   bench.sh pppoe-reboot-arm | multiwan-reboot-arm   one PPPoE session, or two with [multiwan], then REBOOT. With
+#                SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB the session is started by the old package and the new one
+#                installed under it first. eth0 loses its default route until the check is through. Wait for SSH, then:
+#   bench.sh pppoe-reboot-check   the session, routes, DNS, resolv.conf, chrony and the path unit as nobody touched them;
+#                with two sessions also each and both dropped. Puts the machine back (pppoe-reboot-clean does only that).
+#                (isp-boot is what the arm's own unit runs at that boot, not a suite to start by hand.)
 #   bench.sh sqm          cake on the uplink: qdiscs, iperf3 held to the rates, removal
 #   bench.sh records      built-in local DNS records (exact, subdomains, reverse, vs the blocklist) and
 #                [dns] nxdomain (the name and below it, on a policy instance too, its neighbour free)
@@ -30,6 +42,12 @@
 #   bench.sh doh          [[dns.doh]]: dnscrypt-proxy behind dnsmasq — nothing on 53 leaves the box,
 #                only 443; failover when one server is blackholed; none vs plain fallback; the canary
 #                names; DNS forcing through DoH; swirlgate-priv doh-status; a clock a year ahead breaks it
+#   bench.sh unbound      add-on: the box's own resolver behind dnsmasq. Needs the internet on eth0 with port 53 open and not
+#                redirected to somebody's resolver (checked first). A signed name resolves for a client and a badly
+#                signed one does not, the root and not a forwarder is asked, DNS forcing, a record and a policy still
+#                work, what the unit may do, a damaged root key, a name server at an inside address, thousands of names
+#                that fail, a clock a year ahead and back, a removal refused while it is in use, DoH or an
+#                upstream next to it refused, off gives the old upstream back, and the removal leaves DNS working
 #   bench.sh builtins     DNS forcing, quarantine, port forwarding, WireGuard
 #   bench.sh zeek         add-on: Zeek (OBS repository) installed through swirlgate-priv; an inside sweep
 #                         from the iot client is listed by the brain's scans tool (zeek-scans, 0640)
@@ -75,6 +93,12 @@
 #                holding a message through a listener outage with last_error in the state, delivery
 #                within two minutes once the listener is back (the minute timer retries), and the
 #                secret file gone with the channel. Needs the .deb installed (swirlgate-notify.service).
+#   bench.sh backup       [backup]: the hour in the loaded timer; `dir` in the narrowed unit; an ext4 "USB disk" (a loop
+#                device, by UUID): the archive lands, is pruned to `keep`, no mount is left, a planted link is not followed,
+#                an absent disk fails clearly and writes nothing here; `dir` whose disk is not mounted any more fails too;
+#                an archive that cannot be deleted is a warning; the NFS client add-on refuses to take over an rpcbind or
+#                an fstab mount of the owner's; NFS 4.1 against a server in the up netns (needs
+#                nfs-kernel-server on the VM, else one SKIP line), and a server that is gone ends the run. Needs the .deb.
 #   bench.sh actions      timed actions — `swirlgate action block` cuts home off from an address, an apply
 #                that changes something else keeps the block with less time left, release, the refusals,
 #                and a one-minute isolate (DHCP still works) gone from `nft list set` after 70 s with no
@@ -134,6 +158,11 @@
 #                --fingerprint --code-file` (a wrong fingerprint is refused first), sees the Brain page's
 #                "alive" in the database within a minute, the status output without the token, then stops the
 #                unit: silent within four minutes; starts it: alive again; unpair on both sides, purge.
+#                rules to silence: without the propose group the tool is refused and audited; with it, the
+#                Suricata page's button -> the fake model's list -> the picked rule staged, the difference only
+#                [suricata] disable; a malware rule and one nobody sent never become proposals, also when the
+#                brain's token sends them past the agent. Installs the
+#                suricata add-on when it is not there, and removes it again.
 #                the first checkup — a checkup report on the Brain page within a minute of pairing, its
 #                notification at the suite's fake webhook (python3 on 192.168.40.1:18082); a spare unit
 #                (swirlgate-logtrim, failed through a /run drop-in) makes `swirlagent checkup` exit 2 with an
@@ -153,7 +182,7 @@
 #                real / urgent / defense with an isolate_device for the MAC in the packet's lease row: alerts from the
 #                iot client (the attacker) put the mode in defense, its MAC in act_isolate (ledger actor brain:…,
 #                reason starting with the incident id) and an "isolated … for 30 min" notification at the webhook;
-#                the same from the home client is refused (protected) and reported; once the alerts stop the mode
+#                the same from the home client: the agent spares the protected MAC and reports it; once the alerts stop the mode
 #                is monitoring within 25 minutes, the isolation still runs, and the end report (BENCH-REPORT) is on
 #                the Brain page. The isolation, the model and the drop-in are cleaned up.
 #                `swirlgate brain offline` -> `swirlagent status` says offline, no new row in brain_reports
@@ -205,6 +234,12 @@
 #                /var/lib/swirlgate-bench/console.secret. With CAPI on, one request asks first whether
 #                the API answers this IP (a 403 means too many registrations from one
 #                IP), and a 403 skips every CAPI part instead of failing a dozen checks.
+#                Also [canary] wan_tcp_ports: a TCP attempt at a decoy port bans its source, UDP, an
+#                allow-listed and a private source do not, with and without portscan; forged sources are
+#                banned at most once a second, a device's name in the kernel log bans nobody, no allowlist
+#                no scenario, and outbound = true beside it is refused; the internet side
+#                is one audit row a day and no notice; the key off takes
+#                the rule, the acquisition and the linked items out, doctor without CrowdSec.
 #   bench.sh updates      a local file: apt repo with a dummy package — the pending list, the
 #                upgrade in the transient unit (busy, a second run refused), last.json's outcome,
 #                a pre hook that fails (nothing upgraded), a run killed mid-way (interrupted), the
@@ -222,14 +257,30 @@
 #   bench.sh openvpn      add-on, CA modes, a real client from the up netns (ping, srv, DNS), status,
 #                doctor, a trial without a client rolled back (refused, then the same profile back),
 #                revoke at confirm (CRL, the old profile refused), tcp 443, off again
+#   bench.sh ups          add-on: NUT with its simulated UPS (no hardware). State, the messages at a recording
+#                listener, a low battery and shutdown_after = 1 up to the shutdown command, which a drop-in
+#                replaces by a marker file (the suite stops if it cannot), the client shape against a second
+#                upsd with no, a wrong and the right password and with a stale order to shut down, both shapes
+#                refused, a UPS that keeps switching, what the user nut and the console's user cannot reach, removal.
+#                Needs the .deb; about fifteen minutes. With SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB also a
+#                downgrade and the way back up; ends with the new one installed
+#   bench.sh metrics      add-on: Debian's node exporter and swirlgate's own on home's address only. From home both answer
+#                and parse (promtool too, when it is there); from the upstream netns, from srv (whose zone accepts
+#                input) and from a home address outside `allow` both are closed; no MAC, address or lease name
+#                of the client in either; both without root; an address that comes with the same apply (a VLAN)
+#                is listened on; one source has eight connections and cannot run either out of memory, and an exporter
+#                that does run out is ended and comes back; off stops both and closes the ports; removal leaves nothing
+#                failed or masked.
+#                Installs the add-on from Debian's archive, and puts it back if it was there before
 #   bench.sh uplinkdns    no [dns] upstream → the DHCP lease's / PPPoE IPCP servers, a renewed lease
 #                followed without a dnsmasq restart, then back to no-resolv
+#   bench.sh mac          clone_mac on the uplink port: applied live, seen by the upstream, and gone again
 #   bench.sh acme         [console] tls = "acme" against Let's Encrypt STAGING and a test zone you own. NEEDS
 #                SWIRLGATE_BENCH_ACME_ZONE (a zone at the DNS provider, e.g. bench.example.net) and
 #                SWIRLGATE_BENCH_ACME_TOKEN_FILE (a file holding a Cloudflare token that may edit that zone's DNS);
 #                SKIPS with one line when either is unset. Apt-installs certbot + the Cloudflare plugin. Checks: the
 #                token file 600 root and never in the journal or the running config; cert-renew issues (STAGING
-#                issuer, the name in the certificate), the console serves it on :8443 (after its delayed restart)
+#                issuer, the name in the certificate), the console serves it on :8443 (after its delayed restart);
 #                a second run changes nothing and does not restart
 #                the console; a wrong token fails and the served certificate stays; doctor console-cert; back to
 #                self-signed restores the install-time certificate. A stub: written and syntax-checked, not run against a real zone.
@@ -251,8 +302,44 @@ PASS=0; FAILS=0; SKIPS=0
 ok()  { if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; PASS=$((PASS+1)); else echo "FAIL  $1"; FAILS=$((FAILS+1)); fi; }
 no()  { if eval "$2" >/dev/null 2>&1; then echo "FAIL  $1 (allowed, expected blocked)"; FAILS=$((FAILS+1)); else echo "PASS  $1"; PASS=$((PASS+1)); fi; }
 eq()  { local got; got=$(eval "$2" 2>/dev/null); if [ "$got" = "$3" ]; then echo "PASS  $1"; PASS=$((PASS+1)); else echo "FAIL  $1 (got '$got', want '$3')"; FAILS=$((FAILS+1)); fi; }
+ok_saw() {   # ok, and on a FAIL what a third command prints: what the check looked at
+    local was=$FAILS; ok "$1" "$2"
+    [ $FAILS = $was ] || { echo "      saw:"; eval "$3" 2>&1 | head -c 2000 | sed 's/^/      | /'; echo; }
+}
 skip() { echo "SKIP  $1"; SKIPS=$((SKIPS+1)); }
 in_() { ip netns exec "$@"; }
+pstat() { awk -v k="$2:" '$1 == k { print $3 == "" ? $2 : $3 }' /proc/$1/status; }   # pid, field (Uid: the effective one)
+sandboxed() {   # unit, expected CapBnd, root|user: what the live main process holds, and the unit's exposure
+    local pid; pid=$(systemctl show -p MainPID --value "$1")
+    ok "$1 has a main process" "[ ${pid:-0} -gt 0 ]"
+    eq "$1: bounding set" "pstat $pid CapBnd" "$2"
+    eq "$1: no new privileges" "pstat $pid NoNewPrivs" "1"
+    eq "$1: system calls are filtered" "pstat $pid Seccomp" "2"
+    if [ "$3" = user ]; then no "$1: not root" "[ \"\$(pstat $pid Uid)\" = 0 ]"; fi
+    echo "      $1: $(grep -E '^(Uid|CapEff|CapBnd|NoNewPrivs|Seccomp):' /proc/$pid/status 2>/dev/null | tr '\t\n' '  ')"
+    echo "      $(systemd-analyze security "$1" 2>/dev/null | grep 'Overall exposure')"
+}
+killed_pppds() {   # since when, unit (the single session's when left out): systemd's lines about a pppd it killed or left behind
+    # pppd's last line is "Exit.". Its process is there a moment longer, and systemd, which may take it for no child of its
+    # own, then says it kills what has ended already: such a line is no fault.
+    journalctl -u "${2:-swirlgate-pppoe.service}" --since @$1 -o short --no-pager | awk '
+        match($0, /pppd\[[0-9]+\]: Exit\.$/) { split(substr($0, RSTART + 5), a, "]"); ended[a[1]] = 1; next }
+        /left-over|remains running/ { print; next }
+        /with signal SIGKILL/ { match($0, /process [0-9]+/); if (!(substr($0, RSTART + 8, RLENGTH - 8) in ended)) print }'
+}
+
+five_redials() {
+    local i n
+    wait_for 40 session_is 10.64.1.11
+    for i in 1 2 3 4 5; do
+        systemctl reset-failed swirlgate-pppoe.service; systemctl restart swirlgate-pppoe.service
+        for n in $(seq 100); do [ -s /run/swirlgate/uplink-dns/ppp-wan ] && break; sleep 0.1; done
+    done
+    wait_for 40 session_is 10.64.1.11; sleep 2
+}
+refusals() {   # unit, since (date +%s), and a line the test provoked: nothing else in its journal says the sandbox turned it away
+    no "$1: nothing refused in its journal" "journalctl -u '$1' --since @$2 -o cat | grep -vxF '${3:-no such line}' | grep -iE 'read-only file system|operation not permitted|permission denied|bad system call'"
+}
 
 bench_config() {
     local mac; mac=$(cat /sys/class/net/eth0/address)
@@ -421,14 +508,28 @@ rollback_test() {
     [ $FAILS -eq 0 ]
 }
 
+# what the PPPoE suite put aside; nothing to do when it did not
+restore_resolver() {
+    [ -e $BENCH/resolv.saved ] || [ -L $BENCH/resolv.saved ] || return 0
+    if [ -e $BENCH/resolvconf.saved ] || [ -L $BENCH/resolvconf.saved ]; then mv $BENCH/resolvconf.saved /usr/sbin/resolvconf; fi
+    rm -f /etc/resolv.conf; mv $BENCH/resolv.saved /etc/resolv.conf; systemctl start systemd-resolved
+}
+
 teardown() {
+    restore_resolver
     for ns in up c_iot c_home c_srv1 c_srv2 c_spare; do ip netns pids $ns 2>/dev/null | xargs -r kill; ip netns del $ns 2>/dev/null; done
     for l in lan1 lan2 lan3 lan4 lan5 lan6; do ip link del $l 2>/dev/null; done
+    # two sessions of an interrupted run dial on, and take the next suite's slots at the fake ISP
+    systemctl stop swirlgate-multiwan.service 'swirlgate-pppoe@*.service' 2>/dev/null; ip link del lan7 2>/dev/null
+    systemctl reset-failed 'swirlgate-pppoe@*.service' 2>/dev/null
     # policy instances (records' nx, policy's strict) hold the network addresses: one left running made
     # the next suite's instance fail with "Address already in use"
     systemctl stop 'swirlgate-dnsmasq-policy@*.service' 2>/dev/null; systemctl reset-failed 'swirlgate-dnsmasq-policy@*.service' 2>/dev/null
     systemctl stop swirlgate-openvpn.service swirlgate-dnsmasq.service swirlgate-rollback.timer swirlgate-suricata.service swirlgate-zeek.service swirlgate-pppoe.service swirlgate-sqm.service 2>/dev/null; systemctl reset-failed swirlgate-suricata.service swirlgate-zeek.service 2>/dev/null
+    systemctl stop swirlgate-node-exporter.service swirlgate-metrics.service swirlgate-metrics-snapshot.timer 2>/dev/null
     systemctl stop swirlgate-journal-remote.service swirlgate-netflow.service systemd-journal-upload.service 2>/dev/null; systemctl reset-failed swirlgate-netflow.service systemd-journal-upload.service 2>/dev/null
+    # the monitor of an interrupted ups run first: its drop-in is what keeps a low battery from switching this off
+    systemctl stop swirlgate-upsmon.service swirlgate-ups-shutdown.path 2>/dev/null; systemctl stop swirlgate-upsd.service swirlgate-ups-driver.service bench-upsd.service bench-ups-driver.service 2>/dev/null
     systemctl stop swirlgate-notify.service swirlgate-notify.path swirlgate-notify.timer 2>/dev/null; systemctl reset-failed swirlgate-notify.service 2>/dev/null
     pkill -f "[n]otify-hook.py" 2>/dev/null      # a notify run interrupted before its trap left it
     [ -f $BENCH/nfrecv.pid ] && kill "$(cat $BENCH/nfrecv.pid)" 2>/dev/null
@@ -525,6 +626,119 @@ pin_check() {
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+# Suricata parses what crosses the box, so its process is held to account on the running unit, not on the file:
+# its user, its capabilities, the sandbox, and what it can reach inside its own mount namespace.
+suri_confined() {   # label
+    local p; p=$(systemctl show -p MainPID --value swirlgate-suricata.service)
+    eq "$1: the engine is not root" "awk '/^Uid:/ {print \$2, \$3}' /proc/$p/status" "$(id -u suricata) $(id -u suricata)"
+    eq "$1: it holds CAP_NET_ADMIN and CAP_NET_RAW only (effective)" "awk '/^CapEff:/ {print \$2}' /proc/$p/status" "0000000000003000"
+    eq "$1: and can gain no other (bounding set)" "awk '/^CapBnd:/ {print \$2}' /proc/$p/status" "0000000000003000"
+    eq "$1: NoNewPrivs" "awk '/^NoNewPrivs:/ {print \$2}' /proc/$p/status" "1"
+    eq "$1: a syscall filter is on" "awk '/^Seccomp:/ {print \$2}' /proc/$p/status" "2"
+    # as root inside the unit's namespace, so that it is the read-only mount that refuses, not file modes
+    no "$1: /etc is read-only for the unit" "nsenter -t $p -m touch /etc/swirlgate/.probe"
+    no "$1: /usr is read-only for the unit" "nsenter -t $p -m touch /usr/.probe"
+    ok "$1: its log directory is writable" "nsenter -t $p -m setpriv --reuid=suricata --regid=suricata --clear-groups sh -c 'touch /var/log/suricata/.probe && rm /var/log/suricata/.probe'"
+    no "$1: suricata-update's sources are out of its reach" "nsenter -t $p -m setpriv --reuid=suricata --regid=suricata --clear-groups ls /var/lib/suricata/update"
+}
+suri_started() {   # since
+    for _ in $(seq 1 90); do journalctl -u swirlgate-suricata --since "$1" --no-pager | grep -q 'Engine started' && return 0; sleep 2; done
+    return 1
+}
+
+as_suri() { setpriv --reuid=suricata --regid=suricata --clear-groups "$@"; }
+
+suri_hostile_logs() {
+    # What a taken-over engine could leave in its log directory, against root's readers and the log trim.
+    echo "-- a hostile log directory"
+    local out=$BENCH/outside cap; mkdir -p $out/sub; echo keep > $out/victim; echo keep > $out/sub/old.log
+    cap=$(python3 -c 'import json; print(json.load(open("/run/swirlgate/storage.json"))["addon_mib"])')
+    # a live file, old and over the cap: held open, so the trim must see it through /proc and only rename it
+    setpriv --reuid=suricata --regid=suricata --clear-groups sh -c "truncate -s $((cap + 1))M /var/log/suricata/held.log; touch -d 2000-01-01 /var/log/suricata/held.log; exec sleep 60 < /var/log/suricata/held.log" &
+    local holder=$!; sleep 1
+    as_suri sh -c "ln -s $out /var/log/suricata/way-out; ln -s $out/victim /var/log/suricata/link.log; mkdir /var/log/suricata/dir; truncate -s 1M /var/log/suricata/dir/old.log; touch -d 2000-01-01 /var/log/suricata/dir/old.log"
+    ok "the trim runs over links" "systemctl start swirlgate-logtrim.service"
+    ok "it renames a file that is held open and deletes nothing of it" "test -e /var/log/suricata/held.log.1"
+    no "it deletes an old one in a subdirectory" "test -e /var/log/suricata/dir/old.log"
+    eq "and nothing outside" "cat $out/victim $out/sub/old.log | grep -c keep" "2"
+    kill $holder; wait $holder 2>/dev/null
+    ok "the trim runs again" "systemctl start swirlgate-logtrim.service"
+    no "once closed, the old file goes" "ls /var/log/suricata/held.log*"
+    no "no refusal in its journal" "journalctl -u swirlgate-logtrim.service --since '-5min' --no-pager | grep -iE 'traceback|not permitted|permission denied|read-only file'"
+    # a pipe in place of the log: every reader answers, none waits
+    systemctl stop swirlgate-suricata.service
+    mv /var/log/suricata/eve.json /var/log/suricata/eve.keep; as_suri mkfifo /var/log/suricata/eve.json
+    ok "the minute summary ends with a pipe as eve.json" "timeout 60 systemctl start swirlgate-addon-summary.service"
+    ok "the alert page's verb answers" "timeout 30 swirlgate priv suricata-alerts >/dev/null"
+    ok "the alert window answers" "timeout 30 swirlgate priv suricata-window 60 any >/dev/null"
+    rm -rf /var/log/suricata/eve.json /var/log/suricata/way-out /var/log/suricata/link.log /var/log/suricata/dir $out
+    mv /var/log/suricata/eve.keep /var/log/suricata/eve.json
+    local since; since=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl start swirlgate-suricata.service; suri_started "$since"
+    ok "with the log back the verb lists the alert" "swirlgate priv suricata-alerts | grep -q 9000001"
+}
+
+suri_test_unprivileged() {
+    # apply's `suricata -T`: a dataset rule and a link in the updater's directory. As root the test would write the
+    # link's target.
+    echo "-- apply tests the configuration as Suricata's user"
+    echo untouched > /etc/swirlgate-bench-target; chmod 600 /etc/swirlgate-bench-target
+    as_suri sh -c "mkdir -p /var/lib/suricata/data && ln -sfn /etc/swirlgate-bench-target /var/lib/suricata/data/bench.lst"
+    cp -p /etc/swirlgate/suricata.local.rules $BENCH/local.rules.saved
+    printf 'alert dns any any -> any any (msg:"bench dataset"; dns.query; dataset:set,bench,type string,state bench.lst; sid:9000009; rev:1;)\n' >> /etc/swirlgate/suricata.local.rules
+    $CTL apply --window 300 $BENCH/suri.toml >/dev/null 2>&1 && $CTL confirm >/dev/null
+    eq "the file behind the link is as it was" "cat /etc/swirlgate-bench-target" "untouched"
+    cp -p $BENCH/local.rules.saved /etc/swirlgate/suricata.local.rules
+    rm -f /var/lib/suricata/data/bench.lst /etc/swirlgate-bench-target
+    chmod 600 /etc/swirlgate/suricata.local.rules          # as an administrator with a strict umask leaves it
+    ok "an apply passes the test as that user" "$CTL apply --window 300 $BENCH/suri.toml && $CTL confirm"
+    no "it left no test directory" "ls -d /tmp/swirlgate-check-*"
+}
+
+priv_ro_verbs() {
+    # Every read-only verb through its sandboxed helper and once more as plain root: a missing capability or a
+    # read-only path shows as another exit code, another shape or another yes/no in the answer.
+    echo "-- the read-only helper answers as plain root does"
+    cat > $BENCH/ro-verbs.py <<'PY'
+import json, subprocess, sys, time
+from swirlgate import verbs
+ARGS = {"addon-data": ["zeek"], "suricata-window": ["60", "any"], "dns-queries": ["60"],
+        "journal": ["this", "info", "all"], "neighbour-probe": ["192.168.40.1"]}
+SKIP = {"crowdsec-capi-check"}                  # asks CrowdSec's servers
+def shape(x):
+    if isinstance(x, dict):
+        return {k: shape(v) for k, v in x.items()}
+    if isinstance(x, list):
+        if x and all(isinstance(e, dict) and "level" in e and "name" in e for e in x):
+            return {e["name"]: e["level"] for e in x}             # the doctor's checks
+        return bool(x)
+    return x if isinstance(x, bool) or x is None else type(x).__name__
+def ask(argv):
+    r = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=200)
+    try:
+        return r.returncode, shape(json.loads(r.stdout)), r.stderr[-300:]
+    except ValueError:
+        return r.returncode, "no JSON", (r.stdout + r.stderr)[-300:]
+bad = 0
+for v in sorted(verbs.READ_ONLY_VERBS - SKIP):
+    args = [v, *ARGS.get(v, [])]
+    for attempt in range(3):                    # something may change between the two answers
+        a, b = ask(["swirlgate", "priv", *args]), ask(["/usr/sbin/swirlgate-priv", *args])
+        if a[:2] == b[:2]:
+            break
+        time.sleep(3)
+    else:
+        bad += 1
+        print(f"      {v}: helper {a}\n      {v}: root   {b}")
+print(f"      {len(verbs.READ_ONLY_VERBS - SKIP)} verbs asked, {bad} differ")
+sys.exit(bool(bad))
+PY
+    python3 $BENCH/ro-verbs.py > $BENCH/ro-verbs.out 2>&1; local rc=$?; cat $BENCH/ro-verbs.out
+    ok "every read-only verb gives the same answer" "[ $rc = 0 ]"
+    ok "chrony is reached from the helper" "swirlgate priv ntp-status | python3 -c 'import json,sys; assert json.load(sys.stdin)[\"running\"]'"
+    no "no refusal in its journal" "journalctl -u 'swirlgate-priv-ro@*' --since '-5min' --no-pager | grep -iE 'traceback|not permitted|permission denied'"
+}
+
 suricata_test() {
     echo "== suricata add-on"
     ok "addon-install through the root helper" "/usr/sbin/swirlgate-priv addon-install suricata | grep -q '\"installed\": true'"
@@ -554,6 +768,95 @@ suricata_test() {
     ok "alert for the home client" "grep '\"signature_id\":9000001' /var/log/suricata/eve.json | grep -q \"\\\"src_ip\\\":\\\"$(addr c_home)\\\"\""
     ok "alert for the srv client (captured on the bridge)" "grep '\"signature_id\":9000001' /var/log/suricata/eve.json | grep -q '\"src_ip\":\"192.168.50.6\"'"
     ok "ET Open rules loaded" "test -s /var/lib/suricata/rules/suricata.rules"
+    suri_confined ids
+    # a reload, by the unprivileged process, of rules its updater wrote
+    local pid; pid=$(systemctl show -p MainPID --value swirlgate-suricata.service)
+    printf 'alert tcp $HOME_NET any -> any 80 (msg:"swirlgate bench reload"; flags:S; sid:9000002; rev:1;)\n' >> /etc/swirlgate/suricata.local.rules
+    local since3; since3=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl reload swirlgate-suricata.service
+    for i in $(seq 1 90); do journalctl -u swirlgate-suricata --since "$since3" --no-pager | grep -q 'rule reload complete' && break; sleep 2; done
+    in_ c_home nc -z -w2 198.51.100.1 80; sleep 6
+    ok "a reload takes the new rule" "grep -q '\"signature_id\":9000002' /var/log/suricata/eve.json"
+    eq "without a restart" "systemctl show -p MainPID --value swirlgate-suricata.service" "$pid"
+    ok "the rule update runs as the engine's user" "systemctl start swirlgate-suricata-update.service"
+    ok "and the rules it wrote are that user's" "stat -c %U /var/lib/suricata/rules/suricata.rules | grep -qx suricata"
+    # the readers: the console's alert page, the minute summary, the log trim
+    ok "the alert page's verb reads eve.json" "/usr/sbin/swirlgate-priv suricata-alerts </dev/null | grep -q 9000001"
+    ok "the minute summary runs" "systemctl start swirlgate-addon-summary.service"
+    ok "the log trim runs" "systemctl start swirlgate-logtrim.service"
+    suri_hostile_logs
+    suri_test_unprivileged
+    # the live log past half the cap: the trim renames it and has the engine reopen
+    local cap ino; cap=$(python3 -c 'import json; print(json.load(open("/run/swirlgate/storage.json"))["addon_mib"])')
+    rm -f /var/log/suricata/eve.json.1; ino=$(stat -c %i /var/log/suricata/eve.json)
+    truncate -s $((cap / 2 + 1))M /var/log/suricata/eve.json; systemctl start swirlgate-logtrim.service; sleep 3
+    eq "the trim renames the live log" "stat -c %i /var/log/suricata/eve.json.1" "$ino"
+    in_ c_home nc -z -w2 198.51.100.1 80
+    ok "after the trim's rename and HUP it writes a new eve.json" "wait_for 90 'test -s /var/log/suricata/eve.json'"
+    echo "-- log storage in RAM"
+    sed '0,/^\[system\]/s//[system]\nlogs = "ram"/' $BENCH/suri.toml > $BENCH/suri-ram.toml
+    local since6; since6=$(date '+%Y-%m-%d %H:%M:%S')
+    $CTL apply --window 300 $BENCH/suri-ram.toml >/dev/null && $CTL confirm >/dev/null
+    eq "the log directory is a tmpfs of the engine's user" "findmnt -rno FSTYPE,OPTIONS /var/log/suricata | grep -c \"^tmpfs .*uid=$(id -u suricata)\"" "1"
+    ok "the engine writes to it" "suri_started '$since6' && wait_for 90 'test -s /var/log/suricata/eve.json'"
+    systemctl stop swirlgate-suricata.service; umount /var/log/suricata
+    since6=$(date '+%Y-%m-%d %H:%M:%S'); systemctl start --no-block swirlgate-suricata.service; sleep 1
+    /usr/sbin/swirlgate-priv logs-tune
+    ok "mounted while the engine starts: it writes to the mount" \
+       "findmnt -rno FSTYPE /var/log/suricata | grep -qx tmpfs && suri_started '$since6' && wait_for 90 'test -s /var/log/suricata/eve.json'"
+    $CTL apply --window 300 $BENCH/suri.toml >/dev/null && $CTL confirm >/dev/null
+    no "and back on the disk" "findmnt -rno FSTYPE /var/log/suricata"
+    # a killed engine comes back by itself, with its socket
+    systemctl kill -s KILL swirlgate-suricata.service
+    local since4; since4=$(date '+%Y-%m-%d %H:%M:%S')
+    ok "it comes back after kill -9" "wait_for 60 'systemctl is-active swirlgate-suricata.service' && suri_started '$since4'"
+    ok "and its command socket answers" "wait_for 30 'suricatasc /run/suricata/command.socket -c uptime'"
+    # an upgraded box: every file root's, as the unit that ran as root left them
+    systemctl stop swirlgate-suricata.service
+    chown -R root:root /var/log/suricata /var/lib/suricata
+    local since5; since5=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl start swirlgate-suricata.service
+    ok "root-owned files of an earlier version do not stop the start" "suri_started '$since5'"
+    ok "and the rule update works on them" "systemctl start swirlgate-suricata-update.service"
+    # the updater's own process, caught while it runs: user, capabilities, the sandbox
+    local u=swirlgate-suricata-update.service p
+    : > $BENCH/upd.status
+    systemctl start --no-block $u
+    for i in $(seq 1 600); do
+        p=$(systemctl show -p MainPID --value $u)
+        if [ "$p" != 0 ] && tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q '/usr/bin/suricata-update --no-reload'; then
+            cat /proc/$p/status > $BENCH/upd.status 2>/dev/null; break
+        fi
+        sleep 0.05
+    done
+    ok "the running updater was sampled" "test -s $BENCH/upd.status"
+    eq "updater: not root" "awk '/^Uid:/ {print \$2, \$3}' $BENCH/upd.status" "$(id -u suricata) $(id -u suricata)"
+    eq "updater: no capability (effective)" "awk '/^CapEff:/ {print \$2}' $BENCH/upd.status" "0000000000000000"
+    eq "updater: and none to gain (bounding set)" "awk '/^CapBnd:/ {print \$2}' $BENCH/upd.status" "0000000000000000"
+    eq "updater: NoNewPrivs" "awk '/^NoNewPrivs:/ {print \$2}' $BENCH/upd.status" "1"
+    eq "updater: a syscall filter is on" "awk '/^Seccomp:/ {print \$2}' $BENCH/upd.status" "2"
+    ok "updater: it finishes" "wait_for 300 '[ \"\$(systemctl show -p ActiveState --value $u)\" = inactive ]'"
+    # RAM log mode mounts an empty root-owned tmpfs over the log directory (storage.py), at boot or at an apply
+    ok "the preparation is ordered after the boot's mounts" "systemctl show -p After --value swirlgate-suricata-prep.service | grep -qw swirlgate-boot-state.service"
+    systemctl stop swirlgate-suricata.service
+    mount -t tmpfs -o size=64M,mode=0755,nosuid,nodev tmpfs /var/log/suricata
+    local since6; since6=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl start swirlgate-suricata.service
+    ok "on a fresh tmpfs over the log directory it starts" "suri_started '$since6'"
+    ok "and writes its log there" "wait_for 90 'test -s /var/log/suricata/eve.json'"
+    eq "the tmpfs is its user's" "stat -c %U /var/log/suricata" "suricata"
+    systemctl stop swirlgate-suricata.service; umount /var/log/suricata
+    # a preparation that fails does not keep an engine that can run from starting
+    mkdir -p /run/systemd/system/swirlgate-suricata-prep.service.d
+    printf '[Service]\nExecStartPre=/bin/false\n' > /run/systemd/system/swirlgate-suricata-prep.service.d/bench.conf
+    systemctl daemon-reload
+    local since7; since7=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl start swirlgate-suricata.service
+    ok "with a failing preparation the engine still starts" "suri_started '$since7'"
+    eq "and the preparation did fail" "systemctl is-failed swirlgate-suricata-prep.service" "failed"
+    rm -rf /run/systemd/system/swirlgate-suricata-prep.service.d; systemctl daemon-reload
+    systemctl reset-failed swirlgate-suricata-prep.service
+    rm -f /etc/swirlgate/suricata.local.rules
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
@@ -587,6 +890,7 @@ ips_test() {
     ok "and it is not sniffing a copy of lan3" "! tr '\\0' ' ' < /proc/$pid/cmdline | grep -q 'af-packet'"
     # /proc/net/netfilter/nfnetlink_queue: one line per bound queue, no header.
     ok "a queue is held open" "[ -n \"\$(cat /proc/net/netfilter/nfnetlink_queue)\" ]"
+    suri_confined ips
     dhcp c_home >/dev/null
     # A listener in the upstream netns catches what actually gets through the box.
     in_ up sh -c "nc -lk 198.51.100.1 8090 > $BENCH/ips-catch.txt 2>/dev/null &"; sleep 1
@@ -725,6 +1029,21 @@ PY
     ok "the build runs (exit 0) with the uncached feed dead" "sudo -u swirlgate swirlgate priv blocklist-update >/dev/null"
     eq "state: fc is an error with no cache" "python3 -c 'import json;d=json.load(open(\"/var/lib/swirlgate/dns-block/state.json\"))[\"feeds\"][\"fc\"];print(bool(d[\"error\"]) and not d[\"from_cache\"])'" "True"
     eq "the other feed was updated: fresh.a.test is blocked" "in_ c_home dig +time=2 +tries=1 @192.168.40.1 fresh.a.test | grep -o 'status: [A-Z]*'" "status: NXDOMAIN"
+    echo "-- a feed edited to a much shorter list adopts it"
+    for i in $(seq 1 50); do echo "long$i.a.test"; done > $BENCH/feeds/long.txt
+    printf 'short.a.test\n' > $BENCH/feeds/short.txt
+    sed 's|/a\.txt"|/long.txt"|' $BENCH/bl2.toml > $BENCH/bl-long.toml
+    $CTL apply --window 300 $BENCH/bl-long.toml >/dev/null && $CTL confirm >/dev/null
+    swirlgate priv blocklist-update >/dev/null
+    ok "the long list is in the build" "grep -q 'local=/long50.a.test/' /var/lib/swirlgate/dns-block.d/blocklist.conf"
+    sed 's|/a\.txt"|/short.txt"|' $BENCH/bl2.toml > $BENCH/bl-short.toml
+    $CTL apply --window 300 $BENCH/bl-short.toml >/dev/null && $CTL confirm >/dev/null
+    ok "after the edit the long list holds until the next fetch" "grep -q 'local=/long50.a.test/' /var/lib/swirlgate/dns-block.d/blocklist.conf"
+    swirlgate priv blocklist-update >/dev/null
+    ok "then the short one is in the build" "grep -q 'local=/short.a.test/' /var/lib/swirlgate/dns-block.d/blocklist.conf"
+    no "and the long one is not" "grep -q 'long50.a.test' /var/lib/swirlgate/dns-block.d/blocklist.conf"
+    $CTL apply --window 300 $BENCH/bl2.toml >/dev/null && $CTL confirm >/dev/null
+    swirlgate priv blocklist-update >/dev/null
     echo "-- the allow list lands through Apply, without the feed server"
     feedstop
     sed 's/^rebind_domains = .*/&\nallow = ["pub.test"]/' $BENCH/bl2.toml > $BENCH/bl3.toml
@@ -824,13 +1143,114 @@ ntp_test() {
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+chrony_online() {   # a source that just came online is counted under its first burst, not under online
+    chronyc activity | awk '/ sources (online|doing burst \(return to online\))$/ { on += $1 } / sources (offline|doing burst \(return to offline\))$/ { off += $1 } END { exit !(on > 0 && off == 0) }'
+}
+hooks_refused_nothing() {   # what the ppp hooks printed
+    ok "$1: the hooks ran and logged" "test -s /var/log/ppp-ipupdown.log"
+    no "$1: no hook was refused anything" "grep -iE 'read-only file system|operation not permitted|permission denied|bad system call|no such file' /var/log/ppp-ipupdown.log"
+}
+isp_up() {   # the ISP: pppoe-server on u0, "$1" the DNS server it hands out
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
+    echo '"benchuser" * "benchpass" * # swirlgate-bench' >> /etc/ppp/chap-secrets
+    printf 'require-chap\nnodefaultroute\nlcp-echo-interval 10\nlcp-echo-failure 2\nmtu 1492\nmru 1492\nms-dns %s\n' "$1" > $BENCH/srv.options
+    in_ up /usr/sbin/pppoe-server -I u0 -L 10.64.0.1 -R 10.64.0.10 -N 2 -O $BENCH/srv.options
+}
+isp_dns() { sed -i "s/^ms-dns .*/ms-dns $1/" $BENCH/srv.options; }   # from the next session on
+plain_resolver() {
+    # The step that writes /etc/resolv.conf stands aside while systemd-resolved runs or its resolvconf is there, and an
+    # installed box has neither: a plain file and no resolvconf for the length of the suite (teardown restores)
+    if systemctl is-active -q systemd-resolved; then
+        cp -P /etc/resolv.conf $BENCH/resolv.saved; cat /etc/resolv.conf > $BENCH/resolv.text
+        systemctl stop systemd-resolved; rm /etc/resolv.conf; cp $BENCH/resolv.text /etc/resolv.conf; chmod 644 /etc/resolv.conf
+        if [ -e /usr/sbin/resolvconf ]; then mv /usr/sbin/resolvconf $BENCH/resolvconf.saved; fi
+    fi
+    rm -f /etc/resolv.conf.pppd-backup.ppp-*
+    cp /etc/resolv.conf $BENCH/resolv.plain
+}
+inside() {   # unit, command…: run it where the unit's main process is, as its uid, with its bounding set (not its seccomp)
+    local pid; pid=$(systemctl show -p MainPID --value "$1"); shift
+    nsenter -t "$pid" -a --join-cgroup setpriv --bounding-set=-all,+net_admin,+net_raw --no-new-privs "$@"
+}
+reachable_sockets() {   # unit: the host's listening sockets a connect() from inside gets to
+    ss -xlH | awk '{print $5}' | grep '^/' | sort -u > $BENCH/sockets
+    inside "$1" python3 -c 'import socket, sys
+for path in sys.stdin.read().split():
+    for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET, socket.SOCK_DGRAM):
+        try:
+            socket.socket(socket.AF_UNIX, kind).connect(path); print(path); break
+        except OSError: pass' < $BENCH/sockets
+}
+confined() {   # unit: a taken-over pppd gets no root from the box
+    local f
+    ok "the control: the host itself may ask systemd" "systemd-run --quiet --wait true"
+    no "$1: systemd-run from inside" "inside $1 systemd-run --quiet --wait true"
+    no "$1: systemctl restart from inside" "inside $1 systemctl restart systemd-timesyncd.service"
+    no "$1: busctl from inside" "inside $1 busctl list"
+    eq "$1: none of the host's sockets is reachable from inside" "reachable_sockets $1" ""
+    ok "the control: the host had sockets to try" "[ \$(wc -l < $BENCH/sockets) -gt 5 ]"
+    eq "$1: no other process is seen from inside" "inside $1 cat /proc/1/comm" "pppd"
+    no "$1: no way into another process's /run" "inside $1 sh -c 'ls -d /proc/[0-9]*/root/run/systemd/private'"
+    for f in /etc /etc/cron.d /etc/ppp /etc/ppp/ip-up.d /etc/systemd/system /usr /usr/bin /var/lib/swirlgate /var/log /root /dev /dev/shm /sys/kernel; do
+        no "$1: no file can be made in $f" "inside $1 sh -c '{ : > $f/bench-probe; } 2>/dev/null'"
+    done
+    for f in / /dev /dev/shm /sys /sys/kernel/debug /proc/sys; do      # the mount itself: the mode bits of /sys would refuse too
+        eq "$1: $f is mounted read-only" "inside $1 awk -v at=$f '\$5 == at { o = \$6 } END { print substr(o, 1, 3) }' /proc/self/mountinfo" "ro,"
+    done
+    for f in /proc/sys/kernel/core_pattern /proc/sys/kernel/modprobe /sys/kernel/uevent_helper /etc/passwd /etc/shadow /etc/resolv.conf; do
+        no "$1: $f cannot be written" "inside $1 test -w $f"
+    done
+    setsid -f script -qfc 'tty > /run/swirlgate-bench/pts; sleep 20' /dev/null </dev/null >/dev/null 2>&1     # someone's login, as root
+    wait_for 5 "test -s $BENCH/pts"
+    ok "the control: root on the host opens another terminal" "python3 -c 'import os,sys; os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY)' \$(cat $BENCH/pts)"
+    for f in $(cat $BENCH/pts) /dev/ptmx /dev/tty0 /dev/kmsg; do
+        no "$1: $f cannot be opened" "inside $1 python3 -c 'import os,sys; os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY)' $f"
+    done
+    for f in /dev/ppp /dev/null; do
+        ok "$1: $f can" "inside $1 python3 -c 'import os,sys; os.open(sys.argv[1], os.O_RDWR)' $f"
+    done
+    eq "systemd's debug shell is masked: a forged device event could start it" "systemctl is-enabled debug-shell.service" "masked"
+    inside "$1" sh -c 'mkdir -p /run/systemd/system && : > /run/systemd/system/bench-probe.service; : > /run/swirlgate/bench-probe'
+    no "$1: what it makes in /run is not in the host's" "ls /run/systemd/system/bench-probe.service /run/swirlgate/bench-probe"
+    ok "$1: the session's forwarding switch can be written" "inside $1 test -w /proc/sys/net/ipv4/conf/all/forwarding"
+    ok "$1: so can the notes" "inside $1 sh -c ': > /run/swirlgate/uplink-dns/.bench-probe && rm /run/swirlgate/uplink-dns/.bench-probe'"
+}
+session_is() {   # the DNS server the session was given: it is in dnsmasq's file and in resolv.conf, alone, and chrony is online
+    [ "$(grep ^nameserver /run/swirlgate/uplink-resolv.conf)" = "nameserver $1" ] && [ "$(grep ^nameserver /etc/resolv.conf)" = "nameserver $1" ] \
+        && chrony_online
+}
+# After a restart of the session's unit. session_is alone is still true of the session before: the step has not looked yet. The
+# unit's stop waits until that session's device is gone, so an address is the new one's. The fake ISP holds a session's slot for
+# some seconds and has two: a restart soon after another is refused at first, and pppd asks again five seconds later.
+session_new() { ip -4 addr show ppp-wan | grep -q 'inet 10.64' && session_is "$1"; }
+resolver_whole() {   # /etc/resolv.conf is the session's with one copy of the plain one beside it, or the plain one alone
+    local beside; beside=$(ls -A /etc | grep -E '^[.]?resolv[.]conf[.]')
+    if grep -q '^# PPP: ' /etc/resolv.conf; then
+        [ "$beside" = resolv.conf.pppd-backup.ppp-wan ] && cmp /etc/$beside $BENCH/resolv.plain
+    else
+        [ -z "$beside" ] && cmp /etc/resolv.conf $BENCH/resolv.plain
+    fi
+}
+session_gone() { ! grep -q ^nameserver /run/swirlgate/uplink-resolv.conf && cmp -s /etc/resolv.conf $BENCH/resolv.plain; }
+note() {   # up|down, server: what pppd runs at a session's change, by hand
+    PPP_IFACE=ppp-wan DNS1=${2:-} DNS2='' sh /etc/ppp/ip-$1.d/swirlgate-uplink-dns
+}
+hostile_note() {   # what, how to make it ($n is its path): ignored, one line said, nothing else moves
+    local n=/run/swirlgate/uplink-dns/ppp-wan t
+    rm -rf /run/swirlgate/uplink-dns/*; journalctl --sync; t=$(date +%s.%N)
+    eval "$2"; : > /run/swirlgate/uplink-dns/.changed
+    ok "$1: the note was looked at" "wait_for 20 '! test -e /run/swirlgate/uplink-dns/.changed'"
+    sleep 1.5; journalctl --sync
+    ok "$1: nothing of it is used" session_gone
+    eq "$1: one line in the journal" "journalctl -u swirlgate-uplink-dns.service --since @$t -o cat | grep -c 'notes ignored'" "1"
+    no "$1: the step did not fail" "systemctl is-failed swirlgate-uplink-dns.service swirlgate-uplink-dns.path"
+    eq "$1: chrony was not bothered" "journalctl -u swirlgate-chrony-onoffline.service --since @$t -o cat | grep -c Starting" "0"
+}
+
 pppoe_test() {
     echo "== PPPoE (swirlgate dials the fake upstream's pppoe-server on lan1)"
     teardown >/dev/null; setup >/dev/null; install_units
-    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
-    echo '"benchuser" * "benchpass" * # swirlgate-bench' >> /etc/ppp/chap-secrets
-    printf 'require-chap\nnodefaultroute\nlcp-echo-interval 10\nlcp-echo-failure 2\nmtu 1492\nmru 1492\n' > $BENCH/srv.options
-    in_ up /usr/sbin/pppoe-server -I u0 -L 10.64.0.1 -R 10.64.0.10 -N 2 -O $BENCH/srv.options
+    isp_up 10.64.0.1
     python3 - <<PY
 import sys; sys.path.insert(0, "$REPO")
 from pathlib import Path
@@ -840,21 +1260,37 @@ w = cfg.network("wan"); w.proto, w.address, w.gateway, w.username = "pppoe", Non
 cfg.routes = []                       # nothing is reached "via" a neighbour on a PPP link
 cfg.zone("wan").masquerade = True
 cfg.sqm = config.Sqm(network="wan", download=20, upload=10)     # shaped below the ppp device
+cfg.upnp = config.Upnp(networks=["home"])
 Path("$BENCH/pppoe.toml").write_text(config.dumps(cfg))
 PY
+    plain_resolver
+    # pppd runs the hooks with their output thrown away; Debian's ip-up and ip-down log it to this file when it exists
+    local hooklog=/var/log/ppp-ipupdown.log; : > $hooklog
+    ok "the control: chrony has sources to mark" "chronyc activity | grep -q '^[1-9][0-9]* sources online'"
+    chronyc offline >/dev/null; rm -f /etc/ppp/resolv.conf
+    local since; since=$(date +%s)
     printf 'benchpass\n' | /usr/sbin/swirlgate-priv pppoe-password >/dev/null
     eq "password stored root-only" "stat -c '%a %U' /etc/swirlgate/pppoe.secret" "600 root"
     $CTL apply --window 300 $BENCH/pppoe.toml >/dev/null && $CTL confirm >/dev/null
     systemctl restart swirlgate-dnsmasq.service
     for i in $(seq 1 30); do ip -4 addr show ppp-wan 2>/dev/null | grep -q 'inet ' && break; sleep 1; done
-    ok "ppp-wan is up with the ISP's address" "ip -4 addr show ppp-wan | grep -q 'inet 10.64.0.10 peer 10.64.0.1'"
+    # one of the pool's two: when the server's answer comes too late, pppd asks again and gets the second
+    ok "ppp-wan is up with the ISP's address" "ip -4 addr show ppp-wan | grep -Eq 'inet 10[.]64[.]0[.]1[01] peer 10[.]64[.]0[.]1/'"
     ok "the default route goes out by ppp-wan" "ip route show default | grep -q 'dev ppp-wan'"
     eq "forwarding is on for ppp-wan" "cat /proc/sys/net/ipv4/conf/ppp-wan/forwarding" "1"
+    sandboxed swirlgate-pppoe.service 0000000000003000 root
+    ok "the ip-up hook wrote the ISP's DNS server" "wait_for 10 \"grep -qx 'nameserver 10.64.0.1' /run/swirlgate/uplink-dns/ppp-wan\""
+    ok "and it reaches the servers file dnsmasq reads" "wait_for 10 \"grep -qx 'nameserver 10.64.0.1' /run/swirlgate/uplink-resolv.conf\""
+    ok "the session's server is in /etc/resolv.conf" "wait_for 10 \"grep -qx 'nameserver 10.64.0.1' /etc/resolv.conf\""
+    eq "which everyone can still read" "stat -L -c %a /etc/resolv.conf" "644"
+    ok "the ip-up had chrony's sources marked online" "wait_for 20 chrony_online"
+    no "pppd writes no file of servers of its own" "test -e /etc/ppp/resolv.conf"
+    confined swirlgate-pppoe.service
     no "the password is not in the rendered options" "grep -q benchpass /run/swirlgate/pppoe.options"
     ok "MSS clamping in the ruleset" "nft list chain inet swirlgate mangle_forward | grep -q 'oifname \"ppp-wan\".*maxseg size set rt mtu'"
     dhcp c_home >/dev/null
     ok "home reaches the internet through PPPoE (masqueraded)" "in_ c_home nc -z -w3 198.51.100.1 80"
-    UPPP=$(in_ up ip -o link show type ppp | awk -F': ' '{print $2}' | head -1)
+    UPPP=$(in_ up ip -4 -o addr show | grep "peer $(ip -4 -o addr show ppp-wan | awk '{print $4}')/" | awk '{print $2}' | head -1)     # this session's
     in_ up timeout 8 tcpdump -lni "$UPPP" -c 1 'tcp[tcpflags] & tcp-syn != 0' 2>/dev/null > $BENCH/syn.txt &
     sleep 2; in_ c_home nc -z -w3 198.51.100.1 80; wait
     ok "a 1500-MTU client's SYN arrives clamped to MSS 1452" "grep -q 'mss 1452' $BENCH/syn.txt"
@@ -867,13 +1303,409 @@ PY
     for i in $(seq 1 40); do ip -4 addr show ppp-wan 2>/dev/null | grep -q 'inet 10.64' && break; sleep 1; done
     ok "ppp-wan is back" "ip -4 addr show ppp-wan | grep -q 'inet 10.64.0.1'"
     ok "and traffic flows again" "in_ c_home nc -z -w3 198.51.100.1 80"
+    ok "and the box asks the session's server, chrony is online" "wait_for 20 session_is 10.64.0.1"
+    echo "-- a new secret restarts the session"
+    local before; before=$(systemctl show -p MainPID --value swirlgate-pppoe.service)
+    systemctl stop swirlgate-pppoe.service
+    ok "ip-down took the server out of dnsmasq's file and /etc/resolv.conf is as it was" "wait_for 20 session_gone"
+    sleep 1; chronyc offline >/dev/null
+    ok "the control: every source is offline" "chronyc activity | grep -q '^0 sources online'"
+    local engine; engine=$(systemctl show -p InvocationID --value swirlgate-upnp.service)
+    ok "the control: the port-mapping engine is running" "systemctl is-active swirlgate-upnp.service"
+    systemctl start swirlgate-pppoe.service
+    ok "a restarted pppd's ip-up marks them online again" "wait_for 40 chrony_online"
+    ok "and restarts the port-mapping engine, whose session it is" \
+       "wait_for 20 '[ \"\$(systemctl show -p InvocationID --value swirlgate-upnp.service)\" != $engine ] && systemctl is-active swirlgate-upnp.service'"
+    before=$(systemctl show -p MainPID --value swirlgate-pppoe.service)
+    printf 'benchpass\n' | /usr/sbin/swirlgate-priv pppoe-password >/dev/null
+    no "pppd was restarted" "[ \"\$(systemctl show -p MainPID --value swirlgate-pppoe.service)\" = $before ]"
+    ok "and dials again" "wait_for 40 \"ip -4 addr show ppp-wan | grep -q 'inet 10.64'\""
+    echo "-- the session bounces ten times, each time with another server"
+    local i good=0
+    for i in $(seq 1 10); do
+        isp_dns 10.64.1.$i; systemctl reset-failed swirlgate-pppoe.service; systemctl restart swirlgate-pppoe.service   # not the start limit's test
+        [ $((i % 3)) = 0 ] && { sleep 0.$i; systemctl restart swirlgate-pppoe.service; }     # cut short while it dials
+        if wait_for 40 session_is 10.64.1.$i; then good=$((good+1)); else echo "      bounce $i: $(grep -h ^nameserver /run/swirlgate/uplink-resolv.conf /etc/resolv.conf | tr '\n' ' ')"; fi
+    done
+    eq "after every bounce the box asks the session's server and chrony is online" "echo $good" "10"
+    local old; systemctl stop swirlgate-pppoe.service; old=$(ip route show default | head -1); systemctl start swirlgate-pppoe.service
+    wait_for 40 session_is 10.64.1.10; isp_dns 10.64.1.11; kill -9 $(systemctl show -p MainPID --value swirlgate-pppoe.service)
+    ok "a pppd that dies by itself is started again" "wait_for 60 session_is 10.64.1.11"
+    # what no pppd can do that was killed: bring back the default route it had replaced
+    systemctl stop swirlgate-pppoe.service; [ -z "$old" ] || ip route replace $old; systemctl start swirlgate-pppoe.service
+    wait_for 40 session_is 10.64.1.11
+    journalctl --sync
+    no "every pppd before it was asked to end and none killed" "killed_pppds $since | grep ."
+    # the guide's path unit and service, as printed there, through five quick redials
+    for i in path service; do
+        awk -v f="# /etc/systemd/system/wan-changed.$i" '$0 == f { on = 1; next } on && /^```/ { exit } on' \
+            $REPO/docs/guides/uplink.md > /etc/systemd/system/wan-changed.$i
+    done
+    printf '#!/bin/sh\necho x >> /run/swirlgate-bench/wan-changed\n' > /usr/local/sbin/wan-changed; chmod 755 /usr/local/sbin/wan-changed
+    systemctl daemon-reload; systemctl enable --now wan-changed.path >/dev/null 2>&1
+    five_redials
+    ok "the guide's own path unit still watches after five quick redials ($(wc -l < $BENCH/wan-changed) starts)" "systemctl is-active wan-changed.path"
+    no "and its service did not fail" "systemctl is-failed wan-changed.service"
+    sed -i '/^StartLimitIntervalSec=0$/d' /etc/systemd/system/wan-changed.service; systemctl daemon-reload; five_redials
+    ok "the control: without its StartLimitIntervalSec=0 the same redials fail it" "systemctl is-failed wan-changed.path"
+    systemctl reset-failed wan-changed.path wan-changed.service 2>/dev/null
+    systemctl disable --now wan-changed.path >/dev/null 2>&1
+    rm -f /etc/systemd/system/wan-changed.path /etc/systemd/system/wan-changed.service /usr/local/sbin/wan-changed; systemctl daemon-reload
+    local t0; t0=$(date +%s); good=0
+    for i in $(seq 1 10); do      # a stop in the first moments of a start, before pppd has a handler for the signal
+        systemctl reset-failed swirlgate-pppoe.service; systemctl start swirlgate-pppoe.service; systemctl stop swirlgate-pppoe.service
+        [ "$(systemctl show -p Result --value swirlgate-pppoe.service)" = success ] && ! cat /sys/fs/cgroup/system.slice/swirlgate-pppoe.service/cgroup.procs 2>/dev/null | grep -q . && good=$((good+1))
+    done
+    eq "a session stopped as soon as it is started ends cleanly" "echo $good" "10"
+    ok "and at once ($(($(date +%s) - t0)) s for ten)" "[ $(($(date +%s) - t0)) -lt 60 ]"
+    journalctl --sync
+    no "still no pppd was killed" "killed_pppds $t0 | grep ."
+    systemctl start swirlgate-pppoe.service; wait_for 40 session_is 10.64.1.11
+    good=0
+    for i in $(seq 1 10); do      # changes a few hundredths of a second apart, the last one at another point of the step's run each time
+        for _ in 1 2 3; do note down; note up 10.64.2.$i; done; sleep 0.$i; note down; note up 10.64.3.$i
+        if wait_for 15 session_is 10.64.3.$i; then good=$((good+1)); else echo "      burst $i: $(grep -h ^nameserver /run/swirlgate/uplink-resolv.conf /etc/resolv.conf | tr '\n' ' ')"; fi
+    done
+    eq "after every burst of changes the last one stands" "echo $good" "10"
+    good=0
+    for i in $(seq 1 10); do
+        note up 10.64.3.$i; sleep 0.$i; note down
+        if wait_for 15 session_gone; then good=$((good+1)); fi
+    done
+    eq "and when the last change is an ip-down, everything is undone" "echo $good" "10"
+    no "neither the step nor its path unit failed" "systemctl is-failed swirlgate-uplink-dns.service swirlgate-uplink-dns.path"
+    # the stop of the package's prerm, at forty moments from a third of the time between an ip-up and the step's end to just after it
+    systemctl stop swirlgate-pppoe.service; wait_for 20 session_gone; sleep 2
+    local took; took=$(date +%s%N); note up 10.64.3.1; for i in $(seq 1 500); do session_is 10.64.3.1 && break; sleep 0.01; done
+    took=$((($(date +%s%N) - took) / 1000000)); good=0; local ran=0
+    for i in $(seq 1 40); do
+        note down; wait_for 15 session_gone; sleep 0.5
+        note up 10.64.3.1; sleep $(printf '%d.%03d' $((took * (i + 16) / 50 / 1000)) $((took * (i + 16) / 50 % 1000)))
+        systemctl stop swirlgate-uplink-dns.path swirlgate-uplink-dns.service
+        [ -e /run/swirlgate/uplink-dns/.changed ] || ran=$((ran+1))      # the step takes it away first of all
+        if resolver_whole; then good=$((good+1)); else echo "      stop $i: $(ls -A /etc | grep 'resolv[.]conf' | tr '\n' ' ')"; rm -f /etc/.resolv.conf.* /etc/resolv.conf.pppd-backup.*; cp $BENCH/resolv.plain /etc/resolv.conf; fi
+        systemctl reset-failed swirlgate-uplink-dns.service swirlgate-uplink-dns.path 2>/dev/null     # and their start limits
+        systemctl start swirlgate-uplink-dns.path
+    done
+    eq "a step stopped at any moment of its $took ms leaves no half of its files" "echo $good" "40"
+    note down; wait_for 15 session_gone; note up 10.64.3.2
+    ok "the control: the step was at work at the stop (in $ran of 40), and it works on" "[ $ran -ge 20 ] && wait_for 15 session_is 10.64.3.2"
+    note down; wait_for 15 session_gone
+    echo "-- notes a hostile pppd could leave"
+    systemctl stop swirlgate-pppoe.service; wait_for 20 session_gone; sleep 2
+    echo 'nameserver 10.66.6.6' > $BENCH/planted
+    hostile_note "a link" 'ln -s $BENCH/planted $n'
+    hostile_note "a FIFO" 'mkfifo $n'
+    hostile_note "a name that is no session" 'cp $BENCH/planted /run/swirlgate/uplink-dns/ppp-other'
+    hostile_note "a 10 MiB file" 'yes "nameserver 10.66.6.6" | head -c 10485760 > $n'
+    # a file with a line that names no server is a session's note all the same: the line is left out
+    rm -rf /run/swirlgate/uplink-dns/*; journalctl --sync; local t; t=$(date +%s.%N)
+    printf 'nameserver $(touch /run/swirlgate-bench/ran)\nnameserver 127.0.0.1\nserver=/x/10.66.6.6\n' > /run/swirlgate/uplink-dns/ppp-wan
+    : > /run/swirlgate/uplink-dns/.changed; sleep 4; journalctl --sync
+    ok "a server that is no address: nothing of it is used" session_gone
+    no "and nothing of it is run" "test -e $BENCH/ran"
+    eq "and one line in the journal" "journalctl -u swirlgate-uplink-dns.service --since @$t -o cat | grep -c 'notes ignored'" "1"
+    mkdir -p /run/swirlgate/uplink-dns/.changed/x; t=$(date +%s.%N); sleep 12
+    ok "a marker that cannot be taken away starts the step less than twice a second" \
+       "[ \$(journalctl -u swirlgate-uplink-dns.service --since @$t -o cat | grep -c Starting) -le 24 ]"
+    no "and fails nothing" "systemctl is-failed swirlgate-uplink-dns.service swirlgate-uplink-dns.path"
+    rm -rf /run/swirlgate/uplink-dns/.changed /run/swirlgate/uplink-dns/*; sleep 5
+    : > /run/swirlgate/uplink-dns/.changed; chmod 000 /run/swirlgate/uplink-dns; t=$(date +%s.%N); sleep 12
+    ok "and so does a notes directory that is closed to it" \
+       "[ \$(journalctl -u swirlgate-uplink-dns.service --since @$t -o cat | grep -c Starting) -le 6 ]"
+    chmod 755 /run/swirlgate/uplink-dns
+    ok "open again, the step takes the marker away" "wait_for 15 '! test -e /run/swirlgate/uplink-dns/.changed'"
+    rm -rf /run/swirlgate/uplink-dns/.changed /run/swirlgate/uplink-dns/*
+    isp_dns 10.64.0.1; systemctl start swirlgate-pppoe.service
+    ok "the session is back" "wait_for 40 session_is 10.64.0.1"
+    refusals swirlgate-pppoe.service $since
+    refusals swirlgate-uplink-dns.service $since 'PPPoE session notes ignored: Permission denied'
+    hooks_refused_nothing "one session"
+    echo "-- two PPPoE uplinks with [multiwan]: a session unit each, and the box's own resolver"
+    second_isp; multi_config
+    local n
+    for n in wan wan2; do install -m 600 /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-$n.secret; done
+    since=$(date +%s); : > $hooklog
+    $CTL apply --window 300 $BENCH/multi.toml >/dev/null && $CTL confirm >/dev/null
+    for n in wan wan2; do
+        ok "ppp-$n is up" "wait_for 60 \"ip -4 addr show ppp-$n | grep -q 'inet 10.6'\""
+        sandboxed swirlgate-pppoe@$n.service 0000000000003000 root
+        no "ppp-$n: systemd-run from inside" "inside swirlgate-pppoe@$n.service systemd-run --quiet --wait true"
+        eq "ppp-$n: none of the host's sockets is reachable from inside" "reachable_sockets swirlgate-pppoe@$n.service" ""
+        eq "forwarding is on for ppp-$n" "cat /proc/sys/net/ipv4/conf/ppp-$n/forwarding" "1"
+        ok "ppp-$n's servers are in the uplink DNS directory" "wait_for 10 \"grep -q '^nameserver 10.6' /run/swirlgate/uplink-dns/ppp-$n\""
+    done
+    no "the single-session unit is stopped" "systemctl is-active -q swirlgate-pppoe.service"
+    ok "the box asks its own resolver" "wait_for 20 \"head -1 /etc/resolv.conf | grep -q '^# swirlgate: with several uplinks'\""
+    eq "and keeps the file from before the sessions" "cat /var/lib/swirlgate/multiwan/resolv.conf.orig" "$(cat $BENCH/resolv.plain)"
+    # the notes alone, with the multi-uplink service (which would put the file back too) out of the way
+    systemctl stop swirlgate-multiwan.service swirlgate-pppoe@wan2.service; sleep 3
+    ok "one session down: its server is gone, the other's stays" \
+       "wait_for 10 \"grep -q '@ppp-wan\$' /run/swirlgate/uplink-servers.conf && ! grep -q '@ppp-wan2\$' /run/swirlgate/uplink-servers.conf\""
+    rm -f /var/lib/swirlgate/multiwan/resolv.conf.orig; echo "nameserver 192.0.2.53" > /etc/resolv.conf
+    systemctl start swirlgate-pppoe@wan2.service
+    ok "a session that comes up has the box ask its own resolver again" \
+       "wait_for 40 \"head -1 /etc/resolv.conf | grep -q '^# swirlgate: with several uplinks'\""
+    ok "and the replaced file was kept" "grep -qx 'nameserver 192.0.2.53' /var/lib/swirlgate/multiwan/resolv.conf.orig"
+    ok "both sessions' servers reach dnsmasq's file" \
+       "wait_for 10 \"grep -q '@ppp-wan\$' /run/swirlgate/uplink-servers.conf && grep -q '@ppp-wan2\$' /run/swirlgate/uplink-servers.conf\""
+    cp $BENCH/resolv.plain /var/lib/swirlgate/multiwan/resolv.conf.orig
+    systemctl start swirlgate-multiwan.service
+    for n in wan wan2; do refusals swirlgate-pppoe@$n.service $since; done
+    hooks_refused_nothing "two sessions"
     echo "-- back to the static wan"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     no "swirlgate-pppoe is stopped" "systemctl is-active swirlgate-pppoe.service"
+    eq "cleanly (pppd's exit status 5 is not a failure)" "systemctl is-active swirlgate-pppoe.service" "inactive"
+    ok "/etc/resolv.conf is as it was before the first session" "wait_for 10 cmp /etc/resolv.conf $BENCH/resolv.plain"
+    for n in wan wan2; do
+        eq "so are the two sessions of before: $n" "systemctl show -p Result --value swirlgate-pppoe@$n.service" "success"
+    done
+    journalctl --sync
+    no "and no pppd was killed" "killed_pppds $since 'swirlgate-pppoe@*' | grep ."
     no "ppp-wan is gone" "ip link show ppp-wan"
     ok "the old default route is back on eth0" "ip route show default | grep -q 'dev eth0'"
     no "no MSS chain without PPPoE" "nft list chain inet swirlgate mangle_forward"
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets; rm -f /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-wan*.secret
+    ip link del lan7 2>/dev/null; rm -f $hooklog
+    restore_resolver
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+pppoe_config() {   # pppoe.toml: the bench's config with the uplink dialled
+    python3 - <<PY
+import sys; sys.path.insert(0, "$REPO")
+from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("$BENCH/bench.toml"))
+w = cfg.network("wan"); w.proto, w.address, w.gateway, w.username = "pppoe", None, None, "benchuser"
+cfg.routes = []
+cfg.dns.upstream = []
+cfg.zone("wan").masquerade = True
+Path("$BENCH/pppoe.toml").write_text(config.dumps(cfg))
+PY
+}
+multi_config() {   # multi.toml: a second session on lan7, and [multiwan]
+    python3 - <<PY
+import sys; sys.path.insert(0, "$REPO")
+from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("$BENCH/pppoe.toml"))
+import dataclasses
+cfg.sqm = cfg.upnp = None
+cfg.ports.append(config.Port("lan7", "02:00:00:00:00:07"))
+cfg.networks.append(dataclasses.replace(cfg.network("wan"), name="wan2", ports=["lan7"]))
+cfg.multiwan = config.Multiwan()
+Path("$BENCH/multi.toml").write_text(config.dumps(cfg))
+PY
+}
+second_isp() {   # pppoe-server on u1 behind lan7
+    ip link add lan7 address 02:00:00:00:00:07 type veth peer name u1 netns up
+    in_ up ip link set u1 up
+    sed 's/10\.64\.0\.1/10.65.0.1/' $BENCH/srv.options > $BENCH/srv2.options
+    in_ up /usr/sbin/pppoe-server -I u1 -L 10.65.0.1 -R 10.65.0.10 -N 2 -O $BENCH/srv2.options
+}
+
+# A cold boot with the session configured. The ISP has to be there before the network is, as a real one is: a unit of the
+# bench brings it up. The box gets no other default route (eth0 keeps its address, not its route) and one NTP source by
+# address, behind the ISP, because no name can be looked up there.
+ARMED=/var/lib/swirlgate-bench/pppoe-reboot
+pppoe_reboot_arm() {   # single|multi
+    local n
+    teardown >/dev/null; setup >/dev/null; mkdir -p $ARMED; echo "$1" > $ARMED/mode
+    if [ -f "${SWIRLGATE_BENCH_OLD_DEB:-}" ] && [ -f "${SWIRLGATE_BENCH_NEW_DEB:-}" ]; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades --reinstall "$SWIRLGATE_BENCH_OLD_DEB" >/dev/null 2>&1
+    fi
+    isp_up 10.64.0.1; pppoe_config
+    plain_resolver
+    printf 'benchpass\n' | env -u PYTHONPATH /usr/sbin/swirlgate-priv pppoe-password >/dev/null
+    env -u PYTHONPATH swirlgate apply --window 300 $BENCH/pppoe.toml >/dev/null && env -u PYTHONPATH swirlgate confirm >/dev/null
+    wait_for 40 session_is 10.64.0.1 || { echo "FAIL  no session before the reboot"; return 1; }
+    if [ -f "${SWIRLGATE_BENCH_OLD_DEB:-}" ] && [ -f "${SWIRLGATE_BENCH_NEW_DEB:-}" ]; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades --reinstall "$SWIRLGATE_BENCH_NEW_DEB" >/dev/null 2>&1
+        echo "the session of the older package is still up under the newer one: $(systemctl is-active swirlgate-pppoe.service)"
+    fi
+    if [ "$1" = multi ]; then
+        second_isp; multi_config
+        for n in wan wan2; do install -m 600 /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-$n.secret; done
+        env -u PYTHONPATH swirlgate apply --window 300 $BENCH/multi.toml >/dev/null && env -u PYTHONPATH swirlgate confirm >/dev/null
+        cp $BENCH/srv2.options $ARMED/
+    fi
+    cp $BENCH/srv.options $BENCH/resolv.plain $ARMED/
+    if [ -e $BENCH/resolv.saved ] || [ -L $BENCH/resolv.saved ]; then
+        cp -P $BENCH/resolv.saved $ARMED/; cp -P $BENCH/resolvconf.saved $ARMED/ 2>/dev/null
+        systemctl mask systemd-resolved.service >/dev/null 2>&1
+    fi
+    echo "server 198.51.100.1 iburst" > /etc/chrony/sources.d/swirlgate-bench.sources
+    for n in /run/systemd/network/*-netplan-eth0.network; do
+        [ -f "$n" ] && awk '/^\[/ { skip = ($0 == "[Route]") } !skip' "$n" | grep -v '^Gateway=' > /etc/systemd/network/${n##*/} \
+            && chmod 644 /etc/systemd/network/${n##*/}
+    done
+    cat > /etc/systemd/system/swirlgate-bench-isp.service <<UNIT
+[Unit]
+DefaultDependencies=no
+# Nothing of sysinit.target or local-fs.target waits for this, directly or by way of swirlgate-render.service: a boot that
+# waited there ended in emergency mode, without sshd. networkd waits, at most until the timeout.
+After=systemd-remount-fs.service systemd-udev-trigger.service swirlgate-render.service
+Before=network-pre.target systemd-networkd.service
+Wants=network-pre.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# for one boot: whatever goes wrong, the next one is without it
+ExecStartPre=/bin/rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-bench-isp.service
+ExecStart=/bin/bash $REPO/tests/vm/bench.sh isp-boot
+TimeoutStartSec=60
+[Install]
+WantedBy=multi-user.target
+UNIT
+    # A boot that does not get as far as sshd undoes the setup and boots again: nobody stands at the bench. Nothing waits for it.
+    cat > /etc/systemd/system/swirlgate-bench-rescue.service <<UNIT
+[Unit]
+DefaultDependencies=no
+[Service]
+ExecStart=/bin/sh -c 'sleep 300; systemctl is-active -q ssh.service && exit 0; rm -f /etc/systemd/system/*.wants/swirlgate-bench-*.service; touch $ARMED/rescued; sync; systemctl --force reboot'
+[Install]
+WantedBy=sysinit.target
+UNIT
+    systemctl daemon-reload; systemctl enable swirlgate-bench-isp.service swirlgate-bench-rescue.service >/dev/null 2>&1
+    systemd-analyze verify swirlgate-bench-isp.service swirlgate-bench-rescue.service 2>&1 | grep swirlgate-bench && { echo "FAIL  the bench's units are not sound: not rebooting"; return 1; }
+    cat /proc/sys/kernel/random/boot_id > $ARMED/boot_id
+    echo "armed ($1): rebooting — wait for SSH to come back, then run: bench.sh pppoe-reboot-check"
+    sync; systemctl reboot
+}
+isp_boot() {
+    setup >/dev/null; cp $ARMED/resolv.plain $BENCH/
+    for f in resolv.saved resolvconf.saved; do if [ -e $ARMED/$f ] || [ -L $ARMED/$f ]; then cp -P $ARMED/$f $BENCH/; fi; done
+    isp_up 10.64.0.1
+    if [ "$(cat $ARMED/mode)" = multi ]; then second_isp; fi
+}
+path_waits() { [ "$(systemctl show -p SubState --value swirlgate-uplink-dns.path)" = waiting ]; }
+two_up() { ip route show default | grep -q 'dev ppp-wan ' && ip route show default | grep -q 'dev ppp-wan2 '; }
+pppoe_reboot_check() {
+    local mode n; mode=$(cat $ARMED/mode 2>/dev/null) || { echo "nothing is armed"; return 1; }
+    echo "== a cold boot with $([ "$mode" = single ] && echo "one PPPoE session" || echo "two PPPoE sessions and [multiwan]"), nobody signed in to help"
+    ok "no rescue was needed" "! test -e $ARMED/rescued"
+    ok "this is another boot" "! cmp /proc/sys/kernel/random/boot_id $ARMED/boot_id"
+    timeout 90 systemctl is-system-running --wait >/dev/null 2>&1
+    echo "      up $(cut -d. -f1 /proc/uptime) s"
+    if [ "$mode" = single ]; then
+        ok "the session is up: dnsmasq's file, resolv.conf, chrony" "wait_for 60 session_is 10.64.0.1"
+        eq "the default route goes out by it, and there is no other" "ip route show default | grep -o 'dev [a-z0-9-]*'" "dev ppp-wan"
+        ok "the path unit waits for the next change" "wait_for 10 path_waits"
+        confined swirlgate-pppoe.service               # writes a note of its own
+    else
+        ok "both sessions are up, each with its default route" "wait_for 60 two_up"
+        ok "both sessions' servers are in dnsmasq's file" \
+           "wait_for 20 \"grep -q '@ppp-wan\$' /run/swirlgate/uplink-servers.conf && grep -q '@ppp-wan2\$' /run/swirlgate/uplink-servers.conf\""
+        ok "the box asks its own resolver" "head -1 /etc/resolv.conf | grep -q '^# swirlgate: with several uplinks'"
+        ok "chrony is online" "wait_for 20 chrony_online"
+    fi
+    ok "the path unit is back to waiting" "wait_for 10 path_waits"
+    eq "no unit failed" "systemctl list-units --failed --plain --no-legend | awk '{print \$1}'" ""
+    if [ "$mode" = multi ]; then
+        for n in wan wan2; do
+            systemctl stop swirlgate-pppoe@$n.service; sleep 5
+            ok "ppp-$n away: chrony stays online by the other line" "wait_for 10 chrony_online"
+            systemctl start swirlgate-pppoe@$n.service; wait_for 40 two_up; sleep 60
+            ok "ppp-$n back: chrony is online a minute later" "chrony_online"
+        done
+        systemctl stop swirlgate-pppoe@wan.service swirlgate-pppoe@wan2.service; sleep 5
+        no "the control: with both away it is offline" "chrony_online"
+        systemctl start swirlgate-pppoe@wan.service swirlgate-pppoe@wan2.service; wait_for 40 two_up; sleep 60
+        ok "both back: chrony is online a minute later" "chrony_online"
+    fi
+    pppoe_reboot_clean
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+pppoe_reboot_clean() {   # after the check, or by hand when the check never ran
+    local f; mkdir -p $BENCH
+    for f in resolv.saved resolvconf.saved; do
+        if [ -L $ARMED/$f ] && ! [ -L $BENCH/$f ]; then cp -P $ARMED/$f $BENCH/; fi
+    done
+    systemctl disable --now swirlgate-bench-rescue.service >/dev/null 2>&1; systemctl disable swirlgate-bench-isp.service >/dev/null 2>&1
+    rm -f /etc/systemd/system/swirlgate-bench-isp.service /etc/systemd/system/swirlgate-bench-rescue.service
+    systemctl stop swirlgate-pppoe.service 2>/dev/null
+    rm -f /etc/chrony/sources.d/swirlgate-bench.sources /etc/systemd/network/*-netplan-eth0.network
+    rm -f /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-wan.secret /etc/swirlgate/pppoe-wan2.secret
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
+    rm -f /var/lib/swirlgate/multiwan/resolv.conf.orig /etc/resolv.conf.pppd-backup.ppp-*
+    systemctl unmask systemd-resolved.service >/dev/null 2>&1; systemctl daemon-reload
+    teardown >/dev/null; systemctl stop swirlgate-bench-isp.service 2>/dev/null
+    systemctl restart chrony.service; networkctl reload; networkctl reconfigure eth0
+    rm -rf $ARMED
+}
+
+pppoe_upgrade_test() {
+    echo "== an upgrade under a running PPPoE session"
+    if [ ! -f "${SWIRLGATE_BENCH_OLD_DEB:-}" ] || [ ! -f "${SWIRLGATE_BENCH_NEW_DEB:-}" ]; then
+        skip "pppoe-upgrade needs SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB"; return 0
+    fi
+    # the installed packages' own code throughout, never the copy in $REPO
+    local swg="env -u PYTHONPATH swirlgate" install="env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades --reinstall"
+    local pid
+    teardown >/dev/null; setup >/dev/null
+    $install "$SWIRLGATE_BENCH_OLD_DEB" >/dev/null 2>&1
+    echo "      old: $(dpkg-query -W swirlgate)"
+    ok "the old package has Debian's hooks in place" "test -x /etc/ppp/ip-up.d/0000usepeerdns && test -x /etc/ppp/ip-down.d/0000usepeerdns"
+    isp_up 10.64.0.1
+    pppoe_config
+    plain_resolver
+    printf 'benchpass\n' | env -u PYTHONPATH /usr/sbin/swirlgate-priv pppoe-password >/dev/null
+    $swg apply --window 300 $BENCH/pppoe.toml >/dev/null && $swg confirm >/dev/null
+    ok "the old package's session is up" "wait_for 40 session_is 10.64.0.1"
+    pid=$(systemctl show -p MainPID --value swirlgate-pppoe.service)
+    echo "      $(grep -E '^(CapBnd|NoNewPrivs|Seccomp):' /proc/$pid/status | tr '\t\n' '  ')"
+    $install "$SWIRLGATE_BENCH_NEW_DEB" 2>&1 | grep -i 'swirlgate: could not' ; sleep 2
+    echo "      new: $(dpkg-query -W swirlgate)"
+    eq "the upgrade left pppd running" "systemctl show -p MainPID --value swirlgate-pppoe.service" "$pid"
+    ok "Debian's hooks stand aside, the dropped ones are gone" \
+       "! ls /etc/ppp/ip-up.d/0000usepeerdns /etc/ppp/ip-down.d/0000usepeerdns /etc/ppp/ip-*.d/swirlgate-resolv /etc/ppp/ip-*.d/swirlgate-upnp /etc/ppp/ip-*.d/swirlgate-chrony 2>/dev/null | grep -q ."
+    eq "run-parts runs swirlgate's note and nothing of Debian's but chrony's" "run-parts --test /etc/ppp/ip-up.d | sed 's#.*/##' | tr '\n' ' '" "chrony swirlgate-forwarding swirlgate-uplink-dns "
+    ok "the box still asks the session's server" "wait_for 10 session_is 10.64.0.1"
+    isp_dns 10.64.0.7; chronyc offline >/dev/null
+    pkill -x pppoe-server; in_ up pkill -f 'pppd.*10.64.0.1'     # no server for a while: a redial takes a tenth of a second
+    ok "the old pppd's ip-down is seen" "wait_for 60 session_gone"
+    isp_up 10.64.0.7
+    ok "and its ip-up: the new server, chrony online" "wait_for 60 session_is 10.64.0.7"
+    eq "still the old process" "systemctl show -p MainPID --value swirlgate-pppoe.service" "$pid"
+    systemctl restart swirlgate-pppoe.service
+    ok "a restart takes the new sandbox and comes up" "wait_for 40 session_new 10.64.0.7"
+    no "which has no systemd in it" "inside swirlgate-pppoe.service systemctl restart systemd-timesyncd.service"
+    echo "-- the package goes while the session is up"
+    env -u PYTHONPATH apt-get remove -y -q swirlgate >/dev/null 2>&1
+    ok "Debian's hooks are back" "test -x /etc/ppp/ip-up.d/0000usepeerdns && test -x /etc/ppp/ip-down.d/0000usepeerdns"
+    no "and no diversion is left" "dpkg-divert --list '*usepeerdns*' | grep -q ."
+    ok "the session is still up" "ip -4 addr show ppp-wan | grep -q 'inet 10.64'"
+    ok "and the box has its file back" "cmp /etc/resolv.conf $BENCH/resolv.plain"
+    systemctl stop swirlgate-pppoe.service; wait_for 20 '! ip link show ppp-wan'; sleep 1
+    ok "the end of the session changes nothing about it" "cmp /etc/resolv.conf $BENCH/resolv.plain && resolver_whole"
+    $install "$SWIRLGATE_BENCH_NEW_DEB" >/dev/null 2>&1; systemctl daemon-reload
+    ok "installed again, they stand aside again" "! test -e /etc/ppp/ip-up.d/0000usepeerdns && test -e /etc/ppp/ip-up.d/0000usepeerdns.swirlgate.disabled"
+    systemctl start swirlgate-pppoe.service
+    ok "and a session is served again" "wait_for 40 session_new 10.64.0.7"
+    echo "-- the package goes at the moment the session is started again"
+    systemctl restart swirlgate-pppoe.service
+    env -u PYTHONPATH apt-get remove -y -q swirlgate >/dev/null 2>&1
+    ok "the box has its file back, and nothing beside it" "cmp /etc/resolv.conf $BENCH/resolv.plain && resolver_whole"
+    ok "the session comes up without the package" "wait_for 40 \"ip -4 addr show ppp-wan | grep -q 'inet 10.64'\""
+    systemctl stop swirlgate-pppoe.service; wait_for 20 '! ip link show ppp-wan'; sleep 1
+    ok "neither its start nor its end changes the file" "cmp /etc/resolv.conf $BENCH/resolv.plain && resolver_whole"
+    $install "$SWIRLGATE_BENCH_NEW_DEB" >/dev/null 2>&1; systemctl daemon-reload; systemctl start swirlgate-pppoe.service
+    ok "installed again, a session is served again" "wait_for 40 session_new 10.64.0.7"
+    echo "-- a purge while the session is up"
+    mkdir -p $BENCH.keep; cp $BENCH/resolv.plain $BENCH.keep/; tar -C / --exclude=var/lib/swirlgate/debug-shell -cf $BENCH.keep/state.tar etc/swirlgate var/lib/swirlgate 2>/dev/null
+    env -u PYTHONPATH apt-get purge -y -q swirlgate >/dev/null 2>&1
+    no "the session is gone" "ip link show ppp-wan"
+    ok "the box has its file back" "cmp /etc/resolv.conf $BENCH.keep/resolv.plain && ! ls -A /etc | grep -qE '^[.]?resolv[.]conf[.]'"
+    ok "and Debian's hooks" "test -x /etc/ppp/ip-up.d/0000usepeerdns && test -x /etc/ppp/ip-down.d/0000usepeerdns"
+    eq "and systemd's debug shell as it was before the package" "systemctl is-enabled debug-shell.service" "disabled"
+    tar -C / -xf $BENCH.keep/state.tar; rm -rf $BENCH.keep
+    $install "$SWIRLGATE_BENCH_NEW_DEB" >/dev/null 2>&1; systemctl daemon-reload
+    eq "installed again, it is masked again" "systemctl is-enabled debug-shell.service" "masked"
+    systemctl start swirlgate-render.service       # as after a boot: started by the next suite's apply it would undo that
     sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets; rm -f /etc/swirlgate/pppoe.secret
+    teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
@@ -958,6 +1790,13 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+# A timer that fired while a suite held the clock a year ahead met certificates that had "expired" and is left failed:
+# run it again under the right clock, so that the suite leaves no failed unit behind.
+after_clock_step() {
+    systemctl is-failed -q swirlgate-addon-keys.service && systemctl start swirlgate-addon-keys.service
+    return 0
+}
+
 doh_test() {
     echo "== DNS over HTTPS (dnscrypt-proxy behind dnsmasq)"
     test -f /usr/lib/systemd/system/swirlgate-doh.service || { echo "swirlgate-doh.service is not installed: install the .deb first"; return 1; }
@@ -970,6 +1809,9 @@ doh_test() {
     resolve() { in_ c_home dig +short +time=6 +tries=1 @192.168.40.1 "$1" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; }
     # tcpdump -c 1 exits when it captures one packet: still running means nothing was seen
     sniffer() { tcpdump -ni eth0 -c 1 "$1" >/dev/null 2>&1 & echo $!; }
+    # A query on port 53: any UDP packet, or a TCP segment that opens a connection or carries data. The bare ACK and RST
+    # the kernel sends while an earlier resolver's closed connections die away are not queries.
+    Q53='(udp port 53 or (tcp port 53 and tcp[tcpflags] & (tcp-syn|tcp-push) != 0))'
     ok "Debian's dnscrypt-proxy socket is masked" "systemctl is-enabled dnscrypt-proxy.socket 2>&1 | grep -q masked"
     { cat $BENCH/bench.toml; printf '\n[[dns.doh]]\nname = "cf"\nurl = "https://cloudflare-dns.com/dns-query"\nip = "1.1.1.1"\n\n[[dns.doh]]\nname = "g"\nurl = "https://dns.google/dns-query"\nip = "8.8.8.8"\n'; } > $BENCH/doh.toml
     $CTL apply --window 300 $BENCH/doh.toml >/dev/null && $CTL confirm >/dev/null || { echo "apply refused"; $CTL validate $BENCH/doh.toml; }
@@ -980,7 +1822,7 @@ doh_test() {
     ok "the root helper says the proxy answers" "sudo -u swirlgate swirlgate priv doh-status | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d[\"active\"] and d[\"answered\"] and d[\"ms\"] >= 0'"
     echo "-- what leaves the box"
     dhcp c_home >/dev/null
-    P53=$(sniffer "src host $ETH0 and (udp port 53 or tcp port 53)")
+    P53=$(sniffer "src host $ETH0 and $Q53")
     P443=$(sniffer "src host $ETH0 and tcp port 443 and (dst host 1.1.1.1 or dst host 8.8.8.8)")
     sleep 1
     resolve www.cloudflare.com
@@ -1003,7 +1845,7 @@ doh_test() {
     nft add rule inet benchdoh out ip daddr 8.8.8.8 drop
     systemctl restart swirlgate-doh.service; restart_dns
     no "with both blackholed nothing resolves" "resolve www.google.com"
-    P53=$(sniffer "src host $ETH0 and (udp port 53 or tcp port 53)")
+    P53=$(sniffer "src host $ETH0 and $Q53")
     sleep 1
     resolve www.google.com
     sleep 3
@@ -1050,7 +1892,221 @@ doh_test() {
     ok "dnsmasq asks the plain upstream again" "grep -qx 'server=100.64.0.1' /run/swirlgate/dnsmasq.conf"
     ok "the canary lines are gone with it" "! grep -q use-application-dns /run/swirlgate/dnsmasq.conf"
     ok "and the fake upstream answers again" "in_ c_home dig +short +time=3 +tries=1 @192.168.40.1 pub.test | grep -qx 9.9.9.9"
+    after_clock_step
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+unbound_test() {
+    echo "== unbound add-on (the box's own resolver behind dnsmasq)"
+    test -f /usr/lib/systemd/system/swirlgate-unbound.service || { echo "swirlgate-unbound.service is not installed: install the .deb first"; return 1; }
+    command -v tcpdump >/dev/null || apt-get install -y -q tcpdump >/dev/null 2>&1
+    # A network that sends every port 53 query to its own resolver (a router with DNS forcing, some providers) answers
+    # for the root without the flag "aa"; Unbound cannot work behind it and every check below would fail for that.
+    if ! dig +norecurse +time=5 +tries=2 @198.41.0.4 . SOA | grep -q 'flags:.* aa'; then
+        echo "FAIL  this network does not let a query reach a root server (blocked, or answered by a resolver on the way)"; return 1
+    fi
+    teardown >/dev/null; setup >/dev/null; install_units
+    local as_root=/usr/sbin/swirlgate-priv pid now
+    a_of() { in_ c_home dig +short +time=8 +tries=2 "@${2:-192.168.40.1}" "$1" A | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; }
+    status_of() { in_ "${3:-c_home}" dig +time=8 +tries=2 "@${2:-192.168.40.1}" "$1" A | grep -o 'status: [A-Z]*'; }
+    ub() { sudo -u swirlgate swirlgate priv unbound-status | python3 -c "import json,sys; d=json.load(sys.stdin); assert $1"; }
+    level() { $CTL doctor --json | python3 -c 'import json,sys; print({x["name"]: x["level"] for x in json.load(sys.stdin)}[sys.argv[1]])' "$1"; }
+    # the reference config with a policy on iot that blocks one name of its own, then the same without an upstream
+    { cat $BENCH/bench.toml; printf '\n[[dns.policy]]\nname = "strict"\nnetworks = ["iot"]\nfeeds = []\nblock = ["ietf.org"]\n\n[[dns_record]]\nname = "unbound-bench.lan"\nip = "192.168.50.9"\n'; } > $BENCH/ub-off.toml
+    { sed '/^upstream = /d' $BENCH/ub-off.toml; printf '\n[unbound]\nenabled = true\n'; } > $BENCH/ub.toml
+    { cat $BENCH/ub-off.toml; printf '\n[unbound]\nenabled = true\n'; } > $BENCH/ub-both.toml
+    { cat $BENCH/ub.toml; printf '\n[[dns.doh]]\nname = "q"\nurl = "https://dns.quad9.net/dns-query"\nip = "9.9.9.9"\n'; } > $BENCH/ub-doh.toml
+    $CTL apply --window 300 $BENCH/ub-off.toml >/dev/null && $CTL confirm >/dev/null || { echo "apply refused"; $CTL validate $BENCH/ub-off.toml; }
+
+    echo "-- the install"
+    if ! dpkg -s unbound >/dev/null 2>&1; then
+        ok "without the add-on the section is refused with the command" "$CTL validate $BENCH/ub.toml 2>&1 | grep -q 'addon-install unbound'"
+    fi
+    ok "addon-install through the root helper" "$as_root addon-install unbound | grep -q '\"installed\": true'"
+    eq "Debian's units are masked" "systemctl is-enabled unbound.service unbound-resolvconf.service | tr '\n' ' '" "masked masked "
+    no "nothing listens before it is switched on" "ss -H -lntu | grep -qE ':(5335|8953) '"
+    eq "swirlgate's unit waits for the config" "systemctl is-enabled swirlgate-unbound.service; systemctl is-active swirlgate-unbound.service" "enabled
+inactive"
+
+    echo "-- next to a forwarder"
+    no "with [dns] upstream it is refused" "$CTL apply --window 60 $BENCH/ub-both.toml"
+    ok "and both settings are named" "$CTL validate $BENCH/ub-both.toml 2>&1 | grep -q 'unbound.enabled.*\[dns\] upstream'"
+    no "with [[dns.doh]] it is refused" "$CTL apply --window 60 $BENCH/ub-doh.toml"
+    ok "and both settings are named" "$CTL validate $BENCH/ub-doh.toml 2>&1 | grep -q 'unbound.enabled.*\[\[dns.doh\]\]'"
+
+    { cat $BENCH/ub.toml; printf '\n[[wireguard]]\nname = "wg9"\naddress = "10.99.0.1/24"\nzone = "home"\nlisten_port = 5335\n'; } > $BENCH/ub-wg.toml
+    ok "with a WireGuard server on its port it is refused, both named" "$CTL validate $BENCH/ub-wg.toml 2>&1 | grep -q 'unbound.enabled.*5335.*wg9'"
+
+    echo "-- on"
+    $CTL apply --window 300 $BENCH/ub.toml >/dev/null && $CTL confirm >/dev/null || { echo "apply refused"; $CTL validate $BENCH/ub.toml; }
+    ok "swirlgate-unbound is running" "wait_for 15 systemctl is-active -q swirlgate-unbound.service"
+    eq "dnsmasq has one forwarder and it is Unbound" "grep -h '^server=' /run/swirlgate/dnsmasq.conf /run/swirlgate/dnsmasq-policy-strict.conf | sort -u" "server=127.0.0.1#5335"
+    eq "it listens on the loopback only" "ss -H -lntup | grep unbound | awk '{print \$1, \$5}' | sort | tr '\n' ' '" "tcp 127.0.0.1:5335 udp 127.0.0.1:5335 "
+    dhcp c_home >/dev/null; dhcp c_iot >/dev/null
+    no "a client cannot ask it past dnsmasq" "in_ c_home dig +time=2 +tries=1 @192.168.40.1 -p 5335 debian.org"
+
+    echo "-- who is asked"
+    # A restart empties both caches. tcpdump prints the name in each query: the root must be asked, and no resolver in
+    # resolv.conf (which the box's own programs go on asking for other things) may see the client's.
+    systemctl restart swirlgate-unbound.service; systemctl restart swirlgate-dnsmasq.service; sleep 2
+    timeout 25 tcpdump -lni eth0 'udp dst port 53 or tcp dst port 53' > $BENCH/ub-dump.txt 2>/dev/null & pid=$!
+    sleep 2
+    ok "a signed name resolves for a client" "a_of nlnetlabs.nl"
+    sleep 1; kill $pid 2>/dev/null; wait $pid 2>/dev/null
+    awk '$3 == "A" { print $4 }' /usr/share/dns/root.hints | sed 's/\./\\./g; s/.*/> &\\.53:/' > $BENCH/ub-roots.txt
+    ok "a root server was asked" "[ -s $BENCH/ub-roots.txt ] && grep -qf $BENCH/ub-roots.txt $BENCH/ub-dump.txt"
+    no "and is not told the whole name" "grep -f $BENCH/ub-roots.txt $BENCH/ub-dump.txt | grep -qi nlnetlabs"
+    ok "the name's own servers were" "grep -qi 'nlnetlabs' $BENCH/ub-dump.txt"
+    awk '/^nameserver/ { print $2 }' /etc/resolv.conf /run/systemd/resolve/resolv.conf 2>/dev/null | grep -v '^127\.' | sort -u | sed 's/\./\\./g; s/.*/> &\\.53:/' > $BENCH/ub-forwarders.txt
+    if [ -s $BENCH/ub-forwarders.txt ]; then
+        no "no forwarder saw it" "grep -f $BENCH/ub-forwarders.txt $BENCH/ub-dump.txt | grep -qi nlnetlabs"
+    else skip "no forwarder saw it (this machine names none)"; fi
+
+    echo "-- validation"
+    eq "a name with a broken signature is refused" "status_of dnssec-failed.org" "status: SERVFAIL"
+    # +cd: "do not check". The data is there, so what refused it above was the signature and not an unreachable server.
+    eq "and it is there when nobody checks" "dig +cd +time=8 +tries=2 @127.0.0.1 -p 5335 dnssec-failed.org A | grep -o 'status: [A-Z]*'" "status: NOERROR"
+    ok "the root helper says it answers and validates" "ub 'd[\"active\"] and d[\"answered\"] and d[\"validating\"] and d[\"ms\"] >= 0'"
+    ok "and names the one that failed, with a reason" "ub 'any(f[\"name\"] == \"dnssec-failed.org\" and f[\"reason\"] for f in d[\"failures\"])'"
+    eq "doctor: unbound" "level unbound" "ok"
+    eq "doctor: dns-servers" "level dns-servers" "ok"
+    no "doctor: listen does not complain about it" "$CTL doctor | grep -q 'unexpected:.*unbound'"
+
+    echo "-- what stays dnsmasq's"
+    eq "a local record" "in_ c_home dig +short +time=2 +tries=1 @192.168.40.1 unbound-bench.lan" "192.168.50.9"
+    eq "a policy's blocked name, on its network" "status_of ietf.org 192.168.30.1 c_iot" "status: NXDOMAIN"
+    eq "the same name on another network" "status_of ietf.org" "status: NOERROR"
+    ok "the policy's other names come from Unbound" "in_ c_iot dig +short +time=8 +tries=2 @192.168.30.1 debian.org | grep -qE '^[0-9]'"
+    python3 -c 'import sys; t=open(sys.argv[1]).read(); print(t.replace("[[zone]]\nname = \"home\"\ninput = \"reject\"", "[[zone]]\nname = \"home\"\ninput = \"reject\"\nforce_dns = true"))' $BENCH/ub.toml > $BENCH/ubf.toml
+    grep -q "force_dns = true" $BENCH/ubf.toml || echo "WARN: force_dns not set"
+    $CTL apply --window 300 $BENCH/ubf.toml >/dev/null && $CTL confirm >/dev/null; sleep 2
+    eq "a query to 8.8.8.8 is answered by swirlgate, validated" "status_of dnssec-failed.org 8.8.8.8" "status: SERVFAIL"
+    ok "and a good name through it" "a_of internetsociety.org 8.8.8.8"
+
+    echo "-- the unit"
+    sandboxed swirlgate-unbound.service 0000000000000000 user
+    pid=$(systemctl show -p MainPID --value swirlgate-unbound.service)
+    ok "Debian's AppArmor profile confines it" "grep -q '^unbound (enforce)' /proc/$pid/attr/current"
+    no "AppArmor refused it nothing" "journalctl -k -b --since '-10min' | grep -i 'apparmor=\"DENIED\"' | grep -q 'profile=\"unbound\"'"
+    ok "it sees the rendered file and not Debian's" "nsenter -t $pid -m cat /etc/unbound/unbound.conf | cmp - /run/swirlgate/unbound/unbound.conf"
+    ok "Unbound keeps the root key itself (it can write there)" "wait_for 20 grep -q autotrust /var/lib/unbound/root.key && [ \"\$(stat -c %U /var/lib/unbound/root.key)\" = unbound ]"
+    eq "doctor: sandbox" "level sandbox" "ok"
+    eq "its memory is limited" "cat /sys/fs/cgroup/system.slice/swirlgate-unbound.service/memory.max" "268435456"
+    ok "and it stays well below" "[ \$(cat /sys/fs/cgroup/system.slice/swirlgate-unbound.service/memory.peak) -lt 134217728 ]"
+    # Unbound does not start on a key file it cannot read, and it is the only resolver: the start puts Debian's in its place
+    systemctl stop swirlgate-unbound.service; echo "not a key" > /var/lib/unbound/root.key
+    no "control: Unbound's own check refuses the damaged root key" "unbound-checkconf /run/swirlgate/unbound/unbound.conf"
+    systemctl restart swirlgate-unbound.service; systemctl restart swirlgate-dnsmasq.service; sleep 2
+    ok "a damaged root key: names resolve after a restart" "wait_for 15 a_of debian.org"
+    no "the damaged file is gone" "grep -q 'not a key' /var/lib/unbound/root.key"
+    ok "and answers are validated" "ub 'd[\"answered\"] and d[\"validating\"]'"
+    # 600 s between two statistics: a shorter one for a moment, on a copy of the file
+    sed -i 's/statistics-interval: 600/statistics-interval: 5/' /run/swirlgate/unbound/unbound.conf
+    # a name dnsmasq has not kept from an earlier check, or the query never reaches Unbound
+    systemctl restart swirlgate-unbound.service; sleep 1; a_of isc.org; sleep 7
+    ok_saw "the totals reach the console" "ub 'd[\"queries\"] >= 1 and d[\"cached\"] is not None'" \
+           "sudo -u swirlgate swirlgate priv unbound-status; journalctl -u swirlgate-unbound.service -n 12 --no-pager -o cat"
+    no "the tables of times are kept out of the journal" "journalctl -u swirlgate-unbound.service --since '-30s' -o cat | grep -qE 'histogram|requestlist|lower\(secs\)'"
+    sed -i 's/statistics-interval: 5$/statistics-interval: 600/' /run/swirlgate/unbound/unbound.conf
+    systemctl restart swirlgate-unbound.service; sleep 1
+
+    echo "-- a name server at an inside address"
+    # a delegation as an outsider could write it, on a copy of the file: a zone whose only server is a device on srv
+    in_ c_srv1 ip addr add 192.168.50.77/24 dev c0
+    cp /run/swirlgate/unbound/unbound.conf $BENCH/ub-conf.txt
+    printf '\nserver:\n    domain-insecure: "inside-glue.example"\nstub-zone:\n    name: "inside-glue.example"\n    stub-addr: 192.168.50.77\n' >> /run/swirlgate/unbound/unbound.conf
+    ub_seen() {   # does a query reach the device?
+        timeout 8 ip netns exec c_srv1 tcpdump -lnc 1 -i c0 'dst host 192.168.50.77 and udp dst port 53' > $BENCH/ub-inside.txt 2>/dev/null & pid=$!
+        sleep 2; dig +time=2 +tries=1 @127.0.0.1 -p 5335 "$1.inside-glue.example" >/dev/null; wait $pid; grep -q inside-glue $BENCH/ub-inside.txt
+    }
+    systemctl restart swirlgate-unbound.service; sleep 1
+    no "the box asks no device behind it" "ub_seen first"
+    # each of these names fails at once and writes a line; the unit's limit lets a few hundred of them through
+    now=$(date +%s)
+    python3 - <<'PY'
+import socket, struct
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); s.connect(("127.0.0.1", 5335))
+for i in range(4000):
+    name = b"".join(bytes([len(x)]) + x for x in (b"n%d" % i, b"inside-glue", b"example")) + b"\0"
+    s.send(struct.pack(">HHHHHH", i, 0x0100, 1, 0, 0, 0) + name + b"\0\1\0\1")
+    try: s.recv(4096)
+    except OSError: pass
+PY
+    sleep 2
+    ok "names that fail are in the journal" "journalctl -u swirlgate-unbound.service --since @$now -o cat | grep -q 'SERVFAIL <n0.inside-glue'"
+    ok "but not each one of thousands" "[ \$(journalctl -u swirlgate-unbound.service --since @$now -o cat | grep -c 'SERVFAIL <n') -lt 2500 ]"
+    sleep 31        # the limit's window; the next line after it makes journald say what it left out
+    sed -i '/do-not-query-address/d' /run/swirlgate/unbound/unbound.conf; systemctl restart swirlgate-unbound.service; sleep 1
+    ok "control: without the list it would" "ub_seen second"
+    ok "the journal says that lines were left out" "journalctl -u systemd-journald.service --since @$now -o cat | grep -q 'Suppressed .* messages from swirlgate-unbound.service'"
+    cat $BENCH/ub-conf.txt > /run/swirlgate/unbound/unbound.conf; systemctl restart swirlgate-unbound.service; sleep 1
+    in_ c_srv1 ip addr del 192.168.50.77/24 dev c0
+
+    echo "-- a wrong clock"
+    now=$(date +%s)
+    systemctl stop chrony
+    trap 'systemctl start chrony; chronyc makestep >/dev/null 2>&1' EXIT     # an interrupted run must not leave the clock wrong
+    date -s "@$((now + 34000000))" >/dev/null
+    sleep 5; systemctl restart swirlgate-dnsmasq.service; sleep 2
+    no "a clock a year ahead: a signed name does not resolve" "a_of nlnetlabs.nl"
+    ok "the time servers' names do" "a_of 2.debian.pool.ntp.org"
+    eq "doctor: unbound" "level unbound" "warn"
+    date -s "@$((now + 30))" >/dev/null
+    systemctl start chrony; trap - EXIT
+    ok "with the clock right again it resolves without a hand (the clock timer)" "wait_for 30 a_of nlnetlabs.nl"
+
+    echo "-- the removal is refused while names depend on it"
+    no "addon-remove is refused" "$as_root addon-remove unbound"
+    ok "and names the setting" "$as_root addon-remove unbound | grep -q '\[unbound\] enabled'"
+    ok "nothing was stopped" "systemctl is-active -q swirlgate-unbound.service && a_of debian.org"
+
+    echo "-- off, and the removal"
+    $CTL apply --window 300 $BENCH/ub-off.toml >/dev/null && $CTL confirm >/dev/null; sleep 2
+    ok "the config is gone and the unit stopped" "! test -e /run/swirlgate/unbound/unbound.conf && ! systemctl is-active -q swirlgate-unbound.service"
+    eq "dnsmasq asks the upstream from before" "grep '^server=' /run/swirlgate/dnsmasq.conf" "server=100.64.0.1"
+    ok "which answers" "in_ c_home dig +short +time=3 +tries=1 @192.168.40.1 pub.test | grep -qx 9.9.9.9"
+    ok "addon-remove" "$as_root addon-remove unbound | grep -q '\"installed\": false'"
+    ok "the package is gone" "! test -e /usr/sbin/unbound"
+    ok "Debian's units are not left masked" "! systemctl is-enabled unbound.service 2>&1 | grep -q masked"
+    ok "no unit of it has failed" "! systemctl --failed --no-legend | grep -q unbound"
+    ok "dnsmasq still resolves" "in_ c_home dig +short +time=3 +tries=1 @192.168.40.1 pub.test | grep -qx 9.9.9.9"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    rm -f $BENCH/ub-*.txt $BENCH/ub*.toml
+    teardown >/dev/null
+    after_clock_step
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+# zeekctl as Zeek's own user: as root it would source what that user can write
+zctl() { setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups /opt/zeek/bin/zeekctl "$@"; }
+zeek_pids() {   # empty when the unit has no cgroup: without a path the read would be the whole system's
+    local g; g=$(systemctl show -p ControlGroup --value swirlgate-zeek.service)
+    [ -z "$g" ] || cat "/sys/fs/cgroup$g/cgroup.procs" 2>/dev/null
+}
+zeek_field() { awk -v k="$2:" '$1 == k { print $2 }' "/proc/$1/status" 2>/dev/null; }
+zeek_up() {   # the unit is active and the given number of workers runs
+    wait_for 120 "systemctl is-active -q swirlgate-zeek.service && [ \$(zctl status 2>/dev/null | grep -c '^worker-.*running') = $1 ]"
+}
+zeek_confined() {   # label: what the live processes hold, whatever the unit file says
+    local p uid caps bad_uid=0 bad_caps=0 bad_nnp=0 bad_sec=0 n=0 workers=0 bad_workers=0 cmd
+    for p in $(zeek_pids); do
+        uid=$(awk '/^Uid:/ { print $2 }' /proc/$p/status 2>/dev/null) || continue
+        [ -n "$uid" ] || continue
+        n=$((n+1)); caps=$(zeek_field $p CapEff)
+        cmd=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+        echo "      pid $p uid $uid CapEff $caps CapBnd $(zeek_field $p CapBnd) NoNewPrivs $(zeek_field $p NoNewPrivs) Seccomp $(zeek_field $p Seccomp) | ${cmd:0:90}"
+        [ "$uid" != 0 ] || bad_uid=$((bad_uid+1))
+        case $caps in 0000000000000000|0000000000002000) ;; *) bad_caps=$((bad_caps+1)) ;; esac
+        [ "$(zeek_field $p CapBnd)" = 0000000000002000 ] || bad_caps=$((bad_caps+1))
+        [ "$(zeek_field $p NoNewPrivs)" = 1 ] || bad_nnp=$((bad_nnp+1))
+        [ "$(zeek_field $p Seccomp)" = 2 ] || bad_sec=$((bad_sec+1))
+        case $cmd in *"/zeek "*"-p worker-"*) workers=$((workers+1))
+            [ "$caps" = 0000000000002000 ] || bad_workers=$((bad_workers+1)) ;; esac
+    done
+    ok "$1: the cgroup has processes and none is root" "[ $n -gt 0 ] && [ $bad_uid = 0 ]"
+    ok "$1: every worker holds CAP_NET_RAW and nothing else" "[ $workers -gt 0 ] && [ $bad_workers = 0 ]"
+    ok "$1: no process holds or can gain another capability" "[ $bad_caps = 0 ]"
+    ok "$1: every process has NoNewPrivs and a syscall filter" "[ $bad_nnp = 0 ] && [ $bad_sec = 0 ]"
 }
 
 zeek_test() {
@@ -1065,7 +2121,7 @@ zeek_test() {
     systemctl restart swirlgate-dnsmasq.service
     for i in $(seq 1 60); do systemctl is-active -q swirlgate-zeek.service && break; sleep 2; done
     ok "swirlgate-zeek is running" "systemctl is-active swirlgate-zeek.service"
-    eq "three workers" "/opt/zeek/bin/zeekctl status 2>/dev/null | grep -c '^worker-.*running'" "3"
+    eq "three workers" "zctl status 2>/dev/null | grep -c '^worker-.*running'" "3"
     dhcp c_iot >/dev/null; dhcp c_home >/dev/null; dhcp c_srv1 >/dev/null
     in_ c_iot nc -z -w2 198.51.100.1 80; in_ c_home nc -z -w2 198.51.100.1 80; in_ c_srv1 nc -z -w2 198.51.100.1 80
     in_ c_home dig +short +time=2 +tries=1 @192.168.40.1 pub.test >/dev/null
@@ -1105,8 +2161,157 @@ assert out["available"] and mine and mine[0]["responders"] >= 10, out
 assert mine[0]["max_responder_ports"] >= 50 and "192.168.40.1" in mine[0]["top_responders"], mine
 PY
     ok "the scans tool lists the origin, a sweep and a port scan" "sudo -u swirlgate python3 $BENCH/scans-tool.py $SCANNER"
+    echo "-- no root, and nothing of its own to rewrite"
+    zeek_confined "first start"
+    systemd-analyze security swirlgate-zeek.service --no-pager | tail -1
+    eq "the zeek user can write nothing under /opt/zeek/bin, lib, share, etc, /etc or /usr" \
+       "setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups find /opt/zeek/bin /opt/zeek/lib /opt/zeek/share /opt/zeek/etc /etc /usr -writable ! -type l 2>/dev/null | head -3" ""
+    eq "spool and logs are zeek's, closed to others" "stat -c '%U:%G %a' /opt/zeek/spool /opt/zeek/logs | sort -u" "swirlgate-zeek:swirlgate-zeek 750"
+    ok "zeek-status through the helper lists running workers" \
+       "swirlgate priv zeek-status | python3 -c 'import json,sys; n=json.load(sys.stdin)[\"nodes\"]; assert sum(x[\"type\"]==\"worker\" and x[\"status\"]==\"running\" for x in n)==3, n'"
+    ok "no syscall or permission refusal in the unit's journal" \
+       "! journalctl -u swirlgate-zeek.service -b --no-pager | grep -iE 'permission denied|operation not permitted'"
+
+    echo "-- a change of the watched networks restarts Zeek on the new node.cfg"
+    local before; before=$(zeek_pids | sort | md5sum)
+    sed 's/^networks = \["iot", "home", "srv"\]/networks = ["iot", "home"]/' $BENCH/zeek.toml > $BENCH/zeek2.toml
+    $CTL apply --window 300 $BENCH/zeek2.toml >/dev/null && $CTL confirm >/dev/null
+    ok "two workers after the change" "zeek_up 2"
+    ok "they are new processes" "[ \"\$(zeek_pids | sort | md5sum)\" != \"$before\" ]"
+    $CTL apply --window 300 $BENCH/zeek.toml >/dev/null && $CTL confirm >/dev/null
+    ok "three workers again" "zeek_up 3"
+
+    echo "-- kill -9, then a restart"
+    local victim
+    victim=$(zctl status 2>/dev/null | awk '$1 ~ /^worker-iot/ { print $5 }')
+    kill -9 $victim; sleep 5
+    echo "      after killing a worker: unit $(systemctl is-active swirlgate-zeek.service)"
+    victim=$(zctl status 2>/dev/null | awk '$1 == "manager" { print $5 }')
+    kill -9 $victim; sleep 40
+    echo "      after killing the manager: unit $(systemctl is-active swirlgate-zeek.service)"
+    systemctl reset-failed swirlgate-zeek.service 2>/dev/null; systemctl restart swirlgate-zeek.service
+    ok "a restart comes back after the manager was killed" "zeek_up 3 && zctl status | grep -q '^manager .*running'"
+
+    echo "-- rotation moves logs and the trim deletes old ones"
+    cp -p /opt/zeek/etc/zeekctl.cfg $BENCH/zeekctl.cfg.saved
+    sed -i 's/^LogRotationInterval = .*/LogRotationInterval = 60/' /opt/zeek/etc/zeekctl.cfg
+    systemctl reset-failed swirlgate-zeek.service; systemctl restart swirlgate-zeek.service; zeek_up 3
+    touch $BENCH/rotation-mark
+    in_ c_iot nc -z -w2 198.51.100.1 80
+    ok "a rotated conn.log appears in a dated directory" \
+       "wait_for 180 \"find /opt/zeek/logs -path '*/20??-??-??/conn.*' -newer $BENCH/rotation-mark | grep -q .\""
+    cp -p $BENCH/zeekctl.cfg.saved /opt/zeek/etc/zeekctl.cfg
+    local cap; cap=$(python3 -c 'import json; print(json.load(open("/run/swirlgate/storage.json"))["addon_mib"])')
+    setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups sh -c "umask 027; mkdir -p /opt/zeek/logs/2000-01-01 && truncate -s $((cap + 1))M /opt/zeek/logs/2000-01-01/old.log && touch -d 2000-01-01 /opt/zeek/logs/2000-01-01/old.log"
+    systemctl start swirlgate-logtrim.service
+    no "the log trim removed the old file" "test -e /opt/zeek/logs/2000-01-01/old.log"
+
+    echo "-- a hostile log directory"
+    local real; real=$(readlink /opt/zeek/logs/current)
+    local as_zeek="setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups"
+    mkdir -p $BENCH/outside; echo keep > $BENCH/outside/secret.log
+    $as_zeek ln -sfn $BENCH/outside /opt/zeek/logs/current
+    no "zeek-status lists no log from a directory outside the spool" "swirlgate priv zeek-status | grep -q secret"
+    ok "the minute summary runs" "timeout 60 systemctl start swirlgate-addon-summary.service"
+    ok "the log trim runs" "systemctl start swirlgate-logtrim.service"
+    ok "and leaves what is outside" "test -e $BENCH/outside/secret.log"
+    $as_zeek ln -sfn "$real" /opt/zeek/logs/current
+    $as_zeek mkfifo /opt/zeek/logs/current/pipe.log
+    listed() { swirlgate priv zeek-status | python3 -c 'import json,sys; n=[x["name"] for x in json.load(sys.stdin)["logs"]]; print(n); assert n and "pipe" not in n'; }
+    ok "with the link back the logs are listed, without the pipe" "wait_for 90 listed"      # some rotate every minute
+    rm -rf /opt/zeek/logs/current/pipe.log $BENCH/outside
+    priv_ro_verbs
+
+    echo "-- the upgrade path and a reinstall of the vendor packages"
+    systemctl stop swirlgate-zeek.service
+    chown -R root:root /opt/zeek/spool /opt/zeek/logs
+    rm -f /opt/zeek/share/zeekctl/scripts/zeekctl-config.sh
+    systemctl reset-failed swirlgate-zeek.service; systemctl start swirlgate-zeek.service
+    ok "root-owned spool and logs are taken over at the next start" "zeek_up 3"
+    ok "the package reinstalls" "env -u PYTHONPATH DEBIAN_FRONTEND=noninteractive apt-get install --reinstall -y -q zeek-lts-core zeekctl-lts"
+    systemctl reset-failed swirlgate-zeek.service; systemctl restart swirlgate-zeek.service
+    ok "Zeek starts after the reinstall" "zeek_up 3"
+    zeek_confined "after the reinstall"
+
+    echo "-- the vendor's postinst changes spool/tmp by name: a link planted there is not followed"
+    local APT="env -u PYTHONPATH DEBIAN_FRONTEND=noninteractive apt-get install --reinstall -y -q"
+    ok "zeekctl alone reinstalls under a running Zeek" "$APT zeekctl-lts"
+    ok "and the running Zeek keeps its directories" \
+       "setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups sh -c 'test -w /opt/zeek/spool && test -w /opt/zeek/spool/tmp && test -w /opt/zeek/logs'"
+    install -d -m 755 $BENCH/victim
+    plant() { setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups sh -c "rm -rf /opt/zeek/spool/tmp && ln -s $BENCH/victim /opt/zeek/spool/tmp"; }
+    ok "Zeek's user can plant the link" "plant && [ -L /opt/zeek/spool/tmp ]"
+    ok "the package reinstalls over it" "$APT zeekctl-lts"
+    eq "the directory it pointed to is untouched" "stat -c '%U:%G %a' $BENCH/victim" "root:root 755"
+    ok "spool/tmp is a directory again" "[ -d /opt/zeek/spool/tmp ] && [ ! -L /opt/zeek/spool/tmp ]"
+    systemctl stop swirlgate-zeek.service; plant
+    systemctl reset-failed swirlgate-zeek.service; systemctl start swirlgate-zeek.service
+    ok "a start removes a planted link too" "zeek_up 3 && [ ! -L /opt/zeek/spool/tmp ]"
+    eq "still untouched" "stat -c '%U:%G %a' $BENCH/victim" "root:root 755"
+
+    echo "-- a first upgrade: no user yet, and the cluster of the earlier unit runs as root"
+    systemctl stop swirlgate-zeek.service
+    userdel swirlgate-zeek
+    chown -R root:zeek /opt/zeek/spool /opt/zeek/logs
+    cp -p /usr/lib/systemd/system/swirlgate-zeek.service $BENCH/zeek.unit
+    cat > /usr/lib/systemd/system/swirlgate-zeek.service <<'UNIT'
+[Unit]
+Description=swirlgate: Zeek network monitor
+After=network.target swirlgate-render.service
+ConditionPathExists=/run/swirlgate/zeek/on
+ConditionPathExists=/opt/zeek/bin/zeekctl
+
+[Service]
+Type=forking
+Environment=PATH=/opt/zeek/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStartPre=/opt/zeek/bin/zeekctl cleanup --all
+ExecStartPre=/opt/zeek/bin/zeekctl install
+ExecStart=/opt/zeek/bin/zeekctl start
+ExecStop=-/opt/zeek/bin/zeekctl stop
+TimeoutStartSec=180
+UNIT
+    systemctl daemon-reload; systemctl reset-failed swirlgate-zeek.service; systemctl start swirlgate-zeek.service
+    ok "the earlier cluster runs as root" "wait_for 60 'pgrep -u 0 -x zeek' && ! getent passwd swirlgate-zeek"
+    # as dpkg does: the new unit file is in place, systemd has not read it, the postinst runs
+    cp -p $BENCH/zeek.unit /usr/lib/systemd/system/swirlgate-zeek.service
+    ok "the package's postinst runs with no hand step" \
+       "env -u PYTHONPATH DEBIAN_FRONTEND=noninteractive DPKG_MAINTSCRIPT_NAME=postinst DPKG_MAINTSCRIPT_PACKAGE=swirlgate /var/lib/dpkg/info/swirlgate.postinst configure $(dpkg-query -W -f='${Version}' swirlgate)"
+    ok "it made the user" "getent passwd swirlgate-zeek"
+    ok "the new cluster runs" "zeek_up 3"
+    no "no Zeek process is left as root" "pgrep -u 0 -x zeek"
+    zeek_confined "after the upgrade"
+
+    echo "-- log storage in RAM: a root-owned tmpfs over logs and spool"
+    systemctl stop swirlgate-zeek.service
+    local d
+    for d in /opt/zeek/logs /opt/zeek/spool; do mount -t tmpfs -o size=64M,mode=0755,nosuid,nodev,noexec tmpfs $d; done
+    systemctl reset-failed swirlgate-zeek.service; systemctl start swirlgate-zeek.service
+    ok "Zeek starts on fresh tmpfs mounts" "zeek_up 3"
+    systemctl stop swirlgate-zeek.service
+    umount /opt/zeek/logs /opt/zeek/spool
+    systemctl reset-failed swirlgate-zeek.service; systemctl start swirlgate-zeek.service
+    ok "and on the disk directories again" "zeek_up 3"
+
+    echo "-- log storage in RAM: the mounts are the engine's from the start"
+    sed '0,/^\[system\]/s//[system]\nlogs = "ram"/' $BENCH/zeek.toml > $BENCH/zeek-ram.toml
+    $CTL apply --window 300 $BENCH/zeek-ram.toml >/dev/null && $CTL confirm >/dev/null
+    for d in /opt/zeek/logs /opt/zeek/spool; do
+        eq "$d is a tmpfs with zeek's uid" "findmnt -rno FSTYPE,OPTIONS $d | grep -c \"^tmpfs .*uid=$(id -u swirlgate-zeek)\"" "1"
+    done
+    ok "Zeek runs on them" "zeek_up 3"
+    systemctl stop swirlgate-zeek.service; umount /opt/zeek/logs /opt/zeek/spool
+    systemctl start --no-block swirlgate-zeek.service; sleep 3
+    /usr/sbin/swirlgate-priv logs-tune
+    ok "mounted while Zeek starts: it comes up" "zeek_up 3"
+    in_ c_iot nc -z -w2 198.51.100.1 80; in_ c_home nc -z -w2 198.51.100.1 80
+    ok "and writes to the mounts" "findmnt -rno FSTYPE /opt/zeek/spool | grep -qx tmpfs && wait_for 90 'test -s /opt/zeek/logs/current/conn.log'"
+    [ -s /opt/zeek/logs/current/conn.log ] || { findmnt -rno TARGET,FSTYPE,OPTIONS | grep zeek; ls -laR /opt/zeek/logs /opt/zeek/spool | head -60; }
+    $CTL apply --window 300 $BENCH/zeek.toml >/dev/null && $CTL confirm >/dev/null
+    ok "and on the disk directories again" "zeek_up 3"
+
     echo "-- Zeek off: the tool says so"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    ok "removing [zeek] leaves no Zeek process" "wait_for 60 '! pgrep -x zeek' && [ -z \"\$(zeek_pids)\" ]"
     eq "the scans tool without [zeek]" \
        "sudo -u swirlgate python3 -c 'import json; from pathlib import Path; from swirlgate import mcp; from swirlgate.web.staging import root_priv; t=Path(\"/etc/swirlgate/swirlgate.toml\").read_text(); print(mcp._scans(mcp.Context(running_text=lambda: t, priv=root_priv, sys_root=Path(\"/\")), {})[\"note\"])'" \
        "Zeek is not running on any network ([zeek] is off in the running configuration)"
@@ -1121,7 +2326,7 @@ nf_running() {   # exactly n pmacctd core processes are alive, one per watched n
     local n=$1 files p alive
     for _ in $(seq 1 40); do
         [ "$(pgrep -f '[p]macctd: Core Process' | wc -l)" -eq "$n" ] || { sleep 1; continue; }
-        files=( /run/swirlgate/netflow/*.pid )
+        files=( /run/swirlgate-netflow/*.pid )
         if [ "${#files[@]}" -eq "$n" ]; then
             alive=1
             for p in "${files[@]}"; do
@@ -1142,7 +2347,7 @@ nf_flush() {   # pmacctd has no control socket: a flush is SIGTERM to the core, 
                # the set behind it.
     sleep 5
     local n
-    for n in "$@"; do kill -TERM "$(cat /run/swirlgate/netflow/$n.pid)" 2>/dev/null; done
+    for n in "$@"; do kill -TERM "$(cat /run/swirlgate-netflow/$n.pid)" 2>/dev/null; done
     sleep 2
 }
 
@@ -1169,6 +2374,7 @@ export_netflow() {   # the NetFlow half: one pmacctd per watched network (dev/NO
     sleep 1
     ok "the collector is listening" "ss -lun | grep -q $MGMT:2055"
     echo "-- one network"
+    local since; since=$(date +%s)
     $CTL apply --window 300 $BENCH/nf1.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     ok "swirlgate-netflow is active" "systemctl is-active -q swirlgate-netflow.service"
     eq "nothing else on the box exports: one core and one plugin" "pgrep -c pmacct" "2"
@@ -1177,14 +2383,22 @@ export_netflow() {   # the NetFlow half: one pmacctd per watched network (dev/NO
     ok "that config watches iot's device" "grep -q '^pcap_interface: lan2$' /run/swirlgate/netflow/iot.conf"
     ok "and sends version 9 to this VM" "grep -q '^nfprobe_receiver: $MGMT:2055$' /run/swirlgate/netflow/iot.conf &&
         grep -q '^nfprobe_version: 9$' /run/swirlgate/netflow/iot.conf"
-    ok "the core is the one the config names, by pidfile" "grep -q '^pidfile: /run/swirlgate/netflow/iot.pid$' /run/swirlgate/netflow/iot.conf &&
-        [ \"$(cat /run/swirlgate/netflow/iot.pid)\" = \"$(pgrep -f '[p]macctd: Core Process')\" ]"
+    sandboxed swirlgate-netflow.service 0000000000002000 user
+    no "no pmacct process runs as root" "pgrep -u 0 pmacct"
+    ok "the core is the one the config names, by pidfile" "grep -q '^pidfile: /run/swirlgate-netflow/iot.pid$' /run/swirlgate/netflow/iot.conf &&
+        [ \"$(cat /run/swirlgate-netflow/iot.pid)\" = \"$(pgrep -f '[p]macctd: Core Process')\" ]"
     dhcp c_iot >/dev/null
     local IOT; IOT=$(addr c_iot)
     in_ c_iot nc -z -w2 198.51.100.1 80 >/dev/null
     nf_flush iot
     ok "a v9 datagram carries that flow" "python3 $REPO/tests/vm/nffind.py $BENCH/nfrecv.jsonl --version 9 --src $IOT --dst 198.51.100.1"
     ok "the unit brought the set back" "nf_running 1"
+    echo "-- a config an older version rendered, its pidfile where this unit cannot write"
+    sed -i 's|^pidfile: .*|pidfile: /run/swirlgate/netflow/iot.pid|' /run/swirlgate/netflow/iot.conf
+    systemctl restart swirlgate-netflow.service; sleep 3
+    ok "the core runs" "nf_running 1"
+    eq "and its pidfile is where the status page looks" "cat /run/swirlgate-netflow/iot.pid" "$(pgrep -f '[p]macctd: Core Process')"
+    ok "with counters" "nf_counters"
     echo "-- two networks: the filter, and a watcher that dies"
     $CTL apply --window 300 $BENCH/nf2.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     : > $BENCH/nfrecv.jsonl                       # what follows must be about this phase
@@ -1197,18 +2411,18 @@ export_netflow() {   # the NetFlow half: one pmacctd per watched network (dev/NO
     no "the swirlgate-to-swirlgate pair is not exported" "python3 $REPO/tests/vm/nffind.py $BENCH/nfrecv.jsonl --src $(addr c_srv1) --dst $IOT"
     ok "and the set is back on its own" "nf_running 2"
     local BEFORE; BEFORE=$(systemctl show -p NRestarts --value swirlgate-netflow.service)
-    kill -9 "$(cat /run/swirlgate/netflow/srv.pid)"                  # the runner cannot notice a clean exit
+    kill -9 "$(cat /run/swirlgate-netflow/srv.pid)"                  # the runner cannot notice a clean exit
     sleep 15
     eq "the unit restarted the set" "systemctl show -p NRestarts --value swirlgate-netflow.service" "$((BEFORE + 1))"
     ok "both watchers are back" "nf_running 2"
+    refusals swirlgate-netflow.service $since
     echo "-- section removed"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     no "swirlgate-netflow is not running" "systemctl is-active -q swirlgate-netflow.service"
     eq "no pmacctd left, plugin children included" "pgrep -c pmacct || true" "0"
-    # the runner makes /run/swirlgate/netflow for the pidfiles and leaves the empty directory behind;
-    # what must not survive is the JSON, the rendered configs and the pidfiles
+    # the empty config directory may stay behind; what must not survive is the JSON, the rendered configs and the pidfiles
     no "the JSON and the rendered configs are gone" "test -e /run/swirlgate/netflow.json ||
-        ls /run/swirlgate/netflow/*.conf /run/swirlgate/netflow/*.pid"
+        ls /run/swirlgate/netflow/*.conf /run/swirlgate-netflow/*.pid"
     echo "-- the web verb"
     $CTL apply --window 300 $BENCH/nf2.toml >/dev/null && $CTL confirm >/dev/null
     ok "and it is running" "nf_running 2"
@@ -1216,13 +2430,10 @@ export_netflow() {   # the NetFlow half: one pmacctd per watched network (dev/NO
     eq "one entry per instance" "/usr/sbin/swirlgate-priv netflow-status | python3 -c 'import json,sys;print(len(json.load(sys.stdin)[\"instances\"]))'" "2"
     ok "with pmacctd's own counters in it" "nf_counters"
     echo "-- an Apply that changes nothing about flows"
-    # install() sweeps /run/swirlgate for rendered files nobody wants any more, and pmacctd writes its
-    # pidfiles in that same tree. Applying the same config again changes nothing and restarts nothing:
-    # it is exactly the apply that would take the pidfiles away, and the status verb would then have
-    # no core to ask until the next netflow change.
-    local PIDS; PIDS=$(cat /run/swirlgate/netflow/*.pid | sort | tr '\n' ' ')
+    # nothing changed, so nothing restarts, and the status verb still finds the cores by their pidfiles
+    local PIDS; PIDS=$(cat /run/swirlgate-netflow/*.pid | sort | tr '\n' ' ')
     $CTL apply --window 300 $BENCH/nf2.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
-    eq "the same pmacctd cores are still running" "cat /run/swirlgate/netflow/*.pid | sort | tr '\n' ' '" "$PIDS"
+    eq "the same pmacctd cores are still running" "cat /run/swirlgate-netflow/*.pid | sort | tr '\n' ' '" "$PIDS"
     ok "and their counters are still readable" "nf_counters"
     echo "-- a quiet interface"
     $CTL apply --window 300 $BENCH/nf1.toml >/dev/null && $CTL confirm >/dev/null
@@ -1238,6 +2449,9 @@ export_netflow() {   # the NetFlow half: one pmacctd per watched network (dev/NO
 export_journal() {
     local MGMT=$1
     journalctl --rotate >/dev/null 2>&1; journalctl --vacuum-size=5M >/dev/null 2>&1
+    # The place the uploader stopped at in an earlier run is a sequence number. An unflushed journal in RAM that a
+    # reboot took makes the numbers start lower again, and the uploader would wait until they pass that place.
+    systemctl stop systemd-journal-upload.service; rm -f /var/lib/private/systemd/journal-upload/state
     mkdir -p /var/tmp/jr
     systemd-run --unit=swirlgate-journal-remote --collect /usr/lib/systemd/systemd-journal-remote \
         --listen-http=$MGMT:19532 --output=/var/tmp/jr/ >/dev/null
@@ -1479,6 +2693,513 @@ openvpn_test() {   # the server, its CA, a real client, a trial rolled back, a r
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+ups_cfg() {   # keys of [ups], one per argument: the bench config with a webhook channel and that table
+    cat $BENCH/bench.toml
+    printf '\n[[notify]]\nname = "upsbench"\nkind = "webhook"\nurl = "http://192.168.40.1:18081/hook"\nevents = ["system"]\n'
+    printf '\n[[notify]]\nname = "upsurgent"\nkind = "webhook"\nurl = "http://192.168.40.1:18081/urgent"\nevents = ["system"]\nmin_severity = "urgent"\n'
+    printf '\n[ups]\nenabled = true\n'; printf '%s\n' "$@"
+}
+
+ups_apply() { ups_cfg "$@" > $BENCH/ups.toml; $CTL apply --window 300 $BENCH/ups.toml >/dev/null && $CTL confirm >/dev/null; }
+
+ups_sim() {   # NUT's status words: what the simulated UPS says from now on
+    printf 'ups.status: %s\nbattery.charge: 88\nbattery.runtime: 1500\nups.load: 21\nups.mfr: Bench\nups.model: Simulated\n' "$1" > $BENCH/sim.dev
+}
+
+ups_says() {   # a python expression over `d`, the answer of the status verb
+    /usr/sbin/swirlgate-priv ups-status | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(not ($1))"
+}
+
+ups_told() { grep -qF "$*" $BENCH/ups-hook.jsonl; }      # "$*": wait_for evaluates its words again, without the quotes
+
+ups_count() { grep -cF "$2" $BENCH/ups-hook.jsonl$1; }      # "" (the default channel) or .urgent, a title
+
+ups_run() { systemctl show -p InvocationID --value swirlgate-upsmon.service; }
+
+ups_password() {   # store it and wait for the monitor that uses it
+    local before; before=$(ups_run)
+    printf '%s\n' "$1" | /usr/sbin/swirlgate-priv ups-secret >/dev/null
+    wait_for 40 "[ \"\$(ups_run)\" != '$before' ] && pgrep -x upsmon"
+}
+
+ups_clean() {   # the monitor first: with the drop-in gone, its next request would switch this machine off
+    systemctl stop swirlgate-upsmon.service swirlgate-ups-shutdown.path 2>/dev/null
+    systemctl stop bench-upsd.service bench-ups-driver.service swirlgate-upsd.service swirlgate-ups-driver.service 2>/dev/null
+    rm -f /run/swirlgate-ups/shutdown /run/swirlgate-ups/killpower /run/swirlgate-ups/bench-marker
+    rm -rf /run/systemd/system/swirlgate-ups-shutdown.service.d $BENCH/nut $BENCH/sim.dev
+    systemctl daemon-reload
+    [ -f $BENCH/ups-hook.pid ] && kill "$(cat $BENCH/ups-hook.pid)" 2>/dev/null; rm -f $BENCH/ups-hook.pid $BENCH/ups-hook.py
+}
+
+ups_test() {   # NUT's simulated UPS: state, messages, the shutdown (a marker file), both shapes, removal
+    echo "== UPS add-on (dummy-ups; the shutdown command is replaced by a marker file)"
+    [ -f /usr/lib/systemd/system/swirlgate-upsmon.service ] || { echo "FAIL  install the .deb first (swirlgate-upsmon.service)"; return 1; }
+    ups_clean
+    teardown >/dev/null; setup >/dev/null; install_units
+    rm -rf /etc/swirlgate/ups
+    rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json /var/lib/swirlgate/notify/ups-rate.json /var/lib/swirlgate/notify/ups-open.json
+    # From here to ups_clean nothing in this suite may switch the machine off: the one unit that can runs `touch`.
+    trap ups_clean EXIT
+    mkdir -p /run/systemd/system/swirlgate-ups-shutdown.service.d
+    printf '[Service]\nExecStart=\nExecStart=/usr/bin/touch /run/swirlgate-ups/bench-marker\n' > /run/systemd/system/swirlgate-ups-shutdown.service.d/99-bench.conf
+    systemctl daemon-reload
+    if ! systemctl show -p ExecStart swirlgate-ups-shutdown.service | grep -q bench-marker || systemctl show -p ExecStart swirlgate-ups-shutdown.service | grep -q poweroff; then
+        echo "FAIL  the shutdown command could not be replaced; stopping before anything runs"; return 1
+    fi
+
+    echo "-- install"
+    ok "addon-install through the root helper" "/usr/sbin/swirlgate-priv addon-install ups | grep -q '\"installed\": true'"
+    local u
+    for u in nut-server.service nut-monitor.service nut-driver-enumerator.service nut-driver-enumerator.path nut-driver.target nut.target; do
+        eq "Debian's $u stays masked" "systemctl is-enabled $u" "masked"
+    done
+    no "no NUT process runs before there is a [ups]" "pgrep -u nut ."
+    no "nut is not in the console's group" "id -nG nut | grep -qw swirlgate"
+    ok "the udev rules give UPSes to the group nut" "grep -q 'GROUP=\"nut\"' /usr/lib/udev/rules.d/62-nut-usbups.rules"
+
+    echo "-- what is refused"
+    ups_cfg 'driver = "usbhid-ups"' 'server = "192.0.2.10"' 'user = "monitor"' > $BENCH/ups-both.toml
+    ok "both shapes: refused, both named" "$CTL validate $BENCH/ups-both.toml 2>&1 | grep 'exclude each other' | grep driver | grep -q server"
+    ups_cfg > $BENCH/ups-none.toml
+    no "neither shape: refused" "$CTL validate $BENCH/ups-none.toml"
+
+    echo "-- a UPS on this box"
+    ups_sim "OL CHRG"
+    ok "apply and confirm" "ups_apply 'driver = \"dummy-ups\"' 'port = \"$BENCH/sim.dev\"'"
+    ok "the status says online" "wait_for 60 \"ups_says 'd[\\\"ups\\\"].get(\\\"state\\\") == \\\"online\\\"'\""
+    ok "with charge, runtime and load" "ups_says 'd[\"ups\"][\"charge\"] == 88 and d[\"ups\"][\"runtime\"] == 1500 and d[\"ups\"][\"load\"] == 21'"
+    ok "the three services run" "wait_for 40 \"ups_says 'all(d[\\\"units\\\"].values()) and len(d[\\\"units\\\"]) == 3'\""
+    for u in swirlgate-ups-driver swirlgate-upsd swirlgate-upsmon; do sandboxed $u.service 0000000000000000 user; done
+    no "no NUT process is root" "pgrep -u root -f '/usr/lib/nut/'"
+    eq "upsd listens on loopback and nowhere else" "ss -H -lntp | awk '/\"upsd\"/ { print \$4 }' | sort -u" "127.0.0.1:3493"
+    ok "doctor: ups ok" "$CTL doctor --json | tr -d ' \n' | grep -q '\"name\":\"ups\",\"level\":\"ok\"'"
+    ok "doctor: listen has no complaint about upsd" "! $CTL doctor | grep -q 'unexpected:.*upsd'"
+    ok "doctor: sandbox has no complaint about the UPS units" "! $CTL doctor | grep '^WARN *sandbox' | grep -q ups"
+    eq "the box's own password is root's" "stat -c '%a %U:%G' /etc/swirlgate/ups /etc/swirlgate/ups/monitor.secret | tr '\n' ' '" "700 root:root 600 root:root "
+    no "and is in no rendered file" "grep -rqF \"\$(cat /etc/swirlgate/ups/monitor.secret)\" /run/swirlgate"
+    ok "upsmon signed in with it" "upsc -c ups@127.0.0.1 2>/dev/null | grep -q 127.0.0.1"
+    no "nut cannot write to the notification spool" "runuser -u nut -- touch /var/lib/swirlgate/notify/spool/x.json"
+
+    echo "-- the messages"
+    cat > $BENCH/ups-hook.py <<'PY'
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Hook(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
+        with open(sys.argv[1] + (".urgent" if self.path == "/urgent" else ""), "a") as f:
+            f.write(body + "\n")
+        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+    def log_message(self, *a):
+        pass
+
+HTTPServer(("192.168.40.1", 18081), Hook).serve_forever()
+PY
+    : > $BENCH/ups-hook.jsonl; : > $BENCH/ups-hook.jsonl.urgent
+    python3 $BENCH/ups-hook.py $BENCH/ups-hook.jsonl >/dev/null 2>&1 & echo $! > $BENCH/ups-hook.pid
+    ok "the listener holds 192.168.40.1:18081" "wait_for 10 'ss -ltn | grep -q 192.168.40.1:18081'"
+    systemctl start swirlgate-notify.timer
+    no "starting up sent no message (nothing was lost)" "ls /var/lib/swirlgate/notify/spool/*.json || ups_told UPS"
+    ups_sim "OB DISCHRG"
+    ok "on battery: told within 40 s" "wait_for 40 ups_told 'The power is out'"
+    ok "with the battery's figures" "grep 'The power is out' $BENCH/ups-hook.jsonl | grep -q '88 %, enough for about 25 minutes'"
+    ok "from the source ups, as a system warning" "grep 'The power is out' $BENCH/ups-hook.jsonl | grep '\"source\": \"ups\"' | grep '\"event\": \"system\"' | grep -q '\"severity\": \"warn\"'"
+    ok "the status says battery" "ups_says 'd[\"ups\"][\"state\"] == \"battery\"'"
+    ups_sim "OL CHRG"
+    ok "power back: told within 40 s, to a channel that takes only warn and up" "wait_for 40 ups_told 'The power is back'"
+    ok "as the info it is" "grep 'The power is back' $BENCH/ups-hook.jsonl | grep -q '\"severity\": \"info\"'"
+    eq "the urgent-only channel heard neither" "cat $BENCH/ups-hook.jsonl.urgent" ""
+    systemctl stop swirlgate-ups-driver.service
+    ok "the driver gone: told within 60 s" "wait_for 60 ups_told 'The UPS does not answer'"
+    ok "doctor warns" "$CTL doctor --json | tr -d ' \n' | grep -q '\"name\":\"ups\",\"level\":\"warn\"'"
+    systemctl start swirlgate-ups-driver.service
+    ok "the driver back: told within 60 s" "wait_for 60 ups_told 'The UPS answers again'"
+    runuser -u nut -- touch /run/swirlgate-ups-events/1-1.HACKED /run/swirlgate-ups-events/anything
+    ok "made-up events are cleared away" "wait_for 20 '[ -z \"\$(ls -A /run/swirlgate-ups-events)\" ]'"
+    no "and say nothing" "ups_told HACKED"
+    eq "the event unit has not failed" "systemctl is-failed swirlgate-ups-event.service" "inactive"
+
+    echo "-- an entry that cannot be deleted does not keep the event service running for ever"
+    runuser -u nut -- sh -c 'mkdir -p /run/swirlgate-ups-events/stuck && touch /run/swirlgate-ups-events/stuck/x'
+    ok "the path unit gives up within two minutes" "wait_for 120 'systemctl is-failed swirlgate-ups-event.path'"
+    ok "doctor says so" "$CTL doctor | grep -q 'swirlgate-ups-event.path not running'"
+    # the limit counts the starts of the last minute, and a new start of the unit does not empty that count
+    rm -rf /run/swirlgate-ups-events/stuck; sleep 61
+    systemctl reset-failed swirlgate-ups-event.path swirlgate-notify.service; systemctl restart swirlgate-upsmon.service
+    ok_saw "a restart of the monitor brings it back" "wait_for 40 'systemctl is-active swirlgate-ups-event.path' && wait_for 40 'pgrep -x upsmon'" \
+           "systemctl status --no-pager -n 6 swirlgate-ups-event.path swirlgate-ups-event.service swirlgate-upsmon.service"
+
+    echo "-- the program that makes the messages cannot reach the root helper, though it is the console's user"
+    local EVENT_BOX=() line; while IFS= read -r line; do EVENT_BOX+=(-p "$line"); done < <(sed -n '/^\[Service\]/,$p' \
+        /usr/lib/systemd/system/swirlgate-ups-event.service | grep -E '^[A-Za-z]+=' | grep -vE '^(Type|ExecStart|TimeoutStartSec)=')
+    in_event_box() { systemd-run -q --wait --pipe "${EVENT_BOX[@]}" "$@" </dev/null; }     # more properties, then a command
+    local KNOCK='import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])'
+    local CONSOLE; CONSOLE=$(systemctl show -p MainPID --value swirlgate-web.service)
+    ok "a program runs in its sandbox" "in_event_box python3 -I -c pass"
+    ok "the console's user reaches the socket without the sandbox" "runuser -u swirlgate -- python3 -I -c '$KNOCK' /run/swirlgate-priv.sock"
+    local s; for s in swirlgate-priv.sock swirlgate-priv-ro.sock; do
+        no "not $s" "in_event_box python3 -I -c '$KNOCK' /run/$s"
+        no "nor by way of the console's own /run" "in_event_box python3 -I -c '$KNOCK' /proc/$CONSOLE/root/run/$s"
+    done
+    echo "      that way without PrivatePIDs=: $(in_event_box -p PrivatePIDs=no python3 -I -c "$KNOCK" /proc/$CONSOLE/root/run/swirlgate-priv.sock 2>&1 | tail -1 | sed 's/^$/open/')"
+
+    echo "-- a link the monitor's user leaves for the next start leads nowhere"
+    mkdir -p $BENCH/ups-rootdir; echo kept > $BENCH/ups-rootdir/file; chown -R root:root $BENCH/ups-rootdir
+    no "nut cannot replace the directory of its news" "runuser -u nut -- mv /run/swirlgate-ups-events /run/swirlgate-ups-events.old"
+    runuser -u nut -- sh -c "rm -rf /run/swirlgate-ups/events; ln -s $BENCH/ups-rootdir /run/swirlgate-ups/events"
+    runuser -u nut -- ln -s $BENCH/ups-rootdir /run/swirlgate-ups-events/1-1.ONLINE
+    local LINKED; LINKED=$(ups_run)
+    pkill -KILL -x upsmon
+    ok "the killed monitor is started again by systemd" "wait_for 60 '[ \"\$(ups_run)\" != \"$LINKED\" ] && pgrep -x upsmon'"
+    eq "what the links point to is still root's" "stat -c %U:%G $BENCH/ups-rootdir $BENCH/ups-rootdir/file | tr '\n' ' '" "root:root root:root "
+    rm -rf /run/swirlgate-ups/events $BENCH/ups-rootdir
+    no "nothing has asked for a shutdown so far" "[ -e /run/swirlgate-ups/bench-marker ] || [ -e /run/swirlgate-ups/killpower ]"
+
+    echo "-- low battery"
+    ups_sim "OB LB"
+    ok "the shutdown command runs within 60 s" "wait_for 60 '[ -e /run/swirlgate-ups/bench-marker ]'"
+    ok "the low battery and the shutdown were told" "wait_for 20 \"ups_told 'The UPS battery is low' && ups_told 'The box is shutting down'\""
+    ok "the flag for the UPS's own switch-off is there" "grep -q upsmon-shutdown-file /run/swirlgate-ups/killpower"
+    no "the request is taken away" "[ -e /run/swirlgate-ups/shutdown ]"
+    eq "upsmon ended by itself, not as a failure" "systemctl show -p Result --value swirlgate-upsmon.service" "success"
+    ok "the last step is installed and leaves a reboot alone" "/usr/lib/systemd/system-shutdown/swirlgate-ups reboot"
+    rm -f /run/swirlgate-ups/bench-marker /run/swirlgate-ups/killpower
+
+    echo "-- one minute on battery (shutdown_after = 1), then a power cut that ends in time"
+    ups_sim "OL"
+    # the simulated driver reads its file every few seconds: a monitor started before that still sees the low battery
+    ok "the simulated UPS is on mains power again" "wait_for 30 'upsc ups@127.0.0.1 ups.status 2>/dev/null | grep -qw OL'"
+    # upsd keeps the forced-shutdown flag until it is restarted
+    systemctl restart swirlgate-upsd.service
+    wait_for 30 'upsc ups@127.0.0.1 ups.status 2>/dev/null | grep -qx OL'
+    ups_apply 'driver = "dummy-ups"' "port = \"$BENCH/sim.dev\"" 'shutdown_after = 1'
+    ok "the monitor watches again" "wait_for 60 'systemctl is-active swirlgate-upsmon.service' && wait_for 30 'pgrep -x upsmon'"
+    # as after a power cut that switched the box off: NUT's monitor starts on mains power and says nothing about it
+    ok "its start tells that the power is back" "wait_for 40 '[ \"\$(ups_count \"\" \"The power is back\")\" = 2 ]'"
+    ok "also to the urgent-only channel, which heard of the low battery" "[ \"\$(ups_count .urgent 'The UPS battery is low')\" = 1 ] && wait_for 10 '[ \"\$(ups_count .urgent \"The power is back\")\" = 1 ]'"
+    systemctl restart swirlgate-upsmon.service; sleep 15
+    eq "another start on mains power says nothing" "ups_count '' 'The power is back'" "2"
+    ups_sim "OL LB"
+    ok "a low battery on mains power: told within 40 s as what it is" "wait_for 40 ups_told 'The UPS battery is low, with the power on'"
+    eq "not as urgent" "ups_count .urgent 'The UPS battery is low'" "1"
+    ups_sim "OL"; systemctl restart swirlgate-upsmon.service; sleep 15
+    eq "and it opened no power cut that this start would end" "ups_count '' 'The power is back'" "2"
+
+    echo "-- a UPS that keeps switching (made-up news, in the monitor's name)"
+    local RATE=/var/lib/swirlgate/notify/ups-rate.json EV=/run/swirlgate-ups-events
+    ups_news() { runuser -u nut -- touch "$EV/$(date +%s%N)-1.$1"; wait_for 20 "[ -z \"\$(ls -A $EV)\" ] && ! systemctl is-active -q swirlgate-ups-event.service"; sleep 2; }      # systemd starts the sender five times in ten seconds at most
+    ok "the turn of the hour is watched for" "systemctl is-active swirlgate-ups-event.timer"
+    rm -f $RATE
+    for _ in $(seq 1 13); do ups_news ONBATT; ups_news ONLINE; done
+    ok "after ten power cuts it says that it goes quiet" "wait_for 20 ups_told 'The UPS keeps switching between mains and battery'"
+    eq "once" "ups_count '' 'The UPS keeps switching'" "1"
+    eq "and after it no end either: ten more than before" "sleep 5; ups_count '' 'The power is back'" "12"
+    python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["quiet"] = {k: h - 1 for k, h in d["quiet"].items()}; json.dump(d, open(p, "w"))' $RATE
+    systemctl start swirlgate-ups-event.service
+    ok "in the next hour it asks the UPS and tells that the power is back" "wait_for 20 '[ \"\$(ups_count \"\" \"The power is back\")\" = 13 ]'"
+    rm -f $RATE
+    sleep 6
+    ups_sim "OB DISCHRG"; sleep 30; ups_sim "OL"; sleep 50
+    no "power back after 30 s: no shutdown" "[ -e /run/swirlgate-ups/bench-marker ]"
+    ups_sim "OB DISCHRG"; sleep 40
+    no "after 40 s on battery: not yet" "[ -e /run/swirlgate-ups/bench-marker ]"
+    ok "after a minute: the shutdown command runs" "wait_for 60 '[ -e /run/swirlgate-ups/bench-marker ]'"
+    rm -f /run/swirlgate-ups/bench-marker /run/swirlgate-ups/killpower
+
+    echo "-- another machine's NUT server (played by a second upsd on this one)"
+    ups_sim "OL"
+    install -d -o nut -g nut -m 750 $BENCH/nut $BENCH/nut/state
+    printf '[rack]\n    driver = dummy-ups\n    port = %s/sim.dev\n' $BENCH > $BENCH/nut/ups.conf
+    printf 'LISTEN 127.0.0.1 3493\n' > $BENCH/nut/upsd.conf
+    printf '[monitor]\n    password = BenchNutPass1\n    upsmon secondary\n' > $BENCH/nut/upsd.users
+    chown nut:nut $BENCH/nut/*; chmod 640 $BENCH/nut/*.conf $BENCH/nut/upsd.users
+    ups_apply 'server = "127.0.0.1"' 'name = "rack"' 'user = "monitor"'
+    no "the driver and the server of the first shape are stopped" "systemctl is-active swirlgate-ups-driver.service || systemctl is-active swirlgate-upsd.service"
+    systemd-run -q --unit=bench-ups-driver --uid=nut --gid=nut -E NUT_CONFPATH=$BENCH/nut -E NUT_STATEPATH=$BENCH/nut/state /usr/lib/nut/dummy-ups -a rack -F
+    sleep 2
+    systemd-run -q --unit=bench-upsd --uid=nut --gid=nut -E NUT_CONFPATH=$BENCH/nut -E NUT_STATEPATH=$BENCH/nut/state /usr/lib/nut/upsd -F
+    ok "its UPS is read, with no password stored" "wait_for 40 \"ups_says 'd[\\\"ups\\\"].get(\\\"state\\\") == \\\"online\\\" and not d[\\\"secret_set\\\"]'\""
+    ok "doctor says that no password is stored" "$CTL doctor | grep -q 'no password is stored for the NUT server'"
+    ups_password WrongNutPass9
+    ok "a wrong password is reported" "wait_for 60 \"ups_says 'd[\\\"refused\\\"]'\""
+    ok "by doctor too" "$CTL doctor | grep -q 'refused the monitor'"
+    local INV; INV=$(ups_run)
+    sleep 30
+    eq "and not tried over and over: one refusal in 30 s, the same upsmon" \
+       "echo \$(journalctl -q -o cat _SYSTEMD_INVOCATION_ID=$INV | grep -cE 'ACCESS-DENIED|Access denied') \$(ups_run)" "1 $INV"
+    ok "the UPS is watched all the same" "ups_says 'd[\"ups\"][\"state\"] == \"online\" and d[\"units\"][\"monitor\"]'"
+    ups_password BenchNutPass1
+    ok "with the right one the server lists this client" "wait_for 60 'upsc -c rack@127.0.0.1 2>/dev/null | grep -q 127.0.0.1'"
+    no "and nothing is refused any more" "ups_says 'd[\"refused\"]'"
+    echo "-- who asks the server for the box: a server that hangs holds the client long enough to look at it"
+    ups_asker() {   # a command that asks the UPS: the user, the bounding set and NoNewPrivs of the upsc it runs
+        systemctl kill -s STOP bench-upsd.service
+        "$@" >/dev/null 2>&1 &
+        local job=$! pid=; for _ in $(seq 1 200); do pid=$(pgrep -x upsc | head -1); [ -n "$pid" ] && break; sleep 0.1; done
+        [ -n "$pid" ] && echo "$(ps -o user= -p "$pid") $(pstat "$pid" CapBnd) $(pstat "$pid" NoNewPrivs)"
+        systemctl kill -s CONT bench-upsd.service
+        wait $job
+    }
+    eq "the status page's read: nut, with nothing to regain" "ups_asker $CTL priv ups-status" "nut 0000000000000000 1"
+    eq "doctor's: the same" "ups_asker $CTL doctor" "nut 0000000000000000 1"
+    ok "and the figures still come through the read-only helper" "wait_for 30 \"$CTL priv ups-status | tr -d ' ' | grep -q '\\\"state\\\":\\\"online\\\"'\""
+    eq "the password is a file of its own, root's" "stat -c '%a %U:%G' /etc/swirlgate/ups/server.secret" "600 root:root"
+    no "it is in no config, rendered file, log or process list" "grep -rqF BenchNutPass1 /etc/swirlgate/swirlgate.toml /run/swirlgate || journalctl -q --since -10min -u swirlgate-upsmon.service | grep -qF BenchNutPass1 || ps axww | grep -v grep | grep -qF BenchNutPass1"
+    ups_sim "OB LB"
+    ok "a low battery there ends in the shutdown command here" "wait_for 90 '[ -e /run/swirlgate-ups/bench-marker ]'"
+    no "without the flag that switches a UPS off: it is not this box's" "[ -e /run/swirlgate-ups/killpower ]"
+    rm -f /run/swirlgate-ups/bench-marker
+    echo "-- a server that still says 'shut down', with the power back"
+    ups_sim "OL FSD"; sleep 10
+    ok "the server says so" "upsc rack@127.0.0.1 ups.status 2>/dev/null | grep -q FSD"
+    rm -f /var/lib/swirlgate/notify/ups-rate.json
+    systemctl restart --no-block swirlgate-upsmon.service; sleep 50
+    no "a start on that answer runs no monitor" "pgrep -x upsmon"
+    no "and asks for no shutdown" "[ -e /run/swirlgate-ups/bench-marker ]"
+    eq "systemd keeps trying" "systemctl show -p ActiveState --value swirlgate-upsmon.service" "activating"
+    eq "it is told, once" "ups_count '' 'The NUT server still tells the box to shut down'" "1"
+    ok "doctor says what to do" "$CTL doctor | grep -q 'still tells its clients to shut down'"
+    ups_sim "OL"
+    ok "taken back: the monitor runs within a minute" "wait_for 60 'pgrep -x upsmon'"
+    ups_sim "OB FSD"; sleep 5; rm -f /run/swirlgate-ups/bench-marker; systemctl restart --no-block swirlgate-upsmon.service
+    ok "'shut down' on battery is followed at a start" "wait_for 60 '[ -e /run/swirlgate-ups/bench-marker ]'"
+    rm -f /run/swirlgate-ups/bench-marker
+
+    echo "-- off, and removed"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    no "off: none of the services runs" "systemctl is-active swirlgate-ups-driver.service || systemctl is-active swirlgate-upsd.service || systemctl is-active swirlgate-upsmon.service"
+    no "off: nothing watches for a shutdown request" "systemctl is-active swirlgate-ups-shutdown.path"
+    no "off: no rendered file is left" "ls /run/swirlgate/ups/*"
+    systemctl stop bench-upsd.service bench-ups-driver.service 2>/dev/null
+    if [ -f "${SWIRLGATE_BENCH_OLD_DEB:-}" ] && [ -f "${SWIRLGATE_BENCH_NEW_DEB:-}" ]; then
+        echo "-- down to a version without the add-on, and up again"
+        local units="swirlgate-ups-driver.service swirlgate-upsd.service swirlgate-upsmon.service"
+        local install="env -u PYTHONPATH DEBIAN_FRONTEND=noninteractive apt-get install -y -q --allow-downgrades --reinstall"
+        $install "$SWIRLGATE_BENCH_OLD_DEB" >/dev/null 2>&1
+        eq "the old version has none of the units" "ls /usr/lib/systemd/system | grep -c swirlgate-ups" "0"
+        $install "$SWIRLGATE_BENCH_NEW_DEB" >/dev/null 2>&1; systemctl daemon-reload
+        eq "after the upgrade the three start at the next boot again" "systemctl is-enabled $units | sort -u" "enabled"
+        no "and none runs while [ups] is off" "systemctl is-active $units | grep -qx active"
+    else
+        skip "down and up again needs SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB"
+    fi
+    ok "removed with its data" "/usr/sbin/swirlgate-priv addon-remove-data ups </dev/null | grep -q '\"installed\": false'"
+    no "the passwords are gone" "[ -e /etc/swirlgate/ups ]"
+    no "no NUT process is left" "pgrep -u nut ."
+    no "no unit has failed" "systemctl --failed --no-legend --plain | grep -E 'nut|ups'"
+    no "Debian's units are unmasked again" "systemctl list-unit-files --state=masked --no-legend | grep -E '^nut'"
+    ups_clean
+    trap - EXIT
+    rm -f $BENCH/ups-hook.jsonl $BENCH/ups-hook.jsonl.urgent /var/lib/swirlgate/notify/ups-open.json /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json /var/lib/swirlgate/notify/ups-rate.json
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+metrics_cfg() {   # networks (TOML), then more lines for the table — the bench config, a shaped uplink and [metrics]
+    cat $BENCH/bench.toml
+    printf '\n[sqm]\nnetwork = "wan"\ndownload = 20\nupload = 10\n'
+    printf '\n[metrics]\nenabled = true\nnetworks = %s\n%s\n' "$1" "${2:-}"
+}
+metrics_apply() { $CTL apply --window 300 "$1" >/dev/null && $CTL confirm >/dev/null; }
+scrape() { in_ "$1" curl -sf --max-time 5 "http://$2/metrics"; }   # ns address:port
+# closed: the connection itself fails (curl 7 refused, 28 no answer); any HTTP answer, an error too, is not closed
+metrics_closed() { in_ "$1" curl -s -o /dev/null --max-time 4 "http://$2/metrics"; case $? in 7|28) return 0 ;; esac; return 1; }
+metric() { awk -v m="$2" '$1 == m { print $2 }' "$1"; }            # file, the sample's name with its labels
+leases_in() {   # address prefix, first and last host number: the addresses leased now, from the DHCP server's own file
+    awk -v now="$(date +%s)" -v net="$1" -v lo="$2" -v hi="$3" 'NF == 5 && index($3, net) == 1 && ($1 == 0 || $1 > now) {
+        h = substr($3, length(net) + 1) + 0; if (h >= lo && h <= hi && !($3 in seen)) { seen[$3]; n++ } } END { print n + 0 }' \
+        /var/lib/swirlgate/dnsmasq.leases
+}
+metrics_test() {   # the Prometheus exporters: who reaches them, what they say, off, removal
+    local had= t0 since me ip leases pids
+    echo "== metrics add-on"
+    [ -x /usr/bin/prometheus-node-exporter ] && had=1
+    teardown >/dev/null; setup >/dev/null; install_units
+    since=$(date +%s)
+    ok "addon-install through the root helper" "/usr/sbin/swirlgate-priv addon-install metrics | grep -q '\"installed\": true'"
+    eq "Debian's prometheus-node-exporter.service is masked" "systemctl is-enabled prometheus-node-exporter.service" "masked"
+    no "Debian's unit did not start" "journalctl -u prometheus-node-exporter.service --since @$since -o cat | grep -q Started"
+    no "nothing listens before [metrics] is applied" "ss -H -lnt | grep -qE ':(9100|10099) '"
+    do_apply >/dev/null
+    in_ c_home busybox udhcpc -i c0 -n -q -t 4 -T 2 -x hostname:bench-tablet -s $REPO/tests/vm/udhcpc.sh >/dev/null 2>&1
+    dhcp c_srv1 >/dev/null 2>&1
+    me=$(addr c_home); ip=192.168.40.1
+    ok "the test client's lease has its name" "grep -q 'bench-tablet' /var/lib/swirlgate/dnsmasq.leases"
+    cat > $BENCH/promparse.py <<'PY'
+import re, sys
+text = sys.stdin.read()
+assert text.endswith("\n") and text.strip(), "empty, or no newline at the end"
+types, seen, current = {}, set(), None
+for line in text.splitlines():
+    if line.startswith("# TYPE "):
+        _, _, current, kind = line.split(" ")
+        assert current not in types, "two TYPE lines: " + current
+        types[current] = kind
+    elif line and not line.startswith("#"):
+        m = re.fullmatch(r'([a-zA-Z_:][\w:]*)(\{(?:[a-zA-Z_]\w*="(?:[^"\\\n]|\\["\\n])*",?)*\})? (\S+)', line)
+        assert m, "not a sample: " + line
+        float(m[3])
+        assert m[1] == current, "no TYPE of its own: " + line
+        assert (m[1], m[2]) not in seen, "twice: " + line
+        seen.add((m[1], m[2]))
+assert seen
+PY
+    cat > $BENCH/metrics-hold.py <<'PY'
+import socket, sys, time
+host, how = sys.argv[1:]
+held = []
+for i in range(24):
+    s = socket.socket(); s.settimeout(3)
+    try:
+        s.connect((host, (9100, 10099)[i % 2])); s.sendall(b"GET /metrics HTTP/1.1\r\nHost: x\r\n"); held.append(s)
+    except OSError:
+        s.close()
+if how == "headers":
+    for s in held:
+        try:
+            for n in range(97):
+                s.sendall(b"X-%d: " % n + b"a" * 65000 + b"\r\n")
+        except OSError:
+            pass
+    time.sleep(2)
+print(len(held))
+PY
+    echo "-- on: networks = home, any source"
+    metrics_cfg '["home"]' > $BENCH/metrics.toml
+    ok "apply and confirm" "metrics_apply $BENCH/metrics.toml"
+    ok "swirlgate-node-exporter runs" "wait_for 15 systemctl is-active swirlgate-node-exporter.service"
+    ok "swirlgate-metrics runs" "wait_for 15 systemctl is-active swirlgate-metrics.service"
+    ok "its timer came with it" "systemctl is-active swirlgate-metrics-snapshot.timer"
+    ok "the first figures are there" "wait_for 20 test -s /run/swirlgate-metrics/snapshot.json"
+    # a unit is "active" from the moment its process exists; the sockets follow a moment later
+    wait_for 10 "ss -H -lnt 'sport = :9100' | grep -q . && ss -H -lnt 'sport = :10099' | grep -q ."
+    eq "both listen on home's address and nowhere else" \
+        "ss -H -lnt | awk '{print \$4}' | grep -E ':(9100|10099)\$' | sort | tr '\n' ' '" "$ip:10099 $ip:9100 "
+    # the doctor's last run, so that its results are in the figures collected after it
+    systemctl start swirlgate-watch.service; systemctl start swirlgate-metrics-snapshot.service
+    # what Debian calls a USB adapter that the configuration does not name
+    ip link add enx020000000077 type dummy
+    ok "home scrapes the node exporter" "scrape c_home $ip:9100 > $BENCH/node.prom"
+    ok "control: the interfaces are in it" "grep -q '^node_network_receive_bytes_total{device=\"br-srv\"}' $BENCH/node.prom"
+    no "an interface named after its MAC is not" "grep -q 020000000077 $BENCH/node.prom"
+    ip link del enx020000000077
+    ok "home scrapes swirlgate's exporter" "scrape c_home $ip:10099 > $BENCH/own.prom"
+    for f in node own; do
+        ok "$f: the text parses" "python3 $BENCH/promparse.py < $BENCH/$f.prom"
+        if command -v promtool >/dev/null; then ok "$f: promtool accepts it" "promtool check metrics < $BENCH/$f.prom"; fi
+        no "$f: no MAC" "grep -qiE '([0-9a-f]{2}:){5}[0-9a-f]{2}' $BENCH/$f.prom"
+        no "$f: neither the client's address nor its name" "grep -qE '$me|bench-tablet' $BENCH/$f.prom"
+    done
+    eq "the node exporter runs eleven collectors" "grep -c '^node_scrape_collector_success{' $BENCH/node.prom" "11"
+    # a VM may have no sensors, and a kernel may have pressure figures switched off: those two then report no success
+    eq "each finds what it reads" "sed -n 's/^node_scrape_collector_success{collector=\"\(.*\)\"} 0$/\1/p' $BENCH/node.prom | grep -vxE 'hwmon|pressure'" ""
+    no "no disk's serial number" "grep '^node_disk_info' $BENCH/node.prom | grep -vq 'serial=\"\"'"
+    eq "the root disk is not called read-only" "awk '/^node_filesystem_readonly/ && /mountpoint=\"\/\"/ {print \$NF}' $BENCH/node.prom" "0"
+    eq "the figures are fresh" "metric $BENCH/own.prom swirlgate_snapshot_fresh" "1"
+    ok "connections are counted" "[ \"\$(metric $BENCH/own.prom swirlgate_conntrack_entries)\" -gt 0 ]"
+    # every setup makes a client with a new MAC, so the lease file still holds those of the runs of the last 12 hours
+    leases=$(leases_in 192.168.40. 0 255)
+    ok "the client's lease is one of home's" "[ ${leases:-0} -ge 1 ]"
+    eq "the leases of home are those the DHCP server holds" "metric $BENCH/own.prom 'swirlgate_dhcp_leases{network=\"home\"}'" "$leases"
+    eq "and the ones from its pool" "metric $BENCH/own.prom 'swirlgate_dhcp_pool_used_addresses{network=\"home\"}'" "$(leases_in 192.168.40. 100 249)"
+    eq "the shaper's rate" "metric $BENCH/own.prom 'swirlgate_cake_rate_bits_per_second{network=\"wan\",direction=\"upload\"}'" "10000000"
+    ok "the shaper's counters" "[ -n \"\$(metric $BENCH/own.prom 'swirlgate_cake_sent_bytes_total{network=\"wan\",direction=\"download\"}')\" ]"
+    for u in swirlgate-metrics.service swirlgate-node-exporter.service; do
+        eq "the gauge of $u" "metric $BENCH/own.prom 'swirlgate_addon_unit_up{addon=\"metrics\",unit=\"$u\"}'" "1"
+    done
+    ok "doctor results" "grep -q '^swirlgate_doctor_check_status{check=\"listen\"} [012]$' $BENCH/own.prom"
+    ok "the time of the scrape is known" "/usr/sbin/swirlgate-priv metrics-status | grep -qE '\"last_scrape\": [0-9]+'"
+    ok "doctor: metrics ok" "$CTL doctor --json | tr -d ' \n' | grep -q '\"name\":\"metrics\",\"level\":\"ok\"'"
+    no "doctor: listen has no complaint about them" "$CTL doctor | grep -qE 'unexpected:.*(9100|10099)'"
+    sandboxed swirlgate-node-exporter.service 0000000000000000 user
+    sandboxed swirlgate-metrics.service 0000000000000000 user
+    for u in swirlgate-node-exporter.service swirlgate-metrics.service swirlgate-metrics-snapshot.service; do refusals $u $since; done
+    # what names the devices of the networks; the exporters' namespace does not have it
+    for u in swirlgate-metrics.service swirlgate-node-exporter.service; do
+        pids=$(systemctl show -p MainPID --value $u)
+        for f in /var/lib/swirlgate/dnsmasq.leases /run/swirlgate/dnsmasq.conf /etc/swirlgate/swirlgate.toml; do
+            ok "control: $f is on the box" "[ -s $f ]"
+            no "$u cannot read it" "nsenter -t $pids -m setpriv --reuid=65534 --regid=65534 --clear-groups cat $f"
+            no "nor could root there: it is not in its view" "nsenter -t $pids -m test -e $f"
+        done
+        ok "$u sees its own addresses and ports" "nsenter -t $pids -m setpriv --reuid=65534 --regid=65534 --clear-groups cat /run/swirlgate/metrics/listen.json"
+    done
+    eq "each may use half a processor core" "cat /sys/fs/cgroup/system.slice/swirlgate-metrics.service/cpu.max /sys/fs/cgroup/system.slice/swirlgate-node-exporter.service/cpu.max | xargs" "50000 100000 50000 100000"
+    eq "the collecting job ends well" "systemctl show -p Result --value swirlgate-metrics-snapshot.service" "success"
+    t0=$(metric $BENCH/own.prom swirlgate_conntrack_entries_limit)
+    ok "the figures are collected again by themselves" "wait_for 45 \"[ \\\$(( \\\$(date +%s) - \\\$(stat -c %Y /run/swirlgate-metrics/snapshot.json) )) -le 2 ]\""
+    eq "the limit is the kernel's" "cat /proc/sys/net/netfilter/nf_conntrack_max" "$t0"
+    echo "-- who does not reach them"
+    ok "control: srv does reach the box on home's address (its zone accepts)" "in_ c_srv1 ping -c 2 -W 2 $ip"
+    for p in 9100 10099; do
+        for a in 100.64.0.2 $ip; do ok "$p is closed from upstream at $a" "metrics_closed up $a:$p"; done
+        for a in 192.168.50.1 $ip; do ok "$p is closed from srv at $a" "metrics_closed c_srv1 $a:$p"; done
+    done
+    echo "-- one device that asks for too much"
+    pids=$(systemctl show -p MainPID --value swirlgate-metrics.service swirlgate-node-exporter.service | xargs)
+    # connections that never finish their request; printed: how many of 24 the box took
+    eq "of 24 connections one source has eight open to both ports together" "in_ c_home python3 $BENCH/metrics-hold.py $ip half" "8"
+    for p in 9100 10099; do ok "$p answers again once they are gone" "wait_for 20 scrape c_home $ip:$p"; done
+    # as many headers as a request can have, 64 KB each: 6 MB for one connection if they were kept
+    in_ c_home python3 $BENCH/metrics-hold.py $ip headers >/dev/null
+    for p in 9100 10099; do ok "$p answers after requests with 6 MB of headers" "wait_for 20 scrape c_home $ip:$p"; done
+    eq "neither exporter was ended or restarted" "systemctl show -p MainPID --value swirlgate-metrics.service swirlgate-node-exporter.service | xargs" "$pids"
+    # the net below that: an exporter that does reach its memory limit is ended and comes back. The limit is lowered for a
+    # moment, without swap, which would take what is above it.
+    systemctl set-property --runtime swirlgate-metrics.service MemorySwapMax=0
+    systemctl set-property --runtime swirlgate-metrics.service MemoryMax=2M
+    ok "at its memory limit the kernel ends it" "wait_for 20 \"in_ c_home curl -s -o /dev/null --max-time 2 http://$ip:10099/metrics; systemctl show -p Result --value swirlgate-metrics.service | grep -qx oom-kill\""
+    systemctl revert swirlgate-metrics.service
+    eq "the limit is the unit's again" "systemctl show -p MemoryMax --value swirlgate-metrics.service" "134217728"
+    ok "and it comes back by itself" "wait_for 30 scrape c_home $ip:10099"
+    ok "as a restart of systemd's" "[ \"\$(systemctl show -p NRestarts --value swirlgate-metrics.service)\" -ge 1 ]"
+    echo "-- allow"
+    metrics_cfg '["home"]' "allow = [\"$me\"]" > $BENCH/metrics2.toml
+    ok "apply: only the client" "metrics_apply $BENCH/metrics2.toml"
+    for p in 9100 10099; do ok "$p answers the named source" "wait_for 15 scrape c_home $ip:$p"; done
+    metrics_cfg '["home"]' 'allow = ["192.168.40.250"]' > $BENCH/metrics3.toml
+    ok "apply: only another address" "metrics_apply $BENCH/metrics3.toml"
+    wait_for 15 systemctl is-active swirlgate-metrics.service
+    for p in 9100 10099; do ok "$p is closed to a source that is not named" "metrics_closed c_home $ip:$p"; done
+    # the same namespace with the named address: what closed it was the address
+    in_ c_home ip addr add 192.168.40.250/24 dev c0
+    for p in 9100 10099; do ok "$p answers the named address" "in_ c_home curl -sf --max-time 5 --interface 192.168.40.250 http://$ip:$p/metrics"; done
+    in_ c_home ip addr del 192.168.40.250/24 dev c0
+    echo "-- an address that the same apply makes"
+    { metrics_cfg '["home", "late"]'; printf '\n[[vlan]]\nname = "late"\nport = "lan6"\nid = 70\n'
+      printf '\n[[network]]\nname = "late"\nports = ["late"]\naddress = "192.168.70.1/24"\nzone = "home"\n'; } > $BENCH/metrics4.toml
+    ok "apply: a VLAN and [metrics] on it at once" "metrics_apply $BENCH/metrics4.toml"
+    in_ c_spare ip link add link c0 name c0.70 type vlan id 70; in_ c_spare ip addr add 192.168.70.9/24 dev c0.70; in_ c_spare ip link set c0.70 up
+    for p in 9100 10099; do ok "$p answers on the VLAN" "wait_for 20 scrape c_spare 192.168.70.1:$p"; done
+    eq "without a restart of either" "systemctl show -p NRestarts --value swirlgate-metrics.service swirlgate-node-exporter.service | grep -v '^$' | tr '\n' ' '" "0 0 "
+    in_ c_spare ip link del c0.70
+    echo "-- refused"
+    metrics_cfg '["wan"]' > $BENCH/metrics5.toml
+    # the bench takes the uplink's gateway out (its own default route stays on eth0): put back for this one check
+    sed -i 's|^address = "100.64.0.2/30"$|&\ngateway = "100.64.0.1"|' $BENCH/metrics5.toml
+    ok "an uplink is refused" "$CTL validate $BENCH/metrics5.toml 2>&1 | grep -q \"network 'wan' is an uplink\""
+    echo "-- off"
+    since=$(date +%s)
+    ok "apply without [metrics]" "metrics_apply $BENCH/bench.toml"
+    for u in swirlgate-node-exporter.service swirlgate-metrics.service swirlgate-metrics-snapshot.timer; do
+        eq "$u is stopped, not failed" "systemctl is-active $u" "inactive"
+    done
+    no "nothing listens on the ports" "ss -H -lnt | grep -qE ':(9100|10099) '"
+    for p in 9100 10099; do ok "$p is closed from home" "metrics_closed c_home $ip:$p"; done
+    no "no rule is left" "nft list table inet swirlgate | grep -q metrics"
+    echo "-- removal"
+    ok "addon-remove through the root helper" "/usr/sbin/swirlgate-priv addon-remove metrics | grep -q '\"installed\": false'"
+    no "the package is gone" "test -x /usr/bin/prometheus-node-exporter"
+    no "Debian's unit is not left masked" "systemctl is-enabled prometheus-node-exporter.service | grep -q masked"
+    no "our units are not enabled any more" "systemctl is-enabled swirlgate-metrics.service swirlgate-node-exporter.service | grep -qx enabled"
+    no "nothing of it failed" "systemctl list-units --failed --plain --no-legend | grep -qE 'metrics|node-exporter'"
+    ok "apply says what is missing" "$CTL apply --window 300 $BENCH/metrics.toml 2>&1 | grep -q 'addon-install metrics'"
+    [ -n "$had" ] && /usr/sbin/swirlgate-priv addon-install metrics >/dev/null
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
 uplinkdns_test() {   # no [dns] upstream → the servers the uplink learnt (DHCP option 6, PPPoE IPCP)
     echo "== DNS from the uplink"
     teardown >/dev/null; setup >/dev/null; install_units
@@ -1554,7 +3275,7 @@ PY
     ok "dnsmasq is back on no-resolv" "grep -qx no-resolv /run/swirlgate/dnsmasq.conf"
     dhcp c_home >/dev/null
     eq "a client resolves through [dns] upstream again" "in_ c_home dig +short +time=2 +tries=1 @192.168.40.1 pub.test" "9.9.9.9"
-    cp $BENCH/resolv.conf.before /etc/resolv.conf     # Debian's 0000usepeerdns rewrote it (known, accepted)
+    cp $BENCH/resolv.conf.before /etc/resolv.conf 
     kill "$(cat $BENCH/up-dns2.pid)" 2>/dev/null
     sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets; rm -f /etc/swirlgate/pppoe.secret
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
@@ -1625,6 +3346,23 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     local score; score=$(systemd-analyze security swirlgate-web.service 2>/dev/null | sed -n 's/.*Overall exposure level for [^:]*: \([0-9.]*\).*/\1/p')
     echo "      systemd-analyze security swirlgate-web: ${score:-?}"
     ok "exposure level under 3.0" "python3 -c 'import sys; sys.exit(0 if float(\"${score:-99}\") < 3.0 else 1)'"
+    echo "-- doctor's sandbox check on the services that read the network"
+    { cat $BENCH/bench.toml; printf '\n[netflow]\ncollector = "198.51.100.1:2055"\nnetworks = ["iot"]\n'; } > $BENCH/sandbox.toml
+    $CTL apply --window 300 $BENCH/sandbox.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
+    local u
+    for u in swirlgate-dnsmasq.service swirlgate-netflow.service; do
+        pid=$(systemctl show -p MainPID --value $u)
+        eq "$u: the live bounding set is the declared one" "pstat $pid CapBnd" \
+           "$(cd $REPO && python3 -c "from swirlgate import doctor; print(format(doctor.SANDBOXED_UNITS['$u'][1], '016x'))")"
+    done
+    ok "doctor's sandbox check is green" "swirlgate doctor | grep -q '^OK    sandbox'"
+    local drop=/run/systemd/system/swirlgate-dnsmasq.service.d
+    install -d $drop; printf '[Service]\nCapabilityBoundingSet=~\n' > $drop/90-bench.conf
+    systemctl daemon-reload; systemctl restart swirlgate-dnsmasq.service; sleep 1
+    ok "a drop-in that widens the bounding set warns, naming the unit" "swirlgate doctor | grep -q '^WARN  sandbox.*swirlgate-dnsmasq.service'"
+    rm -rf $drop; systemctl daemon-reload; systemctl restart swirlgate-dnsmasq.service; sleep 1
+    ok "and is green again without it" "swirlgate doctor | grep -q '^OK    sandbox'"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     echo "-- apply through the socket; the rollback timer does not depend on the console"
     { cat /etc/swirlgate/swirlgate.toml; echo "# bench"; } > /var/lib/swirlgate/console/staged.toml
     chown swirlgate:swirlgate /var/lib/swirlgate/console/staged.toml
@@ -1833,7 +3571,8 @@ v6_wait() {     # ns pattern seconds: wait until a global address matching the p
 v6_test() {
     echo "== IPv6: DHCPv6-PD uplink, delegated + ULA + static inside, RA/RDNSS, firewall, anti-spoofing"
     teardown >/dev/null; setup >/dev/null; install_units
-    in_ up kill "$(cat $BENCH/up-dns.pid)" 2>/dev/null
+    local dns; dns=$(cat $BENCH/up-dns.pid); in_ up kill "$dns" 2>/dev/null
+    wait_for 5 "[ ! -d /proc/$dns ]"        # the next one needs its address
     in_ up dnsmasq --no-resolv --no-hosts --listen-address=100.64.0.1 --bind-interfaces \
         --address=/nas.example.org/192.168.50.6 --address=/pub.test/9.9.9.9 --pid-file=$BENCH/up-dns.pid
     v6_isp
@@ -1857,7 +3596,11 @@ v6_test() {
     ok "c_home picks a ULA address too" "v6_wait c_home 'inet6 fd00:be:ce:1:' 10"
     ok "c_iot (input = reject) still gets its RA: ND and RS pass the zone policy" "v6_wait c_iot 'inet6 2001:db8:1' 30"
     ok "c_srv1 gets an address from the static /64" "v6_wait c_srv1 'inet6 2001:db8:0:50:' 30"
+    # networkd answers a solicitation from a link-local source only, as real clients send it. udhcpc's script has flushed
+    # c0's own; from a global address rdisc6 sees a periodic RA at best, and those become rare.
+    in_ c_home ip -6 addr add fe80::c1/64 dev c0 nodad
     ok "the RA names swirlgate's link-local as the DNS server (RDNSS)" "in_ c_home rdisc6 -1 c0 | grep -A1 -i 'recursive DNS' | grep -q fe80::"
+    in_ c_home ip -6 addr del fe80::c1/64 dev c0
     local hll; hll=$(ip -6 -o addr show dev lan3 scope link | awk '{print $4}' | cut -d/ -f1)
     eq "DNS over IPv6 to swirlgate's link-local answers" "in_ c_home dig +short +time=3 +tries=1 @$hll%c0 nas.example.org" "192.168.50.6"
     echo "-- forwarding"
@@ -1922,6 +3665,22 @@ feeds_test() {   # [[block_feed]] ip + mac from an http server on the srv segmen
     eq "swirlgate-priv blockfeed-status counts them" "swirlgate priv blockfeed-status | python3 -c 'import json,sys; d=json.load(sys.stdin)[\"feeds\"]; print(d[\"ips\"][\"entries\"], d[\"devs\"][\"entries\"])'" "1 1"
     $CTL apply --window 120 $BENCH/feeds.toml >/dev/null && $CTL confirm >/dev/null
     ok "an apply refills the sets from the cache (the table was replaced)" "nft list set inet swirlgate block_v4 | grep -q 198.51.100.1"
+    printf '198.51.100.77\n' > $BENCH/www/ip2.txt
+    sed 's/^every = "1m"$/every = "7d"/' $BENCH/feeds.toml > $BENCH/feeds-week.toml
+    $CTL apply --window 120 $BENCH/feeds-week.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl start swirlgate-blockfeed.service
+    sed 's|/ip\.txt"|/ip2.txt"|' $BENCH/feeds-week.toml > $BENCH/feeds-edit.toml
+    $CTL apply --window 120 $BENCH/feeds-edit.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl start swirlgate-blockfeed.service
+    ok "a feed with every = 7d whose url was edited is fetched at the next run" "nft list set inet swirlgate block_v4 | grep -q 198.51.100.77"
+    no "and the old url's address is out of the set" "nft list set inet swirlgate block_v4 | grep -qw 198.51.100.1"
+    sed 's|/ip\.txt"|/mac.txt"|; s/^kind = "ip"$/kind = "mac"/' $BENCH/feeds-week.toml > $BENCH/feeds-kind.toml
+    $CTL apply --window 120 $BENCH/feeds-kind.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl start swirlgate-blockfeed.service
+    eq "and one whose kind was edited too" "swirlgate priv blockfeed-status | python3 -c 'import json,sys; r=json.load(sys.stdin)[\"feeds\"][\"ips\"]; print(r[\"kind\"], r[\"entries\"], r[\"error\"])'" "mac 1 None"
+    $CTL apply --window 120 $BENCH/feeds.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl start swirlgate-blockfeed.service
+    ok "back to the first list" "nft list set inet swirlgate block_v4 | grep -qw 198.51.100.1"
     ip netns pids c_srv1 | xargs -r kill; sleep 1
     systemctl start swirlgate-blockfeed.service; sleep 1
     ok "with the server gone the last good list stays" "nft list set inet swirlgate block_v4 | grep -q 198.51.100.1"
@@ -2075,6 +3834,14 @@ PY
     ok "and the state shows the success after the error" \
        "wait_for 30 '/usr/sbin/swirlgate-priv notify-status 2>/dev/null | python3 -c \"import json,sys; b=json.load(sys.stdin)[\\\"channels\\\"][\\\"bench\\\"]; sys.exit(b[\\\"sent\\\"] != 2 or not b[\\\"last_success\\\"])\"'"
     echo "-- removing the channel takes its secret with it"
+    echo "-- a state that cannot be written: the message goes out once"
+    mv /var/lib/swirlgate/notify/state.json $BENCH/notify-state.json; mkdir /var/lib/swirlgate/notify/state.json
+    python3 -I -c 'from swirlgate import notify; raise SystemExit(not notify.emit("system", "warn", "bench: told once", "", opens="bench"))'
+    systemctl start swirlgate-notify.service; systemctl start swirlgate-notify.service
+    eq "two runs of the sender, one message" "grep -c 'bench: told once' $LOG" "1"
+    no "and it has left the spool" "ls /var/lib/swirlgate/notify/spool/*.json"
+    rmdir /var/lib/swirlgate/notify/state.json; mv $BENCH/notify-state.json /var/lib/swirlgate/notify/state.json
+    systemctl reset-failed swirlgate-notify.service
     python3 - "$BENCH/notify.toml" > $BENCH/no-notify.toml <<'PY'
 import pathlib, sys
 from swirlgate import config
@@ -2097,9 +3864,341 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+backup_config() {   # the lines of [backup] on stdin -> applied and confirmed
+    { cat $BENCH/bench.toml; printf '\n[backup]\n'; cat; } > $BENCH/backup.toml
+    $CTL apply --window 300 $BENCH/backup.toml >/dev/null && $CTL confirm >/dev/null
+}
+backup_run() { systemctl reset-failed swirlgate-backup.service 2>/dev/null; systemctl start swirlgate-backup.service; }
+backup_says() { /usr/sbin/swirlgate-priv backup-status | python3 -c '
+import json, sys
+s = json.load(sys.stdin)["state"]; last = s.get("last") or {}
+print({"error": last.get("error"), "ok": last.get("ok"), "count": len(s.get("archives") or []),
+       "warning": last.get("warning"), "archive": last.get("archive")}[sys.argv[1]])' "$1"; }
+BACKUP_IMG=/var/tmp/swirlgate-bench-usb.img BACKUP_DIR=/srv/swirlgate-bench-backup BACKUP_STATE=/var/lib/swirlgate/backup BACKUP_UNMASK=
+BACKUP_WIDER=/etc/systemd/system/swirlgate-backup.service.d/bench-wider.conf BACKUP_FSTAB=/var/tmp/swirlgate-bench-fstab
+BACKUP_RPCBIND= BACKUP_HOLD=
+backup_disk() {   # a command, run with the "USB disk" mounted at $BENCH/look
+    # In a mount namespace of its own: the disk is never mounted on the box, which the product would refuse, and it is let
+    # go even when umount is not. umount can be: "busy" while another service that is just starting copies the mounts.
+    mkdir -p $BENCH/look
+    unshare -m bash -c '
+        mount "$1" "$2" || exit 9
+        eval "$3"; r=$?
+        umount "$2" || echo "backup_disk: umount refused; the namespace ends now" >&2
+        exit $r' _ "$BDEV" $BENCH/look "$*"
+}
+backup_umount() {   # every mount at a directory of the box, however many are stacked; tried again while one is busy
+    local n
+    for n in $(seq 20); do
+        findmnt -M "$1" >/dev/null || return 0
+        umount "$1" 2>/dev/null || sleep 0.5
+    done
+    echo "still mounted at $1:"; findmnt -M "$1"; return 1
+}
+backup_loops() { losetup -l -n -O NAME,BACK-FILE | awk -v f=$BACKUP_IMG '$2 == f { print $1 }'; }     # also of a deleted image
+backup_detach() {   # losetup -d only marks a device that is in use, so look whether it went
+    local d n
+    for n in $(seq 20); do
+        [ -z "$(backup_loops)" ] && return 0
+        for d in $(backup_loops); do losetup -d "$d" 2>/dev/null; done
+        udevadm settle; [ -z "$(backup_loops)" ] || sleep 0.5
+    done
+    echo "still attached:"; losetup -l; return 1
+}
+backup_nfsd_stop() {
+    pkill -TERM -f "[s]wirlgate-bench/nfsd.sh" 2>/dev/null || return 0
+    wait_for 10 "! pgrep -f '[s]wirlgate-bench/nfsd.sh'" || pkill -KILL -f "[s]wirlgate-bench/nfsd.sh"
+}
+backup_clean() {   # what this suite, or one that was cut off, left on the box; "end": also the result of its own runs
+    local u
+    [ "${1:-}" = end ] && rm -rf $BACKUP_STATE
+    [ -d $BACKUP_STATE.bench-aside ] && rm -rf $BACKUP_STATE && mv $BACKUP_STATE.bench-aside $BACKUP_STATE
+    in_ up ip link set u0 up 2>/dev/null
+    backup_nfsd_stop
+    backup_umount $BENCH/look; backup_umount $BACKUP_DIR; backup_detach
+    for u in $(losetup -n -O NAME -j $BACKUP_IMG.label); do losetup -d "$u"; done
+    rm -rf $BACKUP_IMG $BACKUP_IMG.label $BACKUP_DIR
+    [ -s $BACKUP_FSTAB ] && cat $BACKUP_FSTAB > /etc/fstab; rm -f $BACKUP_FSTAB
+    [ -z "$BACKUP_HOLD" ] || apt-mark unhold $BACKUP_HOLD >/dev/null; BACKUP_HOLD=
+    for u in $BACKUP_UNMASK; do systemctl unmask "$u" >/dev/null 2>&1; done
+    BACKUP_UNMASK=
+    for u in $BACKUP_RPCBIND; do systemctl "${u%%:*}" "${u#*:}" >/dev/null 2>&1; done      # enable:unit, start:unit
+    BACKUP_RPCBIND=
+    if [ -e $BACKUP_WIDER ]; then
+        rm -f $BACKUP_WIDER; rmdir ${BACKUP_WIDER%/*} 2>/dev/null; systemctl daemon-reload
+    fi
+    if ls /run/systemd/system/swirlgate-backup.*.d/swirlgate.conf >/dev/null 2>&1; then
+        rm -f /run/systemd/system/swirlgate-backup.*.d/swirlgate.conf; systemctl daemon-reload
+    fi
+    systemctl reset-failed swirlgate-backup.service 2>/dev/null
+}
+backup_seen() {   # a pattern for /proc/<pid>/mountinfo: run the backup and note who sees such a mount while it goes on
+    local w r p
+    : > $BENCH/seen-host; : > $BENCH/seen-unit
+    ( while :; do
+        grep -hE "$1" /proc/1/mountinfo >> $BENCH/seen-host
+        for p in $(pgrep -f 'swirlgate backup --scheduled'); do grep -hE "$1" /proc/$p/mountinfo >> $BENCH/seen-unit; done
+    done ) 2>/dev/null & w=$!
+    backup_run; r=$?
+    kill $w 2>/dev/null; wait $w 2>/dev/null
+    return $r
+}
+backup_saw() { echo "      the unit's own namespace had: $(sort -u $BENCH/seen-unit | tr '\n' ';' | grep . || echo 'nothing caught (a short run can slip through)')"; }
+BACKUP_FAILS=0
+backup_why() {   # after a group of checks: when one failed, what the box looks like
+    [ $FAILS -gt $BACKUP_FAILS ] || return 0
+    BACKUP_FAILS=$FAILS
+    echo "      -- why: $1"
+    echo "      last run: $(journalctl -u swirlgate-backup.service -n 6 -o cat --no-pager 2>&1 | tr '\n' ';')"
+    echo "      state: $(cat $BACKUP_STATE/state.json 2>&1)"
+    echo "      loop devices: $(losetup -l -n -O NAME,AUTOCLEAR,BACK-FILE | tr '\n' ';')"
+    echo "      mounts of pid 1: $(grep -E ' - nfs|/dev/loop|swirlgate-b' /proc/1/mountinfo | tr '\n' ';')"
+    echo "      mounts here:     $(grep -E ' - nfs|/dev/loop|swirlgate-b' /proc/self/mountinfo | tr '\n' ';')"
+    [ ! -s $BENCH/seen-host ] || echo "      seen by pid 1 while a backup ran: $(sort -u $BENCH/seen-host | tr '\n' ';')"
+    [ ! -s $BENCH/nfsd.log ] || echo "      server: $(tail -5 $BENCH/nfsd.log | tr '\n' ';')"
+}
+backup_nfsd() {   # the script of an NFS 4 server that lives in the up netns and in a mount namespace of its own
+    cat > $BENCH/nfsd.sh <<'SH'
+set -e
+mount --make-rprivate /
+mount -t tmpfs tmpfs /var/lib/nfs; touch /var/lib/nfs/etab /var/lib/nfs/rmtab; mkdir -p /var/lib/nfs/nfsdcltrack /var/lib/nfs/v4recovery
+printf '%s 100.64.0.2(rw,sync,no_subtree_check,fsid=77,all_squash,anonuid=65534,anongid=65534)\n' "$1" > "$2/exports"
+touch /etc/exports; mount --bind "$2/exports" /etc/exports
+mount -t nfsd nfsd /proc/fs/nfsd
+exportfs -ra
+if [ -x /usr/sbin/nfsv4.exportd ]; then nfsv4.exportd -F & else rpc.mountd -N 2 -N 3 -F & fi
+trap 'rpc.nfsd 0; exportfs -ua; kill %1; exit 0' TERM
+rpc.nfsd -N 3 ${3:-} -G 10 -L 10 -H 198.51.100.1 2
+while :; do sleep 1; done
+SH
+}
+backup_test() {   # [backup]: the hour, a directory, a USB disk, an NFS share
+    echo "== nightly backup"
+    grep -q CAP_FOWNER /usr/lib/systemd/system/swirlgate-backup.service 2>/dev/null \
+        || { echo "FAIL  install the .deb of this tree first (swirlgate-backup.service)"; return 1; }
+    local PATH=$PATH:/usr/sbin:/sbin HOST DIR=$BACKUP_DIR STATE=$BACKUP_STATE UUID T0 IMG=$BACKUP_IMG
+    backup_clean                              # before teardown: it empties $BENCH, a disk mounted there included
+    trap 'backup_clean end >/dev/null' EXIT
+    teardown >/dev/null; setup >/dev/null; install_units
+    HOST=$(python3 -c 'import socket; from swirlgate import backup_target; print(backup_target.default_folder(socket.gethostname()))')
+    UUID=$(cat /proc/sys/kernel/random/uuid); BDEV=
+    [ -d $STATE ] && mv $STATE $STATE.bench-aside
+    rm -f /var/lib/swirlgate/notify/spool/*.json; mkdir -p $DIR; T0=$(date +%s)
+    timer_at() { systemctl show -p TimersCalendar --value swirlgate-backup.timer | grep -q "OnCalendar=\*-\*-\* $1:00 "; }
+    here() { find $DIR /run/swirlgate-backup /var/lib/swirlgate -name '*swirlgate-*' \( -name '*.tar.gz' -o -name '*.partial' \) 2>/dev/null | wc -l; }
+
+    echo "-- the hour, and a directory"
+    ok "a [backup] with dir and another hour applies" "printf 'dir = \"%s\"\ntime = \"22:45\"\n' $DIR | backup_config"
+    ok "the loaded timer runs at that hour" "timer_at 22:45"
+    no "and no longer at the packaged one" "timer_at 03:10"
+    ok "the random delay stays" "systemctl show -p RandomizedDelayUSec --value swirlgate-backup.timer | grep -q 20min"
+    ok "the backup into the directory runs in its sandbox" "backup_run"
+    eq "one archive is there" "ls $DIR | grep -c '^swirlgate-.*\.tar\.gz$'" "1"
+    ok "it holds the config and the console's database" \
+       "tar -tzf $DIR/swirlgate-*.tar.gz > $BENCH/list && grep -qx etc/swirlgate/swirlgate.toml $BENCH/list && { [ ! -f /var/lib/swirlgate/console/swirlgate.db ] || grep -qx var/lib/swirlgate/console/swirlgate.db $BENCH/list; }"
+    no "with a directory the unit may not mount" "systemctl show -p CapabilityBoundingSet --value swirlgate-backup.service | grep -qi sys_admin"
+    no "nothing of the console's database became root's" "find /var/lib/swirlgate/console -name 'swirlgate.db*' -user root | grep -q ."
+    ok "the doctor says that this is the box's own disk" "$CTL doctor | grep -E '^ *OK +backup ' | grep -q \"box's own disk\""
+    ok "and finds the unit as narrow as a directory needs it" "$CTL doctor | grep -E '^ *OK +sandbox '"
+    ok "a [backup] with keep = 2 applies" "printf 'dir = \"%s\"\nkeep = 2\n' $DIR | backup_config"
+    touch $DIR/swirlgate-$HOST-20380101-000000.tar.gz $DIR/swirlgate-$HOST-20380102-000000.tar.gz
+    ok "with archives of the future there a run still succeeds" "sleep 1; backup_run"
+    ok "and the archive it names is there" "[ -s $DIR/\$(backup_says archive) ]"
+    eq "two archives stay" "ls $DIR | grep -c '\.tar\.gz$'" "2"
+    mkdir -p ${BACKUP_WIDER%/*}; printf '[Service]\nProtectSystem=no\n' > $BACKUP_WIDER; systemctl daemon-reload
+    ok "the doctor sees a unit that was made wider" "$CTL doctor | grep -E '^ *WARN +sandbox ' | grep -q 'ProtectSystem=no'"
+    rm -f $BACKUP_WIDER; rmdir ${BACKUP_WIDER%/*} 2>/dev/null; systemctl daemon-reload
+    rm -f /run/systemd/system/swirlgate-backup.service.d/swirlgate.conf; systemctl daemon-reload
+    ok "without the drop-in for the place the run fails" "! backup_run"
+    ok "and the doctor names the file" "$CTL doctor | grep -E '^ *WARN +backup ' | grep -q 'swirlgate.conf is missing'"
+    /usr/sbin/swirlgate-priv reactivate >/dev/null
+    ok "the command it gives writes the file again, and the run succeeds" "[ -f /run/systemd/system/swirlgate-backup.service.d/swirlgate.conf ] && backup_run"
+    ok "the default hour comes back" "printf 'dir = \"%s\"\n' $DIR | backup_config && timer_at 03:10"
+    ok "a directory that is gone fails the run" "rm -rf $DIR; ! backup_run"
+    no "and is not made" "[ -e $DIR ]"
+
+    echo "-- a USB disk (loop device, ext4)"
+    truncate -s 64M $IMG && mkfs.ext4 -q -U "$UUID" $IMG && BDEV=$(losetup -f --show $IMG)
+    udevadm trigger --settle "$BDEV" 2>/dev/null; udevadm settle
+    ok "the disk is there, by UUID" "lsblk -no UUID $BDEV | grep -qx $UUID"
+    ok "a [backup] with the disk and keep = 2 applies" "printf 'target = \"usb\"\nusb_uuid = \"%s\"\nkeep = 2\n' $UUID | backup_config"
+    ok "the unit may mount now" "systemctl show -p CapabilityBoundingSet --value swirlgate-backup.service | grep -qi sys_admin"
+    ok "the backup to the disk succeeds" "backup_seen ' - ext4 $BDEV '"; backup_saw
+    eq "while it ran nothing outside the unit saw the disk" "sort -u $BENCH/seen-host" ""
+    no "no mount of the disk is left" "findmnt -S $BDEV"
+    no "and none at the unit's mount point" "findmnt /run/swirlgate-backup"
+    ok "the archive is in the host's folder, 0600, and unpacks" \
+       "backup_disk 'f=\$(ls $BENCH/look/$HOST/swirlgate-*.tar.gz) && [ \$(stat -c %a \$f) = 600 ] && tar -tzf \$f | grep -qx etc/swirlgate/swirlgate.toml'"
+    echo precious > $BENCH/victim
+    ok "plant a link and an old file with an archive's name" \
+       "backup_disk 'ln -s $BENCH/victim $BENCH/look/$HOST/swirlgate-$HOST-20010101-000000.tar.gz && touch $BENCH/look/$HOST/swirlgate-$HOST-20010102-000000.tar.gz'"
+    backup_why "the first run"
+    sleep 1; ok "a second run" "backup_run"; sleep 1; ok "a third run" "backup_run"
+    eq "two archives stay, the old file is gone" "backup_disk 'find $BENCH/look/$HOST -type f | wc -l'" "2"
+    ok "the link is still there and what it points to is whole" "backup_disk '[ -L $BENCH/look/$HOST/swirlgate-$HOST-20010101-000000.tar.gz ]' && grep -qx precious $BENCH/victim"
+    eq "the kept result counts them without a mount" "backup_says count" "2"
+    ok "the doctor is content" "$CTL doctor | grep -E '^ *OK +backup '"
+    backup_why "three runs"
+    ok "an old archive that nobody may delete" \
+       "backup_disk 'touch $BENCH/look/$HOST/swirlgate-$HOST-20010103-000000.tar.gz && chattr +i $BENCH/look/$HOST/swirlgate-$HOST-20010103-000000.tar.gz'"
+    ok "leaves the backup a good one" "sleep 1; backup_run && [ \"\$(backup_says ok)\" = True ]"
+    ok "with a warning that names it" "backup_says warning | grep -q 'swirlgate-$HOST-20010103-000000.tar.gz: '"
+    ok "which the doctor repeats" "$CTL doctor | grep -E '^ *WARN +backup ' | grep -q 'could not be deleted'"
+    backup_disk "chattr -i $BENCH/look/$HOST/swirlgate-$HOST-20010103-000000.tar.gz && rm $BENCH/look/$HOST/swirlgate-$HOST-20010103-000000.tar.gz"
+    backup_why "an archive that stays"
+    ok "a folder that is a link is refused" \
+       "mkdir -p $BENCH/elsewhere; backup_disk 'mv $BENCH/look/$HOST $BENCH/look/aside && ln -s $BENCH/elsewhere $BENCH/look/$HOST'; ! backup_run"
+    eq "and nothing went through it" "ls $BENCH/elsewhere | wc -l" "0"
+    backup_disk "rm $BENCH/look/$HOST && mv $BENCH/look/aside $BENCH/look/$HOST"
+    mkdir -p $BENCH/look; mount "$BDEV" $BENCH/look
+    ok "a disk that is mounted on the box already is refused" "! backup_run; backup_says error | grep -q 'already mounted'"
+    ok "the box lets go of it again" "backup_umount $BENCH/look"
+    ok "from a shell a target is refused: the mount would be the whole box's" "! swirlgate backup --scheduled && ! findmnt -S $BDEV"
+
+    backup_why "the refusals"
+
+    echo "-- a directory whose disk is not mounted any more"
+    mkdir -p $DIR; mount "$BDEV" $DIR
+    ok "a [backup] with the mounted directory applies" "printf 'dir = \"%s\"\n' $DIR | backup_config"
+    ok "a run while the disk is mounted succeeds" "backup_run"
+    ok "the disk goes" "backup_umount $DIR && [ -d $DIR ]"
+    ok "the next run fails" "! backup_run"
+    ok "and says why" "backup_says error | grep -q 'not mounted there'"
+    eq "nothing was written into the empty mount point" "ls -A $DIR | wc -l" "0"
+    ok "the doctor warns" "$CTL doctor | grep -E '^ *WARN +backup ' | grep -q 'not mounted there'"
+    mount "$BDEV" $DIR
+    ok "with the disk back a run succeeds" "sleep 1; backup_run"
+    ok "the disk is let go for the next part" "backup_umount $DIR && rmdir $DIR"
+    ok "the [backup] with the disk applies again" "printf 'target = \"usb\"\nusb_uuid = \"%s\"\nkeep = 2\n' $UUID | backup_config"
+    backup_why "the mounted directory"
+
+    # a failure is told once, when it follows a good run: the refusals above were this place's last results
+    ok "a good run after the refusals" "backup_run"
+    echo "-- the disk is pulled"
+    ok "the loop device is gone" "backup_detach"; rm -f /var/lib/swirlgate/notify/spool/*.json
+    ok "the run fails" "! backup_run"
+    ok "with one clear line" "backup_says error | grep -q '$UUID.*is not plugged in'"
+    eq "and nothing was written on the box" "here" "0"
+    ok "a notification is queued" "grep -l 'The backup failed' /var/lib/swirlgate/notify/spool/*.json"
+    ok "the doctor warns" "$CTL doctor | grep -E '^ *WARN +backup ' | grep -q 'not plugged in'"
+    ok "the doctor finds the unit as narrow as it should be" "$CTL doctor | grep -E '^ *(OK|SKIP) +sandbox '"
+    backup_why "the disk is pulled"
+
+    echo "-- a disk with a label in an old code page"
+    if command -v mkfs.vfat >/dev/null; then
+        local LDEV; truncate -s 64M $IMG.label; mkfs.vfat -n BENCHLAB $IMG.label >/dev/null
+        python3 - $IMG.label <<'PY'
+import sys
+with open(sys.argv[1], "r+b") as f:
+    data = f.read()
+    f.seek(0)
+    f.write(data.replace(b"BENCHLAB", b"BENCH\x8eAB"))
+PY
+        LDEV=$(losetup -f --show $IMG.label); udevadm trigger --settle "$LDEV" 2>/dev/null; udevadm settle
+        echo "      lsblk prints the label as: $(lsblk --json -o LABEL $LDEV | grep label | od -An -c | tr -s ' \n' ' ')"
+        ok "the disks are still listed the way the page and the doctor read them" "python3 -c '
+import sys
+from swirlgate import apply, backup_target, doctor
+for run in (apply.system_run, doctor._system_run):
+    assert sys.argv[1] in [d.get(\"path\") for d in backup_target._devices(run)]' $LDEV"
+        [ -z "$LDEV" ] || losetup -d "$LDEV"; rm -f $IMG.label
+    else
+        skip "a label in an old code page: no mkfs.vfat on this VM (dosfstools)"
+    fi
+
+    echo "-- an NFS share"
+    if [ ! -x /usr/sbin/rpc.nfsd ] || [ ! -x /usr/sbin/exportfs ]; then
+        skip "NFS: no nfs-kernel-server on this VM (apt install nfs-kernel-server, then disable it)"
+        [ -e /usr/sbin/mount.nfs ] || no "a share is refused while the NFS client is not installed" \
+            "printf 'target = \"nfs\"\nnfs_server = \"198.51.100.1\"\nnfs_export = \"/x\"\n' | backup_config"
+    else
+        # An rpcbind that is in use is not masked. What it was here before is noted, and given back at the end.
+        if systemctl cat rpcbind.socket >/dev/null 2>&1 && ! systemctl is-enabled rpcbind.socket rpcbind.service 2>/dev/null | grep -q masked; then
+            for u in rpcbind.socket rpcbind.service; do
+                [ "$(systemctl is-enabled $u 2>/dev/null)" = enabled ] && BACKUP_RPCBIND="$BACKUP_RPCBIND enable:$u"
+                [ "$(systemctl is-active $u 2>/dev/null)" = active ] && BACKUP_RPCBIND="$BACKUP_RPCBIND start:$u"
+            done
+            systemctl enable --now rpcbind.socket >/dev/null 2>&1
+            ok "with an rpcbind in use the install is refused, with the reason" \
+               "/usr/sbin/swirlgate-priv addon-install nfs-client | grep -q 'rpcbind is on this box already'"
+            no "and nothing is masked" "systemctl is-enabled rpcbind.socket rpcbind.service | grep -q masked"
+            systemctl disable --now rpcbind.socket rpcbind.service >/dev/null 2>&1
+        else
+            skip "an rpcbind in use: it is masked on this VM, or not there"
+        fi
+        # the packages are the VM's own here: at the end only the masks go, and only those that were not there before
+        for u in rpcbind.service rpcbind.socket rpc-statd.service rpc-statd-notify.service nfs-blkmap.service; do
+            systemctl is-enabled $u 2>/dev/null | grep -q masked || BACKUP_UNMASK="$BACKUP_UNMASK $u"; done
+        ok "addon-install nfs-client through the root helper" "/usr/sbin/swirlgate-priv addon-install nfs-client | grep -q '\"installed\": true'"
+        no "nothing listens on port 111" "ss -Hlntu 'sport = :111' | grep -q ."
+        # Held, so that a removal that is not refused ends at apt and the VM keeps its packages.
+        for u in nfs-common rpcbind; do apt-mark showhold | grep -qx $u || BACKUP_HOLD="$BACKUP_HOLD $u"; done
+        [ -z "$BACKUP_HOLD" ] || apt-mark hold $BACKUP_HOLD >/dev/null
+        cp /etc/fstab $BACKUP_FSTAB; echo "198.51.100.1:/x $BENCH/look nfs4 noauto 0 0" >> /etc/fstab
+        ok "with an NFS line in /etc/fstab the removal is refused, with the reason" \
+           "/usr/sbin/swirlgate-priv addon-remove nfs-client | grep -q 'mounts an NFS share by itself'"
+        ok "and the masks are still there" "systemctl is-enabled rpcbind.socket | grep -q masked"
+        cat $BACKUP_FSTAB > /etc/fstab; rm -f $BACKUP_FSTAB
+        [ -z "$BACKUP_HOLD" ] || apt-mark unhold $BACKUP_HOLD >/dev/null; BACKUP_HOLD=
+        mkdir -p $BENCH/export; chown 65534:65534 $BENCH/export; backup_nfsd
+        ip netns exec up bash $BENCH/nfsd.sh $BENCH/export $BENCH > $BENCH/nfsd.log 2>&1 &
+        ok "the server listens in the up netns" "wait_for 20 \"in_ up ss -Hltn 'sport = :2049' | grep -q .\""
+        sleep 12                                                  # its grace period, in which it opens no file
+        ok "a [backup] with the share applies" "printf 'target = \"nfs\"\nnfs_server = \"198.51.100.1\"\nnfs_export = \"%s\"\nkeep = 1\n' $BENCH/export | backup_config"
+        cp /proc/1/mountinfo $BENCH/mounts-before
+        ok "the backup to the share succeeds" "backup_seen ' - nfs4? '"; backup_saw
+        no "no mount of the share that was seen has another version than 4.1" "grep -v 'vers=4\.1' $BENCH/seen-unit"
+        listening() { ss -Hltn | awk '{ print $4 }' | sort -u; }
+        listening > $BENCH/listen-before; : > $BENCH/listen-while; sleep 1
+        ( while :; do listening >> $BENCH/listen-while; done ) & u=$!
+        ok "and again" "backup_run"; listening >> $BENCH/listen-while; kill $u; wait $u 2>/dev/null
+        eq "no port opened on the box for it" "sort -u $BENCH/listen-while | comm -13 $BENCH/listen-before -" ""
+        ok "the doctor finds the unit as narrow as a share needs it" "$CTL doctor | grep -E '^ *OK +sandbox '"
+        eq "one archive stays" "ls $BENCH/export/$HOST | grep -c '\.tar\.gz$'" "1"
+        ok "it unpacks" "tar -tzf $BENCH/export/$HOST/swirlgate-*.tar.gz | grep -qx etc/swirlgate/swirlgate.toml"
+        # Not `findmnt -t`: it ends with 0 also when it finds nothing. A share the VM itself mounts is not ours.
+        nfs_new() { grep -hE ' - nfs4? ' /proc/1/mountinfo | grep -vxFf $BENCH/mounts-before; }
+        eq "while it ran nothing outside the unit saw the share" "grep -vxFf $BENCH/mounts-before $BENCH/seen-host | sort -u" ""
+        eq "no NFS mount is left" "nfs_new" ""
+        backup_why "the share"
+        backup_nfsd_stop
+        ip netns exec up bash $BENCH/nfsd.sh $BENCH/export $BENCH "-N 4.1 -N 4.2" > $BENCH/nfsd.log 2>&1 &
+        ok "a server that speaks only 4.0 is up" "wait_for 20 \"in_ up ss -Hltn 'sport = :2049' | grep -q .\""
+        ok "the backup to it fails, and says that it is the version" "! backup_run; backup_says error | grep -q 'offers no NFS version 4.1'"
+        mkdir -p $BENCH/look
+        ok "(the server did answer: a mount with 4.0 works)" \
+           "unshare -m mount -t nfs -o vers=4.0,soft,timeo=50,retrans=1,retry=0 198.51.100.1:$BENCH/export $BENCH/look"
+        backup_why "a server of version 4.0"
+        backup_nfsd_stop
+        ip netns exec up bash $BENCH/nfsd.sh $BENCH/export $BENCH > $BENCH/nfsd.log 2>&1 &
+        ok "the usual server is back" "wait_for 20 \"in_ up ss -Hltn 'sport = :2049' | grep -q .\"; sleep 12; backup_run"
+        in_ up ip link set u0 down
+        local T1; T1=$(date +%s)
+        ok "a server that is gone fails the run" "! backup_run"
+        ok "in under four minutes (took $(( $(date +%s) - T1 )) s)" "[ $(( $(date +%s) - T1 )) -lt 240 ]"
+        ok "and the reason names the share" "backup_says error | grep -q 'the NFS share 198.51.100.1:'"
+        backup_why "the server is gone"
+        in_ up ip link set u0 up
+        backup_nfsd_stop
+    fi
+    # an archive the suite made undeletable is named with the kernel's "Operation not permitted": that is no refusal of the sandbox
+    no "no run was turned away by its sandbox" "journalctl -u swirlgate-backup.service --since @$T0 -o cat | grep -v 'could not be deleted' | grep -iE 'operation not permitted|bad system call|status=31'"
+
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    no "without [backup] no drop-in is left" "ls /run/systemd/system/swirlgate-backup.*.d/swirlgate.conf"
+    ok "the suite leaves no mount, no loop device and no server behind" \
+       "backup_clean end && [ -z \"\$(backup_loops)\" ] && ! grep -q swirlgate-bench/ /proc/1/mountinfo && ! pgrep -f '[s]wirlgate-bench/nfsd.sh'"
+    backup_why "cleaning up"
+    rm -f /var/lib/swirlgate/notify/spool/*.json
+    trap - EXIT
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
+}
+
 policy_test() {   # [[dns.policy]] — iot gets a stricter list from its own dnsmasq, home does not
     echo "== DNS policy"
     teardown >/dev/null; setup >/dev/null; install_units
+    local since; since=$(date +%s)
     install -d /var/lib/swirlgate/dns-block/cache
     printf 'pub.test\n' > /var/lib/swirlgate/dns-block/cache/strictlist.names     # the feed's last good list
     { cat $BENCH/bench.toml; printf '\n[[dns.feed]]\nname = "strictlist"\nurl = "https://feeds.invalid/list"\nenabled = false\n\n[[dns.policy]]\nname = "strict"\nnetworks = ["iot"]\nfeeds = ["strictlist"]\n'; } > $BENCH/policy.toml
@@ -2107,11 +4206,17 @@ policy_test() {   # [[dns.policy]] — iot gets a stricter list from its own dns
     dhcp c_iot >/dev/null 2>&1; dhcp c_home >/dev/null 2>&1
     ok "the policy instance runs" "systemctl is-active swirlgate-dnsmasq-policy@strict.service"
     ok "it listens on its own port, iot's address only" "ss -lnu | grep -q '192.168.30.1:5301'"
+    sandboxed swirlgate-dnsmasq.service 00000000000034c0 user
+    sandboxed swirlgate-dnsmasq-policy@strict.service 00000000000034c0 user
     eq "iot asks swirlgate: the policy list blocks pub.test" "in_ c_iot dig +short +time=2 +tries=1 @192.168.30.1 pub.test" ""
     eq "and says NXDOMAIN" "in_ c_iot dig +time=2 +tries=1 @192.168.30.1 pub.test | grep -o 'status: [A-Z]*'" "status: NXDOMAIN"
     eq "home asks swirlgate: the default (no list) answers" "in_ c_home dig +short +time=2 +tries=1 @192.168.40.1 pub.test" "9.9.9.9"
     eq "iot still resolves other names through its instance" "in_ c_iot dig +short +time=2 +tries=1 @192.168.30.1 nas.example.org" "192.168.50.6"
     ok "iot still gets DHCP from the main instance" "dhcp c_iot"
+    ok "the lease is in the lease file" "grep -q ' $(addr c_iot) ' /var/lib/swirlgate/dnsmasq.leases"
+    ok "the main instance's ExecStartPost can still start policy instances" "systemctl stop swirlgate-dnsmasq-policy@strict.service && systemctl restart swirlgate-dnsmasq.service && wait_for 15 systemctl is-active -q swirlgate-dnsmasq-policy@strict.service"
+    refusals swirlgate-dnsmasq.service $since
+    refusals swirlgate-dnsmasq-policy@strict.service $since
     python3 - "$BENCH/policy.toml" > $BENCH/policy-f.toml <<'PY'
 import pathlib, sys
 from swirlgate import config
@@ -2134,11 +4239,14 @@ mdns_test() {   # [mdns] — avahi reflects an announcement from iot to home, an
     echo "== mDNS reflector"
     dpkg -s avahi-daemon >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -q avahi-daemon >/dev/null 2>&1
     teardown >/dev/null; setup >/dev/null; install_units
+    local since; since=$(date +%s)
     $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     dhcp c_iot >/dev/null 2>&1; dhcp c_home >/dev/null 2>&1; dhcp c_srv1 >/dev/null 2>&1
     { cat $BENCH/bench.toml; printf '\n[mdns]\nnetworks = ["iot", "home"]\n'; } > $BENCH/mdns.toml
     $CTL apply --window 120 $BENCH/mdns.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     ok "the reflector runs" "systemctl is-active swirlgate-mdns.service"
+    sandboxed swirlgate-mdns.service 00000000000400c1 user
+    ok "it has its D-Bus name" "busctl status org.freedesktop.Avahi"
     eq "Debian's avahi is masked while the section is on" "systemctl is-enabled avahi-daemon.service" "masked-runtime"
     ok "only iot and home are its interfaces" "grep -qx 'allow-interfaces=lan2,lan3' /run/swirlgate/avahi-daemon.conf"
     local iot; iot=$(addr c_iot)
@@ -2147,6 +4255,7 @@ mdns_test() {   # [mdns] — avahi reflects an announcement from iot to home, an
     sleep 1; in_ c_iot python3 $REPO/tests/vm/mdns_send.py "$iot"; sleep 8
     ok "an announcement from iot reaches home (reflected)" "grep -q '_swirlgate-bench' $BENCH/mdns-home"
     no "and does not reach srv (not listed)" "grep -q '_swirlgate-bench' $BENCH/mdns-srv"
+    refusals swirlgate-mdns.service $since
     $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null; sleep 2
     no "without the section the reflector stops" "systemctl is-active swirlgate-mdns.service"
     no "and Debian's avahi is not masked any more" "systemctl is-enabled avahi-daemon.service | grep -q masked"
@@ -2235,6 +4344,37 @@ crowdsec_config() {   # bench.toml + ssh, the console and a port forward open on
     printf '\n[crowdsec]\ncommunity = "off"\nban = "30m"\nsources = ["sshd", "console"]\nallow = ["198.51.100.14"]\n%s\n' "$1"
 }
 cs_in_set() { nft list set inet swirlgate_crowdsec ban_v4 | grep -qw "$1"; }
+cs_wan_config() {   # crowdsec_config ($1), the wan network an uplink again, + [canary] with the lines in $2
+    crowdsec_config "$1" | sed 's|^address = "100.64.0.2/30"$|&\ngateway = "100.64.0.1"|'
+    printf '\n[canary]\n%s\n' "$2"
+}
+# the uplink's gateway brings a default route into the fake upstream: the test machine's own must stay the only one
+cs_wan_apply() { cs_apply "$1"; ip route del default via 100.64.0.1 2>/dev/null; true; }
+cs_udp_from() {   # source, port: three datagrams from the up netns
+    in_ up python3 -c "import socket
+s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(('$1', 0))
+for _ in range(3): s.sendto(b'x', ('100.64.0.2', $2))"
+}
+cs_touch() { in_ up timeout 5 nc -z -w2 -s "$1" 100.64.0.2 "$2" >/dev/null 2>&1; true; }
+cs_flood() {   # count: that many SYNs to a decoy port from the up netns, each from another forged source in 198.18.0.0/24
+    in_ up python3 - "$1" <<'PY'
+import socket, struct, sys
+def csum(b):
+    s = sum(struct.unpack(f"!{len(b) // 2}H", b))
+    while s >> 16: s = (s & 0xffff) + (s >> 16)
+    return ~s & 0xffff
+out, dst = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW), socket.inet_aton("100.64.0.2")
+for i in range(1, int(sys.argv[1]) + 1):
+    src = socket.inet_aton(f"198.18.0.{i}")
+    tcp = lambda c: struct.pack("!HHIIBBHHH", 40000 + i, 2323, 1, 0, 5 << 4, 2, 64240, c, 0)
+    seg = tcp(csum(src + dst + struct.pack("!BBH", 0, 6, 20) + tcp(0)))
+    out.sendto(struct.pack("!BBHHHBBH4s4s", 0x45, 0, 40, i, 0, 64, 6, 0, src, dst) + seg, ("100.64.0.2", 0))
+PY
+}
+cs_explain() { timeout 60 cscli explain --type syslog --log "Jan  1 00:00:00 gw kernel: $1" 2>&1; }
+cs_items_linked() { ls /etc/crowdsec/{parsers/s01-parse,parsers/s02-enrich,scenarios}/ | grep -c '^swirlgate-.*canary'; }
+cs_logged() { journalctl -k --since "@$1" --no-pager | grep -q "swirlgate-canary-wan .*SRC=$2 "; }
 cs_ssh_fail() {   # source address: eight invalid-user logins, as fast as sshd lets them
     for i in $(seq 1 8); do
         in_ up timeout 5 ssh -b "$1" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
@@ -2288,6 +4428,7 @@ crowdsec_test() {   # CrowdSec add-on (dev/NOTES-crowdsec.md)
             capi_why="CrowdSec's Central API did not answer as expected (http $code)"
         fi
     fi
+    local since; since=$(date +%s)
     echo "== crowdsec add-on"
     dpkg -s openssh-client >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-client >/dev/null 2>&1
     teardown >/dev/null; setup >/dev/null; install_units
@@ -2380,6 +4521,149 @@ outbound = true' > $BENCH/cs-out.toml
     cs_apply $BENCH/cs.toml
     no "an allow entry removed from the config leaves the allowlist" "cscli allowlists inspect swirlgate -o json | grep -q 198.51.100.14"
     no "and the nft set" "nft list set inet swirlgate_crowdsec allow_v4 | grep -q 198.51.100.14"
+
+    echo "== sandbox"
+    sandboxed crowdsec.service 0000000000000004 root
+    sandboxed crowdsec-firewall-bouncer.service 0000000000001000 root
+    local u
+    # the control: with the two sockets back, the same command from inside the engine's namespace gets its unit
+    local drop=/run/systemd/system/crowdsec.service.d
+    install -d $drop; printf '[Service]\nInaccessiblePaths=\n' > $drop/90-bench.conf
+    systemctl daemon-reload; systemctl restart crowdsec.service
+    ok "the control: without them hidden it can" \
+       "nsenter -t $(systemctl show -p MainPID --value crowdsec.service) -m -- systemd-run --wait --quiet true"
+    rm -rf $drop; systemctl daemon-reload; systemctl restart crowdsec.service crowdsec-firewall-bouncer.service; sleep 5
+    for u in crowdsec.service crowdsec-firewall-bouncer.service; do
+        no "$u: systemd cannot be asked for an unrestricted unit from inside it" \
+           "nsenter -t $(systemctl show -p MainPID --value $u) -m -- systemd-run --wait --quiet true"
+        no "$u: nor over the system bus" \
+           "nsenter -t $(systemctl show -p MainPID --value $u) -m -- busctl --system --no-pager list"
+    done
+    eq "the engine's hub step before start succeeded" \
+       "systemctl show -p ExecStartPre crowdsec.service | grep -c 'crowdsec_sync.*status=0'" "1"
+    ok "the engine reloads" "systemctl reload crowdsec.service && sleep 3 && systemctl is-active -q crowdsec.service"
+    ok "the hub update unit runs" "systemctl start crowdsec-hubupdate.service"
+    # The vendor's maintainer scripts restart and reconfigure on every install. apt may configure the bouncer while the
+    # engine is still stopped, which fails the bouncer's start whatever sandbox it has: the second pass finishes it.
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install --reinstall -y -q crowdsec crowdsec-firewall-bouncer-nftables >/dev/null 2>&1 || true
+    wait_for 60 systemctl is-active --quiet crowdsec.service
+    ok "both packages reinstall with the drop-ins in place" "DEBIAN_FRONTEND=noninteractive dpkg --configure -a"
+    ok "the engine is up after it" "wait_for 60 systemctl is-active --quiet crowdsec.service"
+    ok "and the bouncer" "wait_for 60 systemctl is-active --quiet crowdsec-firewall-bouncer.service"
+    refusals crowdsec.service $since
+    refusals crowdsec-firewall-bouncer.service $since
+
+    echo "== canary: decoy ports towards the internet"
+    local a from started notify_was wan_key='wan_tcp_ports = "2323,3389"'
+    started=$(date +%s)
+    # the sender stays still, so that a notice this block causes is in the spool to be seen
+    notify_was=$(systemctl is-active swirlgate-notify.timer)
+    systemctl stop swirlgate-notify.timer swirlgate-notify.service 2>/dev/null
+    rm -f /var/lib/swirlgate/notify/spool/*.json
+    for a in 21 22 23 24; do in_ up ip addr add 198.51.100.$a/32 dev lo 2>/dev/null; done
+    for a in 14 21 22 23 24; do cscli decisions delete --ip 198.51.100.$a >/dev/null 2>&1; done
+    rm -f /var/lib/swirlgate/canary.json
+    cs_wan_config '' "$wan_key" > $BENCH/cs-canary.toml
+    cs_wan_apply $BENCH/cs-canary.toml
+    ok "the log rule is in the wan zone's input chain" "nft list chain inet swirlgate input_wan | grep -q swirlgate-canary-wan"
+    ok "the kernel journal is acquired for it" "grep -q _TRANSPORT=kernel /run/swirlgate/crowdsec/acquis.d/canary.yaml"
+    ok "the parsers are loaded" "cscli parsers list -o raw | grep -q swirlgate/wan-canary-logs && cscli parsers list -o raw | grep -q swirlgate/wan-canary-whitelist"
+    ok "the scenario is loaded" "cscli scenarios list -o raw | grep -q swirlgate/wan-canary"
+    ok "engine up with them" "wait_for 30 systemctl is-active --quiet crowdsec.service"
+    ok "the uplink's gateway is in the allowlist" "cscli allowlists inspect swirlgate -o json | grep -q 100.64.0.1"
+    sleep 5    # the journal reader of a restarted engine starts at its end
+    from=$(date +%s)
+    cs_udp_from 198.51.100.22 2323
+    cs_touch 198.51.100.21 2323
+    ok "a TCP attempt at a decoy port is logged" "wait_for 10 cs_logged $from 198.51.100.21"
+    ok "and its source is banned: the bouncer's set has it" "wait_for 30 cs_in_set 198.51.100.21"
+    ok "by swirlgate's scenario" "cscli alerts list -o json | grep -q swirlgate/wan-canary"
+    no "the banned source no longer reaches ssh" "in_ up nc -z -w3 -s 198.51.100.21 100.64.0.2 22"
+    no "a UDP datagram to a decoy port is not logged" "cs_logged $from 198.51.100.22"
+    no "nor banned" "cs_in_set 198.51.100.22"
+    from=$(date +%s)
+    cs_touch 198.51.100.14 3389
+    cs_touch 10.9.0.2 3389
+    cs_touch 198.51.100.24 81
+    ok "an allow-listed source's touch is logged" "wait_for 10 cs_logged $from 198.51.100.14"
+    ok "a private source's too" "wait_for 10 cs_logged $from 10.9.0.2"
+    sleep 10
+    no "the allow-listed source is not banned" "cs_in_set 198.51.100.14"
+    no "nor the private one" "cs_in_set 10.9.0.2"
+    no "a port that is no decoy bans nothing" "cs_in_set 198.51.100.24"
+    systemctl start swirlgate-canary.service
+    eq "the internet side is one audit row" "python3 -c 'import sqlite3; print(sqlite3.connect(\"/var/lib/swirlgate/console/swirlgate.db\").execute(\"select count(*) from audit where actor = ? and at >= $started\", (\"canary-wan\",)).fetchone()[0])'" "1"
+    no "and no notice was queued for it" "grep -rqs swirlgate-canary /var/lib/swirlgate/notify/spool"
+    eq "the reader did not fail" "systemctl show -p Result --value swirlgate-canary.service" "success"
+    cs_touch 198.51.100.24 2323
+    wait_for 10 cs_logged $started 198.51.100.24; sleep 2
+    systemctl start swirlgate-canary.service
+    eq "a later source the same day adds no row" "python3 -c 'import sqlite3; print(sqlite3.connect(\"/var/lib/swirlgate/console/swirlgate.db\").execute(\"select count(*) from audit where actor = ? and at >= $started\", (\"canary-wan\",)).fetchone()[0])'" "1"
+    ok "it waits in the state, which the console's user can read" "setpriv --reuid=swirlgate --regid=swirlgate --clear-groups python3 -c 'import json,sys; sys.exit(not json.load(open(\"/var/lib/swirlgate/canary.json\"))[\"wan\"][\"attempts\"])'"
+    no "still no notice" "grep -rqs swirlgate-canary /var/lib/swirlgate/notify/spool"
+    [ "$notify_was" = active ] && systemctl start swirlgate-notify.timer
+    ok "the internet side is a canary hit" "python3 -c 'import sqlite3,sys; r=sqlite3.connect(\"/var/lib/swirlgate/console/swirlgate.db\").execute(\"select detail from audit where action = ? and actor = ?\", (\"canary.hit\", \"canary-wan\")).fetchall(); sys.exit(not any(\"198.51.100.21\" in x[0] for x in r))'"
+    ok "doctor is content with the canary" "swirlgate doctor | grep -q '^OK  *canary .*internet-side'"
+
+    local hit='swirlgate-canary-wan IN=x SRC=203.0.113.9 DST=1.1.1.1 PROTO=TCP SPT=1 DPT=1' flood
+    ok_saw "the firewall's own line reaches the scenario" "cs_explain '$hit' | grep -q '🟢 swirlgate/wan-canary$'" "cs_explain '$hit'"
+    no "the same text as the name of a USB device reaches neither the parser nor the scenario" \
+       "cs_explain 'usb 1-1: Product: $hit' | grep -q '🟢 swirlgate/wan-canary'"
+    no "nor does the text after a line break in such a name, as the journal prints it" \
+       "cscli explain --type syslog --log '                Jan  1 00:00:00 gw kernel: $hit' 2>&1 | grep -q '🟢 swirlgate/wan-canary$'"
+
+    # what goes live first: with an allowlist that cannot be written the scenario stays out, and the next run links it
+    rm -f /etc/crowdsec/parsers/s01-parse/swirlgate-canary.yaml /etc/crowdsec/parsers/s02-enrich/swirlgate-canary-whitelist.yaml \
+          /etc/crowdsec/scenarios/swirlgate-wan-canary.yaml
+    # not under /run: nothing can be run from there, and the search would go on to the real cscli
+    local SHIM; SHIM=$(mktemp -d /var/tmp/swirlgate-bench-shim.XXXXXX)
+    printf '#!/bin/sh\ncase "$*" in *allowlists*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cscli)" > $SHIM/cscli
+    chmod 755 $SHIM $SHIM/cscli
+    ok "an allowlist that cannot be written is said" "PATH=$SHIM:$PATH python3 -m swirlgate.crowdsec_sync --bouncer-key 2>&1 | grep -q 'ban nothing yet'"
+    eq "and nothing of the decoy is linked" "cs_items_linked" "0"
+    rm -rf $SHIM
+    ok "the next run writes it" "python3 -m swirlgate.crowdsec_sync --bouncer-key"
+    eq "and links the parsers and the scenario" "cs_items_linked" "3"
+    ok "engine up with them again" "wait_for 30 systemctl is-active --quiet crowdsec.service"
+    sleep 25    # the journal reader is at its end, and the limit for all sources is full again
+
+    # the firewall drops a source it has no way back to on that uplink before any rule sees it: the forged ones get one
+    local WANDEV; WANDEV=$(ip -o route get 100.64.0.1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+    ip route replace 198.18.0.0/24 via 100.64.0.1 dev "$WANDEV"
+    from=$(date +%s)
+    cs_flood 100
+    sleep 10
+    ip route del 198.18.0.0/24 via 100.64.0.1 dev "$WANDEV"
+    flood=$(journalctl -k --since "@$from" --no-pager | grep -c 'swirlgate-canary-wan .*SRC=198\.18\.0\.')
+    ok "of 100 forged sources at once some are logged (saw $flood)" "[ $flood -ge 10 ]"
+    ok "and at most the 20 at once plus one a second (saw $flood)" "[ $flood -le 32 ]"
+    ok "no more of them are banned than were logged" "[ \$(nft list set inet swirlgate_crowdsec ban_v4 | grep -o '198\.18\.0\.[0-9]*' | sort -u | wc -l) -le $flood ]"
+    cscli decisions delete --scenario swirlgate/wan-canary >/dev/null 2>&1
+
+    cs_wan_config 'outbound = true' "$wan_key" > $BENCH/cs-canary-out.toml
+    ok "together with outbound = true it is refused, both named" "$CTL validate $BENCH/cs-canary-out.toml 2>&1 | grep 'canary.wan_tcp_ports' | grep -q 'crowdsec.outbound'"
+
+    cs_wan_config 'portscan = ["wan"]' "$wan_key" > $BENCH/cs-canary-scan.toml
+    cs_wan_apply $BENCH/cs-canary-scan.toml
+    no "with portscan on, the journal is acquired once" "test -e /run/swirlgate/crowdsec/acquis.d/canary.yaml"
+    wait_for 30 systemctl is-active --quiet crowdsec.service; sleep 5
+    cs_touch 198.51.100.23 2323
+    ok "and a decoy port still bans, the hub's iptables parser beside swirlgate's" "wait_for 30 cs_in_set 198.51.100.23"
+
+    cs_wan_config '' 'wan_tcp_ports = "2323"' | sed '/^\[crowdsec\]$/,/^\[canary\]$/{/^\[canary\]$/!d}' > $BENCH/canary-only.toml
+    cs_wan_apply $BENCH/canary-only.toml
+    ok "without CrowdSec the doctor says nothing will ban" "swirlgate doctor | grep '^WARN  *canary' | grep -q 'nothing will ban'"
+
+    cs_wan_config '' 'tcp_ports = "2323"
+networks = ["home"]' > $BENCH/cs-canary-off.toml
+    cs_wan_apply $BENCH/cs-canary-off.toml
+    no "the key off: no log rule" "nft list chain inet swirlgate input_wan | grep -q swirlgate-canary-wan"
+    no "no acquisition" "test -e /run/swirlgate/crowdsec/acquis.d/canary.yaml"
+    no "and the parsers and scenario are unlinked" "ls /etc/crowdsec/parsers/s01-parse/swirlgate-canary.yaml /etc/crowdsec/parsers/s02-enrich/swirlgate-canary-whitelist.yaml /etc/crowdsec/scenarios/swirlgate-wan-canary.yaml 2>/dev/null | grep -q ."
+    ok "the engine still runs" "wait_for 30 systemctl is-active --quiet crowdsec.service"
+    for a in 21 23; do cscli decisions delete --ip 198.51.100.$a >/dev/null 2>&1; done
+    rm -f /var/lib/swirlgate/canary.json
+    cs_apply $BENCH/cs.toml
 
     echo "== removal"
     cs_apply $BENCH/bench.toml
@@ -3055,7 +5339,7 @@ while time.time() < end: s.sendto(b'r', peer); time.sleep(0.2)" >/dev/null 2>&1 
 brainlink_test() {   # the brain's direct link — c_spare on lan6 plays the brain
     echo "== brain link"
     teardown >/dev/null; setup >/dev/null; install_units
-    # 203.0.113.0/30 (not the internet's 198.51.100.0/24): .1 the box, .2 the brain, .3 another host on the wire
+    # 203.0.113.0/30 (not the internet's 198.51.100.0/24): .1 the box, .2 the brain; another host on the wire is .5 (below)
     { cat $BENCH/bench.toml; cat <<'TOML'
 
 [[zone]]
@@ -3896,9 +6180,14 @@ PY
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-ANSWER = {"summary": "BENCH-SUMMARY: the box has one urgent finding.", "first_step": "BENCH-STEP: look at swirlgate-logtrim."}
+# No count in the summary: one that differs from the report's own makes the agent put its own summary in its place
+ANSWER = {"summary": "BENCH-SUMMARY: the spare unit has failed.", "first_step": "BENCH-STEP: look at swirlgate-logtrim."}
 TRIAGE = {"verdict": "real", "severity": "warn", "summary": "BENCH-TRIAGE: one host is probing its neighbours.",
           "reasons": ["BENCH-REASON: ten inside targets"], "mode": "monitoring", "actions": []}
+# rules to silence: one of the table that may be proposed, one written for malware, one that is in no table
+SILENCE = {"proposals": [{"sid": 9500001, "reason": "BENCH-LOUD: it is only loud"},
+                         {"sid": 9500002, "reason": "BENCH-NOISE: information, many alerts"},
+                         {"sid": 9500099, "reason": "BENCH-MADE-UP: nobody sent this one"}]}
 
 class Model(BaseHTTPRequestHandler):
     def send(self, obj):
@@ -3909,7 +6198,8 @@ class Model(BaseHTTPRequestHandler):
         self.send({"object": "list", "data": [{"id": "bench-model", "object": "model"}]})
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
-        answer = TRIAGE if "Task: triage" in raw else ANSWER     # the triage task's prompt says so; the checkup's does not
+        # each task's prompt names it; the checkup is the rest
+        answer = TRIAGE if "Task: triage" in raw else SILENCE if "Task: silence" in raw else ANSWER
         call = {"id": "call_bench", "type": "function", "function": {"name": "finish", "arguments": json.dumps(answer)}}
         self.send({"id": "chatcmpl-bench", "object": "chat.completion", "model": "bench-model",
                    "choices": [{"index": 0, "message": {"role": "assistant", "content": None, "tool_calls": [call]},
@@ -3936,9 +6226,10 @@ PY
     ok "the agent's request file holds one word and nothing else" "[ \"\$(bssh sudo -n cat /var/lib/swirlagent/allow-request)\" = 127.0.0.1 ]"
     ok "the Brain page's \"alive\" after the restarts" "wait_for 60 alive"
     bssh sudo -n swirlagent checkup > $BENCH/checkup-model.out
-    ok "the newest checkup report starts with the model's summary" "latest | head -1 | grep -q '^Summary: BENCH-SUMMARY: the box has one urgent finding'"
-    ok "and \"Do this first\" with its step" "latest | sed -n 2p | grep -q '^Do this first: BENCH-STEP'"
-    ok "the unchanged findings follow it" "latest | grep -q '^\[urgent\].*swirlgate-logtrim'"
+    # the agent's own findings first, then the model's words, quoted under a line that says whose they are
+    ok_saw "the newest checkup report starts with the unchanged findings" "latest | head -1 | grep -q '^\[urgent\]' && latest | grep -q '^\[urgent\].*swirlgate-logtrim'" latest
+    ok_saw "the model's summary follows, marked as its words" "latest | grep -A1 '^The model.s words (a suggestion' | tail -1 | grep -q '^Summary: \"BENCH-SUMMARY: the spare unit has failed'" latest
+    ok_saw "and \"Do this first\" with its step is the last line" "latest | tail -1 | grep -q '^Do this first: \"BENCH-STEP'" latest
     no "no plain-fallback line when the model answered" "latest | grep -q 'The model did not answer'"
     ok "runs.jsonl on the brain has the run, owned by the agent's user" \
        "bssh \"sudo -n grep -q 'task.: .checkup., .ok.: true' /var/lib/swirlagent/runs.jsonl\" && [ \"\$(bssh sudo -n stat -c %U /var/lib/swirlagent/runs.jsonl)\" = swirlagent ]"
@@ -4003,7 +6294,8 @@ PY
     ok "the report carries an incident id" "[ \"\$(nincid)\" -ge 1 ]"
     ok "its notification reaches the webhook" "wait_for 120 \"grep -q 'BENCH-TRIAGE' $HOOKLOG\""
     eq "the firewall's mode is monitoring" "brainmode" monitoring
-    ok "the mode's reason is the incident and the model's summary" "dbval 'SELECT mode_reason FROM brain' | grep -q BENCH-TRIAGE"
+    # a reason is the agent's fixed words: a model's text may quote what a device chose
+    ok_saw "the mode's reason is the incident and the verdict" "dbval 'SELECT mode_reason FROM brain' | grep -Eq '^[0-9]{8}-[0-9]{3}: the model.s verdict \(real, warn\)$'" "dbval 'SELECT mode_reason FROM brain'"
     ok "incidents.json on the brain holds the incident, owned by the agent" \
        "bssh sudo -n test -s /var/lib/swirlagent/incidents.json && [ \"\$(bssh sudo -n stat -c %U /var/lib/swirlagent/incidents.json)\" = swirlagent ]"
     no "incidents.json holds no summary text" "bssh sudo -n grep -q BENCH- /var/lib/swirlagent/incidents.json"
@@ -4023,6 +6315,106 @@ PY
     eq "the score of 5 or more raised the mode to monitoring" "brainmode" monitoring
     ok "the reason says no model verdict" "dbval 'SELECT mode_reason FROM brain' | grep -q 'no model verdict'"
     eq "and the model's incident was not repeated" "nbody BENCH-TRIAGE" 1
+
+    echo "-- rules to silence: the button, the brain's list, the guard, the staged change"
+    # Two rules in the table: 9500001 is named and classed as malware (severity 2, so that no signal of the
+    # watching brain fires), 9500002 is information, and the fake model proposes both and a third nobody sent.
+    local PP="python3 $REPO/tests/vm/proposals_page.py $BENCH/proposals.session" A_PP PPWAS=$BENCH/summary-before
+    local SUMDIR=/var/lib/swirlgate SURI_HERE=1
+    /usr/sbin/swirlgate-priv addons | python3 -c 'import json, sys; sys.exit(not any(a["name"] == "suricata" and a["installed"] for a in json.load(sys.stdin)["addons"]))' || SURI_HERE=0
+    ok "the suricata add-on is installed (its page is where the button is)" "/usr/sbin/swirlgate-priv addon-install suricata | grep -q '\"installed\": true'"
+    rm -rf "$PPWAS"; mkdir -p "$PPWAS"; cp -a $SUMDIR/addon-summary.json $SUMDIR/addon-summary-cursor.json "$PPWAS"/ 2>/dev/null
+    rm -f $SUMDIR/addon-summary.json $SUMDIR/addon-summary-cursor.json; : > /var/log/suricata/eve.json
+    python3 - <<'PY'
+import json, time
+now = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".000000+0000"
+rules = ((9500001, "ET MALWARE BENCH beacon", "A Network Trojan was detected", 2, 30),
+         (9500002, "ET INFO BENCH ordinary lookup", "Misc activity", 3, 12),
+         (9500003, "ET HUNTING BENCH remote tool", "Misc activity", 3, 5))
+with open("/var/log/suricata/eve.json", "a") as f:
+    for sid, name, cat, sev, n in rules:
+        for i in range(n):
+            f.write(json.dumps({"timestamp": now, "event_type": "alert", "in_iface": "lan2", "src_ip": "192.168.30.79",
+                                "src_port": 41000 + i, "dest_ip": "198.51.100.1", "dest_port": 443, "proto": "TCP",
+                                "alert": {"signature_id": sid, "signature": name, "severity": sev, "category": cat,
+                                          "action": "allowed"}}, separators=(",", ":")) + "\n")
+PY
+    ok "the minute summary has both rules" "/usr/sbin/swirlgate-priv addon-summary; grep -q 9500001 $SUMDIR/addon-summary.json && grep -q 9500002 $SUMDIR/addon-summary.json"
+    set_mode_db management
+    # The brain's own token against the tool, from the brain: the token goes from its file through a pipe, never in argv
+    brain_call() { bssh sudo -n sh -s <<SH
+printf 'Authorization: Bearer %s\n' "\$(cat /etc/swirlagent/token)" | curl -sk -m 30 -H @- -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$1","arguments":$2}}' https://$FW:8443/mcp
+SH
+    }
+    A_PP=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit")
+    ok "without the propose group the tool is refused" "brain_call propose_silence '{\"request\":\"x\"}' | grep -q \"needs the group 'propose'\""
+    ok "and the refusal is in the audit trail" "[ \"\$(dbval \"SELECT COUNT(*) FROM audit WHERE id > $A_PP AND actor = 'brain:bench-brain' AND action = 'mcp.refused.propose_silence'\")\" -ge 1 ]"
+    ok "an admin signs in to the console" "$PP signin"
+    ok "the page says which group is missing instead of offering the button" "wait_for 20 \"$PP says 'tick propose for it'\""
+    sed -e 's/^management = \["health", "alerts", "notify"\]$/management = ["health", "alerts", "notify", "propose"]/' \
+        -e 's/^monitoring = \["health", "alerts", "notify", "traffic"\]$/monitoring = ["health", "alerts", "notify", "traffic", "propose"]/' \
+        $BENCH/brainmon.toml > $BENCH/brainprop.toml
+    eq "the group is granted in both modes of the test config" "grep -c propose $BENCH/brainprop.toml" 2
+    $CTL apply --window 300 $BENCH/brainprop.toml >/dev/null && $CTL confirm >/dev/null \
+        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainprop.toml; }
+    ok "the fake model runs on the brain again" "bssh sudo -n systemd-run --unit=bench-model --quiet python3 /tmp/bench-model.py"
+    ok "it answers GET /models" "wait_for 20 \"bssh curl -fsS http://127.0.0.1:8081/v1/models\""
+    ok "restart the agent so its last model probe is a good one" "bssh sudo -n systemctl restart swirlagent"
+    sleep 30; ok "alive again" "wait_for 90 alive"
+    A_PP=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit")
+    ok_saw "the button files a request" "$PP ask" "$PP show"
+    ok_saw "the brain's list is on the page within three minutes" "wait_for 90 \"$PP offers 9500002\"" "$PP show"
+    ok_saw "with the model's reason" "$PP says 'BENCH-NOISE: information, many alerts'" "$PP show"
+    ok "the malware rule the model proposed is not one to tick" "$PP hides 9500001"
+    no "its reason is not on the page" "$PP says BENCH-LOUD"
+    ok "it is listed for a person to judge" "$PP says 'ET MALWARE BENCH beacon' && $PP says 'For a person to judge'"
+    ok "a hunting rule is for a person to judge too, not one to tick" "$PP says 'ET HUNTING BENCH remote tool' && $PP hides 9500003"
+    ok "a rule nobody sent is not there" "$PP hides 9500099"
+    # The agent takes out what it may not propose before it answers, so the firewall has nothing to drop from it here
+    proposed() { dbval "SELECT detail FROM audit WHERE id > $A_PP AND actor = 'brain:bench-brain' AND action = 'brain.propose' ORDER BY id DESC LIMIT 1"; }
+    ok_saw "the audit row names the one rule the agent proposed" "proposed | grep -Eq '^[0-9a-f]{16}: proposed 9500002$'" proposed
+    ok "nothing was staged by the brain" "! test -e /var/lib/swirlgate/console/staged.toml"
+    ok "the picked rule is staged" "$PP stage 9500002"
+    ok_saw "the difference is that rule in [suricata] disable and nothing else" "$PP staged-only 9500002" "$PP staged-only 9500002"
+    no "the running configuration does not have it" "grep -q 9500002 /etc/swirlgate/swirlgate.toml"
+    ok "the pick is in the audit trail" "dbval \"SELECT detail FROM audit WHERE id > $A_PP AND action = 'suricata.proposal.pick'\" | grep -q 'staged 9500002'"
+    eq "the pick waits for a confirm" "dbval \"SELECT COUNT(*) FROM settings WHERE key = 'suricata_proposals_picked' AND value LIKE '%9500002%'\"" 1
+    ok "discard the staged change" "$PP discard && ! test -e /var/lib/swirlgate/console/staged.toml"
+    eq "and the discard forgets who picked it" "dbval \"SELECT COUNT(*) FROM settings WHERE key = 'suricata_proposals_picked' AND value LIKE '%9500002%'\"" 0
+    echo "-- the firewall's own guard: the brain's token answers with everything the agent would have taken out"
+    # The agent is stopped, so that this answer is the only one; the brain counts as online for 90 s after its last beat.
+    local GUARD
+    ok "stop the agent" "bssh sudo -n systemctl stop swirlagent"
+    ok_saw "a second request is filed" "$PP ask" "$PP show"
+    GUARD=$(python3 - <<'PY'
+import json, sqlite3
+c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
+rid = json.loads(c.execute("SELECT value FROM settings WHERE key = 'suricata_proposals'").fetchone()[0])["id"]
+print(json.dumps({"request": rid, "proposals": [{"sid": 9500001, "reason": "loud"}, {"sid": 9500099, "reason": "made up"},
+                                                {"sid": "9500002", "reason": "no number"}, {"sid": 9500002, "reason": "BENCH-GUARD"}]}))
+PY
+)
+    ok_saw "the answer is taken with three of its four items dropped" 'brain_call propose_silence "$GUARD" | tee $BENCH/guard.json | grep -q "\"proposed\":1,\"dropped\":3"' 'cat $BENCH/guard.json'
+    ok_saw "the audit row says what was proposed and what was dropped" \
+       "proposed | grep -q 'proposed 9500002; dropped as severe 9500001; dropped 1 not in the table; dropped 1 malformed'" proposed
+    ok_saw "the page offers the ordinary rule" "$PP offers 9500002" "$PP show"
+    ok "and not the malware rule" "$PP hides 9500001"
+    rm -f $BENCH/guard.json
+    ok "the agent runs again" "bssh sudo -n systemctl start swirlagent"
+    ok "the test's admin account is gone" "$PP cleanup"
+    ok "stop the fake model" "bssh sudo -n systemctl stop bench-model"
+    : > /var/log/suricata/eve.json
+    rm -f $SUMDIR/addon-summary.json $SUMDIR/addon-summary-cursor.json; cp -a "$PPWAS"/. $SUMDIR/; rm -rf "$PPWAS"
+    [ $SURI_HERE = 1 ] || /usr/sbin/swirlgate-priv addon-remove suricata >/dev/null
+    mkdir -p /var/log/suricata; : > /var/log/suricata/eve.json      # the next part writes alerts there, add-on or not
+    python3 - <<'PY'
+import sqlite3
+c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
+c.execute("DELETE FROM settings WHERE key LIKE 'suricata_proposals%'")
+c.commit()
+PY
+    $CTL apply --window 300 $BENCH/brainmon.toml >/dev/null && $CTL confirm >/dev/null || echo "FAIL  apply refused"
 
     echo "-- defense (a scripted model: real / urgent / defense, with an isolate_device)"
     # The model of this part answers a triage with real / urgent / defense and an isolate_device for the MAC it
@@ -4099,8 +6491,9 @@ c.commit()"
     inject "$IOTIP" 192.168.50. 9300000
     ok "the mode is defense within two minutes" 'wait_for 120 "[ \"\$(brainmode)\" = defense ]"'
     ok "the attacker's MAC is in act_isolate within two minutes" "wait_for 120 \"nft list set inet swirlgate act_isolate | grep -q $IOTMAC\""
-    ok "the ledger's actor is the brain and the reason starts with the incident id" \
-       "dbval \"SELECT actor || ' ' || reason FROM actions WHERE lower(target) = '$IOTMAC' ORDER BY id DESC LIMIT 1\" | grep -Eq '^brain:bench-brain [0-9]{8}-[0-9]{3}: BENCH-ACT'"
+    ledger() { dbval "SELECT actor || ' ' || reason FROM actions WHERE lower(target) = '$IOTMAC' ORDER BY id DESC LIMIT 1"; }
+    ok_saw "the ledger's actor is the brain and the reason is the incident id and the verdict, not the model's words" \
+       "ledger | grep -Eq '^brain:bench-brain [0-9]{8}-[0-9]{3}: the model.s verdict$'" ledger
     # the firewall names the device as you find it: "isolated <MAC> (address <IP>) for 30 min"
     ok "a notification says what was isolated and for how long" \
        "wait_for 120 \"grep -Eq 'isolated $IOTMAC (\\(address [^)]*\\) )?for 30 min' $HOOKLOG\""
@@ -4115,8 +6508,9 @@ c.commit()"
     echo "-- the same with a protected MAC: the agent spares it, reported; the firewall's own refusal is brain_act_test's"
     local A_DEF L_DEF; A_DEF=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit"); L_DEF=$(dbval "SELECT COALESCE(MAX(id), 0) FROM actions")
     inject "$HOMEIP" 192.168.50. 9400000
-    ok "a report says the protected host is never a target" \
-       "wait_for 150 'has_body $HOMEMAC \"never a target\"'"
+    ok_saw "a report says the protected host was left alone on purpose" \
+       "wait_for 150 'has_body \"NOT isolated $HOMEMAC\" \"it is on your protected list\"'" \
+       "dbval \"SELECT body FROM brain_reports WHERE id > $R_DEF ORDER BY id DESC LIMIT 1\""
     no "the protected MAC is not in act_isolate" "nft list set inet swirlgate act_isolate | grep -q $HOMEMAC"
     # an accepted call is an mcp.call.isolate_device row with an empty detail, a refused one a brain.refused row
     # ("isolate_device: protected — …", or "… — ×N more" from the throttle): the agent itself spares the target, so
@@ -4130,8 +6524,9 @@ c.commit()"
     ok "the mode is monitoring within 25 minutes" 'wait_for 1500 "[ \"\$(brainmode)\" = monitoring ]"'
     ok "the reason is the quiet time" "dbval 'SELECT mode_reason FROM brain' | grep -q '^quiet for'"
     ok "the isolation still runs: leaving defense releases nothing" "nft list set inet swirlgate act_isolate | grep -q $IOTMAC"
-    endreport() { [ "$(dbval "SELECT COUNT(*) FROM brain_reports WHERE id > $R_DEF AND kind = 'incident' AND title LIKE 'BENCH-REPORT%' AND body LIKE '%$IOTIP%'")" -ge 1 ]; }
-    ok "the end report of the attacker's incident is on the Brain page" "wait_for 120 endreport"
+    endreport() { [ "$(dbval "SELECT COUNT(*) FROM brain_reports WHERE id > $R_DEF AND kind = 'incident' AND title LIKE 'Incident %: $IOTIP, defense report' AND body LIKE '%BENCH-TIMELINE%'")" -ge 1 ]; }
+    ok_saw "the end report of the attacker's incident is on the Brain page, the model's lines under the agent's title" "wait_for 120 endreport" \
+       "dbval \"SELECT group_concat(title, char(10)) FROM brain_reports WHERE id > $R_DEF\""
     no "incidents.json holds no model text" "bssh sudo -n grep -q BENCH- /var/lib/swirlagent/incidents.json"
 
     echo "-- clean up"
@@ -4190,13 +6585,17 @@ c.commit()"
     no "checkup.json is gone" "bssh sudo -n test -e /var/lib/swirlagent/checkup.json"
     no "the allow-list is gone" "bssh test -e /etc/systemd/system/swirlagent.service.d/10-addresses.conf"
     no "the unit is stopped" "bssh systemctl is-active -q swirlagent"
+    # A list of rules to silence the brain left behind: the next brain must not find it
     python3 - <<'PY'
 import sqlite3
 c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("DELETE FROM brain")
+c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('suricata_proposals', '{\"id\": \"bench-left\"}')")
 c.commit()
 PY
+    eq "a list of the brain's is in the console" "dbval \"SELECT COUNT(*) FROM settings WHERE key = 'suricata_proposals'\"" 1
+    ok "the firewall unpairs the brain" "$CTL brain unpair"
     eq "the console's side is unpaired" "dbval 'SELECT COUNT(*) FROM brain'" 0
+    eq "and the brain's list went with it" "dbval \"SELECT COUNT(*) FROM settings WHERE key = 'suricata_proposals'\"" 0
     # Debian's daily apt units may hold the dpkg lock on a freshly booted brain VM: wait for it, and show apt's words on a failure
     ok "the package purges" "bssh sudo -n apt-get -o DPkg::Lock::Timeout=120 purge -y swirlagent > $BENCH/purge.out 2>&1 || { tail -5 $BENCH/purge.out; false; }"
     no "nothing of the package is left in dist-packages" "bssh test -e /usr/lib/python3/dist-packages/swirlagent"
@@ -4679,8 +7078,6 @@ PY
     W="id > $A1 AND action = 'mcp.call.block_ip' AND detail LIKE '%$PROT%'"
     sleep 120
     no "the agent never sends block_ip of the protected address to the firewall" "audited"
-    ok "a report names the protected address as never a target" \
-       "[ \"\$(dbval \"SELECT COUNT(*) FROM brain_reports WHERE body LIKE '%never a target%'\")\" -ge 1 ]"
     no "and the address is in no set" "any_set '$PROT'"
 
     echo "-- the link pulled: ip link set $BDEV down on the brain VM, back up by its own timer after 150 s"
@@ -4704,8 +7101,12 @@ PY
     # protected-address alerts come some 75 s after the scan, and the first round after the outage reads back over
     # it (up to 10 minutes) and sees them again; then 3 quiet minutes and the minute's renewal
     ok "the mode returns to monitoring (3 quiet minutes in this drill)" "wait_for 900 '[ \"\$(brainmode)\" = monitoring ]'"
-    W="kind = 'incident' AND id > $R0 AND (title LIKE '%DRILL-REPORT%' OR body LIKE '%DRILL-REPORT%')"
+    # the title is the agent's own; what the model wrote is the timeline. The action the agent did not ask for stands in
+    # that report, under what was suggested and not done
+    W="kind = 'incident' AND id > $R0 AND title LIKE 'Incident %defense report' AND body LIKE '%DRILL-TIMELINE%'"
     ok "an incident report with the end-of-defense summary is on the Brain page" "wait_for 300 reported"
+    W="kind = 'incident' AND id > $R0 AND body LIKE '%block_ip $PROT%' AND body LIKE '%never a target%'"
+    ok "a report names the protected address as never a target" "wait_for 300 reported"
 
     echo "-- the model stopped, fallback = \"act\": $FBIP ($FBMAC) scans"
     local A2= T2= FB=
@@ -4869,8 +7270,10 @@ case "${1:-all}" in
     brain-caps) brain_caps_test ;;
     actions) actions_test ;;
     acme) acme_test ;;
-    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
+    backup) backup_test ;;
+    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
+    pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;
     reboot-arm) reboot_arm ;; reboot-check) reboot_check ;; pin-arm) pin_arm ;; pin-check) pin_check ;;
     setup) setup ;; apply) do_apply ;; check) check ;; rollback-test) rollback_test ;; teardown) teardown ;;
     all) teardown >/dev/null; setup && do_apply && check; r=$?; rollback_test; exit $((r + $?)) ;;

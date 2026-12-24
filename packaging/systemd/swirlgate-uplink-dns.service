@@ -1,8 +1,9 @@
-# The DNS servers the uplink learnt (networkd's DHCP client, pppd's usepeerdns) →
-# /run/swirlgate/uplink-resolv.conf, which dnsmasq reads while [dns] upstream is empty and DoH is off.
-# Started by swirlgate-uplink-dns.path; see swirlgate/uplink_dns.py.
+# What a change of an uplink asks for (swirlgate/ppp_state.py): the DNS servers it learnt (networkd's DHCP client, pppd's
+# usepeerdns) → /run/swirlgate/uplink-resolv.conf, which dnsmasq reads while [dns] upstream is empty and DoH and Unbound are off; and for
+# a PPPoE session also /etc/resolv.conf, the [upnp] engine and chrony, which pppd's own sandbox keeps its hooks from.
+# Started by swirlgate-uplink-dns.path.
 [Unit]
-Description=swirlgate: DNS servers learnt by the uplink
+Description=swirlgate: DNS servers learnt by the uplink, and what follows a PPPoE session
 # networkd rewrites a link's state file on every link/address event: a boot or a flapping port can
 # start this more than 5 times in 10 s, and the default limit would fail it (and the .path unit with
 # it) until a reboot. It is cheap and writes only when the list changes.
@@ -10,4 +11,43 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 -m swirlgate.uplink_dns
+ExecStart=/usr/bin/python3 -m swirlgate.ppp_state
+TimeoutStartSec=120
+# A stop lets the step finish the round it is in (stop_noted in swirlgate/ppp_state.py), and systemctl waits for that: the
+# package's prerm counts on it. SIGTERM goes to the step alone: a `systemctl` it is waiting for would end with it, and the
+# step would take that for an answer. After TimeoutStopSec= everything is killed.
+KillMode=mixed
+TimeoutStopSec=60
+# A run that could not do everything (a full /run, systemd not answering) has taken the marker away already.
+Restart=on-failure
+RestartSec=10
+# It reads what pppd's hooks wrote, which may be hostile. It is root without any capability: enough for root's own files
+# and for asking systemd to restart a unit, which is a way to full root all the same. What keeps the notes harmless is how
+# they are read; the lines below only keep a mistake small.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# /etc as a whole: /etc/resolv.conf is replaced by rename, so that no reader finds half a file, and the file from before the
+# session is kept beside it.
+ReadOnlyPaths=/run
+ReadWritePaths=/etc /run/swirlgate
+StateDirectory=swirlgate/multiwan
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

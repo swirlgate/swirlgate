@@ -43,6 +43,63 @@ password in the same step as the network (stored as soon as you send the form, w
 before it was ever applied is removed with it, see [how this works](../explanation/how-it-works.md#a-secret-typed-with-its-record)).
 The PPP MTU is 1492 unless you set `mtu`.
 
+### Something of your own when the session comes up
+
+Scripts in `/etc/ppp/ip-up.d` and `/etc/ppp/ip-down.d` still run, but inside the sandbox of the session's service
+([what it can reach](../explanation/hardening.md#in-place-the-services-that-read-the-network)). There a script can read
+most files and change the network (addresses, routes, `nft`), with pppd's variables (`PPP_IFACE`, `PPP_LOCAL`, `DNS1`, …). It
+cannot call `systemctl`, write a file outside the notes directory, or see other programs and what they keep in `/run`. The
+script fails at that point; create `/var/log/ppp-ipupdown.log` to see its messages.
+
+For anything else, let systemd react to the session. swirlgate keeps a file per session that is up,
+`/run/swirlgate/uplink-dns/ppp-<network>`, writes it again at every redial and removes it when the session ends. A path unit on
+that directory runs your own service, with no sandbox but the one you give it:
+
+```ini
+# /etc/systemd/system/wan-changed.path
+[Path]
+PathChanged=/run/swirlgate/uplink-dns
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```ini
+# /etc/systemd/system/wan-changed.service
+[Unit]
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wan-changed
+```
+
+```sh
+sudo systemctl enable --now wan-changed.path
+```
+
+One change of a session starts the service more than once, and systemd allows five starts in ten seconds. Past that it
+fails the path unit too, which then watches nothing until the next boot; `StartLimitIntervalSec=0` takes that limit away.
+
+Several changes can end in one run, and a change during a run starts no other, so have the script look at what is there
+(`test -e /run/swirlgate/uplink-dns/ppp-wan`, `ip -4 addr show ppp-wan`) and not count its starts. The files are written from
+inside the sandbox: test for them, and do not run or trust what they contain.
+
+### What changed for your own ppp scripts and `/etc/resolv.conf`
+
+This concerns a box that ran 0.0.62 or a lower version. Two things changed with the sandbox around the session:
+
+- **A script of yours in `/etc/ppp/ip-up.d` or `/etc/ppp/ip-down.d` may stop working, and not at the upgrade.** The upgrade
+  leaves the session running with its old limits. From the next restart of the session, which may be a reboot weeks later, the
+  script runs inside the sandbox: `/run` is empty but for swirlgate's notes, `systemctl` cannot reach systemd, `/etc` is
+  read-only and terminals cannot be opened. **Do:** if you have such a script, run `sudo systemctl restart swirlgate-pppoe.service`
+  after the upgrade, at a time when a short outage is fine, and look whether it still does its work. If not, move the work to
+  a path unit as [above](#something-of-your-own-when-the-session-comes-up).
+- **`/etc/resolv.conf` is written at every change of an uplink while a session is up,** not only when the session comes up.
+  A line you edit by hand during a session is overwritten sooner than before: the servers are always the session's, your other
+  lines stay, and the file from before comes back when the session ends. **Do:** nothing, unless you edit that file by hand: edit it
+  while the session is down. A `/etc/resolv.conf` that is a link into `/run` (another program's file) is left as it is.
+
 ## A fixed address
 
 ```toml
@@ -112,7 +169,7 @@ upload = 60
 ```
 
 Measure the line's real speed without SQM first, then set both rates about 5–10 % under it. Too
-high and the shaping does nothing; too low and you lose speed. The Networks → SQM page sets the same
+high and the shaping does nothing; too low and you lose speed. The Network → SQM page sets the same
 three values.
 
 ### What the shaper does on a PPPoE uplink

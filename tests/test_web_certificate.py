@@ -7,7 +7,7 @@ tests/web_util.py stands in for it. Host names are under example.net.
 import sqlite3
 
 from swirlgate import config
-from tests.web_util import PASSWORD, csrf_of, env, viewer  # noqa: F401,E402
+from tests.web_util import env, viewer  # noqa: F401,E402
 
 TOKEN = "cf-token-not-real-0123456789"
 

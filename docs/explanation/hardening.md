@@ -46,18 +46,19 @@ Then it runs `swirlgate-priv <verb>` as sudo did. Each request is its own root u
 
 **Read-only verbs in a sandbox.** These are the status pages, logs and counters (`read_only` in `swirlgate/verbs.py`). They parse data an attacker on the wire can shape: Suricata's alerts, Zeek's and dnsmasq's logs, CrowdSec's decisions. They run as root, since they read root's and the add-ons' files and list nftables, WireGuard and btrfs. The filesystem is read-only (`ProtectSystem=strict`), and only these places are writable:
 
-- the CrowdSec CAPI cache under `/run/swirlgate`;
-- chronyc's reply socket in `/run/chrony`;
-- zeekctl's spool;
+- `/run/swirlgate`, for CrowdSec's CAPI cache and the index of severe Suricata alerts;
+- zeekctl's spool, for `zeekctl` as Zeek's own user;
 - apt's package cache;
 - CrowdSec's database.
 
-There are no new privileges, and kernel tunables, modules, logs and clock are protected. Each verb has one way in: the full helper refuses a read-only verb and this one refuses the rest.
+There are no new privileges, and kernel tunables, modules, logs and clock are protected. Root's capabilities are cut to
+the few these reads use; `CAP_DAC_OVERRIDE` is not among them, so root cannot write a file or directory that is closed
+to it. Each verb has one way in: the full helper refuses a read-only verb and this one refuses the rest.
 
 **Console sandbox.** `swirlgate-web.service` runs with:
 
 - no new privileges, no capabilities;
-- `ProtectSystem=strict` + `/run` read-only, writable only `/var/lib/swirlgate/console`;
+- `ProtectSystem=strict` + `/run` read-only, writable only `/var/lib/swirlgate/console` and the notifications' spool, `/var/lib/swirlgate/notify`;
 - private /tmp and devices;
 - kernel and cgroup protection;
 - AF_INET/AF_INET6/AF_UNIX only;
@@ -74,7 +75,7 @@ There are no new privileges, and kernel tunables, modules, logs and clock are pr
 
 It cannot ask the helper for a verb that is not a `console` row of `swirlgate/verbs.py` (`boot`, `addon-keys`, `ai-upgrade`, `wg-psk`, `suricata-source-secret` and the rest stay root-only), and it cannot pass `force` to a timed action: the socket takes `force` only from root, so the owner's protected list (`[actions] protected`) holds against it. The helper cannot tell a request that a person made in the console from one a program made as the same user, so nothing else in the table above is limited by *who* asked, only by *which user* asked.
 
-The sandboxes bound the damage of a bug, not the user: the console unit has no capabilities, a read-only file system but for its own state directory, and only network sockets, so an exploited console cannot write `/etc` or load a module directly, and the way to root is the helper's verbs. The notification sender, the brain watcher and the brain wake request have a read-only file system too, each with its own writable paths, the canary reader (`swirlgate-canary.service`, which runs as root, once a minute, over the kernel's log lines for a touch of a decoy; it keeps only fields it parses and rebuilds, with a read-only file system, no network and writable only under `/var/lib/swirlgate`), and the add-on summary unit (which runs as root, once a minute, over logs an attacker on the wire can shape) has the read-only file system of the helper's read-only requests, writable only under `/var/lib/swirlgate`, `/run/swirlgate` and CrowdSec's database. What none of them prevents is the use of the socket: the helper is how the console changes the box.
+The sandboxes bound the damage of a bug, not the user: the console unit has no capabilities, a read-only file system but for its own state directory and the notifications' spool, and only network sockets, so an exploited console cannot write `/etc` or load a module directly, and the way to root is the helper's verbs. The notification sender, the brain watcher and the brain wake request have a read-only file system too, each with its own writable paths, the canary reader (`swirlgate-canary.service`, which runs as root, once a minute, over the kernel's log lines for a touch of a decoy; it keeps only fields it parses and rebuilds, with a read-only file system, no network and writable only under `/var/lib/swirlgate`), and the add-on summary unit (which runs as root, once a minute, over logs an attacker on the wire can shape) has the read-only file system of the helper's read-only requests, writable only under `/var/lib/swirlgate`, `/run/swirlgate` and CrowdSec's database. What none of them prevents is the use of the socket: the helper is how the console changes the box.
 
 **What root does in that user's directory.** `/var/lib/swirlgate/console` belongs to the `swirlgate` user, so whatever root finds there is input from that user: a link to a root-only file, a hard link, a file swapped in between two steps. Every root step that reads or writes there follows these rules (`swirlgate/safefs.py`):
 
@@ -89,6 +90,197 @@ Treat the `swirlgate` user like the administrator account of the console: do not
 The VM test suite checks this (`tests/vm/bench.sh priv`: who may connect, refused verbs and arguments, no sudo, read-only /etc and /run
 in the console's namespace, no caps, exposure under 3.0, apply/rollback through the socket with the
 console killed in between, `web_e2e.py`).
+
+## In place: the services that read the network
+
+| Service | Runs as | May hold | Left open, and why |
+|---|---|---|---|
+| PPPoE (`swirlgate-pppoe.service`, `swirlgate-pppoe@.service`) | root | `CAP_NET_ADMIN`, `CAP_NET_RAW` | the network, and reading root's files (below) |
+| DNS and DHCP (`swirlgate-dnsmasq.service`, the policy instances) | `dnsmasq` | net bind, net admin, net raw; set uid and gid to drop from root | |
+| Flow export (`swirlgate-netflow.service`) | a user made at each start | `CAP_NET_RAW` | |
+| mDNS reflector (`swirlgate-mdns.service`) | `avahi` | chroot, set uid and gid, chown, all given up once started | |
+| CrowdSec (drop-in on `crowdsec.service`) | root | `CAP_DAC_READ_SEARCH`, to read logs other users own | writes `/etc/crowdsec`, `/var/lib/crowdsec`, `/var/log` |
+| CrowdSec firewall bouncer (drop-in) | root | `CAP_NET_ADMIN` | writes `/var/log` |
+| Suricata (`swirlgate-suricata.service`) | `suricata` | `CAP_NET_ADMIN`, `CAP_NET_RAW` | [its own section](#in-place-suricata-runs-without-root) |
+| Zeek (`swirlgate-zeek.service`) | `swirlgate-zeek` | `CAP_NET_RAW` | [its own section](#in-place-zeek-without-root) |
+| Unbound (`swirlgate-unbound.service`) | `unbound` | nothing | writes `/var/lib/unbound`, where it keeps the root key current. Debian's AppArmor profile confines it as well. It has no control socket, and asks no name server at a private address or at the box's own |
+| Node exporter (`swirlgate-node-exporter.service`) | a user made at each start | nothing | IPv4 sockets, and reading what every user may read of `/proc` and `/sys` |
+| Swirlgate's exporter (`swirlgate-metrics.service`) | a user made at each start | nothing | IPv4 sockets; writes the time of the last scrape |
+
+Each also has no new privileges, a system call filter and a read-only system, with the directories it writes to listed in
+the unit. PPPoE and the CrowdSec units stay root, and root is trusted by systemd: its private socket and the
+system bus do not exist for them, so they cannot ask it for a process without these limits. `swirlgate doctor`
+(`sandbox`) reads the running processes and warns when one holds more. A package upgrade restarts these services except
+PPPoE, whose restart would drop the uplink: it takes a changed sandbox at the next boot or `systemctl restart`.
+
+Of Zeek, which has no main process, `swirlgate doctor` reads every process. The short root jobs that read the services'
+logs are over before it could look; it reads their limits from systemd instead. An upgrade restarts Zeek only when it
+still ran as root; otherwise a changed sandbox takes effect at Zeek's next start.
+
+**The Prometheus exporters.** They answer without a password, so what matters is who can ask and what there is to take.
+They bind the addresses of the networks in `[metrics]` and no other, and the firewall drops their two ports for
+everybody else ahead of every zone. The process that answers for the firewall reads one file of numbers that a root job
+(`swirlgate-metrics-snapshot.service`: no capability, no way to reach systemd or the network) writes every 30 seconds, and a
+scrape starts nothing on the box.
+Neither exporter can read the lease file, the rendered configuration, the doctor's results or the uplinks' state: `/etc/swirlgate`,
+`/var/lib/swirlgate` and `/run/swirlgate` do not exist for them, but for the directory with their own addresses and ports. What
+the kernel tells every program, its table of neighbours (addresses and MACs, no names) included, is not closed to one that was
+taken over.
+One address may have eight connections open to the two ports, and swirlgate's exporter reads no more than 16 KB of a request, so
+one address cannot fill the 128 MB each of them may use; `allow` keeps out a device that takes many addresses.
+[Metrics](../guides/metrics.md) says what is in it.
+
+**PPPoE, what it can reach.** pppd reads what the far end of the line sends, before any firewall. It has a `/run` of its
+own, empty but for the session's options, the socket for the log and one directory for notes, and it sees no process but
+its own. It may write the network switches under `/proc/sys/net`, that directory, and `/var/log/ppp-ipupdown.log` if you
+made that file; nothing in `/etc`, `/usr`, `/var` or `/dev`. Of the devices it can open `/dev/ppp` and five harmless ones such as
+`/dev/null`: no terminal, so not that of somebody signed in, and no disk.
+
+**PPPoE, what follows a session.** A hook in pppd's sandbox only notes that the session is up, with the DNS servers the
+provider gave, or takes the note away. `swirlgate-uplink-dns.service`, outside the sandbox, reads the notes and does the
+rest: the servers for the box's DNS and for `/etc/resolv.conf` (put back when the session ends), the restart of the UPnP
+engine, and telling chrony. It treats a note as hostile: only a small plain file named after a configured session is
+read, and only up to two addresses are taken from it. The hooks of Debian's `ppp` package that wrote `/etc/resolv.conf`
+stand aside while swirlgate is installed and come back when it is removed. Debian's chrony hooks stay; inside the sandbox
+they find no chrony and end.
+
+**PPPoE, what a compromised pppd can still do.** It cannot have systemd run a command of its choice outside the sandbox, or write a file
+that another program of the box runs or reads as its settings. It is still uid 0 with `CAP_NET_ADMIN` and `CAP_NET_RAW`:
+
+- it can rewrite the firewall and the routes, and sniff and spoof on the networks behind the box;
+- it reads root's files: the PPPoE password, the VPNs' private keys, the console's certificate key, and the
+  saved install-time certificate pair in `/var/lib/swirlgate/console-keys` when another certificate is in use;
+- it can lie about its session: say that it is up or down, and name DNS servers of its choice for the box;
+- it can fill the memory `/run` is allowed to use;
+- it can have systemd start any unit that is **installed**. `CAP_NET_ADMIN` lets it send device events; udev ignores the
+  forged ones, but systemd itself listens for events too, takes any from root, and starts the unit one names. Tried from
+  inside pppd's sandbox: a harmless unit started. It cannot say what a unit runs, so this is no root shell by itself, but it can
+  switch the box off (`systemd-poweroff.service`). It could also open systemd's debug shell, a root shell without a password on
+  the ninth console for whoever stands at the machine, so the package masks `debug-shell.service`. That is done once: after
+  `sudo systemctl unmask debug-shell.service` upgrades leave it alone, and a purge undoes the package's own mask only.
+
+An upgrade does not restart pppd, so a session started by an older version keeps that version's limits until it is
+restarted or the box reboots.
+
+## In place: the UPS services
+
+NUT, the programs behind the [UPS add-on](../guides/ups.md), is made to run its monitor partly as root, so that it can shut
+the box down. Swirlgate gives none of its programs root. That includes NUT's client, `upsc`, which reads what another
+machine's server sends: when the status pages or `swirlgate doctor` ask the UPS, root runs it as `nut`, with no
+capabilities, no new privileges and no input, for four seconds at most, and takes no more than 64 KB of its answer.
+
+| Unit | Runs as | May hold | May reach |
+|---|---|---|---|
+| `swirlgate-ups-driver.service` | `nut` | nothing | USB devices whose file the package's udev rules give to the group `nut`; no other device, no network |
+| `swirlgate-upsd.service` | `nut` | nothing | 127.0.0.1 only |
+| `swirlgate-upsmon.service` | `nut` | nothing | the network, for another machine's NUT server |
+| `swirlgate-ups-event.service` | `swirlgate`, with the group `nut` | nothing | the events' directory, the notification spool and the network, to ask the UPS; not the root helper's sockets, and no other process |
+| `swirlgate-ups-shutdown.service` | root | `CAP_DAC_OVERRIDE`, `CAP_SYS_BOOT` | runs one fixed command, `systemctl poweroff -i`, and reads no input |
+
+- **The shutdown.** The monitor makes a file in its own directory; a path unit sees it and starts the poweroff. That
+  the file exists is the whole request.
+- **The messages.** The monitor cannot write to the notification spool. It leaves empty files whose names are a time and
+  one of a few words, and a program running as the notification sender's user turns the words into fixed messages, with a
+  limit an hour for each kind that together leaves the other messages of the box room.
+- **The passwords** are files only root can read; systemd copies them into the units' credentials.
+
+**What somebody who has taken over the monitor can do:** switch the box off, send you those messages, and stop
+watching the UPS. That is less than what NUT's own root process would hand them, and shutting down is what the monitor
+is for. A UPS, or a server that pretends to have one, can also end in a shutdown, after every start of the box if it wants
+to: use a NUT server you trust, and see [the way out](../guides/ups.md#a-server-that-keeps-saying-shut-down). A server that
+merely keeps its last "shut down" after a power cut does not do that; the monitor is not started on such an answer.
+
+`swirlgate doctor` (`sandbox`) checks all five units.
+
+## In place: the system under the services
+
+What a process that breaks into one of the services above looks for next is a way to root through the kernel or the
+system around it. These settings close the usual ones. They cost nothing while the box runs.
+
+### User namespaces only for root
+
+`kernel.unprivileged_userns_clone = 0`. Inside a user namespace of its own, an unprivileged process holds every
+capability, and so reaches kernel code (nftables, traffic control, mounts) that otherwise takes root. Root keeps the
+ability: systemd builds sandboxes with it. On a kernel without this Debian setting, `swirlgate doctor` (`sysctl`) says
+"not available on this kernel".
+
+**An upgrade turns them off on a running box, at once.** Rootless Podman or Docker, Flatpak and browsers that sandbox
+themselves this way stop working for ordinary users until you override the setting. To do that, put
+`kernel.unprivileged_userns_clone = 1` in `/etc/sysctl.d/99-local.conf` and run `sudo sysctl --system`; later upgrades
+keep your value. `swirlgate doctor` (`sysctl`) then warns and names the setting. Accept that warning
+(`sudo swirlgate doctor accept sysctl`, or the console's Security page) and it stays on the list, marked as accepted. The
+same goes for io_uring, below. The other settings in the file are different: one that is overridden is a failure and
+cannot be accepted.
+
+### No io_uring
+
+`kernel.io_uring_disabled = 2`: the system calls of io_uring fail for every process, root's too. It is a second way into
+much of the kernel, with a long list of privilege escalations, and what is asked through it is not seen by a unit's
+system call filter. Nothing swirlgate or its add-ons run needs it. Programs built on libuv ask for it when they start
+and go on without it when they are refused: the console's web server, `dig`, Node.js. A kernel older than 6.6 does not
+have the setting, and the doctor says so.
+
+**An upgrade turns it off on a running box, at once.** A program that already has a ring keeps it until it is restarted.
+If a database or a virtual machine of your own needs io_uring, put `kernel.io_uring_disabled = 0` in
+`/etc/sysctl.d/99-local.conf` and run `sudo sysctl --system`; the doctor's warning can be accepted as above.
+
+### Data directories nothing runs from
+
+| Mount | Options | Set by |
+|---|---|---|
+| `/var/log`, `/var/lib/swirlgate` (the installer's btrfs subvolumes) | `nosuid,nodev,noexec` | `/etc/fstab`: the installer, or an upgrade on an older box |
+| `/dev/shm` | the same | `swirlgate-shm.service`, at each boot |
+| the add-ons' log directories in memory (`[system] logs`) | the same | swirlgate, when it mounts them |
+
+An upgrade changes `/etc/fstab` once, and only the lines that are still exactly what the installer wrote; the file as it
+was is kept in `/etc/fstab.before-swirlgate`. `/etc/fstab.swirlgate-done` says that it was done: put your old lines back
+and later upgrades leave them alone. An upgrade that could not finish (a full disk, a power cut) is repeated by the next
+one. A line you edited stays as it is, and so does a `/var/log` that is not the
+installer's subvolume. `swirlgate doctor` (`mounts`) says which option is missing where. Purging the
+package leaves the options, the copy and the marker in place: they do no harm without it.
+
+Two places are left as Debian has them:
+
+- **`/tmp` may run programs.** An install script of a package may write a helper there and run it. Where that is
+  refused the package stays half-configured, and every later update run fails, the nightly security updates too. Swirlgate
+  cannot know which packages an owner adds. The sandboxed services each have a private `/tmp`.
+- **`/.snapshots`** can be entered by root only, so the options would keep nobody out.
+
+### Kernel modules that are refused
+
+The kernel loads a protocol or a filesystem when any user asks for it. `/usr/lib/modprobe.d/swirlgate.conf` makes that
+request fail for families a router has no use for and that have a history of privilege escalations:
+
+- protocols: DCCP, SCTP, RDS, TIPC, AX.25, NET/ROM, ROSE, AppleTalk (with its SNAP and 802.2 helpers), CAN,
+  IEEE 802.15.4 sockets, the HDLC line discipline;
+- filesystems: freevxfs, jffs2, HFS, HFS+, UDF;
+- ATM only when a user's socket asks for it: DSL modems on USB or a PCI card need the module and still load it.
+
+Not refused, because a box may need them: USB storage, Bluetooth, Thunderbolt (network adapters), FireWire, squashfs and
+ISO 9660 (rescue media), FAT (the EFI partition). The firewall's rules are not affected: what nftables knows of SCTP and
+DCCP packets does not use the refused modules.
+
+To have one back, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there: a file of the same name
+in `/etc` replaces the packaged one. `swirlgate doctor` (`modules`) warns when a refused module is loaded.
+
+### No cron on a new install
+
+The installer removes `cron`. Swirlgate's jobs are systemd timers, and so are Debian's: what is left in
+`/etc/cron.d` and `/etc/cron.daily` (apt, dpkg, e2scrub, logrotate, man-db) does nothing where systemd runs. If you want cron,
+`sudo apt install cron` brings it back and swirlgate leaves it alone. An upgrade does not remove or stop it on an older
+box; `swirlgate doctor` (`cron`) says when it runs, which is no warning. Where it does not run, the doctor warns about any
+job file in `/etc/cron.d` and the like that has no systemd timer: such a job would never run and nothing else would say so.
+
+### What the installer takes off
+
+On a new install only; an upgrade removes nothing from a running box.
+
+- Packages nothing on the box uses: `os-prober` (it mounts every filesystem it finds, as root, whenever the boot menu is
+  written), the installer's own helpers, `ifupdown` and `dhcpcd-base` (systemd-networkd runs the ports).
+- The setuid bit of `chfn`, `chsh`, `newgrp`, `gpasswd`, `ssh-keysign` and `pppd`: a bug in a setuid program is a way
+  from any account to root. The box dials PPPoE without it, because systemd starts `pppd` as root. `su`, `sudo`,
+  `passwd`, `mount` and `umount` keep theirs. The change is a `dpkg-statoverride`, so package upgrades keep it. To undo
+  one: `sudo dpkg-statoverride --remove <file>`, then `sudo apt reinstall <package>`.
 
 ## In place: backup download
 
@@ -111,6 +303,36 @@ The verb takes no argument, so nothing the caller sends picks a path. The full h
 **What the password does not do:** it protects against a stolen session cookie and a cross-site request. It does not protect against code running as the `swirlgate` user: the console, the notification sender and the brain-watch service run as that user and can ask the helper for the archive. That user can also read `/etc/swirlgate/notify` (mode 750, group `swirlgate`) and `swirlgate.toml` (644), but not the other secret files (the DNS API tokens of ACME and of dynamic DNS are root-only, mode 0600; the updater gets its token from systemd as a unit credential).
 
 The unit tests check each of these (`tests/test_backup_download.py`).
+
+## In place: backup targets
+
+With `[backup] target` the box mounts a USB disk or an NFS share itself. The disk is somebody else's filesystem and the share
+somebody else's server, and root writes there.
+
+| What | Where | How |
+|---|---|---|
+| Only for the backup | `swirlgate-backup.service` | the target is mounted in the unit's own mount namespace: no other process sees it, and it goes with the unit, also after a crash |
+| Sandbox | the same unit | a read-only file system, no network, no devices, three capabilities. The place in use adds what it needs and no more: one directory; or `CAP_SYS_ADMIN` and the mount calls, with the block devices (USB) or the network (NFS) |
+| Three filesystems | `swirlgate/backup_target.py` | ext4, vfat, exfat, named to the kernel and never guessed. Nothing is mounted because it was plugged in |
+| Mount options | the same file | `nosuid,nodev,noexec`; USB also `nosymfollow`, and an error makes the disk read-only (a disk can ask for a kernel panic instead); NFS gives up after about a minute |
+| Writing and deleting | the same file, `swirlgate/safefs.py` | through the open directory, no link followed. The archive is flushed under a random name and then renamed. Only regular files with this box's own archive name are deleted, the newest never |
+| The NFS client | the `nfs-client` add-on | version 4.1 only, one connection that the box makes: 4.0 would open a port on the box for the server's calls; rpcbind and statd, which would listen, are masked before the install. An rpcbind of the owner's that is enabled or running is not masked: the install is refused, and the doctor names it |
+| Check | `swirlgate doctor` | `backup`, and `sandbox` for the unit |
+
+What this does not cover:
+
+- **A filesystem made to attack the kernel.** The kernel's drivers read the disk's structures before anything here can look
+  at them, and they are not written to withstand a hostile image. Whoever can swap the backup disk for a prepared one with the same
+  UUID can try. The UUID is a name, not a proof. A malicious NFS server is in the same position towards the kernel's NFS client.
+- **What an NFS server can start or make the box reach.** When the server gives a file's owner as a name and not as a
+  number, the kernel starts `nfsidmap` as root with that text: the kernel starts it, so none of the unit's limits apply to it.
+  And a server can answer that a folder is on another server; the kernel then connects to that one before
+  swirlgate sees that the folder is a mount of its own and refuses it. Choose a server you would trust with both.
+- **Who reads the archive.** It is not encrypted, on the disk or on the way to the server.
+- **The archives themselves.** Whoever has the disk or the server can delete or replace them. Restore only an archive you
+  trust: it is unpacked as root.
+- **Code running in the unit.** `CAP_SYS_ADMIN` can undo the read-only file system. The sandbox bounds mistakes and
+  leaves an attacker inside this unit close to root. The unit runs for seconds a night and reads nothing from the target but names.
 
 ## In place: Security page and SSH keys
 
@@ -260,6 +482,86 @@ What stays open: the program behind a mapped port is the device's own and nothin
 network can map any allowed port, and the mappings are rules in the firewall that no one at the console approved. The
 `upnp` check of `swirlgate doctor` is a warning for as long as the section is on, and counts the mappings; the
 `upnp-engine` check says when the engine is down or the uplink's address is not a public one.
+
+## In place: Suricata runs without root
+
+Suricata reads every packet that crosses the box, and in ips mode it stands on the forwarding path. A bug in one of
+its parsers therefore should not hand out root.
+
+| What | Where | How |
+|---|---|---|
+| Own user | `swirlgate-suricata.service` | runs as `suricata` with `CAP_NET_RAW` (the capture sockets) and `CAP_NET_ADMIN` (the queues, the interfaces' offloading) and no way to gain more. Both are in both modes; ips alone would need only the second |
+| Sandbox | the same unit | the file system is read-only except `/var/log/suricata` and the command socket's directory; no `/home`, devices, kernel settings or modules; only the socket families capture needs; a system call filter |
+| Rule updater | `swirlgate-suricata-update.service` | the same user with no capability; writes `/var/lib/suricata` only. One line runs as root: asking systemd to reload the engine |
+| Source codes | `/var/lib/suricata/update` | where `suricata-update` keeps a paid source's code: 0750, and not visible inside the engine's sandbox |
+| Preparation | `swirlgate-suricata-prep.service` | root, before each start: makes the user and gives it its files. `/var/log/suricata` and `/var/lib/suricata` may themselves be links (another disk). A link below them is not followed, and an `update` that is a link is left as it is: its target then has to be given to `suricata`, and to the updater with a `ReadWritePaths=` drop-in |
+
+`apply` tests the configuration with `suricata -T` as the same user, with no capability and a log directory of its own: a
+rule can make the test write a file, and that user's updater writes the rules. A pipe or a device in place of the
+ruleset is refused at once, with the command that puts a new ruleset there.
+
+What this does not cover:
+
+- A taken-over Suricata holds `CAP_NET_ADMIN` and `CAP_NET_RAW`: it can change the firewall, the routes and the
+  interfaces, and capture and inject packets. In ips mode it also decides which packets pass.
+- It can forge or delete its own logs ([below](#in-place-root-in-the-add-ons-log-directories)).
+- The engine and the updater share one user, so a taken-over engine could reach the updater's files through `/proc`
+  while an update is running.
+- Whoever controls a rule source, or the updater, controls the rules: they can blind Suricata, and in ips mode block
+  traffic. A rule that names a pipe as a data file keeps the test waiting; an apply then ends at its time limit (two
+  minutes from the console, about six from a shell) and changes nothing.
+- `MemoryDenyWriteExecute` is off for the engine, because the regex compiler of Suricata needs memory that is both
+  writable and executable.
+
+## In place: Zeek without root
+
+Zeek reads every packet of the watched networks and runs its protocol analyzers on it, so a flaw in one of them is
+reached by anyone who can send traffic there. Every process of the cluster (logger, manager, proxy, workers and the
+shell wrappers around them) runs as the user `swirlgate-zeek`.
+
+| What | How | Notes |
+|---|---|---|
+| No root | `swirlgate-zeek.service`: `User=swirlgate-zeek`, `CAP_NET_RAW` as the only capability, `NoNewPrivileges` | capture needs nothing else. The capability belongs to the unit, so logger, manager and proxy hold it as the workers do |
+| Sandbox | the same unit | filesystem read-only but for `/opt/zeek/spool` and `/opt/zeek/logs`, private /tmp and devices, kernel, cgroup, clock and host name protected, `@system-service` system calls without `@privileged`, no writable-and-executable memory, only packet, IP, Unix and netlink sockets. `systemd-analyze security`: 1.9 (9.6 without it), measured on a test box |
+| Nothing of its own to rewrite | ownership | `bin`, `lib`, `share` and `etc` stay root's. The user is deliberately not in the group `zeek` that the Zeek packages give write access to `etc` and the site scripts |
+| The directories it writes | `swirlgate-zeek-prepare.service`, before every start | makes the user and hands `spool` and `logs` to it: after an upgrade of swirlgate or of Zeek's packages, and on a fresh RAM-backed mount. When it fails and Zeek cannot write there, Zeek's start fails too; systemd tries both again every 30 seconds, until three starts have failed. After that `swirlgate doctor` names the command that starts it. Where the user and the directories are already right, Zeek starts all the same |
+| zeekctl runs as Zeek's user | the unit, `swirlgate-priv zeek-status`, `swirlgate doctor` | its shell helpers source a file in the spool, which that user writes. The status read also gets no capabilities, no new privileges, no input and no terminal. Only while the user does not exist (Zeek installed by an earlier release and not started since, the spool still root's) does it run as root |
+| The vendor's postinst as root | the prepare script, before every start and before every apt package run | Zeek's packages change the mode of `spool/tmp` by name; a link put there is replaced by a directory first |
+
+What this does not cover:
+
+- A taken-over Zeek can still capture and inject packets on the box's interfaces (that is what `CAP_NET_RAW`
+  is), and can forge or delete Zeek's own logs ([below](#in-place-root-in-the-add-ons-log-directories)).
+- The status read runs what the spool holds as `swirlgate-zeek` outside the Zeek unit's sandbox: without
+  capabilities, but without that unit's system-call filter and, from a shell, without its read-only filesystem.
+- A link planted at `spool/tmp` while a package run is already under way, or before a `dpkg -i` by hand, is
+  followed by the vendor's postinst. It changes a directory's group and mode and gives nobody new rights.
+
+## In place: root in the add-ons' log directories
+
+`/var/log/suricata`, `/opt/zeek/logs` and `/opt/zeek/spool` belong to the users Suricata and Zeek run as. An engine that
+has been taken over can put anything there: a link to another file, a pipe that never answers, a directory that turns
+into a link while root is deleting in it. Root still reads those logs for the console and deletes old ones, so it treats
+the directories as hostile.
+
+| What | Where | How |
+|---|---|---|
+| Opening and deleting | `swirlgate/safefs.py` | no link is followed below the directory, only a regular file is read, no other filesystem is entered; a delete or a rename goes through the open directory and only while the file is still the one that was listed |
+| Reading | the console's alerts, the counters, `zeek-status` | each read has a size limit; a record of any shape is accepted or skipped; one sensor's bad log costs that sensor's figures only |
+| Log trim | `swirlgate-logtrim.service` | can write the three directories and nothing else; two capabilities, to work in directories closed to others and to see which files are held open |
+| Counters | `swirlgate-addon-summary.service` | two capabilities, reading and changing a file's group; stopped after 200 s |
+| Read-only helper | `swirlgate-priv-ro@.service` | eight capabilities, listed with their reasons in the unit; none lets root write what is closed to it, `zeekctl` runs as Zeek's user and `upsc` as `nut` |
+
+What this does not cover:
+
+- **CrowdSec's engine** is a root daemon from its own package and opens `eve.json` by name. A link there makes it read
+  another file as Suricata's events, a pipe stops that one source, and a line that never ends grows in its memory. Its
+  limits ([above](#in-place-the-services-that-read-the-network)) leave it one capability, reading files closed to
+  others, and no way to write outside its own directories and `/var/log`.
+- **Forged logs.** A taken-over engine can write alerts that never happened, which can have CrowdSec ban an address, and
+  can hide, fill or delete its own logs.
+- **Memory and time.** The readers' limits are generous (64 MiB of a log held at once, 16 MiB for one line, 512 MiB read
+  through for the index of severe alerts), so a hostile log can still cost the box that much at a time.
 
 ## DNS answers: what the box filters, and what it does not
 

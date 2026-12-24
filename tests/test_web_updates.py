@@ -415,7 +415,7 @@ def test_the_state_is_read_again_after_the_interval(env, monkeypatch):
     assert client.get("/updates/state").json() == {"state": "running"}
 
 
-def test_a_helper_that_does_not_answer_is_unknown_not_idle(env):
+def test_the_state_answer_is_unknown_when_the_helper_does_not_answer(env):
     client, csrf, stage, priv, running = env
     priv.up_fail = "the root helper did not answer"
     assert client.get("/updates/state").json() == {"state": "unknown"}

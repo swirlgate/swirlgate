@@ -1,0 +1,15 @@
+# Started by swirlgate-unbound-clock.timer when the clock was set. Does nothing while Unbound is not running.
+[Unit]
+Description=swirlgate: start Unbound afresh after a jump of the clock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart swirlgate-unbound.service
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX

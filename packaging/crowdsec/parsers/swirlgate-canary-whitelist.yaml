@@ -1,0 +1,18 @@
+# Private and reserved sources are never banned for trying a decoy port from the uplink side: behind another router
+# they are that network's own machines, and on a public line they are forged. The hit is still recorded.
+# swirlgate links this into /etc/crowdsec/parsers/s02-enrich/ while [canary] wan_tcp_ports is set.
+name: swirlgate/wan-canary-whitelist
+description: "Never ban a private or reserved source for a decoy port"
+filter: "evt.Parsed.program == 'kernel' && evt.Parsed.message matches '^([[] *[0-9]+[.][0-9]+[]] )?swirlgate-canary-wan '"
+whitelist:
+  reason: "private or reserved source"
+  cidr:
+    - "0.0.0.0/8"
+    - "10.0.0.0/8"
+    - "100.64.0.0/10"
+    - "127.0.0.0/8"
+    - "169.254.0.0/16"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+    - "224.0.0.0/4"
+    - "240.0.0.0/4"

@@ -26,7 +26,7 @@ class Scripted:
         self.answer, self.calls = answer, 0
 
     def chat(self, messages, tools, *, max_tokens, json_schema=None, timeout=None):
-        from swirlagent.model import ModelError, Reply, ToolCall
+        from swirlagent.model import Reply, ToolCall
         self.calls += 1
         if isinstance(self.answer, Exception):
             raise self.answer

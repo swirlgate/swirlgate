@@ -40,7 +40,7 @@ Console, letting other machines reach the local API, and the files swirlgate wri
 | `sources` | `sshd`, `console` | failed SSH and console logins; `suricata` joins when Suricata runs |
 | `portscan` | `[]` | zones whose dropped input is read for port scans; empty reads nothing |
 | `allow` | your list | addresses or networks never banned and never dropped |
-| `outbound` | `false` | `true` also stops inside machines connecting **to** a banned address |
+| `outbound` | `false` | `true` also stops inside machines connecting **to** a banned address; not together with `[canary] wan_tcp_ports` |
 | `blocklists` | `true` | pull the lists you subscribed to in the CrowdSec Console |
 | `console_management` | `false` | apply bans the CrowdSec Console sends (paid plans only) |
 

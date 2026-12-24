@@ -17,10 +17,9 @@ from pathlib import Path
 import pytest
 
 from swirlgate import apply, backup, mcp, priv, privsock, verbs
-from swirlgate.mcp_tokens import Client
 from swirlgate.web.app import FAIL_LIMIT
 from tests.test_mcp_tools import Priv as McpPriv, ctx as mcp_ctx
-from tests.web_util import PASSWORD, csrf_of, env, viewer  # noqa: F401
+from tests.web_util import PASSWORD, env, viewer  # noqa: F401
 
 NAME = re.compile(r"swirlgate-[A-Za-z0-9.-]+-\d{8}-\d{6}\.tar\.gz")
 
@@ -478,30 +477,43 @@ def _touch(d, host, *days):
         (d / f"swirlgate-{host}-{_stamp(i)}.tar.gz").write_bytes(b"x")
 
 
-def test_prune_takes_only_this_hosts_archives(tmp_path):
-    _touch(tmp_path, "box", 1, 2, 3)
-    _touch(tmp_path, "box-2", 1, 2)
-    _touch(tmp_path, "box-2-old", 1)
-    (tmp_path / "swirlgate-box-notes.tar.gz").write_bytes(b"x")
-    gone = backup.prune(tmp_path, "box", 1)
-    assert sorted(p.name for p in gone) == [f"swirlgate-box-{_stamp(1)}.tar.gz", f"swirlgate-box-{_stamp(2)}.tar.gz"]
-    left = sorted(p.name for p in tmp_path.iterdir())
-    assert len(left) == 1 + 2 + 1 + 1 and f"swirlgate-box-{_stamp(3)}.tar.gz" in left
-    assert backup.prune(tmp_path, "box-2", 5) == []
+@pytest.fixture
+def night(tmp_path, monkeypatch):
+    """night(host, keep): one run of `host` into the directory `night.dir`, later than every _stamp; what it pruned."""
+    root = box(tmp_path)
+    (root / "run/swirlgate").mkdir(parents=True)
+
+    def run(host, keep):
+        (root / "run/swirlgate/backup.json").write_text(json.dumps({"dir": str(run.dir), "keep": keep}))
+        monkeypatch.setattr(backup.socket, "gethostname", lambda: host)
+        return sorted(Path(p).name for p in backup.scheduled(root, now=1_800_000_000)["pruned"])
+    run.dir = tmp_path / "dest"
+    run.dir.mkdir()
+    return run
 
 
-def test_an_odd_hostname_prunes_its_new_and_its_old_raw_names_only(tmp_path):
-    _touch(tmp_path, "my_host", 1, 2)       # written by an older version under the raw name
-    _touch(tmp_path, "my-host", 3, 4)       # the sanitised name: shared with a host called my-host
-    _touch(tmp_path, "my-hos", 1)
-    gone = backup.prune(tmp_path, "my_host", 2)
-    assert sorted(p.name for p in gone) == [f"swirlgate-my_host-{_stamp(1)}.tar.gz", f"swirlgate-my_host-{_stamp(2)}.tar.gz"]
-    assert (tmp_path / f"swirlgate-my-hos-{_stamp(1)}.tar.gz").exists()
+def test_a_run_prunes_only_this_hosts_archives(night):
+    _touch(night.dir, "box", 1, 2, 3)
+    _touch(night.dir, "box-2", 1, 2)
+    _touch(night.dir, "box-2-old", 1)
+    (night.dir / "swirlgate-box-notes.tar.gz").write_bytes(b"x")
+    assert night("box", 2) == [f"swirlgate-box-{_stamp(1)}.tar.gz", f"swirlgate-box-{_stamp(2)}.tar.gz"]
+    left = sorted(p.name for p in night.dir.iterdir())
+    assert len(left) == 2 + 2 + 1 + 1 and f"swirlgate-box-{_stamp(3)}.tar.gz" in left
+    assert night("box-2", 5) == []
+
+
+def test_an_odd_hostname_prunes_its_new_and_its_old_raw_names_only(night):
+    _touch(night.dir, "my_host", 1, 2)       # written by an older version under the raw name
+    _touch(night.dir, "my-host", 3, 4)       # the sanitised name: shared with a host called my-host
+    _touch(night.dir, "my-hos", 1)
+    assert night("my_host", 3) == [f"swirlgate-my_host-{_stamp(1)}.tar.gz", f"swirlgate-my_host-{_stamp(2)}.tar.gz"]
+    assert (night.dir / f"swirlgate-my-hos-{_stamp(1)}.tar.gz").exists()
     # a host named my-host sees the same set (stated in docs/guides/backup.md): the newest two stay
-    assert backup.prune(tmp_path, "my-host", 1) == [tmp_path / f"swirlgate-my-host-{_stamp(3)}.tar.gz"]
+    assert night("my-host", 2) == [f"swirlgate-my-host-{_stamp(3)}.tar.gz"]
 
 
-def test_the_nightly_run_prunes_through_the_same_function(tmp_path, monkeypatch):
+def test_the_nightly_run_names_what_it_pruned_by_its_full_path(tmp_path, monkeypatch):
     import socket
     root = box(tmp_path)
     d = tmp_path / "dest"

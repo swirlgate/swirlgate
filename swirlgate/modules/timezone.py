@@ -72,7 +72,7 @@ class Timezone:
         # marker is inert (a zone set by hand is not turned back at every apply)
         if MARKER not in changed and not (self.want and drifted(ROOT)):
             return []
-        # The firewall module's own reload (check modules/firewall.py) re-reads the ruleset; it only
+        # The firewall module's own reload re-reads the ruleset; it only
         # runs when the ruleset file itself changed. A zone change alone must still put the time
         # rules on the new clock, so ask for the same load here — and not twice when both changed.
         if firewall.PATH in changed:

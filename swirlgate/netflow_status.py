@@ -2,7 +2,7 @@
 
 pmacctd keeps its counters to itself and speaks them only when its core process is sent SIGUSR1; the
 answer goes to stderr, which for this unit is the journal. So the verb pokes each instance's core
-(`/usr/bin/kill -USR1 <pid>`, the PID being in the pidfile the rendered config names) and then reads the
+(`/usr/bin/kill -USR1 <pid>`, the PID being in the pidfile under RUN_DIR) and then reads the
 newest stats line for that interface out of the unit's journal. The console's user can do neither, which
 is why this is a root verb.
 
@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Callable
@@ -66,6 +67,18 @@ def core_pid(text: str, exe: Callable[[int], str] = _exe_of) -> int | None:
     except OSError:
         return None
 
+
+
+def _read_pidfile(path: Path) -> str:
+    """The pidfile's text. Its directory belongs to the unprivileged pmacctd and this reads as root: no link is followed,
+    a FIFO cannot block, only a regular file counts, and only as much as a pid takes is read."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"{path} is not a regular file")
+        return os.read(fd, 32).decode("ascii", "replace")
+    finally:
+        os.close(fd)
 
 
 def parse_stats(text: str, interface: str) -> dict | None:
@@ -122,7 +135,7 @@ def status(run: Callable[[list[str]], subprocess.CompletedProcess], json_path: P
     poked = []
     for i in instances:
         try:
-            written = (run_dir / f"{i['network']}.pid").read_text()
+            written = _read_pidfile(run_dir / f"{i['network']}.pid")
         except OSError:
             # no pidfile means the core is not running: the journal lines below will say why.
             i["error"] = "pmacctd wrote no pidfile for this network"

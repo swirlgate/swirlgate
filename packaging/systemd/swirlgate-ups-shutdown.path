@@ -1,0 +1,11 @@
+# upsmon's shutdown command makes this file ([ups], swirlgate/modules/ups.py).
+[Unit]
+Description=swirlgate: watch for the UPS monitor's request to shut down
+PartOf=swirlgate-upsmon.service
+
+[Path]
+PathExists=/run/swirlgate-ups/shutdown
+Unit=swirlgate-ups-shutdown.service
+# Whoever runs as nut can make this true again and again. The limit ends that: the unit fails, and doctor (ups) says so.
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=60

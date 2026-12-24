@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from swirlgate import blocklist, config
@@ -104,11 +105,69 @@ def test_empty_or_tiny_response_fails_and_keeps_the_cache(tmp_path):
     cfg = cfg_with(["https://lists.example/a"])
     assert blocklist.update(cfg, out, get=lambda u: LIST, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is True
     cached = (cache / "f0.names").read_text()
-    assert len(cached.splitlines()) == 6
+    assert cached.splitlines()[0] == "# https://lists.example/a" and len(cached.splitlines()) == 7
     for body in ("<html>error</html>", "ads.example.com\nads2.example.com\n"):   # empty / under half
         assert blocklist.update(cfg, out, get=lambda u: body, log=lambda m: None, cache=cache, state=tmp_path / "state.json") is False
         assert (cache / "f0.names").read_text() == cached
     assert "local=/metrics.example.org/" in out.read_text()          # the file was never rewritten
+
+
+BIG = "".join(f"n{i}.example.com\n" for i in range(100))
+SMALL = "".join(f"small{i}.example.com\n" for i in range(10))
+
+
+def edited(tmp_path, before=lambda cache: None):
+    """A feed built from a long list, then given a short list's address under the same name; what follows is as on a
+    box: the apply builds from the cache, a later run fetches."""
+    out, cache, state = tmp_path / "blocklist.conf", tmp_path / "cache", tmp_path / "state.json"
+    kw = {"log": lambda m: None, "cache": cache, "state": state}
+    cfg = cfg_with(["https://lists.example/big"])
+    blocklist.update(cfg, out, get=lambda u: BIG, **kw)
+    before(cache)
+    cfg.dns.feed[0].url = "https://lists.example/small"
+    blocklist.update(cfg, out, fetch=False, **kw)
+    assert "n1.example.com" in out.read_text()              # the old list holds until the new one is there
+    return cfg, out, state, kw
+
+
+def test_a_feed_edited_to_a_shorter_list_adopts_it(tmp_path):
+    cfg, out, state, kw = edited(tmp_path)
+    blocklist.update(cfg, out, get=lambda u: SMALL, **kw)
+    assert "small1.example.com" in out.read_text() and "n1.example.com" not in out.read_text()
+    assert json.loads(state.read_text())["feeds"]["f0"]["error"] is None
+    blocklist.update(cfg, out, get=lambda u: "small1.example.com\n", **kw)        # the same address again: measured
+    assert "implausible" in json.loads(state.read_text())["feeds"]["f0"]["error"]
+
+
+def test_an_edited_feed_that_answers_nothing_keeps_the_old_list(tmp_path):
+    cfg, out, state, kw = edited(tmp_path)
+    blocklist.update(cfg, out, get=lambda u: "<html>error</html>", **kw)
+    assert "n1.example.com" in out.read_text()
+
+
+def test_a_cache_that_does_not_name_its_address_takes_it_from_the_last_builds_record(tmp_path):
+    def unnamed(cache):
+        f = cache / "f0.names"
+        f.write_text("".join(f.read_text().splitlines(True)[1:]))
+        os.utime(f, (1000, 1000))
+    cfg, out, state, kw = edited(tmp_path, unnamed)
+    assert (tmp_path / "cache" / "f0.names").stat().st_mtime == 1000        # the page's "last update" is the fetch's
+    blocklist.update(cfg, out, get=lambda u: SMALL, **kw)
+    assert "small1.example.com" in out.read_text()
+
+
+def test_a_policys_own_feed_edited_to_a_shorter_list_adopts_it(tmp_path):
+    cfg = cfg_with(["https://lists.example/big"])
+    cfg.dns.feed[0].enabled = False
+    cfg.dns.policy = [config.DnsPolicy(name="kids", networks=["home"], feeds=["f0"])]
+    kw = {"out_dir": tmp_path / "p", "cache": tmp_path / "cache", "log": lambda m: None}
+    blocklist.policies(cfg, get=lambda u: BIG, **kw)
+    blocklist.policies(cfg, get=lambda u: SMALL, **kw)
+    text = tmp_path / "p" / "kids" / "blocklist.conf"
+    assert "n1.example.com" in text.read_text()             # the same address, a tenth of the names: not believed
+    cfg.dns.feed[0].url = "https://lists.example/small"
+    blocklist.policies(cfg, get=lambda u: SMALL, **kw)
+    assert "small1.example.com" in text.read_text() and "n1.example.com" not in text.read_text()
 
 
 def test_removed_feed_cache_is_deleted_disabled_keeps_it(tmp_path):

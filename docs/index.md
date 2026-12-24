@@ -15,7 +15,7 @@ kernel, Secure Boot, Debian's security updates and a btrfs root you can roll bac
 
 What most routers leave out comes as [add-ons](guides/addons.md), installed from the console when you
 want them and not before: intrusion detection and prevention (Suricata), connection logs (Zeek), shared
-ban lists (CrowdSec), OpenVPN, IPsec, and the AI add-on (MCP access and the brain). The firewall is
+ban lists (CrowdSec), OpenVPN, IPsec, a UPS, a DNS resolver of the box's own (Unbound), and the AI add-on (MCP access and the brain). The firewall is
 complete without any of them.
 
 ## Where to start

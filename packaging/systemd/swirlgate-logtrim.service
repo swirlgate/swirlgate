@@ -6,3 +6,26 @@ ConditionPathExists=/run/swirlgate/storage.json
 Type=oneshot
 ExecStart=/usr/sbin/swirlgate-priv logs-trim
 Nice=10
+TimeoutStartSec=300
+
+# Root in directories that belong to the users Suricata and Zeek run as. The deletes go by directory descriptor
+# (swirlgate/safefs.py); this is the second lock: those directories are all it can write.
+ProtectSystem=strict
+ReadWritePaths=-/var/log/suricata -/opt/zeek/logs -/opt/zeek/spool
+# DAC_OVERRIDE: those directories are closed to others. SYS_PTRACE: /proc/<pid>/fd of the engines, which says what is
+# held open; without it nothing would look open, and live logs would be deleted.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_PTRACE
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native

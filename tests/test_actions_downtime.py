@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from swirlgate import actions, bootclock, db
-from tests.test_actions_clock_step import MAC, REAL, YEAR, Box
+from tests.test_actions_clock_step import MAC, YEAR, Box
 
 BUILD_DATE = 1_514_764_800                 # a clock that fell back to the date of its image
 

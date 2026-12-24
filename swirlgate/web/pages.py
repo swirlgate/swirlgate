@@ -1,4 +1,5 @@
-"""Network pages: each edits the staged config, never the running system.
+"""What the pages that edit the config share, and the Ports page. An edit changes the staged config, never the running
+system.
 
 The pattern every page follows (see ports below):
   GET  /<page>            load the staged config, render a template
@@ -13,10 +14,11 @@ import dataclasses
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
 from collections.abc import Callable
 
-from fastapi import Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, Form, Query, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, config, fsio, status, users
@@ -51,6 +53,16 @@ def check_unchanged(found, was: str):
     if not was or not hmac.compare_digest(was.encode(), fingerprint(found).encode()):
         raise FormError(RECORD_CHANGED)
     return found
+
+
+def _list(text: str) -> list[str]:
+    """The values of a form field that takes several, separated by spaces, lines or commas."""
+    return [x for x in re.split(r"[\s,]+", text.strip()) if x]
+
+
+def _blank(text: str) -> str | None:
+    """An empty form field is "not set"."""
+    return text.strip() or None
 
 
 def apply_fields(record, fields: dict) -> None:
@@ -158,10 +170,10 @@ def editor(app: FastAPI):
 
 def register(app: FastAPI) -> None:
     from swirlgate.web import (pages_adblock, pages_backup, pages_blockfeed, pages_brain, pages_crowdsec, pages_addons, pages_dhcp, pages_dns, pages_export,
-                           pages_firewall, pages_general, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_networks, pages_ntp,
+                           pages_firewall, pages_general, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_metrics, pages_networks, pages_ntp,
                            pages_notify, pages_actions, pages_certificate, pages_ddns, pages_canary, pages_multiwan,
                            pages_security, pages_snapshots, pages_suricata, pages_traffic, pages_updates, pages_upnp,
-                           pages_openvpn, pages_ipsec, pages_welcome, pages_wireguard, pages_zeek)
+                           pages_openvpn, pages_ipsec, pages_ups, pages_welcome, pages_wireguard, pages_zeek)
     register_ports(app)
     pages_networks.register(app)
     pages_general.register(app)
@@ -179,6 +191,7 @@ def register(app: FastAPI) -> None:
     pages_actions.register(app)
     pages_brain.register(app)
     pages_mdns.register(app)
+    pages_metrics.register(app)
     pages_upnp.register(app)
     pages_multiwan.register(app)
     pages_adblock.register(app)
@@ -193,11 +206,25 @@ def register(app: FastAPI) -> None:
     pages_suricata.register(app)
     pages_zeek.register(app)
     pages_openvpn.register(app)
+    pages_ups.register(app)
     pages_ipsec.register(app)
     pages_crowdsec.register(app)
     pages_wireguard.register(app)
     pages_traffic.register(app)
     pages_logs.register(app)
+
+
+def vlan_fields(name: str, port: str, vid: str) -> dict:
+    """A VLAN's fields as the add and the edit form write them."""
+    try:
+        n = int(vid)
+    except ValueError:
+        raise FormError("the VLAN id is a number, 1-4094") from None
+    return {"name": name.strip(), "port": port.strip(), "id": n}
+
+
+def vlan_form(v: Vlan) -> dict:
+    return {"name": v.name, "port": v.port, "id": str(v.id)}
 
 
 def register_ports(app: FastAPI) -> None:
@@ -209,19 +236,27 @@ def register_ports(app: FastAPI) -> None:
 
     # Ports: which NIC is which, and which network each belongs to.
 
-    def ports_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None):
+    def ports_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None,
+                   editing: str | None = None, draft: dict | None = None):
         cfg, _ = stage.load()
+        form = None
+        if editing is not None and session.user.is_admin:
+            form = edit_form(next((v for v in cfg.vlans if v.name == editing), None), draft, vlan_form)
+            if form is None and error is None:
+                error, status_code = RECORD_GONE, 404
         owner = {p: n.name for n in cfg.networks for p in n.ports}
         return page(request, "ports.html", session, status_code, rows=status.ports(app.state.sys_root, cfg),
                     macs={p.name: p.mac for p in cfg.ports},
                     clones={p.name: p.clone_mac for p in cfg.ports if p.clone_mac},
                     networks=cfg.networks, found=status.unconfigured(app.state.sys_root, cfg),
                     vlans=[{"vlan": v, "network": owner.get(v.name)} for v in cfg.vlans],
-                    port_names=[p.name for p in cfg.ports], error=error)
+                    port_names=[p.name for p in cfg.ports], error=error,
+                    editing=editing if form else None, form=form)
 
     @app.get("/ports", response_class=HTMLResponse)
-    def ports_view(request: Request, session: users.Session = Depends(current)):
-        return ports_page(request, session)
+    def ports_view(request: Request, edit_name: str | None = Query(None, alias="edit"),
+                   session: users.Session = Depends(current)):
+        return ports_page(request, session, editing=edit_name)
 
     @app.post("/ports/assign", dependencies=[Depends(check_origin)])
     def ports_assign(request: Request, csrf: str = Form(""), port: str = Form(""), network: str = Form(""),
@@ -286,13 +321,28 @@ def register_ports(app: FastAPI) -> None:
                   vid: str = Form("", alias="id"),
                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
-            try:
-                n = int(vid)
-            except ValueError:
-                raise FormError("the VLAN id is a number, 1-4094") from None
-            cfg.vlans.append(Vlan(name=name.strip(), port=port.strip(), id=n))
+            cfg.vlans.append(Vlan(**vlan_fields(name, port, vid)))
         return edit(request, session, conn, csrf, "ports.vlan.add", fn, "/ports",
                     lambda e: ports_page(request, session, 400, e))
+
+    @app.post("/ports/vlans/{old}/edit", dependencies=[Depends(check_origin)])
+    def vlans_edit(request: Request, old: str, csrf: str = Form(""), was: str = Form(""), name: str = Form(""),
+                   port: str = Form(""), vid: str = Form("", alias="id"),
+                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        def fn(cfg: Config):
+            vlan = check_unchanged(next((v for v in cfg.vlans if v.name == old), None), was)
+            fields = vlan_fields(name, port, vid)
+            # A network lists the VLAN by its name, which is all that refers to it: a rename would leave the network
+            # on a port that is not there. Its port and id are nobody else's business.
+            holders = [n.name for n in cfg.networks if vlan.name in n.ports]
+            if fields["name"] != vlan.name and holders:
+                raise FormError(f"VLAN '{vlan.name}' is used by network {', '.join(holders)}: "
+                                "take it out of the network before renaming it")
+            apply_fields(vlan, fields)
+        typed = {"name": name, "port": port, "id": vid, "was": was}
+        return edit(request, session, conn, csrf, "ports.vlan.edit", fn, "/ports",
+                    lambda e: ports_page(request, session, 400, e, editing=None if e in STALE else old,
+                                         draft=None if e in STALE else typed))
 
     @app.post("/ports/vlans/delete", dependencies=[Depends(check_origin)])
     def vlans_delete(request: Request, csrf: str = Form(""), name: str = Form(""),

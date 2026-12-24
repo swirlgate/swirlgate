@@ -42,6 +42,7 @@ is a fixed set; the paired [brain](brain.md)'s set comes from its mode.
 | `dns` | `dns_queries` (with `[dns] log_queries = true`) |
 | `traffic` | `counters` |
 | `notify` | `notify`: the paired brain only |
+| `propose` | `silence_request`, `propose_silence`: the paired brain only |
 | `maintain` | `maintain`: the paired brain only |
 | `block` | `block_ip`, and `action_release` for a block it started: the paired brain only |
 | `isolate` | `isolate_device`, and `action_release` for an isolation it started: the paired brain only |
@@ -53,7 +54,7 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | Tool | Answers |
 |---|---|
 | `updates` | pending packages, how many are security updates (both `null`, with `pending_skipped: true`, while an upgrade runs), kept back, reboot needed, the age of the package lists, whether apt is busy, the last unattended run's outcome |
-| `backup` | `[backup]` configured or not, archives kept, the newest and its age, whether the nightly unit failed (`readable: false` when the console cannot read the directory) |
+| `backup` | `[backup]` configured or not, archives kept, the newest and its age, whether the nightly unit failed (`readable: false` when the console cannot read the directory; for a USB disk or an NFS share, what the last run left there) |
 | `snapshots` | btrfs root or not, snapshot count, newest and oldest, space used, a staged rollback |
 | `storage` | per filesystem size and used %, and where logs live (`disk` or `ram`) |
 | `services` | swirlgate's own units and the enabled add-ons: active, failed, restarting, and for how long |
@@ -68,12 +69,14 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | `brain_config` | the owner's model settings (api, url, model, context_tokens), the API key or null, `fallback`; the one place the key leaves the box, to the paired brain over the console's TLS |
 | `brain_host` | which MAC the neighbour table holds for `[brain] address` on the brain's network now (`answers_from`) and whether it is the brain's own (`own`: true, false, or null when the firewall cannot tell); that one address only |
 | `notify` | a message through your notification channels: `severity`, `title` (120), `text` (1000), `class` (`incident`, `routine`), `about` (`{"action": id}` or `{"isolate": target}`), `device` (a MAC or address a person should act on: the firewall adds that device's MAC, address and lease name from its own tables to the delivered message, never to the answer); the delivered title starts with `[brain]`; 20 an hour (routine at most 8 of them), and 10 more an hour `about` an action the brain started in the last 15 minutes (once each) or a host a person should isolate (once an hour each) |
+| `silence_request` | the open request of a person on the console for Suricata rules to silence, or `request: null`: per rule its SID, name, class, kind, severity, count and share, how many inside devices, whether a severe alert came from one of them, and `may_propose` |
+| `propose_silence` | `request`, and `proposals` (each a `sid` and a `reason` of 1-200 characters) or `cannot` (`incident`, `busy`, `no_model`, `model_failed`): the answer. It changes no configuration; a rule that was not in the request or is severe is dropped ([Ask the brain](suricata.md#ask-the-brain-for-rules-to-silence)) |
 | `block_ip` | `address`, `minutes` (default 30, at most `[brain] max_action_minutes`), `reason` (1-200): a [timed action](firewall.md#timed-actions) with the actor `brain:<name>`; not read-only, not destructive (it ends by itself) |
 | `isolate_device` | `mac`, `minutes`, `reason`: the same, for a device; not read-only, not destructive |
 | `action_release` | `id`, `reason`: ends early an action the brain itself started, never a person's; not read-only, not destructive |
 | `maintain` | `task`: `refresh_dns_blocklists`, `refresh_block_feeds` or `refresh_update_lists`, each once per 10 minutes; not read-only, not destructive |
 
-`report`, `notify` and the four tools above are the paired brain's alone: no token scope has them. The
+`report`, `notify`, the two for rules to silence and the four that act are the paired brain's alone: no token scope has them. The
 `block_ip` and `isolate_device` count against `[brain] actions_per_hour`; see [What the brain can do, and what it never
 can](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can).
 
@@ -83,7 +86,7 @@ can](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can).
 | `config` | `health`, `config` |
 | `traffic` | `health`, `config`, `alerts`, `devices`, `dns`, `traffic` |
 
-A token never holds the `brain` group or a group that says or does something (`notify`, `maintain`,
+A token never holds the `brain` group or a group that says, drafts or does something (`notify`, `propose`, `maintain`,
 `block`, `isolate`: see [Modes and permissions](brain-permissions.md#modes-and-permissions)), whatever its scope. A call to a
 tool outside the token's groups is refused with a message that names the scope and the group.
 

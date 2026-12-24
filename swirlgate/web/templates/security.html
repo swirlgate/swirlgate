@@ -27,21 +27,6 @@
 {% if me.is_admin %}<p class="help">{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes. A failing check cannot be accepted.{% endtrans %}</p>{% endif %}
 {% endif %}
 
-<h2>{% trans %}Canary{% endtrans %}</h2>
-<p class="muted">{% trans %}A decoy address or port that no device has a reason to touch. A device that touches one is a hit, at most once in ten minutes, also in the <a href="/audit">audit log</a> and sent to the notification channels.{% endtrans %}{% if me.is_admin %} <a href="/security/canary">{% if canary.state == "none" %}{% trans %}Set up{% endtrans %}{% else %}{% trans %}Edit{% endtrans %}{% endif %}</a>{% endif %}</p>
-{% if canary.state == "none" %}<p class="muted">{% if canary.hits %}{% trans %}No <code>[canary]</code> section is applied: these hits are from before it was removed.{% endtrans %}{% else %}{% trans %}Off: no decoy is set, so nothing is watched.{% endtrans %}{% endif %}</p>
-{% elif canary.state == "staged" %}<p>{% trans %}A decoy is staged and not watched yet: apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-{% elif canary.state == "removal" %}<p>{% trans %}Turning the canary off is staged: the decoys are watched until you apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-{% else %}<p>{% trans %}On: the decoys are being watched.{% endtrans %}</p>{% endif %}
-{% if canary.hits %}
-<div class="table-wrap"><table>
-  <thead><tr><th>{% trans %}When{% endtrans %}</th><th>{% trans %}Hit{% endtrans %}</th></tr></thead>
-  <tbody>{% for h in canary.hits %}
-  <tr><td>{{ h.at | ts }}</td><td>{{ h.detail }}</td></tr>{% endfor %}
-  </tbody>
-</table></div>
-{% elif canary.state != "none" %}<p>{% trans %}Nothing has touched a decoy.{% endtrans %}</p>{% endif %}
-
 <h2>{% trans %}SSH keys{% endtrans %}</h2>
 <p class="muted">{% trans %}Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>. SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input. A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href="/changes">Changes</a> page; removing the key you are logged in with is undone unless you confirm.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}

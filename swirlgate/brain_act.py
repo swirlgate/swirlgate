@@ -39,7 +39,6 @@ from swirlgate import actions, audit, brain_reports, config, db, netparse, notif
 from swirlgate.mcp_tokens import Client
 
 BLOCK_IP, ISOLATE_DEVICE, ACTION_RELEASE, MAINTAIN = "block_ip", "isolate_device", "action_release", "maintain"
-ACT_TOOLS = (BLOCK_IP, ISOLATE_DEVICE, ACTION_RELEASE, MAINTAIN)
 GROUP_OF = {BLOCK_IP: "block", ISOLATE_DEVICE: "isolate"}          # the group of an action's kind
 KIND_OF = {BLOCK_IP: actions.BLOCK, ISOLATE_DEVICE: actions.ISOLATE}
 GROUP_OF_KIND = {actions.BLOCK: "block", actions.ISOLATE: "isolate"}

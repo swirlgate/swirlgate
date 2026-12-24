@@ -31,6 +31,7 @@ import re
 from pathlib import Path
 
 from swirlgate import config as _config
+from swirlgate import netparse
 from swirlgate.config import (MAC_RE, Config, ConfigError, Network, Port, Vlan, Wireguard, WireguardPeer,
                               ipsec_device)
 from swirlgate.modules import ipsec, wireguard_keys
@@ -253,11 +254,12 @@ def _network_unit(cfg: Config, net: Network, routes: list[tuple[str, str]], vlan
     """The L3 unit: address / DHCP on the network's device, then the routes that leave by it.
     `vlans`: the VLANs riding on this device (a single-port network whose port is also a trunk).
     Section order: Match, Link, Network, DHCPv6, IPv6AcceptRA, DHCPPrefixDelegation, IPv6SendRA,
-    IPv6Prefix, Route."""
+    IPv6Prefix, Route. Every address with a prefix is written as Python read it, never as the config has it
+    (netparse.plain_text says why)."""
     extra: list[tuple[str, list[str]]] = []
     table = _uplink_table(cfg, net)
     if net.proto == "static":
-        keys = [f"Address={net.address}"]
+        keys = [f"Address={net.interface}"]
         if net.gateway and table is None:
             keys.append(f"Gateway={net.gateway}")
         keys += ["ConfigureWithoutCarrier=yes", "IPv4Forwarding=yes"]
@@ -292,7 +294,7 @@ def _network_unit(cfg: Config, net: Network, routes: list[tuple[str, str]], vlan
             # swirlgate's resolver is configured in the firewall/DNS modules, never learnt from the ISP.
             extra.append(("IPv6AcceptRA", ["DHCPv6Client=always", "UseDNS=no"]))
         elif net.ipv6 == "static":
-            keys.append(f"Address={net.address6}")
+            keys.append(f"Address={net.interface6}")
             if net.gateway6:
                 keys.append(f"Gateway={net.gateway6}")       # the uplink: an ISP range
             keys += ["LinkLocalAddressing=ipv6", "IPv6AcceptRA=no"]
@@ -360,7 +362,7 @@ def _wg_netdev(wg: Wireguard, peers: list[WireguardPeer]) -> str:
                 ("WireGuard", keys)]
     for peer in peers:
         keys = [f"# {peer.name}", f"PublicKey={peer.public_key}",
-                f"AllowedIPs={','.join(peer.allowed_ips)}"]
+                f"AllowedIPs={','.join(map(netparse.plain_text, peer.allowed_ips))}"]
         if peer.preshared_key:
             # The key itself is not here: it is the file apply made (or the administrator wrote) next to
             # the interface's private key.
@@ -376,9 +378,9 @@ def _wg_netdev(wg: Wireguard, peers: list[WireguardPeer]) -> str:
 def _wg_network_unit(wg: Wireguard) -> str:
     """The L3 unit of the tunnel: its address on the interface, forwarding on so the zones can
     forward to it. A tunnel has no carrier, so no ConfigureWithoutCarrier is needed."""
-    keys = [f"Address={wg.address}"]
+    keys = [f"Address={ipaddress.IPv4Interface(wg.address)}"]
     if wg.address6:
-        keys.append(f"Address={wg.address6}")
+        keys.append(f"Address={ipaddress.IPv6Interface(wg.address6)}")
     keys.append("IPv4Forwarding=yes")
     if wg.address6:
         keys.append("IPv6Forwarding=yes")
@@ -401,7 +403,7 @@ def _xfrm_network_unit(t) -> str:
     return _unit([("Match", [f"Name={ipsec_device(t.name)}"]),
                   ("Link", ["RequiredForOnline=no"]),
                   ("Network", ["IPv4Forwarding=yes"]),
-                  *[("Route", [f"Destination={s}"]) for s in t.remote_subnets]])
+                  *[("Route", [f"Destination={netparse.plain_text(s)}"]) for s in t.remote_subnets]])
 
 
 class NetworkModule:
@@ -478,7 +480,7 @@ class NetworkModule:
             pairs.append((net.interface.network, net.address))
         if net.interface6 is not None:
             pairs.append((net.interface6.network, net.address6))
-        return [(r.target, r.via) for r in cfg.routes
+        return [(netparse.plain_text(r.target), r.via) for r in cfg.routes
                 if any(ipaddress.ip_address(r.via) in subnet for subnet, _ in pairs)]
 
 

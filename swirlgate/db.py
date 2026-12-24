@@ -50,7 +50,7 @@ MIGRATIONS = [
     );
     """,
     # The console's own flags, kept apart from the config so that finishing or skipping the
-    # first-login wizard never shows up as an unapplied change. Only `welcome_done` uses it so far.
+    # first-login wizard never shows up as an unapplied change. Other modules keep their own small records here.
     """
     CREATE TABLE settings (
         key   TEXT PRIMARY KEY,
@@ -158,11 +158,20 @@ MIGRATIONS = [
         PRIMARY KEY (source, kind)
     );
     """,
+    # A fourth appearance, 'terminal'. SQLite cannot change a CHECK in place, so the column is made
+    # again under a second name with the wider list, filled from the old one, and takes its name.
+    """
+    ALTER TABLE users ADD COLUMN theme_wide TEXT NOT NULL DEFAULT 'auto'
+        CHECK (theme_wide IN ('auto', 'light', 'dark', 'terminal'));
+    UPDATE users SET theme_wide = theme;
+    ALTER TABLE users DROP COLUMN theme;
+    ALTER TABLE users RENAME COLUMN theme_wide TO theme;
+    """,
 ]
 
 
-# The console's own flags (the `settings` table). The first-login wizard records here that it
-# was finished or skipped, so that neither the flag nor the wizard's half-done work is a config key.
+# The key in the `settings` table under which the first-login wizard records that it was
+# finished or skipped, so that neither the flag nor the wizard's half-done work is a config key.
 WELCOME_DONE = "welcome_done"
 
 

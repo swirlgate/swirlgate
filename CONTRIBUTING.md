@@ -50,7 +50,7 @@ is here, what is accepted, and which pieces it needs.
 
 ## Translating the console
 
-The console speaks English, and Turkish on its main pages. Every other language starts with a contribution,
+The console speaks English and Turkish. Every other language starts with a contribution,
 and a partial one is fine: a sentence with no entry in a language's catalogue shows in English.
 
 - **One file per language.** A catalogue is a plain gettext file,

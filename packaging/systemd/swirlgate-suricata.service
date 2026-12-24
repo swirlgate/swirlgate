@@ -3,27 +3,65 @@
 # Debian's own suricata.service is masked by the add-on install (it would sniff eth0 with defaults).
 [Unit]
 Description=swirlgate: Suricata (ids: AF_PACKET copy, ips: NFQUEUE on the forward path)
-After=network.target swirlgate-render.service
+After=network.target swirlgate-render.service swirlgate-suricata-prep.service
+# Wants, not Requires: a failed requirement fails this start as "dependency", which Restart= does not retry.
+# With Wants a start that cannot work yet fails by itself, is retried, and runs the preparation again.
+Wants=swirlgate-suricata-prep.service
 ConditionPathExists=/run/swirlgate/suricata.yaml
 ConditionPathExists=/usr/bin/suricata
 
 [Service]
 Type=simple
 EnvironmentFile=/run/swirlgate/suricata.env
-ExecStartPre=/usr/bin/touch /etc/swirlgate/suricata.local.rules
 # No --pidfile: systemd tracks the main process, and a pid file left by a crash or a power cut makes
 # Suricata refuse to start ("pid file exists but appears stale").
-ExecStartPre=/bin/rm -f /run/swirlgate-suricata.pid
 # $CAPTURE, not ${CAPTURE}: systemd splits an unquoted $VAR on spaces, so "CAPTURE=-q 0 -q 1" becomes
 # two arguments. ${CAPTURE} would be one argument holding a space and suricata would refuse it. $EXCEPTIONS
 # is empty in ids mode.
-ExecStart=/usr/bin/suricata -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml --set vars.address-groups.HOME_NET=${HOME_NET} $CAPTURE $EXCEPTIONS
+ExecStart=/usr/bin/suricata -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml --set vars.address-groups.HOME_NET=${HOME_NET} --set unix-command.filename=/run/suricata/command.socket $CAPTURE $EXCEPTIONS
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=10
 # The box routes; the IDS must not starve it.
 Nice=5
 CPUWeight=50
+# It parses every packet that crosses the box, so it is not root: it starts as its own user with the two
+# capabilities capture needs and no way to gain more. CAP_NET_RAW opens the AF_PACKET sockets (ids mode);
+# CAP_NET_ADMIN binds the NFQUEUEs (ips mode) and sets the capture interfaces' offloading (ids mode).
+User=suricata
+Group=suricata
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+# Writes: its logs and its command socket (`suricatasc /run/suricata/command.socket`). The rules are
+# read-only here, and suricata-update's own directory (a paid source's code) is not there at all.
+ProtectSystem=strict
+ReadWritePaths=/var/log/suricata
+RuntimeDirectory=suricata
+RuntimeDirectoryMode=0750
+InaccessiblePaths=-/var/lib/suricata/update
+UMask=0027
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_PACKET AF_NETLINK AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# MemoryDenyWriteExecute is off: pcre2's JIT cannot compile under it (pcre2_jit_compile returns -48) and
+# Suricata then matches every rule's regex with the slower interpreter without saying so.
+MemoryDenyWriteExecute=no
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

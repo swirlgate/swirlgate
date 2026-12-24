@@ -97,6 +97,54 @@ def test_update_due_cache_and_errors(tmp_path):
     assert "empty" in st["drop"]["error"] and (cache / "drop.list").read_text() == "203.0.113.0/24\n"
 
 
+def test_an_edited_feed_is_fetched_at_the_next_run(tmp_path):
+    kw = {"cache": tmp_path / "c", "state": tmp_path / "s.json"}
+    blockfeed.update(cfg_with(("f", "https://x/a", "ip", "7d")), lambda u: "203.0.113.0/24\n", now=1000, **kw)
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return {"https://x/b": "198.51.100.0/24\n", "https://x/m": "02:00:5e:00:53:01\n"}[url]
+    other = cfg_with(("f", "https://x/b", "ip", "7d"))
+    st = blockfeed.update(other, get, now=1060, **kw)
+    assert calls == ["https://x/b"] and (tmp_path / "c/f.list").read_text() == "198.51.100.0/24\n"
+    blockfeed.update(other, get, now=1120, **kw)
+    assert len(calls) == 1                                     # and then as often as `every` says
+    macs = cfg_with(("f", "https://x/m", "mac", "7d"))
+    st = blockfeed.update(macs, get, now=1180, **kw)
+    assert calls[1:] == ["https://x/m"] and (st["f"]["entries"], st["f"]["error"]) == (1, None)
+    assert blockfeed._read_cache(tmp_path / "c/f.list", "mac", [])[2] == {"02:00:5e:00:53:01"}
+
+
+def test_an_edited_feeds_empty_list_is_not_measured_against_the_old_one(tmp_path):
+    kw = {"cache": tmp_path / "c", "state": tmp_path / "s.json"}
+    blockfeed.update(cfg_with(("f", "https://x/a", "ip", "7d")), lambda u: "203.0.113.0/24\n", now=1000, **kw)
+    st = blockfeed.update(cfg_with(("f", "https://x/b", "ip", "7d")), lambda u: "", now=1060, **kw)
+    assert (st["f"]["entries"], st["f"]["error"], (tmp_path / "c/f.list").read_text()) == (0, None, "")
+
+
+def test_an_edited_feed_that_is_down_keeps_the_old_list_and_says_why(tmp_path):
+    kw = {"cache": tmp_path / "c", "state": tmp_path / "s.json"}
+    blockfeed.update(cfg_with(("f", "https://x/a", "ip", "7d")), lambda u: "203.0.113.0/24\n", now=1000, **kw)
+
+    def boom(url):
+        raise OSError("down")
+    st = blockfeed.update(cfg_with(("f", "https://x/b", "ip", "7d")), boom, now=1060, **kw)
+    assert st["f"]["error"] == "down" and "entries" not in st["f"]
+    assert (tmp_path / "c/f.list").read_text() == "203.0.113.0/24\n"
+
+
+def test_a_record_that_does_not_name_its_address_learns_it_at_the_next_run(tmp_path):
+    kw = {"cache": tmp_path / "c", "state": tmp_path / "s.json"}
+    kw["state"].write_text(json.dumps({"f": {"tried": 1000, "ok": 1000, "entries": 1, "error": None}}))
+    calls = []
+    get = lambda u: calls.append(u) or "198.51.100.0/24\n"
+    st = blockfeed.update(cfg_with(("f", "https://x/a", "ip", "7d")), get, now=1060, **kw)
+    assert calls == [] and st["f"]["entries"] == 1             # not due, and nothing says it is another list
+    blockfeed.update(cfg_with(("f", "https://x/b", "ip", "7d")), get, now=1120, **kw)
+    assert calls == ["https://x/b"]
+
+
 def test_load_reads_the_rendered_feeds(tmp_path):
     cache = tmp_path / "c"
     cache.mkdir()

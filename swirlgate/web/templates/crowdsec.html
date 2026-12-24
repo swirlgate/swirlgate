@@ -79,6 +79,7 @@
 
   <label class="check"><input type="checkbox" name="outbound" value="on"{% if outbound %} checked{% endif %}>
     {% trans %}Also drop connections from inside to a banned address{% endtrans %}</label>
+  <p class="help">{% trans %}Not together with the canary's <a href="/firewall/canary">TCP ports towards the internet</a>: there one packet with a forged source bans an address, and nothing inside could reach it then.{% endtrans %}</p>
   {% if fe.outbound %}<p class="error">{{ gettext(fe.outbound) }}</p>{% endif %}
 
   <fieldset>

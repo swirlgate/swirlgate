@@ -2,8 +2,6 @@
 blockfeed's own_networks, and the dumps/loads round trip."""
 import ipaddress
 
-import pytest
-
 from swirlgate import config
 from swirlgate.blockfeed import own_networks
 from tests.conftest import EXAMPLE

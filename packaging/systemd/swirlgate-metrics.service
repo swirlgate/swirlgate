@@ -1,0 +1,60 @@
+# swirlgate's Prometheus exporter (swirlgate/metrics.py): answers GET /metrics on the addresses of the networks
+# [metrics] lists, from the snapshot swirlgate-metrics-snapshot.service writes. Enabled by the add-on's install, idle
+# until the section is on.
+[Unit]
+Description=swirlgate: Prometheus exporter for the firewall's own state
+After=swirlgate-render.service swirlgate-firewall.service network.target
+# The figures are collected while this runs: the timer comes with it and (PartOf= there) goes with it.
+Wants=swirlgate-metrics-snapshot.timer
+ConditionPathExists=/run/swirlgate/metrics/listen.json
+# Every Apply that touches [metrics] restarts it; RestartSec below is what slows a crash loop down.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -m swirlgate.metrics serve
+Restart=on-failure
+RestartSec=10
+# It faces the network and needs nothing of the box but two small files: no capability, a user made at each start, and
+# one directory of its own, for the time of the last scrape.
+DynamicUser=yes
+RuntimeDirectory=swirlgate-metrics-exporter
+RuntimeDirectoryMode=0755
+MemoryMax=128M
+TasksMax=64
+# Whoever may scrape can make it work: never more than half a core.
+CPUQuota=50%
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# Every user of the box may read the DHCP leases and the rendered configuration, which name each device: not from here.
+# Of /run/swirlgate it sees the directory with its own addresses and ports.
+InaccessiblePaths=-/var/lib/swirlgate -/etc/swirlgate
+TemporaryFileSystem=/run/swirlgate:ro
+BindReadOnlyPaths=/run/swirlgate/metrics
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+# IPv4 sockets and no other kind: without AF_UNIX it reaches neither systemd nor the root helper
+RestrictAddressFamilies=AF_INET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,48 @@
+# The monitor's events → the notification spool (swirlgate/ups_events.py). The user of the notification sender, with the
+# monitor's group added for the one directory it takes the events from; the rest of what that group may read (NUT's
+# files with a password in them, the driver's socket) is out of its sight. So is the root helper, which answers this user: it runs
+# NUT's client on what another machine sends.
+[Unit]
+Description=swirlgate: turn news of the UPS into notifications
+# Sent at once and not at the timer's next minute: when the box is about to shut down there may be no next minute.
+OnSuccess=swirlgate-notify.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=swirlgate
+Group=swirlgate
+SupplementaryGroups=nut
+ExecStart=/usr/bin/python3 -I -m swirlgate.ups_events
+TimeoutStartSec=30
+ReadWritePaths=/run/swirlgate-ups-events /var/lib/swirlgate/notify
+InaccessiblePaths=-/run/nut -/run/swirlgate-upsd -/run/swirlgate-upsmon -/var/lib/swirlgate/console -/run/swirlgate-priv.sock -/run/swirlgate-priv-ro.sock
+# No other process to see: the console runs as the same user, and /proc/<pid>/root of it leads past InaccessiblePaths= to the
+# helper's sockets.
+PrivatePIDs=yes
+PrivateDevices=yes
+# upsc asks the UPS for the battery's figures
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+UMask=0007

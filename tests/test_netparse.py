@@ -2,7 +2,6 @@
 (`2001:db8::1%anything`) is accepted by Python's ipaddress and kept by str(), so every place that reads an address
 from the brain, a feed, a CSV, a database row or an uplink goes through swirlgate/netparse.py."""
 import ipaddress
-import json
 import subprocess
 
 import pytest

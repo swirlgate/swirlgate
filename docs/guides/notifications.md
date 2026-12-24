@@ -13,13 +13,22 @@ Every message has an **event class** and a **severity**.
 
 | Event class | What |
 |---|---|
-| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day) |
+| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), a nightly backup that failed (`warn`) and the first good one after it (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day), the [UPS](ups.md#what-the-messages-mean): power gone (`warn`) and back (`info`), battery low and shutting down (`urgent`) |
 | `actions` | a [timed action](firewall.md#timed-actions) that was started (`warn`: "Blocked 203.0.113.9 for 30 min", with who started it and why; `urgent` when the [brain](brain.md) started it, with its reason, and then also sent to a channel that wants only `brain`) or that a person released (`info`). One that ran out says nothing |
 | `brain` | the paired [brain](brain.md): paired (`warn`), unpaired (`warn`), silent (`urgent`), back (`info`); its mode changes (`urgent` into defense, `warn` to monitoring, `info` to management); and the brain's own messages, whose titles start with `[brain]` |
 
 Severities are `info`, `warn` and `urgent`. A channel gets a message when its `events` list holds the
-class and the message is at least its `min_severity` (default `warn`, so recoveries, which are `info`,
-only reach a channel set to `info`).
+class and the message is at least its `min_severity` (default `warn`, so an `info` that answers no problem
+only reaches a channel set to `info`).
+
+**Some recoveries follow their problem.** A message that says a problem is over is an `info`, and it also goes to every
+channel that was sent the problem, whatever the channel's `min_severity`: whoever was told that the power is out is told
+that it is back. This holds for a [UPS](ups.md) (*The power is back*, *The UPS answers again*), for a health check that
+recovers (*Doctor check recovered*) and for the nightly backup (*The backup works again*). A channel that was not sent the problem
+gets the recovery only if its `min_severity` is `info`. A channel that is switched off, or no longer takes the event
+class, gets neither. The box remembers per channel what it was told of for 30 days, across restarts, so this holds
+after a power cut that switched the box off. A recovery waits while its problem has not been delivered yet, and the hourly
+cap on ordinary messages does not hold it back.
 
 `swirlgate-watch.timer` runs doctor hourly (the first run 10 minutes after boot) and compares each
 check with the last look. A check that turns to `fail` sends a `system` warn; when it recovers, an

@@ -13,7 +13,7 @@ A `counters` refusal is kept only under the mode it was given in (a person's low
 and the reply must not leave a stale refusal)."""
 import pytest
 from pipeline_fakes import Scripted
-from test_person_mode_change_holds import (DST, LEASES, MAC, NOW, SRC, URGENT, Firewall, owner_ms, quiet_poll,  # noqa: F401
+from test_person_mode_change_holds import (DST, MAC, NOW, SRC, URGENT, Firewall, owner_ms, quiet_poll,  # noqa: F401
                                     severe, state, urgent)
 
 from swirlagent import incidents

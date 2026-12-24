@@ -181,7 +181,7 @@ or a network of its own.
 - **It reads through the firewall's tools, and only those.** The tools it is offered are exactly the ones
   the firewall lists to the brain at that moment (so the [mode and its groups](brain-permissions.md#modes-and-permissions)
   decide), minus a short list the agent keeps back on its own: the model's API key (`brain_config`), the
-  heartbeat, `report` and `notify` (the agent sends the model's words itself), and every tool that
+  heartbeat, `report`, `notify`, `silence_request` and `propose_silence` (the agent sends the model's words itself), and every tool that
   acts or changes the mode (`block_ip`, `isolate_device`, `action_release`, `maintain`, `mode_set`).
   It can run no command on the brain or on the firewall.
 - **A refusal is an answer.** When the firewall refuses a tool call (not granted in this mode, a bad
@@ -198,7 +198,7 @@ or a network of its own.
   tool is used for both kinds of endpoint, because Claude models refuse to be forced into a tool and local
   servers differ in how they honour a response format; a tool call is the one form all of them return.
 - **It is limited in steps, time and context.** A checkup gets 12 model calls and 4 minutes, a triage 12
-  calls and 3 minutes, a digest and an incident report 20 calls and 5 minutes (one call at most 3 minutes of
+  calls and 3 minutes, a list of rules to silence 4 calls and 200 seconds, a digest and an incident report 20 calls and 5 minutes (one call at most 3 minutes of
   them: a model that hangs ends the task then); each tool result is cut to its share of the endpoint's `context_tokens`
   (*[cut N characters]* shows where). One model call runs at a time on the brain.
 - **It is optional everywhere.** If no model is set, the endpoint does not answer or the answer does not fit,
@@ -232,6 +232,10 @@ What it does for you:
   line saying whose the evidence is, as the catch-up digest's does. A digest therefore reports an incident that was
   told at the time as having been told, and does not call an isolation rule's refusal, because the evidence was
   another isolated device's, a failure of the rule.
+
+- **Rules to silence.** When you ask on the Suricata page, the model names the rules it takes for noise, each with a
+  reason, from the table alone: in this task it has no tool to read anything else. You pick, stage and apply
+  ([Ask the brain for rules to silence](suricata.md#ask-the-brain-for-rules-to-silence)).
 
 ```toml
 [brain]

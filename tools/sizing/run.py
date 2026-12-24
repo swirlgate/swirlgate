@@ -24,7 +24,7 @@ REQUIRES = {"suricata": "command -v suricata >/dev/null", "zeek": "test -x /opt/
 # An add-on that is still starting (Suricata loading 50 000 rules takes most of a minute on a small box)
 # would put its start-up into the first measurement: wait until it says it runs, then a little more.
 READY = {"suricata": "sudo grep -q 'Engine started' /var/log/suricata/suricata.log",
-         "zeek": "sudo /opt/zeek/bin/zeekctl status 2>/dev/null | grep -q running"}
+         "zeek": "sudo -u swirlgate-zeek /opt/zeek/bin/zeekctl status 2>/dev/null | grep -q running"}
 SETTLE_SECONDS = 15
 
 

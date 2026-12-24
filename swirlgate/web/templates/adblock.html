@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{# Stays English: NXDOMAIN, dnsmasq, systemd, DNS-over-HTTPS, EasyList, IoT, URLs, feed and policy names,
+{# Stays English: NXDOMAIN, dnsmasq, DNS-over-HTTPS, EasyList, IoT, URLs, feed and policy names,
    placeholder examples, and the never-block names and blocklist error text ({{ s.error }}) that come from Python.
    #}
 {% block title %}{% trans %}Adblock · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Adblock (DNS blocklist){% endtrans %}</h1>
 <p class="muted">{% trans %}swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it. The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if error %}<p class="error">{{ error | reason }}</p>{% endif %}
 {% if me.is_admin %}
 <form method="post" action="/adblock/allow" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -20,11 +20,22 @@
 {% endif %}
 
 <h2>{% trans %}Feeds{% endtrans %}</h2>
+{% if feed %}
+<form method="post" action="/adblock/feeds/{{ editing_feed }}/edit" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="was" value="{{ feed.was }}">
+  <strong>{% trans name=editing_feed %}Edit {{ name }}{% endtrans %}</strong>
+  <input name="name" value="{{ feed.name }}" placeholder="{% trans %}Name{% endtrans %}" size="12" required>
+  <input name="url" value="{{ feed.url }}" placeholder="{% trans %}https://… (hosts, plain domains or ||domain^ lists){% endtrans %}" size="40" required>
+  <button class="small">{% trans %}Save{% endtrans %}</button>
+  <a href="/adblock">{% trans %}Cancel{% endtrans %}</a>
+</form>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Status{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for f in dns.feed %}
-  <tr><td>{{ f.name }}</td><td><code>{{ f.url }}</code></td>
+  <tr><td>{% if me.is_admin %}<a href="/adblock?feed={{ f.name | urlencode }}">{{ f.name }}</a>{% else %}{{ f.name }}{% endif %}</td><td><code>{{ f.url }}</code></td>
     <td>{% if f.enabled %}<span class="ok">{% trans %}on{% endtrans %}</span>{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
     {% if me.is_admin %}<td><div class="actions">
       <form method="post" action="/adblock/feeds/{{ f.name }}/toggle" class="inline">

@@ -1,7 +1,7 @@
 # Several uplinks (Multi-WAN)
 
 <div class="admonition note" markdown>
-<p class="admonition-title"><strong>New in this release</strong></p>
+<p class="admonition-title"><strong>New in 0.0.62</strong></p>
 
 Multi-WAN is new, and it has been run on hardware only so far in these forms. **Run:** a DHCP uplink with a PPPoE uplink,
 in balance and in failover mode; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
@@ -224,7 +224,8 @@ What happens:
   (about 6 MB a day).
 - **Names:** the box's resolver asks the resolvers the mobile line learnt through that line (a lookup is a few hundred
   bytes), so the company's names resolve and fill the rules' address sets. This is the one exemption: general lookups may be
-  answered through the mobile line too.
+  answered through the mobile line too. With [Unbound](unbound.md#with-several-uplinks) those resolvers are not asked, and
+  its queries need a rule of their own.
 - **The box's own traffic:** updates, block-list fetches, the brain's proxy, time, dynamic DNS and certificates do **not**
   go out by the mobile line. Each attempt is refused at once and costs no data; the programs retry on their own timers, with
   nothing leaving the box. Name a destination in a rule if the box needs it (a tunnel to the head office, say).
@@ -280,13 +281,12 @@ all rebuild it from the settings and the probes, so there is nothing to confirm 
 ## DNS, and the box's own traffic
 
 - **Resolvers an uplink learned** (DHCP or PPPoE) are asked through that uplink: a provider's resolver usually refuses a query
-  from another provider's address. With `[dns] upstream` or DoH set, the box's DNS follows the box's own route like any
-  other traffic of the box.
+  from another provider's address. With `[dns] upstream`, DoH or [Unbound](unbound.md#with-several-uplinks) set, the box's DNS follows
+  the box's own route like any other traffic of the box.
 - **The box's own lookups** (apt, certificates, the dynamic DNS update, list downloads) ask the box's own resolver. A PPPoE
-  provider's servers, which Debian's ppp hook would write into `/etc/resolv.conf`, do not answer a query that reaches them from
+  provider's servers, which stand in `/etc/resolv.conf` on a box with one uplink, do not answer a query that reaches them from
   another provider's address, so with `[multiwan]` swirlgate keeps `/etc/resolv.conf` pointing at `127.0.0.1` (its own
-  dnsmasq, which asks each learnt server through the uplink it came from) and puts it back at once when a redial rewrote it:
-  two small hooks of the package run after Debian's. The old
+  dnsmasq, which asks each learnt server through the uplink it came from) and puts it back when something rewrote it. The old
   file is kept and comes back when `[multiwan]` is removed. This needs a DHCP network (that is what runs dnsmasq); without
   one the box's lookups keep using what `/etc/resolv.conf` says, and `swirlgate doctor` says so. A resolver an uplink
   learnt is also reached by that uplink for every device that asks it directly, a LAN client configured by hand included.
@@ -325,7 +325,7 @@ all rebuild it from the settings and the probes, so there is nothing to confirm 
 
 5. **The box's own lookups.** On the box, `getent hosts example.org` should answer at once, with each uplink as the best one
    (change the priorities) and with one uplink down; `cat /etc/resolv.conf` names `127.0.0.1`, also after the session of the
-   PPPoE uplink went down and came back (the ppp hooks put it back at once). To check the second line, put a provider's
+   PPPoE uplink went down and came back (`swirlgate-uplink-dns.service` looks at it at every change of a session). To check the second line, put a provider's
    resolver into `/etc/resolv.conf` by hand (as `nameserver`, ahead of `127.0.0.1`) while the other uplink is the best one:
    `getent hosts example.org` should still answer, by that provider's own line. On a LAN client, `dig @<a resolver of the
    second provider> example.org` does the same through the forwarding side (not tried on a box yet).

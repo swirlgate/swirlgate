@@ -1,12 +1,11 @@
 """The brain's hourly limit while the wall clock is stepped: an action is in the window for an hour counted on the
 box's own clock, whatever the wall clock says; across a reboot it keeps the age it had at the last look."""
-import json
 import sqlite3
 
 import pytest
 
 from swirlgate import actions, brain_act, db, mcp
-from tests.test_brain_act import T0, block, conn, limited, run_tool, sent    # noqa: F401 — fixtures
+from tests.test_brain_act import conn, limited, run_tool, sent    # noqa: F401 — fixtures
 
 YEAR = 365 * 86400
 

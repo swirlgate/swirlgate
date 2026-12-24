@@ -127,7 +127,6 @@ def test_a_user_name_cannot_put_another_address_in_front():
 def test_two_reads_at_once_count_once(tmp_path):
     import threading
     conn = db.connect(tmp_path)
-    gate = threading.Barrier(2)
 
     class Slow(Priv):
         def __call__(self, verb, *args, input=None):

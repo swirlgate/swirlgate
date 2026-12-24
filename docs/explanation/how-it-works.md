@@ -246,7 +246,8 @@ the first config of each earlier month; older ones are removed after a confirm.
 
 The config is kept in the history, shown in the console and copied into backups, so secrets live in
 their own root-only files under `/etc/swirlgate/`: the PPPoE password, WireGuard private and preshared
-keys, IPsec pre-shared keys, the OpenVPN certificate authority, paid rule-source codes. Each is set by
+keys, IPsec pre-shared keys, the OpenVPN certificate authority, paid rule-source codes, the password for a UPS's
+server. Each is set by
 its own command (`swirlgate pppoe-password`, `swirlgate ipsec-psk`, …), read from the keyboard or
 stdin, never from an argument, so it is not in `ps` or the sudo log either.
 

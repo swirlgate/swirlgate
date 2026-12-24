@@ -138,7 +138,7 @@ def test_the_poll_carries_the_hour_and_defaults_to_7():
 def test_the_default_jobs_with_a_model_and_without():
     assert [j.name for j in daemon.default_jobs()] == ["checkup"]
     jobs = {j.name: j for j in daemon.default_jobs(modelcfg.ModelState())}
-    assert list(jobs) == ["model", "checkup", "digest", "monitor"] and all(j.background for j in jobs.values())
+    assert list(jobs) == ["model", "checkup", "digest", "monitor", "silence"] and all(j.background for j in jobs.values())
     assert jobs["digest"].after_beat and not jobs["model"].after_beat
 
 

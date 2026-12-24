@@ -9,8 +9,8 @@ import pytest
 
 from swirlgate import multiwan
 from swirlgate.multiwan import Health, Service
-from tests.test_multiwan_config import PPPOE, DHCP, BASE, TWO, net
-from tests.test_multiwan_render import render, mw_module, settings_of
+from tests.test_multiwan_config import TWO
+from tests.test_multiwan_render import render, settings_of
 
 
 # ---- the state machine --------------------------------------------------------------------------------------------
@@ -184,7 +184,7 @@ class Kernel:
             if a[-1] not in self.links:
                 return 2, "RTNETLINK answers: No route to host"
             return 0, f"{a[4]} dev {a[-1]} table 102 src {self.links[a[-1]]['address']}\n    cache\n"
-        if a[0] == "conntrack" or a[:2] == ["systemctl", "start"]:
+        if a[0] == "conntrack" or a[:2] in (["systemctl", "start"], ["systemctl", "restart"], ["systemctl", "try-restart"]):
             return 0, ""
         raise AssertionError(f"unexpected command {a}")
 
@@ -253,6 +253,63 @@ def test_both_uplinks_up_balance_and_every_piece_is_written():
     doc = state(svc)
     assert [(u["name"], u["state"], u["share"]) for u in doc["uplinks"]] == [("wan1", "up", 50), ("wan2", "up", 50)]
     assert notices == []                                                       # first observation is not a transition
+
+
+def test_chrony_looks_at_its_sources_again_after_a_default_came_or_went():
+    svc, k, answers, clock, _ = build()
+    ask = ["systemctl", "restart", "--no-block", multiwan.CHRONY_UNIT]
+
+    def asked():
+        """How often since the last look, and that a route was written before."""
+        calls, k.calls = k.calls, []
+        n = calls.count(ask)
+        moves = [i for i, c in enumerate(calls) if c[:2] == ["ip", "route"] and c[3] == "default" and "table" not in c]
+        assert not n or moves[0] < calls.index(ask)
+        return n
+    tick(svc, clock)
+    assert asked() == 1                                                        # at a boot: both at once
+    tick(svc, clock, 3)
+    assert asked() == 0
+    k.drop("ppp-wan1")                                                         # the kernel took the route with the device
+    tick(svc, clock)
+    asked()
+    k.link("ppp-wan1", "203.0.113.18")                                         # the session is back, and the route after it
+    tick(svc, clock)
+    assert any(d == "ppp-wan1" for d, _ in defaults(k))
+    assert asked() == 1
+    answers["up2"] = False                                                     # still routed, less preferred
+    tick(svc, clock, 4)
+    assert asked() == 0
+
+
+def test_unbound_starts_afresh_when_the_boxs_own_traffic_changes_line_and_only_then():
+    svc, k, answers, clock, _ = build()
+    ask = ["systemctl", "try-restart", "--no-block", multiwan.UNBOUND_UNIT]
+
+    def asked():
+        calls, k.calls = k.calls, []
+        assert ask not in calls or max(i for i, c in enumerate(calls) if c[:3] == ["ip", "route", "replace"]) < calls.index(ask)
+        return calls.count(ask)
+    tick(svc, clock, 3)
+    assert asked() == 0                                                        # the first line is no change
+    answers["up2"] = False                                                     # the second line: the box's own does not move
+    tick(svc, clock, 4)
+    assert asked() == 0
+    answers["up2"] = True
+    tick(svc, clock, 9)
+    assert asked() == 0
+    answers["ppp-wan1"] = False
+    tick(svc, clock, 4)
+    assert asked() == 1
+    answers["ppp-wan1"] = True                                                 # and back
+    tick(svc, clock, 9)
+    assert asked() == 1
+    k.drop("ppp-wan1")
+    k.drop("up2")                                                              # no line at all, then the same one again
+    tick(svc, clock, 2)
+    k.link("ppp-wan1", "203.0.113.18")
+    tick(svc, clock, 9)
+    assert asked() == 0
 
 
 def test_a_second_pass_changes_nothing():

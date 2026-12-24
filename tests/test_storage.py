@@ -35,8 +35,10 @@ def runner(mounts=MOUNTS_NVME, source="/dev/nvme0n1p3", pkname="nvme0n1", tran_r
             return cp(argv, tran_rm + "\n")
         if argv[:2] == ["findmnt", "-rno"]:
             return cp(argv, mounts)
-        if argv[:3] == ["systemctl", "is-active", "--quiet"]:
-            return cp(argv, code=0 if argv[3] in active else 3)
+        if argv[:2] == ["systemctl", "is-active"]:
+            word = active.get(argv[2], "inactive") if isinstance(active, dict) else \
+                "active" if argv[2] in active else "inactive"
+            return cp(argv, word + "\n", code=0 if word in ("active", "reloading") else 3)
         return cp(argv)
     run.calls = []
     return run
@@ -98,16 +100,42 @@ def _state(mode, addons=("suricata",)):
 def test_ram_mode_puts_addon_logs_on_tmpfs_and_restarts_a_running_addon():
     mounts = storage._mounts(runner())
     cmds = storage.addon_mount_cmds(_state("ram"), mounts, lambda u: u == "swirlgate-suricata.service")
-    assert cmds == [["systemctl", "stop", "swirlgate-suricata.service"],
+    assert cmds == [["systemctl", "reset-failed", "swirlgate-suricata.service"],
+                    ["systemctl", "stop", "swirlgate-suricata.service"],
                     ["mkdir", "-p", "/var/log/suricata"],
-                    ["mount", "-t", "tmpfs", "-o", "size=512M,mode=0755,nosuid,nodev", "tmpfs", "/var/log/suricata"],
+                    ["mount", "-t", "tmpfs", "-o", "size=512M,mode=0755,nosuid,nodev,noexec", "tmpfs", "/var/log/suricata"],
                     ["systemctl", "start", "swirlgate-suricata.service"]]
     # zeek: two directories share the cap; a stopped add-on is not started
     cmds = storage.addon_mount_cmds(_state("ram", ("zeek",)), mounts, lambda u: False)
     assert [c for c in cmds if c[0] == "mount"] == [
-        ["mount", "-t", "tmpfs", "-o", "size=256M,mode=0755,nosuid,nodev", "tmpfs", d]
+        ["mount", "-t", "tmpfs", "-o", "size=256M,mode=0755,nosuid,nodev,noexec", "tmpfs", d]
         for d in ("/opt/zeek/logs", "/opt/zeek/spool")]
     assert not any(c[0] == "systemctl" for c in cmds)
+
+
+def test_a_unit_that_is_still_starting_is_stopped_and_started_around_the_mount():
+    """Mounted under a starting engine, the tmpfs hides the files it has just opened."""
+    for name in ("suricata", "zeek"):
+        unit = logs.ADDON_LOGS[name]["unit"]
+        for word, around in (("activating", True), ("reloading", True), ("active", True), ("inactive", False),
+                             ("deactivating", False), ("failed", False)):
+            run = runner(active={unit: word})
+            cmds = storage.addon_mount_cmds(_state("ram", (name,)), storage._mounts(run), storage._is_active(run))
+            assert (cmds[1] == ["systemctl", "stop", unit]) is around, word
+            assert (cmds[-1] == ["systemctl", "start", unit]) is around, word
+
+
+def test_at_boot_the_addons_start_is_queued_not_waited_for(tmp_path, monkeypatch):
+    """Suricata's preparation is ordered after swirlgate-boot-state.service: a start that unit waits for waits for it."""
+    unit = logs.ADDON_LOGS["suricata"]["unit"]
+    pol = tmp_path / "logs.json"
+    pol.write_text(json.dumps({"mode": "ram", "addons": _state("ram")["addons"]}))
+    for wait, start in ((False, ["systemctl", "start", "--no-block", unit]), (True, ["systemctl", "start", unit])):
+        run = runner(active={unit: "active"})
+        storage.tune(run, tmp_path, pol, tmp_path / "s.json", tmp_path / "j.conf", wait=wait)
+        assert [c for c in run.calls if c[:2] == ["systemctl", "start"]] == [start]
+    source = (Path(storage.__file__).parent / "apply.py").read_text()
+    assert source.count("storage.tune(") == 1 and "storage.tune(run, wait=False)" in source
 
 
 def test_disk_mode_takes_a_left_over_tmpfs_off_and_leaves_disk_dirs_alone():
@@ -133,6 +161,29 @@ def test_tune_writes_the_dropin_restarts_journald_once_and_records_the_state(tmp
     run2 = runner()
     storage.tune(run2, tmp_path, pol, st, jd)                    # nothing changed: no restart
     assert ["systemctl", "restart", "systemd-journald.service"] not in run2.calls
+
+
+def test_logs_put_back_on_disk_are_written_there_without_a_reboot(tmp_path):
+    """A journald that ran with Storage=volatile keeps to /run after a restart until it is asked to flush."""
+    pol = tmp_path / "logs.json"
+    restart, flush = ["systemctl", "restart", "systemd-journald.service"], ["journalctl", "--flush"]
+    socket = tmp_path / storage.JOURNALD_SOCKET
+    socket.parent.mkdir(parents=True)
+    socket.touch()
+    for mode, want in (("ram", [restart]), ("disk", [restart, flush])):
+        pol.write_text(json.dumps({"mode": mode, "addons": []}))
+        run = runner()
+        assert storage.tune(run, tmp_path, pol, tmp_path / "s.json", tmp_path / "j.conf") == []
+        assert [c for c in run.calls if c in (restart, flush)] == want
+
+
+def test_where_no_journald_runs_nothing_is_asked_to_flush(tmp_path):
+    """In the installer's chroot there is no journald: asking it would fail, and the failure would stop the install."""
+    pol = tmp_path / "logs.json"
+    pol.write_text(json.dumps({"mode": "disk", "addons": []}))
+    run = runner()
+    assert storage.tune(run, tmp_path, pol, tmp_path / "s.json", tmp_path / "j.conf") == []
+    assert ["journalctl", "--flush"] not in run.calls
 
 
 def test_tune_reports_a_failed_command_and_never_raises(tmp_path):

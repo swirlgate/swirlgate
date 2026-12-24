@@ -1,4 +1,4 @@
-"""NTP page. POST /ntp/settings. POST /ntp/settings: managed ("on"), servers (list), serve (checkboxes)."""
+"""NTP page. POST /ntp/settings: managed ("on"), servers (list), serve (checkboxes)."""
 from tests.web_util import env, viewer  # noqa: F401
 
 

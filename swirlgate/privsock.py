@@ -15,7 +15,7 @@ box goes to the full helper, which refuses a read-only verb, so each verb has ex
 
 What crosses the socket is one JSON line each way:
 
-    request   {"argv": ["apply"], "input": ""}          argv = [verb] or [verb, NAME]
+    request   {"argv": ["apply"], "input": ""}          argv = [verb, its arguments ...]
     answer    {"code": 0, "stdout": "...", "stderr": "..."}
 
 The root side checks three things before it runs anything, each on its own:
@@ -24,8 +24,8 @@ The root side checks three things before it runs anything, each on its own:
    root:swirlgate 0660; this is the second lock, not the only one. `force` in an `action-add` request
    (past `[actions] protected`) is accepted from root only.
 2. the verb: only CONSOLE_VERBS, the rows of `swirlgate/verbs.py` marked `console`.
-3. the shape: at most one argument (the verbs with `args = 1` in the table), short, printable, no NUL; a
-   request of at most MAX_REQUEST bytes.
+3. the shape: exactly as many arguments as the verb has in the table (`args`), each short, printable and
+   not an option; a request of at most MAX_REQUEST bytes.
 
 Then it runs `/usr/sbin/swirlgate-priv <argv>` and answers its exit code and output. `swirlgate-priv`
 itself still validates everything it is given: the socket replaces the door, not the checks behind it."""

@@ -5,7 +5,7 @@ What may the brain see and do, who changes its mode, and what can it never do? T
 ## Modes and permissions
 
 What the brain may see and do is not up to the brain, and not up to what it is told. It is a list
-you tick on **Add-ons → Brain → Permissions**: ten **groups** of tools, in three **modes**. The mode the
+you tick on **Add-ons → Brain → Permissions**: eleven **groups** of tools, in three **modes**. The mode the
 brain is in decides which groups it has. The firewall shows the brain only the tools of those groups
 (`tools/list`) and refuses a call to any other, so a model that was talked into something still finds
 no tool to do it with. Such a refusal is audited as `mcp.refused.<tool>`; for the four act tools it is
@@ -28,11 +28,12 @@ address now, and whether it is the brain's: that one address only, see
 | `dns` | read | See which names the devices looked up | **activity data** |
 | `traffic` | read | See counters of what flows through the box | **activity data** |
 | `notify` | say | Send you a message through your [notification](notifications.md) channels | — |
+| `propose` | draft | Prepare a list of noisy Suricata rules when you ask for one ([Rules to silence](#rules-to-silence)). Off until you tick it | rule names and counts |
 | `maintain` | act | Refresh block lists, feeds and update lists | — |
 | `block` | act | Block an address for a limited time | — |
 | `isolate` | act | Cut a device off the network for a limited time | — |
 
-*Read* groups look, *say* groups talk to you, *act* groups change something. The three marked
+*Read* groups look, *say* groups talk to you, the *draft* group prepares something you may apply, *act* groups change something. The three marked
 **activity data** show what the people and devices on your network do: give them to a model you run yourself.
 Which tools each group holds is listed in the [MCP guide](mcp.md#groups); ticking a group never adds a
 tool the version does not have.
@@ -384,6 +385,22 @@ Every answer is small: lists are capped (and say `truncated`), there are no raw 
 device or a rule chose reaches the model marked as **untrusted**, and the agent treats it as text, never
 as an instruction.
 
+## Rules to silence
+
+The `propose` group lets the brain answer one question, and only when an admin asks it: which Suricata rules are noise.
+You ask on the Suricata page ([Ask the brain for rules to silence](suricata.md#ask-the-brain-for-rules-to-silence)).
+
+- **What it allows.** Two tools: `silence_request` reads the open request, `propose_silence` stores the answer. Neither
+  touches the configuration. Your click stages the rules you picked, and you apply and confirm the change.
+- **What the model is sent.** Rule numbers, names, classes, severities and counts, and how many devices each rule was seen
+  with. Never an address or a device name, whatever other groups the brain has. With a hosted model those rule names and
+  counts leave your network, and the page's warning for such a model says so.
+- **The guard.** A rule written for attacks or malware is never proposed. The firewall drops it from the answer whatever
+  the model says, because an attacker could otherwise get its own alert silenced by being loud.
+
+Without the group in the current mode the two tools do not exist for the brain, and a call is refused and audited as
+`mcp.refused.propose_silence`. In defense the page does not ask: the incident goes first.
+
 ## What the brain can do, and what it never can
 
 Without the `maintain`, `block` and `isolate` groups the brain only looks and talks. With them ticked for
@@ -551,7 +568,8 @@ name and client id keep coming back on new MACs, isolate by hand and look for th
 
 There is no tool, in any mode and with every group ticked, for any of this:
 
-- applying, staging or proposing a configuration;
+- applying or staging a configuration, or proposing one: the only thing it can propose is a list of Suricata rules to
+  silence, when you ask for it, and you do the rest ([Rules to silence](#rules-to-silence));
 - installing updates, or rebooting the box;
 - users, tokens, or notification channels;
 - changing its own permissions, or the limits of its modes;

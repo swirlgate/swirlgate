@@ -1,7 +1,7 @@
 """A brain switched offline and online again and again does not spend the hour's reports (30) on the same checkup and
 the same "nothing new" catch-up digest."""
 from test_checkup_rules import results
-from test_digest import (ANSWER, SWEEP, Chan, Scripted, alerts_answer, at, away, box, packets, sid_row, state)  # noqa: F401
+from test_digest import (ANSWER, Chan, Scripted, alerts_answer, at, away, box, packets, sid_row, state)  # noqa: F401
 from agent_fakes import FakeTools
 
 from swirlagent import checkup, digest

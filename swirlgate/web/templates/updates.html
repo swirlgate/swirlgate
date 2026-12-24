@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {# One line per trans body. The count sentence is Jinja's plural form, so it is not cut around the number. Package
-   names, dates, an upgrade outcome and apt's own reasons (u.errors, the last auto run's error) stay;
-   the age of the package lists is the route's own short phrase, translated there and passed in as a placeholder. #}
+   names, dates, an upgrade outcome and apt's own reasons (u.errors, the last auto run's error) stay. #}
 {% block title %}{% trans %}Updates · swirlgate{% endtrans %}{% endblock %}
 {# The meta below says what the page was rendered for (running / idle / unknown: "unknown" is the helper not
    answering yet). The script that follows a run asks /updates/state for it instead of fetching this page. #}
@@ -23,8 +22,8 @@
 {% set pending = u.pending or [] %}
 {% set busy = u.busy or {} %}
 {% set upg = u.upgrade or {} %}
-{# The lists' age is the route's own three shapes (unknown / fresh / N days old); each is one whole sentence here,
-   with the number as a named placeholder. #}
+{# The lists' age has three shapes (unknown / fresh / N days old); each is one whole sentence, with the number as a
+   named placeholder. #}
 {% set age_s = u.lists_age %}
 {% if u.pending_skipped %}
 <p><b>{% trans %}Pending updates are not listed while an upgrade runs.{% endtrans %}</b> {% if u.lists_clock_behind %}{% trans %}The box's clock is behind its package lists, so their age cannot be told: check the time (Time (NTP)).{% endtrans %}{% elif u.lists_failed %}{% trans why=u.lists_failed %}The package lists are incomplete: a source failed ({{ why }}).{% endtrans %}{% elif age_s is none %}{% trans %}The package lists are of unknown age.{% endtrans %}{% elif age_s < 7200 %}{% trans %}The package lists are fresh.{% endtrans %}{% else %}{% trans days=(age_s / 86400) | round(1) %}The package lists are {{ days }} days old.{% endtrans %}{% endif %}</p>
@@ -141,7 +140,7 @@
 {% else %}
 <p class="ok">{% trans %}No reboot pending.{% endtrans %}</p>
 {% endif %}
-{# The administrator may reboot at any time, not only when a package asks for it: the System page's Reboot… lands
+{# The administrator may reboot at any time, not only when a package asks for it: the General page's Reboot… lands
    here and must find its confirmation. #}
 {% if me.is_admin %}
 {% if confirm_reboot %}

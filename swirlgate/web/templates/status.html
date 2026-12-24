@@ -70,6 +70,21 @@ form in this language and the slack sits at its end, not in the middle. -#}
   {% endif %}
 </div>
 {% endif %}
+{% if ups_card is not none %}{% from "_ups.html" import ups_state, ups_error with context %}{% set u = ups_card.get("ups") or {"error": "failed"} %}{% set watched = ups_card.get("units") and ups_card.units.monitor %}
+<h2>{% trans %}Power{% endtrans %}</h2>
+<div class="cards">
+  <div class="card{% if u.error or not watched or u.state == "battery-low" %} crit{% elif u.state != "online" or u.replace_battery %} warn{% endif %}">
+    <div class="label"><a href="/ups">UPS</a></div>
+    <div class="value">{{ ups_state(u) }}</div>
+    {% if not u.error %}
+    <div class="sub">{% call(w) steady() %}{% trans pct=("100" if w else (u.charge | round | int if u.charge is not none else "—")) %}battery {{ pct }}%{% endtrans %}{% if u.runtime is not none %} · {% trans n=("9999" if w else (u.runtime // 60) | int) %}about {{ n }} min{% endtrans %}{% endif %}{% endcall %}</div>
+    {% if u.load is not none %}<div class="sub">{% call(w) steady() %}{% trans pct=("100" if w else u.load | round | int) %}load {{ pct }}%{% endtrans %}{% endcall %}</div>{% endif %}
+    {% if u.replace_battery %}<div class="sub">{% trans %}The UPS asks for a new battery.{% endtrans %}</div>{% endif %}
+    {% else %}<div class="sub">{{ ups_error(u.error) }}</div>{% endif %}
+    {% if not watched %}<div class="sub">{% trans %}not watched: the monitor is not running, the box would not shut down in time{% endtrans %}</div>{% endif %}
+  </div>
+</div>
+{% endif %}
 {% if brain %}
 <h2>{% trans %}Brain{% endtrans %}</h2>
 <div class="cards">

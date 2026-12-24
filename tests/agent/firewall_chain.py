@@ -22,7 +22,7 @@ from unittest import mock
 
 from pipeline_fakes import MS, TOOLS, Chan
 
-from swirlagent import fwclock, incidents, monitor
+from swirlagent import incidents, monitor
 from swirlagent.calibration import Owner
 from swirlagent.channel import ToolRefused
 from swirlagent.pipeline import Pipeline
@@ -183,7 +183,3 @@ class Agent:
     def incident(self, host=SRC):
         found = [i for i in self.book.incidents.values() if i.host == host]
         return max(found, key=lambda i: i.opened_at) if found else None
-
-
-def fwclock_reset():
-    return fwclock.FwClock()

@@ -23,6 +23,8 @@ medium out. Swirlgate picks per box.
 logs = "auto"
 ```
 
+A change takes effect at once. Going from `ram` to `disk`, the journal lines that were in RAM move to the disk too.
+
 Keeping logs on disk is what you want when the box is on an SSD: the logs of a crash or a power
 cut are still there after the reboot. Logs in RAM are the right trade on flash — and the way to keep
 them anyway is to send them elsewhere: `[journal_export]` streams every journal line to a log

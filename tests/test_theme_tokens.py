@@ -5,7 +5,8 @@ font-size, line-height, font-weight, the font shorthand, padding/margin/gap,
 border-radius, box-shadow, transition — may hold only var(--…), the plain
 keywords below, the listed em exceptions, or calc() of tokens. Every token
 declared in :root must be used at least once (except --density, a documented
-hook), and tokens must not hide in the light palette blocks.
+hook), and tokens must not hide in the light palette blocks. A named theme
+may set its typeface and its corners again, and only those.
 
 Pure Python: the same small regex/brace parse as test_theme_contrast.py.
 """
@@ -43,6 +44,10 @@ TOKEN_PREFIXES = (
     "--radius", "--border-", "--shadow-", "--duration-", "--density",
 )
 TOKEN_EXEMPT = {"--density"}  # documented hook for a later compact mode
+
+# what a named theme's own palette block may set besides colour
+THEME_TOKENS = {"--font-sans", "--radius", "--radius-sm", "--radius-pill"}
+NAMED_THEMES = (':root[data-theme="terminal"]',)
 
 CALC_OK = re.compile(r"[0-9a-zA-Z.()+\-*/% \t]*")
 
@@ -151,6 +156,8 @@ def test_tokens_declared_in_root_only_and_all_used():
             root_tokens |= names
         elif "reduced-motion" in at and selector == ":root" and names == {"--duration-fast"}:
             continue  # the motion override is the one token a media block may set
+        elif selector in NAMED_THEMES and not at and names <= THEME_TOKENS:
+            continue  # a named theme has its own typeface and corners
         else:
             other_tokens[f"{at} {selector}".strip()] = names
     assert not other_tokens, f"tokens declared outside :root: {other_tokens}"

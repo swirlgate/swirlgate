@@ -8,7 +8,7 @@ permission groups (SCOPE_GROUPS); a wider scope includes the narrower ones:
            WireGuard keys and the setup code live elsewhere) and its history
   traffic  + groups alerts, devices (DHCP leases: names the devices chose, untrusted; the neighbour table), dns, traffic
 
-A token never holds the `brain` group or a say or act group, whatever its scope.
+A token never holds the `brain` group or a say, draft or act group, whatever its scope.
 
 Revoking deletes the row: the token stops working on its next request."""
 from __future__ import annotations
@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass
 
 from swirlgate import audit
-from swirlgate.config import GRANTABLE, GROUPS_ACT, GROUPS_READ, GROUPS_SAY  # noqa: F401  (re-exported)
+from swirlgate.config import GRANTABLE, GROUPS_ACT, GROUPS_DRAFT, GROUPS_READ, GROUPS_SAY  # noqa: F401  (re-exported)
 
 SCOPES = ("status", "config", "traffic")
 # What a client may use is a set of permission groups.

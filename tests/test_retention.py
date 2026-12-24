@@ -1,5 +1,4 @@
 """Retention: audit rows, MCP last-use writes and call audits, confirmed-config history."""
-import sqlite3
 import time
 
 from swirlgate import audit, db

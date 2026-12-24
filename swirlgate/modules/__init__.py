@@ -28,9 +28,10 @@ class Module(Protocol):
 def all_modules() -> list[Module]:
     # Imported here so a broken module does not break `import swirlgate.modules`.
     from swirlgate.modules import (backup, brain_proxy, console_tls, crowdsec, ddns, dhcp, doh, firewall, hostname, ipsec,
-                                   journal_export, keymap, logs, multiwan, network, netflow, mdns, ntp,
-                                   openvpn, pppoe, sqm, ssh_keys, suricata, timezone, upnp, zeek)
+                                   journal_export, keymap, logs, metrics, multiwan, network, netflow, mdns, ntp,
+                                   openvpn, pppoe, sqm, ssh_keys, suricata, timezone, unbound, upnp, ups, zeek)
     # doh before dhcp: when both files change, the proxy is up before dnsmasq sends it the first query.
+    # unbound before dhcp for the same reason.
     # hostname first: services restarted below (dnsmasq, avahi) pick up the new name.
     # timezone right after: the clock changes before anything reads it (the firewall reload it asks
     # for re-reads the time rules on the new zone). keymap next: nothing depends on it.
@@ -40,9 +41,10 @@ def all_modules() -> list[Module]:
     # table it owns without waiting for them.
     # upnp after firewall: its restart runs once the rule set is loaded and its chains are empty again
     # (the engine reads its lease file at start).
+    # metrics after firewall: the exporters restart once the rules that say who may ask them are loaded.
     # brain_proxy after network and firewall: squid binds the link's address, and the rule that lets
     # the brain in comes first.
-    return [hostname.MODULE, timezone.MODULE, keymap.MODULE, network.MODULE, ipsec.MODULE, firewall.MODULE, doh.MODULE, dhcp.MODULE, ntp.MODULE, brain_proxy.MODULE, pppoe.MODULE,
+    return [hostname.MODULE, timezone.MODULE, keymap.MODULE, network.MODULE, ipsec.MODULE, firewall.MODULE, doh.MODULE, unbound.MODULE, dhcp.MODULE, ntp.MODULE, brain_proxy.MODULE, pppoe.MODULE,
             sqm.MODULE, multiwan.MODULE, netflow.MODULE, mdns.MODULE, upnp.MODULE, journal_export.MODULE, ssh_keys.MODULE, suricata.MODULE,
-            zeek.MODULE, crowdsec.MODULE, openvpn.MODULE, backup.MODULE, console_tls.MODULE, ddns.MODULE,
+            zeek.MODULE, crowdsec.MODULE, openvpn.MODULE, ups.MODULE, backup.MODULE, console_tls.MODULE, ddns.MODULE, metrics.MODULE,
             logs.MODULE]   # logs last: its tune restarts journald and may stop/start the add-ons

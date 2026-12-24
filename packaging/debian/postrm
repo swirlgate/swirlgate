@@ -1,6 +1,10 @@
 #!/bin/sh
 set -e
 dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
+# See postinst.
+for hook in ip-up.d/swirlgate-resolv ip-down.d/swirlgate-resolv ip-up.d/swirlgate-upnp ip-up.d/swirlgate-chrony ip-down.d/swirlgate-chrony; do
+    dpkg-maintscript-helper rm_conffile "/etc/ppp/$hook" 0.0.63 -- "$@"
+done
 # The network config (/etc/swirlgate), its history and the console's accounts are kept on remove and
 # deleted only on purge. What is running in /run stays until reboot: removing the package must not
 # take the network down under you.
@@ -29,7 +33,11 @@ forwarding_off() {
 # /etc/swirlgate may be a mount of the admin's too. `rm -rf` cannot remove a mount point ("Device or resource
 # busy"), which under `set -e` would leave the package half purged with the network already down and the config
 # already deleted. A directory that is a mount point is emptied (dotfiles too) and stays; anything else is removed.
-# Nothing is unmounted, fstab and the subvolume are not touched.
+# Nothing is unmounted, fstab and the subvolume are not touched. That leaves what an upgrade once did to fstab
+# (swirlgate/mounts.py): nosuid,nodev,noexec on the lines of /var/log and /var/lib/swirlgate, the file as it was in
+# /etc/fstab.before-swirlgate, and /etc/fstab.swirlgate-done. On purpose, a purge does not put the old file back:
+# the options need nothing of the package, the copy may be years older than the owner's last edit of fstab, and a
+# mistake in that file is a box that does not boot, made here while its network goes down.
 remove_dir() {
     for d in "$@"; do
         if mountpoint -q "$d" 2>/dev/null; then
@@ -101,7 +109,7 @@ if [ "$1" = purge ] && [ -s /var/lib/swirlgate/package-units ]; then
         [ -z "$router" ] || networkd_files_off
         [ -z "$router" ] || bridges_delete
         [ -z "$router" ] || forwarding_off
-        for t in "inet swirlgate" "bridge swirlgate" "netdev swirlgate" "inet swirlgate_crowdsec"; do
+        for t in "inet swirlgate" "bridge swirlgate" "netdev swirlgate" "inet swirlgate_crowdsec" "ip swirlgate_multiwan" "arp swirlgate"; do
             nft delete table $t >/dev/null 2>&1 || true
         done
         systemctl reset-failed $units $instances >/dev/null 2>&1 || true
@@ -111,10 +119,37 @@ if [ "$1" = purge ] && [ -s /var/lib/swirlgate/package-units ]; then
     # the directories dpkg could not remove because of them, if nothing else is left in them
     find /usr/lib/python3/dist-packages/swirlgate -depth -type d -empty -delete 2>/dev/null || true
 fi
+# Debian's ppp hooks, back where their package put them (postinst diverted them): on a remove already, as what did their
+# work is gone. They serve the sessions pppd starts from now on. One that is up cannot use them: its sandbox has /etc
+# read-only, so Debian's ip-down would not bring the file from before the session back, and on a purge the session ended
+# before the hooks were here. So that file is put back now, the newest where there are several.
+resolver_back() {
+    f=$(readlink -f /etc/resolv.conf) && [ -f "$f" ] || return 0
+    if head -n 1 "$f" | grep -q '^# PPP: '; then
+        kept=$(ls -tc "$f".pppd-backup.ppp-* 2>/dev/null | head -n 1) || kept=""
+        [ -z "$kept" ] || mv -f "$kept" "$f" || return 1
+    fi
+    # The copy is made before the session's file: a step that was killed, or a power cut, between the two leaves a copy of
+    # the file that is there. One that says something else stays: the owner may have written the file since.
+    for kept in "$f".pppd-backup.ppp-*; do
+        if cmp -s "$kept" "$f"; then rm -f "$kept"; fi
+    done
+}
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    for d in up down; do
+        dpkg-divert --package swirlgate --remove --rename --quiet --divert "/etc/ppp/ip-$d.d/0000usepeerdns.swirlgate.disabled" \
+            "/etc/ppp/ip-$d.d/0000usepeerdns" >/dev/null 2>&1 || true
+    done
+    resolver_back || echo "swirlgate: could not put /etc/resolv.conf back; the file from before is /etc/resolv.conf.pppd-backup.*" >&2
+fi
 if [ "$1" = purge ]; then
     # Debian's logrotate file for Suricata, back where its package put it (postinst diverted it)
     dpkg-divert --package swirlgate --remove --rename --quiet \
         --divert /etc/logrotate.d/suricata.swirlgate.disabled /etc/logrotate.d/suricata >/dev/null 2>&1 || true
+    # only the mask postinst set, never one of the owner's
+    if [ "$(cat /var/lib/swirlgate/debug-shell 2>/dev/null)" = masked ]; then
+        systemctl unmask debug-shell.service >/dev/null 2>&1 || true
+    fi
     remove_dir /var/lib/swirlgate /etc/swirlgate
     if ls /etc/systemd/network/10-swirlgate-*.link >/dev/null 2>&1; then
         rm -f /etc/systemd/network/10-swirlgate-*.link

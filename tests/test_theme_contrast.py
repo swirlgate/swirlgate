@@ -2,7 +2,7 @@
 
 First: every colour literal lives inside a palette block (:root), and
 every var(...) used in the sheet is declared by some palette.
-Second: both palettes (dark default and light) clear WCAG 2.1 AA
+Second: every palette (dark default, light, terminal) clears WCAG 2.1 AA
 contrast for the pairs the console actually paints as text.
 
 Pure Python: a small regex/brace parse over style.css, no CSS library.
@@ -110,6 +110,13 @@ def light_palette() -> dict:
     return blocks[0]
 
 
+def terminal_palette() -> dict:
+    blocks = [decls for sel, decls, at in palettes(_source())
+              if sel == ':root[data-theme="terminal"]' and not at]
+    assert len(blocks) == 1, 'expected exactly one :root[data-theme="terminal"] palette'
+    return blocks[0]
+
+
 # --- every literal colour lives in a palette block -------------
 
 def test_no_color_literals_outside_palettes():
@@ -155,6 +162,21 @@ def test_light_blocks_agree_and_declare_color_scheme():
     # the media block must not paint dark when the browser asks for light
     assert 'data-theme="dark"' in media_sel_of(blocks), \
         "the media palette must be guarded with :root:not([data-theme=\"dark\"])"
+
+
+def test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches():
+    """Every colour of the default has its terminal value, and the light media block and the
+    header's light-page rules both step aside for it."""
+    text = _source()
+    terminal = terminal_palette()
+    assert terminal["color-scheme"] == "dark"
+    colors = {name for name, value in dark_palette().items() if value.startswith("#") or value.startswith("rgba")}
+    missing = sorted(colors - set(terminal))
+    assert not missing, f"terminal palette does not override: {missing}"
+    assert 'data-theme="terminal"' in media_sel_of(palettes(text))
+    for line in text.splitlines():
+        if line.lstrip().startswith('html:not([data-theme="dark"])'):
+            assert ':not([data-theme="terminal"])' in line, f"a light-page rule that terminal would get: {line.strip()}"
 
 
 def media_sel_of(blocks) -> str:
@@ -236,3 +258,7 @@ def test_dark_palette_contrast():
 
 def test_light_palette_contrast():
     _check(light_palette(), "light")
+
+
+def test_terminal_palette_contrast():
+    _check(terminal_palette(), "terminal")

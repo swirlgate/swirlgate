@@ -82,7 +82,7 @@ def test_the_config_carries_the_fixed_settings_and_nothing_that_thins_the_feed()
         assert "nfprobe_version: 9" in text and "nfprobe_maxflows: 16384" in text
         assert "nfprobe_timeouts: maxlife=300" in text
         # the status verb asks the core for its counters through this pidfile
-        assert f"pidfile: /run/swirlgate/netflow/{name}.pid" in text
+        assert f"pidfile: /run/swirlgate-netflow/{name}.pid" in text
         # a thinned feed breaks a counting collector silently, and IPv6 is not exported
         for thins in ("sampling", "dont_cache"):
             assert thins not in text
@@ -113,6 +113,11 @@ def test_both_ends_inside_swirlgate_is_dropped_everywhere_else_is_kept():
 def test_reload_restarts_the_set_when_the_file_is_touched():
     assert netflow.MODULE.reload({PATH}) == [["systemctl", "restart", "swirlgate-netflow.service"]]
     assert netflow.MODULE.reload({Path("/run/swirlgate/nftables.nft")}) == []
+
+
+def test_reload_restarts_the_set_when_only_a_config_changed():
+    assert netflow.MODULE.reload({Path("/run/swirlgate/netflow/lan.conf")}) == \
+        [["systemctl", "restart", "swirlgate-netflow.service"]]
 
 
 def test_the_section_gone_path_restarts_so_the_condition_can_stop_the_set():

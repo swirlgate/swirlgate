@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent / "agent"))
 
 from test_decision_and_clock_cases import rnd, severe  # noqa: E402
-from test_decision_table import D, ISOLATE, MAC, SRC  # noqa: E402
+from test_decision_table import D, ISOLATE, SRC  # noqa: E402
 from test_hold_end_to_end import TARGET, rig  # noqa: E402
 
 from swirlagent import log, pipeline, reports  # noqa: E402

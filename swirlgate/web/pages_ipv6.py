@@ -14,11 +14,7 @@ from fastapi.responses import HTMLResponse
 
 from swirlgate import config, users
 from swirlgate.config import Config, Ipv6
-from swirlgate.web.pages import FormError, editor
-
-
-def _blank(text: str) -> str | None:
-    return text.strip() or None
+from swirlgate.web.pages import FormError, _blank, editor
 
 
 def _int(text: str, what: str) -> int | None:

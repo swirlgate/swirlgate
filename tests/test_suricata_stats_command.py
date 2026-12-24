@@ -1,6 +1,5 @@
 """`swirlgate suricata-stats`: the newest inline counters and drop reasons, read from eve.json with Python only
 (a box as shipped has no jq)."""
-import json
 
 from swirlgate import cli, suricata_stats
 from tests.test_suricata_inline import REASONS, alert, stats

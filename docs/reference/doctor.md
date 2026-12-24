@@ -9,11 +9,27 @@ A warning you have read and decided to live with can be **accepted** (`sudo swir
 
 ## `sysctl`
 
-The kernel and network settings swirlgate ships (`/usr/lib/sysctl.d/90-swirlgate.conf`) are in effect: no ICMP redirects or source routing, reverse-path filtering, SYN cookies, and kernel hardening (pointer and dmesg restrictions, BPF, ptrace).
+The kernel and network settings swirlgate ships (`/usr/lib/sysctl.d/90-swirlgate.conf`) are in effect: no ICMP redirects or source routing, reverse-path filtering, SYN cookies, and kernel hardening (pointer and dmesg restrictions, BPF, ptrace, user namespaces only for root, no io_uring). A setting the running kernel does not have is named as not available and is no failure. A changed setting is a failure, with two exceptions that are warnings you can accept, because programs of your own may need them: `kernel.unprivileged_userns_clone` (rootless containers) and `kernel.io_uring_disabled` (a database, a virtual machine).
 
 **Why it matters:** A setting another file overrides quietly weakens the box; a missing file means the package is broken.
 
 **Usual fix:** Reinstall the swirlgate package, or remove the file that overrides the named setting.
+
+## `mounts`
+
+The directories that hold data only refuse to run what is written there, and to honour a setuid bit or a device file in it: `/var/log` and `/var/lib/swirlgate` on a box from the swirlgate installer (their btrfs subvolumes), `/dev/shm`, and the add-ons' log directories when they are kept in memory (`[system] logs`). Read from `/proc/mounts`. A `/var/log` you mounted yourself is not looked at.
+
+**Why it matters:** These are places a process that broke into a service can write to. With `nosuid,nodev,noexec` what it leaves there cannot be started, and cannot become root through a setuid bit.
+
+**Usual fix:** The check names the mount and the options. For the two directories they belong in `/etc/fstab`: an upgrade adds them once, only to a line that is still as the installer wrote it, and keeps the file as it was in `/etc/fstab.before-swirlgate`. For `/dev/shm`, `swirlgate-shm.service` is masked or did not run. If the options are missing on purpose, accept the warning.
+
+## `modules`
+
+None of the kernel modules swirlgate refuses is loaded: network protocols and filesystems a router has no use for (SCTP, DCCP, RDS, TIPC, amateur radio, AppleTalk, CAN, HFS, UDF and others). The list is `/usr/lib/modprobe.d/swirlgate.conf`, or your copy of it in `/etc/modprobe.d/`.
+
+**Why it matters:** The kernel loads such a module when any user asks for the protocol, and these have a history of bugs that turn a user into root.
+
+**Usual fix:** `sudo rmmod <module>` or a reboot: one that was loaded before the package came stays until then. If you need one, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there.
 
 ## `ssh`
 
@@ -54,6 +70,14 @@ Swirlgate's own timers (the blocklist, backup, notification, watch, brain watch,
 **Why it matters:** A timer an admin masked is respected: the package upgrade goes on past it and does not turn it back on. What the timer carries (expiring a timed action, the hourly watch, the backup) then does not run, and nothing else says so.
 
 **Usual fix:** `sudo systemctl unmask <timer> <its .service>` and `sudo systemctl enable --now <timer>`, or leave it as it is when that was the intent.
+
+## `cron`
+
+Whether `cron.service` runs. That it runs is information, no warning: swirlgate does not need cron, and a box from the swirlgate installer has none, but you may use it for jobs of your own. Where it does not run, a job file in `/etc/cron.d`, `cron.hourly`, `cron.daily`, `cron.weekly` or `cron.monthly` with no systemd timer to do the same work is a warning that names it: it never runs. Only `cron.service` and these directories are looked at, not another cron daemon and not users' own crontabs.
+
+**Why it matters:** Cron is a root daemon with no sandbox, and `/etc/cron.d` is a usual place for an intruder to leave something that comes back. Debian's own jobs there (apt, dpkg, e2scrub, logrotate) have systemd timers, which do the work. A package or script that brings a cron job of its own gets no error on a box without cron.
+
+**Usual fix:** For a job the check names: `sudo apt install cron`, or a systemd timer in its place. If cron runs and you have no cron jobs: `sudo systemctl disable --now cron.service`, or `sudo apt purge cron`.
 
 ## `boot-config`
 
@@ -110,6 +134,14 @@ With `[netflow]` configured, the exporter is installed and its unit runs.
 **Why it matters:** Flow records stop with no error anywhere else.
 
 **Usual fix:** Install pmacct (the NetFlow add-on), then look at `journalctl -u swirlgate-netflow`.
+
+## `sandbox`
+
+Each running service that reads what the network sends (PPPoE, DNS and DHCP, the DNS policy instances, flow export, the mDNS reflector, CrowdSec and its firewall bouncer, Suricata, Unbound, every process of Zeek, the two Prometheus exporters) holds no more capabilities than swirlgate gives it, cannot gain new ones, has its system call filter, and is not root where it should not be. Read from the live process; a service that is not running is not a finding. The short jobs that read what those services wrote (the log trim, the add-on counters, the console's read-only requests, the Suricata rule update, the exporter's figures, the nightly backup) are over too soon for that: their limits are read from systemd, drop-ins included. For the nightly backup these are also the read-only file system, the system call filter, and no network and no devices but for the kind of place `[backup]` names.
+
+**Why it matters:** These are the programs an attacker on the wire talks to. One that runs with everything root can do turns a bug in it into the whole box.
+
+**Usual fix:** `systemctl cat <unit>` shows the drop-ins: one under `/etc/systemd/system/<unit>.d/` that widens swirlgate's unit is the usual cause. Remove it, then `sudo systemctl daemon-reload` and `sudo systemctl restart <unit>`. After an upgrade a PPPoE session shows here until it is restarted or the box reboots: the upgrade does not restart it, because that drops the internet connection for a few seconds.
 
 ## `brain-link`
 
@@ -255,6 +287,30 @@ With `[openvpn]` configured, the server runs and its certificates are not about 
 
 **Usual fix:** Look at `journalctl -u swirlgate-openvpn`; renew certificates on the OpenVPN page.
 
+## `ups`
+
+With `[ups]` on, NUT's driver, server and monitor run, what carries out the monitor's requests is watching, the UPS answers with fresh data, its battery needs no replacement, and another machine's NUT server accepts the box's user and password and does not still tell the box to shut down.
+
+**Why it matters:** A UPS that cannot be read is no protection, and nothing else says so until the power goes: the box is then cut off in the middle of its work.
+
+**Usual fix:** Check the USB cable and `driver`, or `server`, `name` and `user`; look at `journalctl -u swirlgate-upsmon -u swirlgate-ups-driver`; set the password again on Add-ons → UPS.
+
+## `unbound`
+
+With `[unbound]` on: Unbound runs, and a signed name (`debian.org`) gets an answer that Unbound says it validated. With a restricted uplink, also that a `[[multiwan.rule]]` lets Unbound's queries use it.
+
+**Why it matters:** Unbound is then the one resolver behind the box's DNS: when it is down, or cannot reach the internet's name servers, no device resolves anything. A name with a broken signature is not asked for: the validated flag and the refusal come from the same check, and a broken name on the internet can be repaired any day.
+
+**Usual fix:** `journalctl -u swirlgate-unbound`. Check the uplink and the clock (`timedatectl`). When the network in front of the box blocks or answers DNS itself (`dig +norecurse @198.41.0.4 . SOA` shows no `aa`), use DNS over HTTPS instead. When it does show `aa`, the box's copy of the root key may be wrong: `sudo rm /var/lib/unbound/root.key; sudo systemctl restart swirlgate-unbound` starts it again from the key Debian ships.
+
+## `metrics`
+
+With `[metrics]` on, the add-on is installed completely, both exporters run, they listen on the listed networks' addresses, nobody answers their ports at any other address, and the firewall's figures are current.
+
+**Why it matters:** A stopped exporter looks like a box that is down to whoever watches the graphs. The exporters have no password, so one that listens somewhere else (a node exporter started by hand, Debian's own unit) is open to whoever reaches that address.
+
+**Usual fix:** Look at `journalctl -u swirlgate-metrics -u swirlgate-node-exporter`; `ss -lntp` shows which program holds a port.
+
 ## `zeek`
 
 With `[zeek]` on, the add-on is installed completely, the unit runs, and every Zeek node is running.
@@ -297,7 +353,7 @@ With `[multiwan]` applied: each uplink on its own, from the service's state. A f
 
 ## `dns-servers`
 
-The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, or the servers the uplink learnt (DHCP or PPPoE); with several uplinks, every uplink has learnt its own. With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted.
+The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH servers, Unbound, or the servers the uplink learnt (DHCP or PPPoE); with several uplinks, every uplink has learnt its own. With DoH, the proxy's own log must not say that it reaches none of its servers; some reachable is green and counted.
 
 **Why it matters:** With none, every name outside the box's own fails for every device — and nothing else says why. A DoH proxy that is running but reaches no server (a network upstream that blocks DoH) does the same under `doh_fallback = "none"`.
 
@@ -361,16 +417,16 @@ With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address t
 
 ## `backup`
 
-With a `[backup]` section: its directory exists and is writable, the newest archive is no more than three days old, and the last run of the nightly backup did not fail. Quiet when there is no section.
+With a `[backup]` section: the last good backup is no more than three days old, the last run of the nightly backup did not fail, and the place can be used: the directory exists, is writable and is not on the box's own disk when it was elsewhere at the last good backup (its disk or share is not mounted then), the USB disk is plugged in, the NFS client is installed and `rpcbind` neither enabled nor running. The file that opens the service's sandbox for that place is there. A disk or share is never mounted to look; what the last run saw counts. Quiet when there is no section.
 
 **Why it matters:** A backup disk or share that is not mounted, or a nightly run that keeps failing, leaves you with no recent copy of the box's configuration and secrets until the day you need one.
 
-**Usual fix:** Mount the disk or share at `dir`, then run `sudo systemctl start swirlgate-backup.service` and read `journalctl -u swirlgate-backup`.
+**Usual fix:** Mount the disk or share at `dir`, or plug in the disk that `target` names, then run `sudo systemctl start swirlgate-backup.service` and read `journalctl -u swirlgate-backup`.
 
 ## `canary`
 
-With a `[canary]` section: the decoy address has no DHCP lease and no neighbour entry on the box, and no service listens on a decoy port. Quiet when there is no section.
+With a `[canary]` section: the decoy address has no DHCP lease and no neighbour entry on the box, and no service listens on a decoy port; with `wan_tcp_ports`, CrowdSec is installed and on, so that something bans. Quiet when there is no section.
 
 **Why it matters:** A decoy that a real device now uses reports that device as an intruder every window, and a decoy port that something answers is no longer a port nobody uses.
 
-**Usual fix:** Pick another unused address, or take the ports a service uses out of `[canary]`.
+**Usual fix:** Pick another unused address, or take the ports a service uses out of `[canary]`; install or turn on CrowdSec.

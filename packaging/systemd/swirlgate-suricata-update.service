@@ -1,13 +1,53 @@
 [Unit]
 Description=swirlgate: update Suricata rules (the sources [suricata] names; ET Open by default)
 ConditionPathExists=/usr/bin/suricata-update
-After=network-online.target
+After=network-online.target swirlgate-suricata-prep.service
 Wants=network-online.target
+Wants=swirlgate-suricata-prep.service
 
 [Service]
 Type=oneshot
-# Reload only when the ruleset changed (a reload is a short pause in what
-# Suricata sees) and only if swirlgate runs Suricata right now (USR2 = rule reload,
-# no restart). A failed update reloads nothing.
-ExecStart=/bin/sh -c 'r=/var/lib/suricata/rules/suricata.rules; before=$$(sha256sum "$$r" 2>/dev/null); /usr/bin/suricata-update --no-reload || exit $$?; [ "$$(sha256sum "$$r" 2>/dev/null)" = "$$before" ] || /bin/systemctl reload swirlgate-suricata.service || true'
+# It downloads rule archives and unpacks them, so it runs as Suricata's user with no capability at all.
+User=suricata
+Group=suricata
+RuntimeDirectory=swirlgate-suricata-update
+# Reload only when the ruleset changed (a reload is a short pause in what Suricata sees) and only if
+# swirlgate runs Suricata right now (USR2 = rule reload, no restart). A failed update reloads nothing:
+# ExecStartPost does not run then. The files are read and compared as the user; root only looks whether
+# the mark is there, and asks systemd for the reload (the one `+` line).
+# Something that is not a file at the ruleset's path (a FIFO would keep every reader waiting) goes first:
+# the update writes a new one.
+ExecStartPre=/bin/sh -c '[ -f /var/lib/suricata/rules/suricata.rules ] || rm -f /var/lib/suricata/rules/suricata.rules; sha256sum /var/lib/suricata/rules/suricata.rules > /run/swirlgate-suricata-update/before 2>/dev/null || :'
+ExecStart=/usr/bin/suricata-update --no-reload
+ExecStartPost=/bin/sh -c '[ "$$(sha256sum /var/lib/suricata/rules/suricata.rules 2>/dev/null)" = "$$(cat /run/swirlgate-suricata-update/before)" ] || : > /run/swirlgate-suricata-update/changed'
+ExecStartPost=+/bin/sh -c '[ ! -e /run/swirlgate-suricata-update/changed ] || ! /bin/systemctl -q is-active swirlgate-suricata.service || /bin/systemctl reload swirlgate-suricata.service || true'
+# A oneshot has no start timeout of its own, and an apply waits for this one: a download over a slow line
+# and the test of the new ruleset fit well inside this.
+TimeoutStartSec=900
 Nice=10
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/suricata
+UMask=0027
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Its `suricata -T` of the new ruleset only loads it, so the regex JIT that this refuses is not missed.
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

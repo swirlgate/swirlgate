@@ -141,8 +141,8 @@ def test_a_scope_is_a_fixed_set_of_groups():
     assert c.allows("health") and c.allows("config") and not c.allows("devices")
 
 
-def test_no_scope_holds_the_brain_group_or_a_say_or_act_group():
-    banned = set(mcp_tokens.GROUPS_SAY) | set(mcp_tokens.GROUPS_ACT) | {mcp_tokens.BRAIN_GROUP}
+def test_no_scope_holds_the_brain_group_or_a_say_draft_or_act_group():
+    banned = set(mcp_tokens.GROUPS_SAY) | set(mcp_tokens.GROUPS_DRAFT) | set(mcp_tokens.GROUPS_ACT) | {mcp_tokens.BRAIN_GROUP}
     for s in mcp_tokens.SCOPES:
         assert not mcp_tokens.SCOPE_GROUPS[s] & banned
         assert not mcp_tokens.Client(1, "x", s).allows("brain")

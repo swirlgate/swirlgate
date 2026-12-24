@@ -65,8 +65,7 @@ def register(app: FastAPI) -> None:
         return page(request, "actions.html", session, status_code, live=rows(out.get("live"), cfg),
                     protected=cfg.actions.protected if cfg.actions is not None else [],
                     testers=cfg.actions.testers if cfg.actions is not None else [],
-                    recent=rows(out.get("recent"), cfg), known=known, minutes=MINUTES, kinds=KINDS,
-                    error=error)
+                    recent=rows(out.get("recent"), cfg), known=known, minutes=MINUTES, error=error)
 
     def refused(request: Request, session: users.Session, out):
         msg = out.get("error") if isinstance(out, dict) else None

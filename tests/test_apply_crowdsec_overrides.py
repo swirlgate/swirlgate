@@ -1,6 +1,5 @@
 """With [crowdsec] off an apply removes the two `.local` overrides swirlgate wrote, and only those: a file an
 owner wrote at the same path stays, and the journal says so."""
-from pathlib import Path
 
 import pytest
 

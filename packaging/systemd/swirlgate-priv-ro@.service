@@ -4,7 +4,7 @@
 # the add-ons' files, to list nftables and WireGuard (CAP_NET_ADMIN) and btrfs (ioctl), so the user
 # stays root; what goes is the ability to change the box: the filesystem is read-only but for the
 # few state directories the readers themselves keep (the CrowdSec CAPI cache and the Suricata severe-alert index under /run/swirlgate,
-# chronyc's reply socket, zeekctl's spool, apt's package cache, CrowdSec's database for cscli), no privilege gain, no
+# zeekctl's spool, apt's package cache, CrowdSec's database for cscli), no privilege gain, no
 # kernel tunables, modules, logs or clock. The network stays: doh-status asks a real query.
 [Unit]
 Description=swirlgate: read-only root helper request
@@ -26,8 +26,13 @@ ProtectSystem=strict
 # /run/swirlgate, which an apply sweeps); a tmpfs there, private to this request, gives it a mount point under the
 # read-only /run, and its mount never shows outside this request
 TemporaryFileSystem=/run/swirlgate-btrfs-top
-# /run/chrony: chronyc binds its reply socket beside chronyd's (ntp-status), else falls back to UDP
-ReadWritePaths=-/run/swirlgate -/run/chrony -/opt/zeek/spool -/var/cache/apt -/var/lib/crowdsec/data
+# /opt/zeek/spool: for zeekctl (its lock, its state database), which runs as Zeek's user; root cannot write there, see
+# the capabilities. chronyc makes no reply socket in chronyd's own directory either and asks over 127.0.0.1.
+ReadWritePaths=-/run/swirlgate -/opt/zeek/spool -/var/cache/apt -/var/lib/crowdsec/data
+# DAC_READ_SEARCH: files closed to others, to read only. NET_ADMIN: nft, wg. SYS_ADMIN: btrfs, the mount above, one
+# restricted sysctl. SYS_PTRACE: whose sockets (ss -p) and which program a process of another user is. SETUID, SETGID:
+# zeekctl as Zeek's user and upsc as nut, SETPCAP: without any capability to regain, KILL: ending it when it takes too long. No DAC_OVERRIDE: root writes only what is root's.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_NET_ADMIN CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_SETUID CAP_SETGID CAP_SETPCAP CAP_KILL
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes

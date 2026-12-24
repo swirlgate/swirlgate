@@ -37,7 +37,8 @@
   swirlgate updates           (root) what is pending, what the nightly run did, is a reboot needed
   swirlgate upgrade           (root) the whole system, in a unit, and wait for it
 
-The three console account commands need no config file and no web dependencies.
+The console account commands (setup-code, users, reset-password, signin-wait) need no config file and no web
+dependencies.
 """
 import argparse
 import json
@@ -306,7 +307,7 @@ def _brain_pair_code(conn, config_path: Path | None = None) -> int:
 
 
 def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
-    """`swirlgate brain online|offline|status`: what System > Brain's switch does, from a shell (a cron, a
+    """`swirlgate brain online|offline|status`: what Add-ons → Brain's switch does, from a shell (a cron, a
     home-automation call over SSH), as actor `cli`; `status` prints the state line. Nothing secret is printed."""
     import time
     from swirlgate import brain
@@ -706,7 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
                                    "last probe and share of the new connections (read-only)")
     ap_backup = sub.add_parser("backup", help="(root) swirlgate.toml, history, secrets and accounts in one tar.gz")
     ap_backup.add_argument("--out", help="the archive to write (default ./swirlgate-<host>-<time>.tar.gz)")
-    ap_backup.add_argument("--scheduled", action="store_true", help="the nightly run: into [backup] dir, keep pruned")
+    ap_backup.add_argument("--scheduled", action="store_true", help="the nightly run: to the place [backup] names, keep pruned")
     ap_backup.add_argument("--after-restore", metavar="FILE",
                            help="after extracting FILE over the box: make the restored config what a rollback returns to "
                                 "when the archive (made by an older version) has no confirmed copy of its own")
@@ -1050,10 +1051,12 @@ def _main(argv: list[str] | None = None) -> int:
                     print("the box's own confirmed copy was removed: the restored config is the confirmed one"
                           if dropped else "nothing to remove: the archive has its own confirmed copy, or the box had none")
                 elif args.scheduled:
-                    out = backup.scheduled()
+                    out = backup.run_scheduled()
                     print(out["archive"])
                     for p in out["pruned"]:
                         print(f"pruned {p}")
+                    if out.get("warning"):
+                        print(out["warning"], file=sys.stderr)
                 else:
                     print(backup.make(Path("/"), Path(args.out or backup.name(socket.gethostname(), time.time()))))
             except (backup.BackupError, OSError, tarfile.TarError) as e:

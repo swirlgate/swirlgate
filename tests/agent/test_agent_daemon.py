@@ -248,7 +248,7 @@ def test_switched_online_the_model_poll_then_the_checkup_then_the_digest_once_an
     assert [j.name for j in jobs if j.start] == ["model", "checkup", "digest"]
     assert [j.name for j in jobs if j.gate] == ["model"]
     d, ch = run_threads(tmp_path, lambda t: OFF if t < 100 else on(), 150, jobs, clock=clock)
-    steps = [(n, t) for n, t in calls if n != "monitor"]
+    steps = [(n, t) for n, t in calls if n not in ("monitor", "silence")]     # neither is a step of the start
     assert [n for n, _ in steps] == ["model", "checkup", "digest"]          # in order, each once
     times = [t for _, t in steps]
     assert times[0] == 120 and times == sorted(times) and len(set(times)) == 3   # each after the previous one ended

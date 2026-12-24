@@ -11,7 +11,6 @@ from test_decision_and_clock_cases import owner_ms, rnd, severe
 from swirlagent import incidents, reports
 from swirlagent.calibration import Owner
 from swirlagent.pipeline import Pipeline
-from swirlagent.signals import Poll, Signal
 
 BLOCK = {"verdict": "real", "severity": "urgent", "summary": "It attacks.", "reasons": ["x"], "mode": "defense",
          "actions": [{"kind": "block_ip", "target": SRC, "minutes": 30, "reason": "x"}]}

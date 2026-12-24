@@ -1,0 +1,10 @@
+# Started by swirlgate-metrics.service and stopped with it: nobody enables it, and nothing is collected that nobody serves.
+[Unit]
+Description=swirlgate: collect the Prometheus exporter's figures every 30 seconds
+PartOf=swirlgate-metrics.service
+ConditionPathExists=/run/swirlgate/metrics/sources.json
+
+[Timer]
+OnActiveSec=0
+OnUnitActiveSec=30s
+AccuracySec=1s

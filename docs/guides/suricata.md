@@ -3,7 +3,7 @@
 Suricata is an add-on: `swirlgate` installs it through the root helper (the Add-ons page, or
 `swirlgate-priv addon-install suricata`), masks Debian's own `suricata.service` (it would sniff the
 uplink with stock settings), and runs `swirlgate-suricata.service` on the one config swirlgate
-renders under `/run/swirlgate/`. Rules: Debian's `suricata-update` timer pulls ET Open into
+renders under `/run/swirlgate/`. Rules: a nightly timer runs `suricata-update`, which pulls ET Open into
 `/var/lib/suricata/rules/suricata.rules`, and `/etc/swirlgate/suricata.local.rules` is yours — it is
 never rewritten, and it is where the rules below go.
 
@@ -175,6 +175,7 @@ What triggers a restart of Suricata on a box:
 | The nightly rule update, a change of `sources`, `drop`, `disable` or `enable` | daily (only when the rules changed), on an apply | **No**: the new rules are handed over with a reload (`systemctl reload swirlgate-suricata.service`), and the open flows stay |
 | An apply that changes `mode`, `networks`, the number of queues or the subnets of the internal networks (`HOME_NET`) | when you change those | Yes |
 | A new `suricata` package | when Debian ships one | Yes (after the package run, so the new program runs) |
+| An upgrade of swirlgate | when you install one | Yes, so that it runs with the new version's limits |
 | A crash | rare | Yes, after 10 seconds |
 | A reboot | | Yes; every connection ends with it anyway |
 
@@ -313,7 +314,8 @@ One file per source under `/etc/swirlgate/sources/suricata/` (`et_pro.secret`), 
 after that, plainly:
 - the helper above pipes it to `suricata-update enable-source <name>`, which asks for the code and reads
   it from stdin — never on a command line, so it is not in `ps` while the command runs;
-- `suricata-update` keeps it in its own state, `/var/lib/suricata/update/sources/<name>.yaml`;
+- `suricata-update` keeps it in its own state, `/var/lib/suricata/update/sources/<name>.yaml`, in a
+  directory only root and the user `suricata` can enter;
 - `swirlgate backup` carries `/etc/swirlgate`, so the code is in the backup archive too ([Backup](backup.md)).
 It is never in `swirlgate.toml`, the apply history, the audit log or the console.
 
@@ -355,6 +357,56 @@ same way), and *Show all alerts* goes back to all of them.
 One alert is worth acting on rather than silencing: *ET INFO Observed … DNS over HTTPS Domain* means
 a device does its own encrypted DNS and skips the box's block lists. The Status card says so; the
 fix is [Block DoH](firewall.md#blocking-encrypted-dns-doh) on the zone.
+
+### Ask the brain for rules to silence
+
+With a paired [brain](brain.md) that is online, the page has a button under the table: **Ask the brain for rules to
+silence**. The brain's model reads the table and names the rules it takes for noise, each with a reason. You tick the
+ones you agree with, press **Stage the picked rules**, look at the difference on **Changes** and apply it like any other
+edit. The brain changes nothing on this path, in any mode.
+
+It needs the permission group `propose` for the brain's current mode, which is off until you tick it on
+**Add-ons → Brain → Permissions**, and a model.
+
+**How long it takes.** The brain picks the request up with its next heartbeat (every 15 seconds) and asks its model once:
+usually a minute or two. The page says what it waits for and reloads itself. After 8 minutes the request ends, and the
+page says that the brain did not answer. An attack goes first: in defense the button is replaced by that reason, and a
+request that meets an incident waits for the model behind it, or is declined.
+
+**What the model is sent.** Per rule: the SID, its name and class, the kind (*What it is* in the table), severity, the
+number of alerts, the number of inside devices, and whether a severe alert came from one of the same devices. No
+address, no device name and nothing from the traffic. At most the 50 loudest rules that may be proposed, and 20 severe
+ones marked as not to be proposed. Rules you turned off, marked Drop or turned on by name are not sent.
+
+**What you see.** Beside each proposal the firewall's own facts: the count and its share of the day's alerts, the devices
+by address (and by name when they have a static lease), and whether a severe alert came from the same device. *At least*
+and *not known* mean that the alert log could not be read back the whole 24 hours. The reason is the model's own words,
+shown as text: check it against the facts.
+
+**What is never proposed.** A rule written for attacks or malware. The firewall checks the answer itself against the
+table it sent, so this does not depend on the model: without it an attacker could get its own alert silenced by being
+loud. A rule counts as severe when
+
+- its class or name has a word such as *trojan*, *malware*, *command and control*, *exploit*, *attack* or *scan*;
+- its severity is 1, unless its class is informational or about policy;
+- its alerts carry no severity, unless its class is informational or about policy;
+- its name is none of the kinds the table knows as information, policy or a protocol check. A rule of your own is one of
+  these, and so is every *Hunting* rule: those look for the traces of attack tools, so whether one is noise is for you
+  to say.
+
+The severe rules that alerted are listed under **For a person to judge**, without a checkbox. A SID that was not in the
+table is dropped too, and the page says how many items of the answer were dropped.
+
+**The list gets old.** It can be used for one hour after the button was pressed. When you stage, each picked rule is
+checked again: one that is off by now, is marked Drop, is no longer in the table or counts as severe now is left out,
+with a line that says why. One request runs at a time, and at most 6 an hour.
+
+**In the audit trail:** who asked (`suricata.proposal.ask`), what the brain proposed and what was dropped
+(`brain.propose`), what was picked and what was left out (`suricata.proposal.pick`), and who confirmed the change that
+turned the rules off (`suricata.proposal.applied`; a change confirmed from a shell has only its `changes.confirm` row).
+A pick that is discarded, or whose rule is later turned off by hand, gets no such row.
+
+**Unpairing the brain** removes its list. Rules already picked from it stay staged.
 
 ### Off by default: Suricata's stream-engine event rules
 
@@ -492,6 +544,20 @@ firewall's own rules work. On a lightly loaded line that is normally invisible; 
 busy backup it is not. The unit runs `Nice=5`, `CPUWeight=50` for that reason, and the queues cap at
 four workers however many cores the box has. If you only want to know what is happening, use `ids`:
 a copy of the traffic costs far less than a verdict on it.
+
+## It does not run as root
+
+Suricata and `suricata-update` run as the user `suricata` ([Hardening](../explanation/hardening.md#in-place-suricata-runs-without-root)
+has what that user may do). What you can notice:
+
+- The files under `/var/log/suricata` and `/var/lib/suricata` belong to `suricata`; new log files are readable by
+  root and that user only, so reading `eve.json` in a shell takes `sudo`.
+- The command socket is `/run/suricata/command.socket`: `sudo suricatasc /run/suricata/command.socket -c uptime`.
+- A rules file of your own that Suricata has to read must be readable by that user.
+  `/etc/swirlgate/suricata.local.rules` is made readable for you. `apply` tests the rules as that user too.
+- If you run `suricata-update` by hand, the next start of Suricata or of the update gives the files back to its user.
+- A drop-in of your own that replaces `ExecStart=` has to carry
+  `--set unix-command.filename=/run/suricata/command.socket`, or Suricata runs without its command socket.
 
 ## Files
 

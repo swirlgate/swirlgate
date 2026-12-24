@@ -6,9 +6,9 @@ import pytest
 
 from swirlgate import config, multiwan
 from swirlgate.modules import multiwan as mw_module
-from tests.test_multiwan_config import BASE, DHCP, PPPOE, TWO, errors, load, net
+from tests.test_multiwan_config import TWO, errors, load, net
 from tests.test_multiwan_render import check, render, settings_of
-from tests.test_multiwan_runtime import GOOD, Clock, Kernel, _tmp, build, defaults, state, tick
+from tests.test_multiwan_runtime import build, state, tick
 
 HOST = '[[host]]\nname = "gaming"\nmac = "02:00:5e:00:53:20"\nip = "192.168.10.20"\n'
 FIXTURE = json.loads((Path(__file__).resolve().parent / "fixtures/multiwan_table_norules.json").read_text())
@@ -121,6 +121,14 @@ def test_the_settings_carry_each_rule_with_a_host_as_its_mac_and_a_network_as_it
     assert rules["bank"] == {"name": "bank", "uplinks": ["wan1"], "fallback": "block", "dest": "203.0.113.0/24"}
     assert rules["meet"]["domains"] == ["meet.example.org", "teams.example.org"] and rules["game"]["fallback"] == "any"
     assert [r["name"] for r in doc["rules"]] == ["iot", "game", "bank", "meet"]
+
+
+def test_a_rules_addresses_reach_the_table_as_validation_read_them():
+    """nft reads the prefix length /024 as octal and would take a /20; it does not take a netmask."""
+    text = with_rules('[[multiwan.rule]]\nname = "a"\nsrc_ip = "192.168.10.0/028"\nuplink = "wan1"\n'
+                      'dest = "203.0.112.0/024, 198.51.100.0/255.255.255.0,198.51.101.9"\n')
+    assert errors(text) == []
+    assert "ip saddr 192.168.10.0/28 ip daddr { 203.0.112.0/24, 198.51.100.0/24, 198.51.101.9 }" in table(text)
 
 
 def table(text, up=("wan1", "wan2"), kept=None):

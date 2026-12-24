@@ -72,6 +72,10 @@ Installed only when you install the add-on, from the source named here.
 | CrowdSec | crowdsec, crowdsec-firewall-bouncer-nftables | CrowdSec's apt repository (packagecloud) | MIT |
 | IPsec | charon-systemd, strongswan-swanctl (strongSwan) | Debian | GPL-2.0-or-later |
 | OpenVPN | openvpn | Debian | GPL-2.0 |
+| NFS client | nfs-common, rpcbind | Debian | GPL-2.0, BSD-3-Clause |
+| UPS | nut-server, nut-client (Network UPS Tools) | Debian | GPL-2.0-or-later |
+| Unbound | unbound, dns-root-data | Debian | BSD-3-Clause; the root's keys and server list are free to redistribute (ICANN) |
+| Prometheus metrics | prometheus-node-exporter | Debian | Apache-2.0 |
 | Brain update proxy | squid | Debian | GPL-2.0-or-later |
 
 Suricata, Zeek and CrowdSec are trademarks of their owners (the Open Information Security Foundation, the

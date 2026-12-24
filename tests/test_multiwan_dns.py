@@ -42,6 +42,7 @@ def _tree(tmp_path, with_settings=True):
     (net / "9").write_text("NETWORK_FILE=/run/systemd/network/10-cloud.network\nDNS=203.0.113.250\n")
     ppp = tmp_path / "run/swirlgate/uplink-dns"
     ppp.mkdir(parents=True)
+    (tmp_path / "run/swirlgate/pppoe.options").write_text("ifname ppp-wan1\n")
     (ppp / "ppp-wan1").write_text("nameserver 203.0.113.53\nnameserver 203.0.113.54\n")
     (ppp / ".ppp-wan1.tmp").write_text("nameserver 203.0.113.99\n")
     if with_settings:
@@ -257,21 +258,12 @@ def test_a_file_that_lands_while_the_step_runs_is_in_the_end_state(tmp_path, mon
     monkeypatch.setattr(uplink_dns, "update_servers", update_servers)
     for name in ("update", "servers", "per_uplink", "fingerprint"):
         real_fn = getattr(uplink_dns, name)
-        monkeypatch.setattr(uplink_dns, name, (lambda f: lambda r=None: f(root))(real_fn))
+        monkeypatch.setattr(uplink_dns, name, (lambda f: lambda *_: f(root))(real_fn))
     monkeypatch.setattr(uplink_dns.subprocess, "run", lambda *a, **k: None)
     uplink_dns.main([])
     text = (root / "run/swirlgate/uplink-servers.conf").read_text()
     assert "server=203.0.113.53@ppp-wan1" in text.splitlines() and "server=203.0.113.54@ppp-wan1" in text.splitlines()
     assert calls["n"] >= 2
-
-
-def test_the_hooks_start_the_step_themselves_after_they_wrote_or_removed_their_file():
-    up = (Path(__file__).resolve().parent.parent / "packaging/ppp/swirlgate-uplink-dns-up").read_text()
-    down = (Path(__file__).resolve().parent.parent / "packaging/ppp/swirlgate-uplink-dns-down").read_text()
-    for text in (up, down):
-        assert "systemctl --no-block restart swirlgate-uplink-dns.service" in text
-    assert up.index('mv -f "$d/.$PPP_IFACE.tmp"') < up.index("systemctl --no-block restart")
-    assert down.index("rm -f") < down.index("systemctl --no-block restart")
 
 
 def test_doctor_says_which_uplinks_servers_the_resolver_was_not_given(tmp_path):
@@ -305,7 +297,6 @@ def test_a_single_pppoe_box_gets_the_providers_servers_too(tmp_path, monkeypatch
 
 
 def test_a_rule_with_names_fills_its_set_in_every_dnsmasq_instance():
-    from swirlgate.modules.dhcp import policy_path
     base = BASE + "[dhcp.lan]\n[dhcp.iot]\n" + PPPOE + DHCP
     rules = ('[multiwan]\n[[multiwan.rule]]\nname = "meet"\ndomains = ["meet.example.org", "teams.example.org"]\n'
              'uplink = "wan2"\n[[dns.policy]]\nname = "kids"\nnetworks = ["iot"]\n')

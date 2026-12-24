@@ -6,7 +6,6 @@ from pathlib import Path
 import tomli_w
 
 from swirlgate import apply, config
-from swirlgate.apply import Paths
 from tests.test_lifeline import LAN_MAC, WAN_MAC, box, doc, nics
 
 

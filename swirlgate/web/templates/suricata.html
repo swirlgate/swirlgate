@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}Suricata · swirlgate{% endtrans %}{% endblock %}
+{% block head %}{% if reload %}<meta http-equiv="refresh" content="10; url=/suricata?proposals={{ reload }}#proposals">{% endif %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Suricata{% endtrans %}</h1>
 
@@ -98,7 +99,7 @@
     <td>{% if r.sid is not none %}<a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a>{% else %}—{% endif %}</td>
     <td>{% if r.default %}<span title="{{ r.matcher }}">{% trans %}Suricata's stream-engine event rules{% endtrans %}</span>{% else %}{{ r.signature or (r.matcher if r.sid is none else "—") }}{% endif %}</td>
     <td>{% if r.default %}{% trans %}Off by default: notes of Suricata's stream tracker, not attack signatures{% endtrans %}{% else %}{{ gettext(r.kind) if r.kind else "—" }}{% endif %}</td>
-    <td>{{ r.severity if r.severity is defined else "—" }}</td>
+    <td>{{ r.severity if r.severity is defined and r.severity else "—" }}</td>
     <td>{{ r.count if r.count is defined else 0 }}</td>
     <td>{{ r.last | int | ts if r.last is defined else "—" }}</td>
     {% if me.is_admin %}<td>{% if turn_on %}
@@ -115,6 +116,56 @@
 </table></div>
 {% endmacro %}
 {{ rule_table(rules, false) }}
+{% if proposals %}{% set p = proposals %}
+<h3 id="proposals">{% trans %}Rules the brain would silence{% endtrans %}</h3>
+<p class="help">{% trans %}The brain's model reads the table above and proposes rules that look like noise. You pick, review and apply; the brain changes nothing. A rule for real attacks or malware is never proposed, whatever the model answers. <a href="/docs/guides/suricata/#ask-the-brain-for-rules-to-silence">How it works</a>.{% endtrans %}</p>
+{% macro rule_cells(r) %}<td><a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a></td><td>{{ r.name or "—" }}</td>
+  <td>{{ r.count }} <span class="muted">({{ r.share }}%)</span></td>
+  <td>{% if r.devices is none %}{% trans %}not known{% endtrans %}{% elif r.devices == 0 and not r.at_least %}{% trans %}none of yours{% endtrans %}{% else %}{% if r.at_least %}{% trans n=r.devices %}at least {{ n }}{% endtrans %}{% else %}{{ r.devices }}{% endif %}{% if r.who %}: {% for d in r.who %}{{ d.address }}{% if d.name %} ({{ d.name }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if r.more %} {% trans n=r.more %}and {{ n }} more{% endtrans %}{% endif %}{% endif %}{% endif %}</td>
+  <td>{{ gettext(r.kind) }}<br>{% if r.severe_too %}<span class="warn">{% trans %}A severe alert came from one of these devices too.{% endtrans %}</span>{% elif r.severe_too is none %}<span class="muted">{% trans %}Not known whether a severe alert came from the same device: the log was not read back 24 hours.{% endtrans %}</span>{% else %}<span class="muted">{% trans %}No severe alert from the same devices.{% endtrans %}</span>{% endif %}</td>{% endmacro %}
+{% if p.state == "waiting" %}
+<p class="ok">{% if p.taken %}{% trans %}The brain is reading the table.{% endtrans %}{% else %}{% trans %}Waiting for the brain to pick up the request.{% endtrans %}{% endif %} {% trans when=p.at | ts, by=p.by, mins=p.minutes %}Asked at {{ when }} by {{ by }}. It usually takes a minute or two; after {{ mins }} minutes the request ends.{% endtrans %}
+  {% if not reload %}<a href="/suricata?proposals=1#proposals">{% trans %}Follow it{% endtrans %}</a>{% endif %}</p>
+{% if p.held_up %}<p class="warn">{{ gettext(p.held_up) }}</p>{% endif %}
+{% elif p.state == "no_answer" %}
+<p class="warn">{% if p.taken %}{% trans mins=p.minutes %}The brain picked up the request but did not answer within {{ mins }} minutes.{% endtrans %}{% else %}{% trans mins=p.minutes %}The brain did not pick up the request within {{ mins }} minutes. An agent older than this version does not know it: update the agent.{% endtrans %}{% endif %}</p>
+{% elif p.state == "declined" %}
+<p class="warn">{% if p.cannot == "incident" %}{% trans %}The brain is handling an incident, which goes first. Ask again when it is over.{% endtrans %}{% elif p.cannot == "busy" %}{% trans %}The brain's model was busy with other work. Ask again in a few minutes.{% endtrans %}{% elif p.cannot == "no_model" %}{% trans %}The brain has no model it can use.{% endtrans %}{% else %}{% trans %}The model did not give a usable answer.{% endtrans %}{% endif %}</p>
+{% elif p.state == "stale" %}
+<p class="muted">{% trans when=p.at | ts %}The list of {{ when }} is more than an hour old, so it is not shown any more. Ask again.{% endtrans %}</p>
+{% elif p.state == "ready" %}
+{% if p.pick %}<p class="ok">{% trans n=p.pick.staged | length, by=p.pick.by, when=p.pick.at | ts %}Rules staged by {{ by }} at {{ when }}: {{ n }}. Review and apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if p.pick.left %}<ul>{% for sid, why in p.pick.left %}<li>{{ sid }}: {% if why == "off" %}{% trans %}left out, it is turned off already{% endtrans %}{% elif why == "drops" %}{% trans %}left out, it is marked Drop now{% endtrans %}{% elif why == "enabled" %}{% trans %}left out, your configuration turns it on by name{% endtrans %}{% elif why == "gone" %}{% trans %}left out, the rules changed and it is not in the table any more{% endtrans %}{% elif why == "severe" %}{% trans %}left out, it counts as severe now{% endtrans %}{% else %}{% trans %}left out, the brain did not propose it{% endtrans %}{% endif %}</li>{% endfor %}</ul>{% endif %}{% endif %}
+{% if p.proposals %}
+<form method="post" action="/suricata/proposals/stage">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="request" value="{{ p.id }}">
+  <div class="table-wrap"><table>
+    <thead><tr>{% if me.is_admin %}<th></th>{% endif %}<th>SID</th><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}Alerts{% endtrans %}</th><th>{% trans %}Devices{% endtrans %}</th><th>{% trans %}What the firewall knows{% endtrans %}</th><th>{% trans %}The model's reason{% endtrans %}</th></tr></thead>
+    <tbody>
+    {% for r in p.proposals %}<tr>{% if me.is_admin %}<td>{% if r.off %}<span class="muted">{% trans %}off{% endtrans %}</span>{% else %}<input type="checkbox" name="sid" value="{{ r.sid }}" aria-label="{{ r.sid }}">{% endif %}</td>{% endif %}{{ rule_cells(r) }}<td><q>{{ r.reason }}</q></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="help">{% trans when=p.at | ts, until=p.until | ts %}The table is of {{ when }}; the list can be used until {{ until }}. The reasons are the model's own words: check them against the columns beside them.{% endtrans %}</p>
+  {% if me.is_admin %}<button>{% trans %}Stage the picked rules{% endtrans %}</button>{% endif %}
+</form>
+{% else %}<p>{% trans %}The brain found no rule it would silence.{% endtrans %}</p>{% endif %}
+{% if p.dropped %}<p class="muted">{% trans n=p.dropped %}Dropped from the model's answer: {{ n }} (severe rules, rules that were not in the table, or items without a proper reason). The audit trail has the details.{% endtrans %}</p>{% endif %}
+{% if p.judge %}
+<h4>{% trans %}For a person to judge{% endtrans %}</h4>
+<p class="help">{% trans %}These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud. Look at them before you turn one off in the table above.{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>SID</th><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}Alerts{% endtrans %}</th><th>{% trans %}Devices{% endtrans %}</th><th>{% trans %}What the firewall knows{% endtrans %}</th></tr></thead>
+  <tbody>{% for r in p.judge %}<tr>{{ rule_cells(r) }}</tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endif %}
+{% if me.is_admin and p.state != "waiting" and p.online %}
+{% if p.can_ask %}<form method="post" action="/suricata/proposals/ask"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small">{% trans %}Ask the brain for rules to silence{% endtrans %}</button></form>
+{% else %}<p class="muted">{{ gettext(p.why) }}</p>{% endif %}
+{% endif %}
+{% endif %}
 
 {% if stream_on %}
 <p>{% trans %}Suricata's stream-engine event rules are on: they report what its stream tracker notices in a connection, and a fast transfer can bring thousands of them.{% endtrans %}

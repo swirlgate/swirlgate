@@ -39,6 +39,16 @@ def test_suricata_masks_the_debian_unit_before_installing():
                    "versions": {"suricata": "1:7.0.10-1", "suricata-update": "1:7.0.10-1"}}
 
 
+def test_suricatas_first_ruleset_is_built_by_its_own_user():
+    """The user and its directories first, then suricata-update as that user: never as root."""
+    run = Runner()
+    install.install("suricata", run)
+    update = ["setpriv", "--reuid=suricata", "--regid=suricata", "--clear-groups", "suricata-update", "--no-reload"]
+    prep = ["/usr/bin/python3", "-I", "-m", "swirlgate.suricata_prep"]
+    assert run.calls.index(prep) < run.calls.index(update)
+    assert [a for a in run.calls if a[-1:] == ["--no-reload"]] == [update]
+
+
 def test_unknown_addon_is_refused():
     with pytest.raises(AddonError, match="no add-on named"):
         install.install("netcat", Runner())
@@ -327,3 +337,44 @@ def test_an_install_retries_the_archives_lock_apt_does_not_wait_for(monkeypatch)
     held = "E: Could not get lock /var/cache/apt/archives/lock. It is held by process 4242 (unattended-upgr)"
     with pytest.raises(AddonError, match="apt-get install failed: another apt run .* more than 120 s"):
         install.install("ipsec", Runner(fail={"install --no": held}), Path("/nonexistent"))
+
+
+NFS_LINE = "nas.example.org:/x /srv/nas nfs4 rw 0 0\n"
+
+
+@pytest.mark.parametrize("table, text, refused", [
+    ("etc/fstab", "/dev/sda1 / ext4 rw 0 1\n" + NFS_LINE, True), ("proc/mounts", NFS_LINE.replace("nfs4", "nfs"), True),
+    ("etc/fstab", "#" + NFS_LINE + "# " + NFS_LINE + "\nLABEL=nfs /srv ext4 nfs 0 0\n", False),
+])
+def test_the_nfs_client_stays_while_the_box_mounts_a_share_of_the_owners(tmp_path, table, text, refused):
+    (tmp_path / table).parent.mkdir()
+    (tmp_path / table).write_text(text)
+    plan = install.data_plan("nfs-client", tmp_path, tmp_path / "none", tmp_path / "none")
+    assert (plan["blocked"] == install.NFS_IN_USE) is refused
+    for delete in (False, True):
+        run = Runner(installed=False)
+        if refused:
+            with pytest.raises(AddonError, match="/etc/fstab"):
+                install.remove("nfs-client", run, tmp_path, delete=delete)
+            assert run.calls == []
+        else:
+            assert install.remove("nfs-client", run, tmp_path, delete=delete)["installed"] is False
+
+
+@pytest.mark.parametrize("answers, refused", [
+    ({"is-enabled": "enabled"}, True), ({"is-enabled": "disabled", "is-active": "active"}, True),
+    ({"is-enabled": "masked", "is-active": "inactive"}, False), ({"is-enabled": "disabled"}, False), ({}, False),
+])
+def test_an_rpcbind_that_the_owner_uses_is_not_masked(tmp_path, answers, refused):
+    class Box(Runner):
+        def __call__(self, argv):
+            r = super().__call__(argv)
+            return subprocess.CompletedProcess(argv, 0, answers.get(argv[1], "") + "\n", "") if argv[1] in ("is-enabled", "is-active") else r
+    run = Box()
+    if refused:
+        with pytest.raises(AddonError, match="rpcbind"):
+            install.install("nfs-client", run, tmp_path)
+        assert not [c for c in run.calls if "mask" in c or "env" in c]
+    else:
+        install.install("nfs-client", run, tmp_path)
+        assert ["systemctl", "mask", "rpcbind.socket"] in run.calls

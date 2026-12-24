@@ -211,18 +211,19 @@ def staged_brain(stage):
     return stage.load()[0].brain
 
 
-def test_the_permissions_form_lists_ten_groups_in_three_modes_with_the_proposal_ticked(brain_env):
+def test_the_permissions_form_lists_eleven_groups_in_three_modes_with_the_proposal_ticked(brain_env):
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
     running.write_text(EXAMPLE.read_text() + LINK)                     # a link and no grants yet
     page = admin.get("/brain").text
-    assert page.count('type="checkbox"') == 30
+    assert page.count('type="checkbox"') == 33
     for g in config.GRANTABLE:
         for m in config.BRAIN_MODES:
             assert f'name="g_{m}_{g}"' in page
     assert re.search(r'name="g_management_health" value="on" checked', page)
     assert not re.search(r'name="g_management_devices" value="on" checked', page)
     assert re.search(r'name="g_defense_isolate" value="on" checked', page)
+    assert not re.search(r'name="g_[a-z]+_propose" value="on" checked', page)     # off until the owner ticks it
     assert page.count("activity data") == 3 + 1                         # three rows and the sentence above them
     assert "Stage the permissions" in page
 
@@ -277,7 +278,7 @@ def test_a_bad_permissions_form_says_why_and_stages_nothing(brain_env, data, mes
 def test_the_permissions_form_without_a_link_is_read_only_and_stages_nothing(env):
     admin, csrf, stage, priv, running = env
     page = admin.get("/brain").text
-    assert page.count('type="checkbox"') == 30 and "disabled" in page and "Stage the permissions" not in page
+    assert page.count('type="checkbox"') == 33 and "disabled" in page and "Stage the permissions" not in page
     r = admin.post("/brain/grants", data={"csrf": csrf, "may_enter": "defense", "defense_minutes": "60"})
     assert r.status_code == 400 and "set up the link first" in r.text and stage.load()[0].brain is None
 

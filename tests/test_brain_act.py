@@ -615,6 +615,8 @@ EVERY_TOOL_A_BRAIN_MAY_SEE = sorted(BRAIN_OWN | {
     "leases", "neighbours", "dns_queries", "counters",
     # notify
     "notify",
+    # propose: rules to silence, for a person to pick from
+    "silence_request", "propose_silence",
     # the act groups
     "maintain", "block_ip", "isolate_device", "action_release"})
 BY_GROUP = {"maintain": {"maintain"}, "block": {"block_ip", "action_release"},
@@ -646,7 +648,8 @@ def test_each_act_group_adds_exactly_its_tools(group):
 
 
 def test_no_plain_token_of_any_scope_has_an_act_or_say_tool():
-    act = {"maintain", "block_ip", "isolate_device", "action_release", "notify", *BRAIN_OWN}
+    act = {"maintain", "block_ip", "isolate_device", "action_release", "notify", "silence_request", "propose_silence",
+           *BRAIN_OWN}
     for scope in SCOPE_GROUPS:
         assert not act & {t.name for t in mcp.tools_for(Client(1, "t", scope))}, scope
 
@@ -657,7 +660,7 @@ def test_the_four_act_tools_say_they_change_something_harmlessly_and_the_read_to
         assert by[name] == {"readOnlyHint": False, "destructiveHint": False}, name
     for name in ("status", "alerts", "actions", "leases", "config", "history", "mode_get", "brain_config"):
         assert by[name] == {"readOnlyHint": True}, name
-    assert by["report"] == by["notify"] == by["mode_set"] == {"readOnlyHint": False}
+    assert by["report"] == by["notify"] == by["mode_set"] == by["propose_silence"] == {"readOnlyHint": False}
     cfg = make_cfg()
     client = brain_client(cfg)
     listed = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, client, make_ctx(None, cfg, client, None))[0]

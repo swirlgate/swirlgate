@@ -1,7 +1,6 @@
 """The ledger put back into the nft sets after a boot with the clock far in the past or the future: an action that
 ended is never loaded again, one that is running comes back for the time it had left by a clock that cannot jump,
 and a wall clock that is wrong for a while, then corrected, drops nothing."""
-import sqlite3
 import time
 
 import pytest
