@@ -93,6 +93,7 @@ nav = [
     { "Hardening" = "explanation/hardening.md" },
     { "Security test: 0.0.60 release candidate" = "explanation/security-tests/lan-0.0.60.md" },
     { "Security test: 0.0.61 development build" = "explanation/security-tests/lan-0.0.61.md" },
+    { "Security test: 0.0.63" = "explanation/security-tests/lan-0.0.63.md" },
     { "Hardware" = "explanation/hardware.md" },
     { "How it is built and tested" = "explanation/how-it-is-built.md" },
     { "Threat model: prompt injection" = "explanation/threat-model.md" },
