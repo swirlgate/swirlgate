@@ -18,6 +18,11 @@ Without this rule Starlette's `StaticFiles` (the `/static` and `/docs` mounts) a
 traceback for such a path (`os.path.realpath`: embedded null character). The path is refused as it is:
 nothing is stripped or cut.
 
+A `Range` header that asks for more than one range is taken off the request, and the answer is the whole file
+(a server may ignore the header; one range still works). No page asks for several ranges, while Starlette's
+`FileResponse` (the `/static` and `/docs` mounts, before sign-in) builds one part per range with no limit on
+their number, a few thousand in one header, and declares a Content-Length one byte short of that body.
+
 The body is read here (at most `MAX_BODY` + 1 bytes) and handed on unchanged, so a route sees the same
 request it would without the guard. The routes keep their own, smaller limits (`/mcp`, `/brain/*`).
 """
@@ -55,6 +60,9 @@ class BodyGuard:
         for k, v in scope.get("headers", []):
             headers.setdefault(k.lower(), v)
         ctype = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+        ranges = [v for k, v in scope.get("headers", []) if k.lower() == b"range"]
+        if len(ranges) > 1 or (ranges and b"," in ranges[0]):
+            scope = {**scope, "headers": [(k, v) for k, v in scope["headers"] if k.lower() not in (b"range", b"if-range")]}
 
         async def refuse(status: int, text: str):
             start, body = _reply(status, text, self.headers)

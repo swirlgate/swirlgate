@@ -218,3 +218,57 @@ def test_the_files_still_answer_and_the_other_malformed_paths_are_not_a_500(raw_
                 "/static/%2E%2E%2fstyle.css", "/docs/%2e%2e/%2e%2e/etc/passwd", "/static/%", "/docs/%",
                 "/static/%zz", "/static/%ff", "/docs/%ff", "/static/a\\b", "/static/..\\style.css", "/docs/a%5cb"):
         assert call(raw_app, raw)[0] in (400, 404), raw
+
+
+def headers_seen(headers):
+    seen = {}
+
+    async def inner(scope, receive, send):
+        seen["headers"] = scope["headers"]
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(m):
+        pass
+
+    asyncio.run(BodyGuard(inner)({"type": "http", "method": "GET", "path": "/static/style.css",
+                                  "headers": headers}, receive, send))
+    return seen["headers"]
+
+
+def test_one_range_is_handed_on_and_several_are_taken_off_the_request():
+    one = [(b"host", b"x"), (b"range", b"bytes=0-9")]
+    assert headers_seen(one) == one
+    assert headers_seen([(b"host", b"x"), (b"Range", b"bytes=0-0,2-2"), (b"if-range", b'"e"')]) == [(b"host", b"x")]
+    assert headers_seen([(b"range", b"bytes=0-0"), (b"range", b"bytes=2-2")]) == []
+
+
+def call_with(app, path, extra):
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "https",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "client": ("192.0.2.1", 40000), "server": ("192.0.2.2", 443),
+             "headers": [(b"host", b"swirlgate.test"), *extra]}
+    out = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(m):
+        out.append(m)
+
+    asyncio.run(app(scope, receive, send))
+    return out[0]["status"], dict(out[0]["headers"]), b"".join(m.get("body", b"") for m in out[1:])
+
+
+def test_a_static_file_asked_for_in_thousands_of_ranges_is_answered_whole_with_a_true_length(raw_app):
+    whole = call_with(raw_app, "/static/style.css", [])[2]
+    many = ",".join(f"{i}-{i}" for i in range(0, 6000, 2)).encode()
+    status, headers, body = call_with(raw_app, "/static/style.css", [(b"range", b"bytes=" + many)])
+    assert status == 200 and body == whole and int(headers[b"content-length"]) == len(body)
+    status, headers, body = call_with(raw_app, "/static/style.css", [(b"range", b"bytes=0-9,20-29")])
+    assert status == 200 and int(headers[b"content-length"]) == len(body)
+    status, headers, body = call_with(raw_app, "/static/style.css", [(b"range", b"bytes=0-9")])
+    assert status == 206 and body == whole[:10] and headers[b"content-range"].startswith(b"bytes 0-9/")
