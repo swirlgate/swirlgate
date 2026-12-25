@@ -73,7 +73,7 @@ def _pinned() -> dict[str, dict[str, str]]:
             "BindReadOnlyPaths": "/run/swirlgate-console /run/systemd/notify", "BindPaths": "/var/lib/swirlagent",
             "InaccessiblePaths": "-/etc/swirlgate -/etc/crowdsec -/etc/suricata -/etc/nut -/etc/wireguard -/etc/ppp "
                                  "-/etc/openvpn -/etc/swanctl -/etc/ipsec.d -/etc/ssh -/etc/sudoers.d -/etc/systemd/network "
-                                 "-/etc/chrony -/opt -/boot -/srv -/mnt -/media -/sys",
+                                 "-/etc/chrony -/opt -/boot -/srv -/mnt -/media -/sys /proc",      # /proc/<pid>/net: the box's own tables
             "RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX", "PrivateDevices": "yes",
             "SystemCallFilter": "@system-service|~@privileged @resources", "AmbientCapabilities": ""},
     }

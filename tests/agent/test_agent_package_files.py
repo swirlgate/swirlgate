@@ -37,6 +37,19 @@ def test_the_unit_has_the_sandbox_line(line):
     assert line in UNIT.splitlines()
 
 
+@pytest.mark.skipif(not Path("/sbin/mkfs.ext4").exists() or shutil.which("fallocate") is None, reason="needs mkfs.ext4")
+def test_the_state_image_takes_all_its_blocks_when_it_is_made(tmp_path):
+    """One with holes would take them from the box's disk while the agent writes."""
+    img = tmp_path / "swirlagent.img"
+    script = (PKG / "state-image").read_text().replace("/var/lib/swirlagent.img", str(img)) \
+        .replace("/var/lib/.swirlagent", str(tmp_path / ".swirlagent")).replace("id -u swirlagent", "id -u").replace("id -g swirlagent", "id -g")
+    assert "/var/lib/.s" not in script
+    subprocess.run(["sh", "-c", script], check=True)
+    st = img.stat()
+    assert st.st_size == 64 << 20 and st.st_blocks * 512 >= st.st_size
+    assert [p.name for p in tmp_path.iterdir()] == [img.name]
+
+
 def test_the_unit_listens_on_nothing():
     assert "ListenStream" not in UNIT and "Sockets=" not in UNIT
     assert not list(PKG.glob("*.socket")) and not list((ROOT / "packaging" / "systemd").glob("swirlagent*"))

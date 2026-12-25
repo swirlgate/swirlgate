@@ -207,7 +207,7 @@ what stops each.**
 | What | Where | How |
 |---|---|---|
 | Own user, no capability | `swirlagent.service` | the user `swirlagent`, in no other group; no capabilities, no new privileges, a system call filter, no user namespaces |
-| What it sees of the box | the same unit | of `/run` the console's socket for it and systemd's notify socket; of `/var` its own state directory; no `/etc/swirlgate`, `/var/lib/swirlgate`, `/run/swirlgate`, logs, home directories, `/sys`; of `/proc` its own processes only |
+| What it sees of the box | the same unit | of `/run` the console's socket for it and systemd's notify socket; of `/var` its own state directory; no `/etc/swirlgate`, `/var/lib/swirlgate`, `/run/swirlgate`, logs, home directories, `/sys`, `/proc` |
 | Who it can talk to on the box | the console, `swirlgate/web/serve.py` | one Unix socket, `/run/swirlgate-console/agent.sock`. No TCP to the box at all: not the console's port, not the resolver, not any service on the loopback |
 | Who the console takes for the agent | the console | the kernel's word for who connected to that socket (`SO_PEERCRED`: the user `swirlagent`), and the pairing's token. Never an address, never a header |
 | Where it may connect | the unit, and `table inet swirlgate` | one address and port: the model's. Written by the box from the running configuration at every apply, in two layers the agent cannot change |
@@ -235,7 +235,7 @@ there), without TLS: there is no wire.
   address for every try.
 - **Nothing from outside is the loopback.** The kernel drops a packet from the network that claims a loopback source
   or destination (`route_localnet` is off, and `swirlgate doctor` checks it; IPv6 has no such switch and always drops
-  it), and the ruleset drops it once more ahead of every accept.
+  it), and the ruleset drops it once more ahead of every accept a packet from the network can match.
 - **The agent knows the console by the socket's place.** Across a wire the agent pinned the console's key. On one box
   the socket's directory does that work: only root and the console's user can put a socket there. The console's
   certificate may change without the agent noticing.
@@ -259,7 +259,7 @@ state. The unit gives the agent a file system in which most of that does not exi
 | `/etc` | read-only, as every local user sees it, without `/etc/swirlgate` and the directories of the add-ons and the VPNs (`crowdsec`, `suricata`, `nut`, `wireguard`, `ppp`, `openvpn`, `swanctl`, `ipsec.d`, `ssh`, `sudoers.d`). The secret files there are closed by their own modes as well; the directories are hidden so that one wrong mode is not readable |
 | `/usr`, `/opt` | `/usr` read-only (its own code, Python, the CA certificates); `/opt` not there |
 | `/home`, `/root`, `/boot`, `/srv`, `/mnt`, `/media`, `/sys` | not there |
-| `/proc` | its own processes; no other process, no kernel tables |
+| `/proc` | not there: no process, no kernel table. Even a view of its own processes alone would show the box's neighbours, routes and connections (`/proc/self/net`), because the agent shares the box's network |
 | `/tmp`, `/var/tmp`, `/dev/shm` | empty and read-only. These are the places every user of a box can write, in memory or on the system's disk, where a file outlives the process that wrote it; the agent keeps no temporary file |
 | `/dev` | only the harmless devices; message queues and shared memory of its own, gone when the unit stops |
 
@@ -322,7 +322,7 @@ cannot read the file. It is in the backup, as before, with the rest of `/etc/swi
 | When memory runs out | the agent first | its processes carry the highest score for the kernel's choice of what to end; the packet path, the IPS, DNS and the console come after it |
 | CPU | half a core, at a fifth of a service's weight, niced | a looping agent cannot starve the IPS, which stands in the packet path |
 | Tasks, open files | 64, 256 | it runs a handful of threads and opens a few connections |
-| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
+| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there, and its 64 MiB are taken from the disk when it is made. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
 | I/O | a fifth of a service's weight | |
 
 ### What still runs as root for the agent
@@ -373,6 +373,8 @@ What this does not cover:
 - A hosted model's provider, and what the agent can send there (above).
 - The agent's own state: a taken-over agent can forge or delete its incident book and its reports' drafts, and can stop
   reporting. The firewall notices silence, not lies.
+- Snapshots: on btrfs a snapshot of the system keeps the state file's old blocks, so each one can come to hold up to
+  64 MiB more of the disk as the agent writes on.
 - Time and memory inside its limits: it can use all of its half core and its 256 MiB for as long as it runs.
 
 The VM test suite checks this from inside the agent's own unit (`tests/vm/bench.sh agent-sandbox`): each secret by

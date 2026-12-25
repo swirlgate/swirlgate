@@ -94,8 +94,12 @@ PrivateIPC=yes
 LimitMSGQUEUE=0
 # Of /dev only null, zero, random and the like: no disk, no terminal.
 PrivateDevices=yes
-# Of /proc its own processes and nothing else: no other process's command line or environment, no kernel tables
-# (the neighbours, the routes, the mounts of process 1).
+# No /proc at all. A view of its own processes alone would still hold /proc/<pid>/net, and with it the tables of the
+# network the agent shares with the box: the neighbours with their MAC addresses, the routes, the open connections, the
+# names of the sockets. Hiding those by path is no way out, because every process and thread it starts has a copy. The
+# agent needs nothing from /proc. The two settings below it are for the day the first is overridden: no other process
+# and no kernel table outside a process's own directory.
+InaccessiblePaths=/proc
 ProtectProc=invisible
 ProcSubset=pid
 # Kernel settings, modules, the kernel log, control groups, the clock and the host name: read-only or not there.
