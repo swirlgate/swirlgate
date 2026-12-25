@@ -10,6 +10,7 @@ import contextvars
 import ipaddress
 import os
 import re
+import socket
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -1040,6 +1041,44 @@ def _check_fetch_url(url, path: str, err) -> None:
         # separate unwrapping is done here.
         if a is None or not a.is_private or a.is_loopback:
             err(path, "http:// only to a private address (a box on your own network); otherwise https://")
+
+
+def names_this_box(url) -> bool:
+    """Does the host of `url` name the box itself: an address of the loopback, the unspecified address (a connect
+    to 0.0.0.0 or :: reaches the loopback on Linux), either one wrapped as an IPv4-mapped address, or
+    `localhost`? A name that only resolves to such an address is not seen here."""
+    m = re.match(r"^https?://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])", url if isinstance(url, str) else "")
+    if m is None:
+        return False
+    host = m["host"].strip("[]").lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    a = _ip(host, BOTH)
+    if a is None and re.fullmatch(r"[0-9a-fx.]+", host):
+        try:                        # the short and the hex forms the resolver reads as an address: 0, 127.1, 0x7f.1
+            a = ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            a = None
+    if a is None:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return a.is_loopback or a.is_unspecified
+
+
+def fetch_url_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:
+    """A URL the box fetches as root (a webhook channel, a block feed, a DNS feed) must not name the box itself:
+    the services that listen on the loopback only are not for whoever can set a URL in the console. Checked for
+    a new config only, with the other new-config checks and never in `validate`, which also runs at boot: a
+    running config that already has such a URL keeps booting, and that URL is let through."""
+    def urls(c):
+        if c is None:
+            return []
+        return ([(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
+                + [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
+                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)])
+    had = {u for _, u in urls(running)}
+    return [ConfigError(path, "the address is this box itself; a URL the box fetches names another machine")
+            for path, u in urls(cfg) if u not in had and names_this_box(u)]
 
 
 def argument_name_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:

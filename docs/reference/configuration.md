@@ -225,7 +225,7 @@ directions; `mac` feeds join the quarantine.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | required | The feed's name (lower case letters, digits, `-`). |
-| `url` | string | required | Where the list comes from: `https://…`, or `builtin:ai-services` for the list of AI chat services that ships with the package. |
+| `url` | string | required | Where the list comes from: `https://…`, or `builtin:ai-services` for the list of AI chat services that ships with the package. Never the box itself (the loopback, `0.0.0.0`, `localhost`): a new config with such a URL is refused. |
 | `kind` | string | `"ip"` | `ip` (IPv4/IPv6 addresses and prefixes) or `mac`. |
 | `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
 | `enabled` | boolean | `true` | `false` keeps the feed in the config but stops using it. |
@@ -241,7 +241,7 @@ System → Notifications page.
 | `name` | string | required | The channel's name (lower case letters, digits, `-`; not starting with `-`). |
 | `kind` | string | required | `telegram` or `webhook`. |
 | `chat` | string | — | Telegram only: the chat id, digits with an optional leading `-`, as a string. |
-| `url` | string | — | Webhook only: where the JSON is posted (`https://`, or `http://` to a private address). |
+| `url` | string | — | Webhook only: where the JSON is posted (`https://`, or `http://` to a private address). Never the box itself (the loopback, `0.0.0.0`, `localhost`): a new config with such a URL is refused. |
 | `min_severity` | string | `"warn"` | The lowest severity it gets: `info`, `warn` (default) or `urgent`. The end of a UPS problem it was sent arrives whatever this says. |
 | `events` | list of strings | `["system", "actions", "brain"]` | Which messages it gets: `system`, `actions`, `brain` (default: all three). |
 | `enabled` | boolean | `true` | `false` keeps the channel but sends nothing through it. |
@@ -287,7 +287,7 @@ A block list the resolver uses: hosts, domain or `||adblock^` format. The last g
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | required | The feed's name (lower case letters, digits, `-`). |
-| `url` | string | required | Where the list comes from (`https://`). |
+| `url` | string | required | Where the list comes from (`https://`). Never the box itself (the loopback, `0.0.0.0`, `localhost`): a new config with such a URL is refused. |
 | `enabled` | boolean | `true` | `false` keeps the feed but stops using it. |
 
 ## <a id="dns-doh"></a>`[[dns.doh]]`
