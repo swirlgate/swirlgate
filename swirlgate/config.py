@@ -769,9 +769,9 @@ class Brain:
     poll_defense: int = 10
     actions_per_hour: int = 20        # the most block_ip + isolate_device the brain may start in any rolling hour (1-200)
     max_action_minutes: int = 240     # the longest lifetime the brain may ask for (1-1440); above it is refused, not clamped
-    start_minutes: int = 15           # how long "starting" may last after a switch online (1-60) before it is "silent"
+    start_minutes: int = 15           # how long the model may take to answer after a switch online (1-60) before it is told
     window: str | None = None         # "HH:MM-HH:MM", the firewall's local time, may cross midnight: online inside
-    wake_mac: str | None = None       # a unicast MAC sent a Wake-on-LAN packet when the brain goes online
+    wake_mac: str | None = None       # the model's machine: a unicast MAC, sent a Wake-on-LAN packet at a switch online
     updates: bool = True              # on a direct link, OS security updates and swirlagent through this box's proxy
     update_hosts: list[str] = field(default_factory=lambda: list(DEFAULT_UPDATE_HOSTS))   # plain HTTP (GET/HEAD, port 80) through that proxy
     update_https_hosts: list[str] = field(default_factory=list)   # CONNECT to 443, empty by default
@@ -1121,13 +1121,48 @@ def duplicate_errors(cfg: "Config", running: "Config | None" = None) -> list["Co
             for (iface, name), n in sorted(now.items(), key=str) if n > 1 and n > had.get((iface, name), 0)]
 
 
+def wake_network(cfg: "Config") -> "Network | None":
+    """The network the model's machine is in, where a Wake-on-LAN packet for it goes out: the one of the box's own
+    networks (with a fixed IPv4 address) that holds the address in `[brain.model] url`. None when there is no model, its
+    host is a name (the box cannot tell where that leads), the box itself, or an address behind some router."""
+    m = cfg.brain.model if cfg.brain is not None else None
+    ep = model_endpoint(m.url) if m is not None else None
+    ip = _ip(ep[0]) if ep is not None else None
+    if ip is None:
+        return None
+    own = [n for n in cfg.networks if n.interface is not None]
+    if any(ip == n.interface.ip for n in own):
+        return None
+    return next((n for n in own if ip in n.interface.network), None)
+
+
+def _wake_error(cfg: "Config", running: "Config | None") -> str | None:
+    """`wake_mac` beside a model no Wake-on-LAN packet can reach. Let through while the running config holds the same."""
+    b = cfg.brain
+    if b is None or b.wake_mac is None or wake_network(cfg) is not None:
+        return None
+    if running is not None and running.brain is not None and running.brain.wake_mac == b.wake_mac \
+            and wake_network(running) is None:
+        return None
+    why = "it wakes the machine the model runs on, "
+    if b.model is None:
+        return why + "and there is no [brain.model]: set the model first, or leave wake_mac out"
+    ep = model_endpoint(b.model.url)
+    if ep is None:                              # the URL has an error of its own
+        return None
+    nets = ", ".join(f"{n.name} {n.interface.network}" for n in cfg.networks if n.interface is not None)
+    return (why + f"and brain.model.url ('{ep[0]}') is not the IPv4 address of another machine in one of this box's own "
+                  f"networks ({nets or 'none has a fixed address'}), so the packet has no network to go out on: write "
+                  "that machine's address into the URL, or leave wake_mac out")
+
+
 def new_mac_errors(cfg: "Config", root: Path = Path("/"), running: "Config | None" = None) -> list["ConfigError"]:
     """MAC rules checked for a new config only (the console's edit, `swirlgate validate`, apply), never in
     `validate`, which also runs at boot, rollback and reactivate: a config that an older release accepted
     keeps booting, and an entry the running config already has is let through. Rules: a port's own MAC has
     no group bit; a device's MAC (protected, testers, [[host]], [[quarantine]]) is not multicast, broadcast
     or all zeros; the brain's own network card ([brain] wake_mac, the MAC the pairing recorded) is not
-    quarantined."""
+    quarantined; [brain] wake_mac names a machine whose model is in one of the box's own networks."""
     out: list[ConfigError] = []
     had = running
 
@@ -1153,6 +1188,8 @@ def new_mac_errors(cfg: "Config", root: Path = Path("/"), running: "Config | Non
     for i, h in enumerate(cfg.hosts):
         if mac(h.mac) and not unicast_mac(h.mac) and h.mac.lower() not in old_hosts:
             err(f"host[{i}].mac", NOT_UNICAST)
+    if (why := _wake_error(cfg, had)) is not None:
+        err("brain.wake_mac", why)
     old_q = {str(q.mac).lower() for q in had.quarantine} if had is not None else set()
     for i, q in enumerate(cfg.quarantine):
         if mac(q.mac) and not unicast_mac(q.mac) and q.mac.lower() not in old_q:
@@ -2827,7 +2864,7 @@ def _validate_brain_modes(b: Brain, err) -> None:
         if not isinstance(b.wake_mac, str) or not MAC_RE.match(mac):
             err("brain.wake_mac", "must look like aa:bb:cc:dd:ee:ff")
         elif int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
-            err("brain.wake_mac", "a unicast MAC: the brain's own network card (not multicast, not broadcast, not zero)")
+            err("brain.wake_mac", "a unicast MAC: the network card of the machine the model runs on (not multicast, not broadcast, not zero)")
     _validate_brain_updates(b, err)
     if b.thresholds is not None:
         _validate_brain_thresholds(b.thresholds, err)

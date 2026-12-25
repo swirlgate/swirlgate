@@ -568,3 +568,22 @@ def test_the_model_state_goes_stale():
     m._fetched = 40.0
     m.stale()
     assert m._fetched is None
+
+
+def test_a_new_online_period_forgets_the_last_probe_of_the_model(tmp_path):
+    """The model's machine may have been switched off meanwhile: an old "it answers" must not count as this period's."""
+    model = modelcfg.ModelState()
+    model.model_ok = True
+    seen = []
+
+    def behaviour(t):
+        seen.append(model.model_ok)
+        return heartbeat_answer(state="offline") if t < 100 else heartbeat_answer(state="online", online_since="2026-11-26T10:00:00Z")
+    clock = Clock()
+    ch = FakeChannel(clock, behaviour)
+    d = daemon.Daemon(ch, state_path=tmp_path / "state.json", clock=clock, wall=lambda: 1_000_000 + clock.now, signals=False,
+                      beat_args=model.heartbeat_args, on_period=model.new_period,
+                      wait=lambda s: (setattr(clock, "now", clock.now + s), d.stop() if clock.now > 150 else None))
+    d.run()
+    assert seen == [True, True, True, None, None]
+    assert [a.get("model_ok") for a in ch.args] == seen

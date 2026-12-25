@@ -59,7 +59,7 @@
   <tr><th>{% trans %}State{% endtrans %}</th>
       <td id="brain-state"><span class="badge{% if p.state == "online" %} ok{% elif p.state == "silent" %} error{% elif p.state == "offline" %} neutral{% endif %}">{% if p.state == "online" %}{% trans %}Online{% endtrans %}{% elif p.state == "starting" %}{% trans %}Starting…{% endtrans %}{% elif p.state == "silent" %}{% trans %}Silent{% endtrans %}{% else %}{% trans %}Offline{% endtrans %}{% endif %}</span>
           {% if p.switched_at and p.switched_by %} · {% trans since=(p.switched_at | ts), by=p.switched_by %}since {{ since }} by {{ by }}{% endtrans %}{% endif %}
-          {% if p.state == "offline" %}<br><span class="muted">{% trans %}The firewall is working without the brain.{% endtrans %}{% if p.box_on %} {% trans %}Its box is on: it still sends heartbeats.{% endtrans %}{% endif %}</span>{% endif %}
+          {% if p.state == "offline" %}<br><span class="muted">{% trans %}The firewall is working without the brain.{% endtrans %}{% if p.agent_on %} {% trans %}Its agent runs: it still sends heartbeats.{% endtrans %}{% endif %}</span>{% endif %}
           {% if p.state == "starting" %}<br><span class="muted">{% trans %}Switched online; waiting for its first heartbeat.{% endtrans %}</span>{% endif %}</td></tr>
   <tr><th>{% trans %}Name{% endtrans %}</th><td>{{ r.name }}</td></tr>
   <tr><th>{% trans %}Agent version{% endtrans %}</th><td>{{ r.agent_version or "—" }}</td></tr>
@@ -67,6 +67,10 @@
   <tr><th>{% trans %}Heartbeat{% endtrans %}</th>
       <td>{% if p.alive %}<span class="ok">{% trans %}alive{% endtrans %}</span> · {{ r.last_seen_at | ts }}
           {% else %}<span class="error">{% trans since=(p.since | ts) %}silent since {{ since }}{% endtrans %}</span>{% endif %}</td></tr>
+  {% if p.model %}<tr id="brain-model-state"><th>{% trans %}Model{% endtrans %}</th>
+      <td>{% if p.model == "up" %}<span class="ok">{% trans %}answers{% endtrans %}</span>
+          {% elif p.model == "waiting" %}{% trans minutes=p.start_minutes %}waiting for it: it has {{ minutes }} minutes from the switch online{% endtrans %}
+          {% else %}<span class="error">{% trans %}does not answer{% endtrans %}</span> · {% if v.link.fallback == "act" %}{% trans %}the brain works without it and still isolates the clearest attacks by rule{% endtrans %}{% else %}{% trans %}the brain works without it and only tells you what it sees{% endtrans %}{% endif %}{% endif %}</td></tr>{% endif %}
   <tr><th>{% trans %}Mode{% endtrans %}</th>
       <td><strong>{{ r.mode }}</strong> · {% trans since=(p.mode_since | ts), by=p.mode_by %}since {{ since }} by {{ by }}{% endtrans %}{% if r.mode_reason %} — {{ r.mode_reason }}{% endif %}
           {% if p.defense_ends %}<br><span class="muted">{% trans until=(p.defense_ends | ts) %}Defense falls back to monitoring at {{ until }} unless the brain renews it.{% endtrans %}</span>{% endif %}</td></tr>
@@ -80,7 +84,7 @@
   {% if r.online %}<button name="online" value="0" class="small">{% trans %}Switch offline{% endtrans %}</button>
   {% else %}<button name="online" value="1" class="small primary">{% trans %}Switch online{% endtrans %}</button>{% endif %}
 </form>
-<p class="help">{% trans %}Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its box is off. Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
+<p class="help">{% trans %}Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off. Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
 <form method="post" action="/brain/mode" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200" size="40" required {% if not r.online %}disabled{% endif %}></label>
@@ -270,7 +274,7 @@
 
 {% set sc = v.schedule %}
 <h2 id="schedule">{% trans %}Schedule{% endtrans %}</h2>
-<p class="muted">{% trans %}A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. With a MAC set, the firewall sends the brain's box a Wake-on-LAN packet when it switches the brain online; it never powers the box off.{% endtrans %}</p>
+<p class="muted">{% trans %}A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off.{% endtrans %}</p>
 {% if sc.next %}<p>{% if sc.next.edge == "start" %}{% trans at=(sc.next.at | ts) %}Next: online at {{ at }}.{% endtrans %}{% else %}{% trans at=(sc.next.at | ts) %}Next: offline at {{ at }}.{% endtrans %}{% endif %}</p>
 {% elif sc.editable %}<p class="muted">{% trans %}No window: the brain is switched by hand only.{% endtrans %}</p>{% endif %}
 {% if not sc.editable %}<p class="muted">{% trans %}Set up the link first: the schedule is part of the [brain] section.{% endtrans %}</p>
@@ -278,10 +282,10 @@
 <form method="post" action="/brain/schedule" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>{% trans %}Daily window{% endtrans %} <input name="window" value="{{ sc.window }}" size="12" maxlength="11" placeholder="07:00-08:30"></label>
-  <label>{% trans %}Wake-on-LAN MAC{% endtrans %} <input name="wake_mac" value="{{ sc.wake_mac }}" size="18" maxlength="17" placeholder="02:00:00:00:00:01"></label>
+  <label>{% trans %}Wake-on-LAN MAC of the model's machine{% endtrans %} <input name="wake_mac" value="{{ sc.wake_mac }}" size="18" maxlength="17" placeholder="02:00:00:00:00:01"></label>
   <button class="small">{% trans %}Stage the schedule{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}Leave a field empty for no window or no packet. This stages the change like any other setting; it takes effect with Changes → Apply.{% endtrans %}</p>
+<p class="help">{% trans %}Leave a field empty for no window or no packet. The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks. This stages the change like any other setting; it takes effect with Changes → Apply.{% endtrans %}</p>
 {% else %}
 <p>{% if sc.window %}<code>{{ sc.window }}</code>{% endif %}{% if sc.wake_mac %} · <code>{{ sc.wake_mac }}</code>{% endif %}</p>
 {% endif %}

@@ -16,17 +16,19 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                the agent's service (swirlgate/brain_unit.py); the heartbeat that ends it says so once. The timer,
                the database and the notification spool are all it needs: it works while the console is down. It also ends a defense that ran past `[brain] defense_minutes`: back to
                monitoring, the only thing that lowers a mode by itself. It switches the brain at the edges
-               of `[brain] window`, and it never calls a brain switched offline silent; one switched online that
-               sends nothing within `start_minutes` "did not come up" (a warning, once).
+               of `[brain] window`, and it never calls a brain switched offline silent. A model that has not
+               answered `start_minutes` after the brain was switched online "did not come up" (a warning, once).
   unpair       deletes the row: the token dies with it.
   set_online   an admin, the CLI or the daily window switches the brain online or offline. Offline
                the firewall acts as if there were no brain: the token answers `heartbeat` and nothing else, the
                mode is management, the watch raises no alarm. Online starts like a fresh connection.
   state        offline | starting | online | silent, from the row and a clock: the page, the card, the watch
                and the CLI all ask it.
+  model_state  waiting | up | down, what the agent's heartbeats say of the model since the switch online.
   wake         `python3 -m swirlgate.brain wake` (swirlgate-brain-wake.service, started by its .path unit when a
-               switch online writes the request file): one Wake-on-LAN magic packet to `[brain] wake_mac`, sent to
-               the directed broadcast of `[brain] network`, three times.
+               switch online writes the request file): one Wake-on-LAN magic packet to `[brain] wake_mac`, the
+               machine the model runs on, sent to the directed broadcast of the network that machine is in,
+               three times.
 
 Nothing secret is logged, audited or put in a notification: the code and the token exist in clear only in
 the answer that makes them. No brain paired means none of this does anything."""
@@ -60,7 +62,9 @@ MAX_TRIES = 5
 PAIR_PER_MINUTE = 10             # requests to /brain/pair, all callers together
 SILENT_AFTER = 90                # seconds without a heartbeat
 REFUSED_EVERY = 60               # one brain.refused audit row per minute at most
-START_MINUTES = 15               # the default of [brain] start_minutes: how long "starting" may last
+START_MINUTES = 15               # the default of [brain] start_minutes: how long the model may take to answer
+MODEL_SEEN_KEY = "brain_model_seen"      # settings: what the heartbeats of this online period said of the model
+MODEL_WAIT_KEY = "brain_model_wait"      # settings: since when the watch waits for the model, and whether it told
 WAKE_FILE = "brain-wake"         # in the console's state directory: the MAC to wake, written by a switch online
 WAKE_PORT = 9                    # UDP "discard": where Wake-on-LAN packets go
 WAKE_SENDS = 3                   # one second apart: a sleeping card can miss one
@@ -353,6 +357,9 @@ def _heartbeat(conn: sqlite3.Connection, client: Client, args: dict, *, now: flo
     else:
         conn.execute("UPDATE brain SET last_seen_at = ?, silent = 0, came_up = 1, "
                      "agent_version = COALESCE(NULLIF(?, ''), agent_version) WHERE id = 1", (int(now), version))
+        # The first heartbeat after a switch online was sent before the agent knew of it: what it says of the model is
+        # from the time before.
+        _note_model(conn, row, args.get("model_ok") if row["came_up"] else None, now)
         if row["silent"]:
             audit.record(conn, f"brain:{row['name']}", "brain.back")
             _emit(emit, "brain", "info", "The brain is back", f"The brain '{row['name']}' is sending heartbeats again.")
@@ -533,21 +540,102 @@ def _mode_changes_told(conn: sqlite3.Connection, actor: str) -> tuple[int, int]:
 
 
 
+def _setting(conn: sqlite3.Connection, key: str) -> dict:
+    from swirlgate import db
+    try:
+        data = json.loads(db.get_setting(conn, key) or "")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _period(row: sqlite3.Row) -> int:
+    """When the brain was last switched online: the name of the online period its records belong to."""
+    return int(row["online_since"] or row["paired_at"])
+
+
+def _note_model(conn: sqlite3.Connection, row: sqlite3.Row, ok: bool | None, now: float) -> None:
+    """The agent's last probe of the model, as this heartbeat gives it: `ok`, and `ok_at`, when it last answered in this
+    online period. None (no model, one that cannot be probed, no probe yet) is kept as it is: it says nothing."""
+    from swirlgate import db
+    was = _setting(conn, MODEL_SEEN_KEY)
+    if was.get("period") != _period(row):
+        was = {}
+    ok_at = was.get("ok_at")
+    if ok and (ok_at is None or not 0 <= now - ok_at < 60):          # once a minute is enough, not at every heartbeat
+        ok_at = int(now)
+    seen = {"period": _period(row), "ok": ok, "ok_at": ok_at}
+    if seen != was:
+        db.set_setting(conn, MODEL_SEEN_KEY, json.dumps(seen))
+
+
+def _model_wait(conn: sqlite3.Connection, row: sqlite3.Row, cfg: config.Config) -> dict:
+    """The watch's record of this model in this online period, {} when it has none yet."""
+    wait = _setting(conn, MODEL_WAIT_KEY)
+    return wait if (wait.get("period"), wait.get("url")) == (_period(row), cfg.brain.model.url) else {}
+
+
+def model_state(conn: sqlite3.Connection, row: sqlite3.Row | None, cfg: config.Config | None, now: float) -> str | None:
+    """up; waiting (not answered since the switch online, within `start_minutes`); down. None when there is nothing to
+    say: no brain, no model, switched offline, a silent agent, or an agent that gives no answer (a model it cannot
+    probe without a paid request, or no probe yet)."""
+    if row is None or cfg is None or cfg.brain is None or cfg.brain.model is None or state(row, cfg, now) != "online":
+        return None
+    seen = _setting(conn, MODEL_SEEN_KEY)
+    if seen.get("period") != _period(row) or not isinstance(seen.get("ok"), bool):
+        return None
+    if seen["ok"]:
+        return "up"
+    since = _model_wait(conn, row, cfg).get("since", _period(row))
+    came_up = seen.get("ok_at") is not None and seen["ok_at"] >= since
+    return "waiting" if not came_up and now - since <= start_minutes(cfg) * 60 else "down"
+
+
+def _watch_model(conn: sqlite3.Connection, row: sqlite3.Row, cfg: config.Config | None, now: float,
+                 emit: Callable | None) -> int:
+    """One warning when the model has not answered `start_minutes` after the brain was switched online. A model set or
+    changed while the brain is online has its time from then. One that answered and went away again later is not told
+    here: the agent goes on by `fallback`, and the page shows it."""
+    from swirlgate import db
+    if cfg is None or cfg.brain is None or cfg.brain.model is None or not row["online"]:
+        return 0
+    wait = _model_wait(conn, row, cfg)
+    if not wait:
+        fresh = now - _period(row) <= 2 * 60             # seen in the first minutes: the wait is for this switch online
+        wait = {"period": _period(row), "url": cfg.brain.model.url, "since": _period(row) if fresh else int(now),
+                "told": False}
+        db.set_setting(conn, MODEL_WAIT_KEY, json.dumps(wait))
+    seen = _setting(conn, MODEL_SEEN_KEY)
+    if wait["told"] or model_state(conn, row, cfg, now) != "down" or (seen.get("ok_at") or 0) >= wait["since"]:
+        return 0
+    db.set_setting(conn, MODEL_WAIT_KEY, json.dumps({**wait, "told": True}))
+    b, minutes = cfg.brain, start_minutes(cfg)
+    host, port, _ = config.model_endpoint(b.model.url) or ("?", 0, "")
+    audit.record(conn, "brain", "brain.model", f"no answer from {host}:{port} within {minutes} minutes")
+    woken = " (the firewall sent it a Wake-on-LAN packet: that must be on in its BIOS and its network card)" if b.wake_mac else ""
+    without = ("still isolates the clearest attacks by rule" if b.fallback == "act" else "only tells you what it sees")
+    _emit(emit, "brain", "warn", "The model did not come up",
+          f"The brain is online, and its model at {host}:{port} has not answered within {minutes} minutes. Check that its "
+          f"machine is on{woken} and that the model server runs there. The brain works on without it: it {without} "
+          f"([brain] fallback = \"{b.fallback}\").")
+    return 1
+
+
 def start_minutes(cfg: config.Config | None) -> int:
     b = cfg.brain if cfg is not None else None
     return b.start_minutes if b is not None else START_MINUTES
 
 
 def state(row: sqlite3.Row | None, cfg: config.Config | None, now: float) -> str | None:
-    """offline (switched off); starting (switched on, no heartbeat yet, within `start_minutes`); online (came up
-    and alive); silent (came up and then quiet for 90 s, or did not come up in time). None with no brain."""
+    """offline (switched off); starting (switched on, no heartbeat yet, for at most 90 s: the agent is on this box and
+    asks once a minute while offline); online (heartbeats come); silent (none for 90 s). None with no brain. Whether
+    the model answers is another question: model_state."""
     if row is None:
         return None
     if not row["online"]:
         return "offline"
     if not row["came_up"]:
-        since = row["online_since"] or row["paired_at"]
-        return "starting" if now - since <= start_minutes(cfg) * 60 else "silent"
+        return "starting" if now - _period(row) <= SILENT_AFTER else "silent"
     return "online" if alive(row, now) else "silent"
 
 
@@ -609,13 +697,13 @@ def magic_packet(mac: str) -> bytes:
 
 
 def wake_destination(cfg: config.Config) -> str | None:
-    """The directed broadcast of `[brain] network` (for a /31, which has none, the brain's own address)."""
-    b = cfg.brain
-    net = cfg.network(b.network) if b is not None else None
-    if net is None or net.interface is None:
+    """The directed broadcast of the network the model's machine is in (for a /31, which has none, the machine's own
+    address). None when the model's URL does not name a machine in one of the box's networks."""
+    net = config.wake_network(cfg)
+    if net is None:
         return None
     n = net.interface.network
-    return str(n.broadcast_address) if n.prefixlen < 31 else b.address
+    return str(n.broadcast_address) if n.prefixlen < 31 else config.model_endpoint(cfg.brain.model.url)[0]
 
 
 def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
@@ -640,7 +728,7 @@ def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
 def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path | None = None,
          sock_factory: Callable | None = None, sleep: Callable | None = None) -> int:
     """The service's one job: read and remove the request file, send the packet, audit `brain.wake`. 0 sent, 1 when
-    it could not (no request, a bad MAC, no [brain] network), 2 when every send failed."""
+    it could not (no request, a bad MAC, a model in none of the box's networks), 2 when every send failed."""
     path = wake_file(state_dir)
     try:
         mac = path.read_text().strip().lower()[:32]
@@ -653,7 +741,9 @@ def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path
         return 1
     dest = wake_destination(cfg) if cfg is not None else None
     if dest is None:
-        print("brain wake: no [brain] network with an address in the running configuration", file=sys.stderr)
+        why = "brain.model.url names no machine in one of this box's networks"
+        audit.record(conn, "swirlgate", "brain.wake", f"{mac}: not sent, {why}")
+        print(f"brain wake: {why}", file=sys.stderr)
         return 1
     sent = send_wake(mac, dest, sock_factory=sock_factory, sleep=sleep)
     audit.record(conn, "swirlgate", "brain.wake", f"{mac} to {dest}:{WAKE_PORT}, {sent} of {WAKE_SENDS} sent")
@@ -731,8 +821,8 @@ def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable 
           cfg: config.Config | None = None, unit: Callable[[], dict] | None = None) -> int:
     """One look. Returns how many messages it queued. Defense that has run past its time falls back to
     monitoring (the only thing that lowers a mode on its own, whoever set it); the window switches the brain at
-    its edges; and a brain switched online that stopped sending heartbeats, or never came up, is called
-    silent, once. Offline it is never silent. `cfg` is the running config (`defense_minutes`, `window`,
+    its edges; a model that did not come up is told, once per switch online; and a brain switched online that sends no
+    heartbeats is called silent, once. Offline it is never silent. `cfg` is the running config (`defense_minutes`, `window`,
     `start_minutes`); without it the defaults apply and there is no window. `unit` reads the agent's service
     (brain_unit.look), asked only when there is a silence to explain; without it the message does not name a cause."""
     now = time.time() if now is None else now
@@ -744,18 +834,11 @@ def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable 
     sent += _defense_clock(conn, row, cfg, now, emit)
     sent += _window(conn, cfg, now, emit)
     row = get(conn)
+    sent += _watch_model(conn, row, cfg, now, emit)
     if row["silent"] or state(row, cfg, now) != "silent":
         return sent
     conn.execute("UPDATE brain SET silent = 1 WHERE id = 1")
-    if not row["came_up"]:
-        since = time.strftime("%H:%M", time.localtime(row["online_since"] or row["paired_at"]))
-        audit.record(conn, "brain", "brain.silent", f"{row['name']}: did not come up (online since {since})")
-        _emit(emit, "brain", "warn", "The brain did not come up",
-              f"The brain '{row['name']}' was switched online at {since} and has not sent a heartbeat within "
-              f"{start_minutes(cfg)} minutes. Check that its box is on (and, with wake_mac, that Wake-on-LAN is on "
-              "in its BIOS and network card); the firewall works without it.")
-        return sent + 1
-    since = row["last_seen_at"] or row["paired_at"]
+    since = (row["last_seen_at"] or row["paired_at"]) if row["came_up"] else _period(row)
     at = time.strftime("%H:%M", time.localtime(since))
     audit.record(conn, "brain", "brain.silent", f"{row['name']}: no heartbeat since {at}")
     _emit(emit, "brain", "urgent", f"The brain is silent since {at}",

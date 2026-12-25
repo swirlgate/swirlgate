@@ -195,10 +195,11 @@ def register(app: FastAPI) -> None:
             ends = brain.defense_ends(row, running) if running is not None else None
             st = brain.state(row, running, now)
             view["paired"] = {"row": row, "alive": brain.alive(row, now),
-                              # The switch: the state badge, since when and by whom, whether the box is on
-                              "state": st, "switched_at": row["online_since"] if row["online"] else row["offline_at"],
+                              # The switch: the state badge, since when and by whom, whether the agent runs
+                              "state": st, "model": brain.model_state(conn, row, running, now),
+                              "start_minutes": brain.start_minutes(running), "switched_at": row["online_since"] if row["online"] else row["offline_at"],
                               "switched_by": row["online_by"],
-                              "box_on": st == "offline" and row["last_seen_at"] is not None and brain.alive(row, now),
+                              "agent_on": st == "offline" and row["last_seen_at"] is not None and brain.alive(row, now),
                               "since": row["last_seen_at"] or row["paired_at"],
                               "mode_since": row["mode_since"] or row["paired_at"], "mode_by": row["mode_by"] or "swirlgate",
                               "defense_ends": ends,

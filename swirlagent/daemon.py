@@ -166,12 +166,14 @@ class Daemon:
     def __init__(self, channel: Channel, *, jobs: list[Job] | None = None, state_path: Path | None = None,
                  clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
                  wait: Callable[[float], None] | None = None, signals: bool = True,
-                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None) -> None:
+                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None,
+                 on_period: Callable[[], None] | None = None) -> None:
         self.channel = channel
         self.beat_args = beat_args or (lambda: {})        # extra heartbeat arguments (model_ok)
         # Called when the heartbeat's `config` stamp changed (an apply): the model state fetches
         # brain_config again, and the model poll runs at the next pass instead of up to 10 minutes later
         self.on_config = on_config
+        self.on_period = on_period                         # called when a new online period begins, before its jobs
         self._kick: set[str] = set()
         self.jobs = list(jobs or [])
         self.state_path = state_path or state_file()
@@ -289,6 +291,8 @@ class Daemon:
             return
         if self._period is _NO_PERIOD or since != self._period:
             log.event("online", online_since=since or "unknown")
+            if self.on_period is not None:
+                self.on_period()
             self._period = since
             self._epoch += 1
             self._steps = [j.name for j in self.jobs if j.start]

@@ -495,7 +495,7 @@ def test_an_admin_switches_the_brain_offline_and_online_on_the_page(brain_env):
     assert audit_actions(conn)[-1] == ("admin", "brain.offline") and sent.msgs == []      # a person: no message
     page = admin.get("/brain").text
     assert 'class="badge neutral">Offline<' in page and "by admin" in page
-    assert "The firewall is working without the brain." in page and "Its box is on" not in page
+    assert "The firewall is working without the brain." in page and "Its agent runs" not in page
     assert "Switch online" in page and 'name="online" value="1"' in page
     r = admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "1"}, follow_redirects=False)
     assert r.status_code == 303 and brain.get(conn)["online"] == 1 and brain.get(conn)["came_up"] == 0
@@ -508,7 +508,7 @@ def test_offline_with_a_recent_heartbeat_says_its_box_is_on(brain_env):
     token = paired_token(brain_env)
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
     assert call(bc, token, "heartbeat")["result"]["structuredContent"]["state"] == "offline"
-    assert "Its box is on: it still sends heartbeats." in admin.get("/brain").text
+    assert "Its agent runs: it still sends heartbeats." in admin.get("/brain").text
 
 
 def test_the_mode_buttons_are_disabled_offline_and_the_mode_post_is_refused(brain_env):
@@ -548,10 +548,15 @@ def test_the_switch_is_admin_only_and_viewers_see_the_state(brain_env, viewer):
 def test_the_schedule_form_stages_exactly_the_two_keys(brain_env):
     admin, bc, conn, sent = brain_env
     stage = admin.app.state.staging
+    from swirlgate import config
+    r = admin.post("/brain/schedule", data={"csrf": csrf_of_page(admin), "wake_mac": "02:00:00:00:00:AB"})
+    assert r.status_code == 400 and "brain.wake_mac" in r.text and "[brain.model]" in r.text      # nothing to wake yet
+    running = stage.running
+    running.write_text(running.read_text() + '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8081/v1"\n'
+                                             'model = "m"\n')
     r = admin.post("/brain/schedule", data={"csrf": csrf_of_page(admin), "window": " 07:00-08:30 ",
                                             "wake_mac": "02:00:00:00:00:AB"}, follow_redirects=False)
     assert r.status_code == 303, r.text
-    from swirlgate import config
     running_lines = set(config.dumps(config_of(admin)).splitlines())
     staged_lines = set(config.dumps(stage.load()[0]).splitlines())
     assert staged_lines - running_lines == {'window = "07:00-08:30"', 'wake_mac = "02:00:00:00:00:ab"'}

@@ -533,6 +533,24 @@ def _brain_pages(client, csrf, stage, priv, running):
     return [*texts, client.get("/brain").text]
 
 
+def _brain_model_answers(client, conn, running, link):
+    """What the page and the card say of the model of a brain that is online: it answers, it has not come up yet, it
+    does not answer (with each fallback)."""
+    import json
+    import time
+    from swirlgate import brain, db
+    from tests.conftest import EXAMPLE
+    model = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8080/v1"\nmodel = "m"\n'
+    before, now, texts = running.read_text(), int(time.time()), []
+    for ok, since, fallback in ((True, now, "act"), (False, now, "act"), (False, now - 7200, "act"), (False, now - 7200, "notify")):
+        running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)
+        conn.execute("UPDATE brain SET online = 1, came_up = 1, online_since = ?, last_seen_at = ?", (since, now))
+        db.set_setting(conn, brain.MODEL_SEEN_KEY, json.dumps({"period": since, "ok": ok, "ok_at": now if ok else None}))
+        texts += [client.get("/brain").text, client.get("/").text]
+    running.write_text(before)
+    return texts
+
+
 def _brain_model_texts(client, csrf, priv, running, link):
     """The Model section in each of its shapes, the confirmation on both forms, the key form and its messages."""
     from swirlgate import brain_model, config
@@ -662,6 +680,7 @@ def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
         client.post("/brain/mode", data={"csrf": csrf, "mode": "management", "reason": "calm"})
         texts.append(client.get("/").text)                          # the Overview card
         texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # one is paired already
+        texts += _brain_model_answers(client, conn, running, link)
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
         texts.append(client.get("/brain").text)                     # silent
         texts.append(client.get("/").text)

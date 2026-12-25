@@ -11,10 +11,12 @@ from tests.test_brain import GRANTS, LINK, NOW, Sent, paired
 
 REPO = Path(__file__).resolve().parent.parent
 MAC = "02:00:00:00:00:42"
+MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://{}:8081/v1"\nmodel = "m"\n'
 DIRECT = ('\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
           '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
           '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
           '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
+WAKEABLE = DIRECT + MODEL.format("198.18.0.2")           # the model's machine on the /30
 
 
 class FakeSocket:
@@ -68,10 +70,33 @@ def test_the_magic_packet_is_six_ff_and_sixteen_macs():
         brain.magic_packet("02:00:00")
 
 
-def test_the_destination_is_the_directed_broadcast_of_the_network():
-    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + DIRECT)) == "198.18.0.3"           # a /30
-    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + LINK)) == "192.168.50.255"         # srv, a /24
+def test_the_destination_is_the_directed_broadcast_of_the_models_network():
+    at = lambda host: brain.wake_destination(cfg_of(EXAMPLE.read_text() + LINK + MODEL.format(host)))      # noqa: E731
+    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + WAKEABLE)) == "198.18.0.3"           # a /30
+    assert at("192.168.50.20") == "192.168.50.255"                                                # srv, a /24
+    assert at("192.168.50.1") is None and at("127.0.0.1") is None                                 # the box itself
+    assert at("10.200.0.9") is None                                                               # behind some router
+    assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + LINK)) is None                     # no model
     assert brain.wake_destination(cfg_of(EXAMPLE.read_text())) is None                           # no [brain]
+
+
+@pytest.mark.parametrize("model, says", [
+    ("", "no [brain.model]"),
+    (MODEL.format("127.0.0.1"), "brain.model.url ('127.0.0.1')"),
+    (MODEL.format("10.200.0.9"), "brain.model.url ('10.200.0.9')"),
+    (MODEL.format("192.168.50.1"), "another machine"),
+    (MODEL.format("gpu.example.org").replace("http:", "https:") + "allow_external = true\n", "brain.model.url ('gpu.example.org')"),
+])
+def test_a_new_config_whose_model_no_packet_can_reach_is_refused_and_a_running_one_goes_on(model, says):
+    wake = f'wake_mac = "{MAC}"\n'
+    cfg = cfg_of(EXAMPLE.read_text() + LINK + wake + model)               # what boot, rollback and reactivate ask
+    found, = config.new_mac_errors(cfg)
+    assert found.path == "brain.wake_mac" and says in found.message
+    assert config.new_mac_errors(cfg, running=cfg) == []                    # the box runs it already
+    good = cfg_of(EXAMPLE.read_text() + LINK + wake + MODEL.format("192.168.50.20"))
+    assert config.new_mac_errors(good) == []
+    assert [e.path for e in config.new_mac_errors(cfg, running=good)] == ["brain.wake_mac"]      # the model moved away
+    assert config.new_mac_errors(cfg_of(EXAMPLE.read_text() + LINK + model)) == []
 
 
 def test_three_sends_one_second_apart_with_so_broadcast(fake):
@@ -107,7 +132,7 @@ def test_a_switch_online_with_wake_mac_writes_the_request_and_without_it_does_no
 def test_wake_reads_and_removes_the_file_sends_and_audits(conn, tmp_path, fake):
     state = tmp_path / "state"
     brain.request_wake(MAC, state)
-    cfg = cfg_of(EXAMPLE.read_text() + DIRECT)
+    cfg = cfg_of(EXAMPLE.read_text() + WAKEABLE)
     assert brain.wake(conn, cfg, state_dir=state, sock_factory=fake, sleep=lambda s: None) == 0
     assert not (state / brain.WAKE_FILE).exists()
     assert [dest for _, dest in fake.made[0].sent] == [("198.18.0.3", 9)] * 3
@@ -121,11 +146,20 @@ def test_wake_reads_and_removes_the_file_sends_and_audits(conn, tmp_path, fake):
 def test_wake_refuses_a_request_that_is_no_unicast_mac(conn, tmp_path, fake, content):
     state = tmp_path / "state"
     (state / brain.WAKE_FILE).write_text(content)
-    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + DIRECT), state_dir=state, sock_factory=fake) == 1
+    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + WAKEABLE), state_dir=state, sock_factory=fake) == 1
     assert fake.made == [] and not (state / brain.WAKE_FILE).exists()
 
 
-def test_wake_without_a_brain_network_sends_nothing(conn, tmp_path, fake):
+def test_a_model_in_none_of_the_networks_is_not_woken_and_the_audit_says_why(conn, tmp_path, fake):
+    state = tmp_path / "state"
+    brain.request_wake(MAC, state)
+    cfg = cfg_of(EXAMPLE.read_text() + LINK + MODEL.format("127.0.0.1"))
+    assert brain.wake(conn, cfg, state_dir=state, sock_factory=fake) == 1 and fake.made == []
+    detail = conn.execute("SELECT detail FROM audit WHERE action = 'brain.wake'").fetchone()["detail"]
+    assert detail == f"{MAC}: not sent, brain.model.url names no machine in one of this box's networks"
+
+
+def test_wake_without_a_brain_sends_nothing(conn, tmp_path, fake):
     state = tmp_path / "state"
     brain.request_wake(MAC, state)
     assert brain.wake(conn, cfg_of(EXAMPLE.read_text()), state_dir=state, sock_factory=fake) == 1
@@ -137,7 +171,7 @@ def test_every_send_failing_is_an_error_but_still_audited(conn, tmp_path, fake):
     state = tmp_path / "state"
     brain.request_wake(MAC, state)
     made = lambda family, kind: fake(family, kind, fail=3)
-    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + DIRECT), state_dir=state, sock_factory=made,
+    assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + WAKEABLE), state_dir=state, sock_factory=made,
                       sleep=lambda s: None) == 2
     assert "0 of 3 sent" in conn.execute("SELECT detail FROM audit WHERE action = 'brain.wake'").fetchone()["detail"]
 
@@ -150,7 +184,7 @@ def test_the_command_exits_at_once_with_no_request(tmp_path, monkeypatch):
 def test_the_command_sends_from_the_running_config(tmp_path, monkeypatch, fake):
     monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
     path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text() + DIRECT)
+    path.write_text(EXAMPLE.read_text() + WAKEABLE)
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(brain.socket, "socket", fake)
     monkeypatch.setattr(brain.time, "sleep", lambda s: None)

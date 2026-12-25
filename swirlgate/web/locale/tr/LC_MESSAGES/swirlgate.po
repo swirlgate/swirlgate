@@ -4557,8 +4557,29 @@ msgstr "çevrimdışı"
 msgid "The firewall is working without the brain."
 msgstr "Firewall beyin olmadan çalışıyor."
 
-msgid "Its box is on: it still sends heartbeats."
-msgstr "Kutusu açık: kalp atışı göndermeyi sürdürüyor."
+msgid "Its agent runs: it still sends heartbeats."
+msgstr "Ajanı çalışıyor: kalp atışı göndermeyi sürdürüyor."
+
+msgid "answers"
+msgstr "yanıt veriyor"
+
+msgid "waiting for it: it has %(minutes)s minutes from the switch online"
+msgstr "bekleniyor: çevrimiçi yapıldıktan sonra %(minutes)s dakika süresi var"
+
+msgid "does not answer"
+msgstr "yanıt vermiyor"
+
+msgid "the brain works without it and still isolates the clearest attacks by rule"
+msgstr "beyin onsuz çalışıyor ve en belirgin saldırıları kuralla yalıtmayı sürdürüyor"
+
+msgid "the brain works without it and only tells you what it sees"
+msgstr "beyin onsuz çalışıyor ve gördüklerini yalnızca bildiriyor"
+
+msgid "waiting for its model"
+msgstr "modeli bekleniyor"
+
+msgid "its model does not answer"
+msgstr "modeli yanıt vermiyor"
 
 msgid "Switched online; waiting for its first heartbeat."
 msgstr "Çevrimiçi yapıldı; ilk kalp atışı bekleniyor."
@@ -4569,8 +4590,8 @@ msgstr "Çevrimdışı yap"
 msgid "Switch online"
 msgstr "Çevrimiçi yap"
 
-msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its box is off. Running timed actions keep their time. Switching it online starts with its health check."
-msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve kutusu kapalıyken alarm üretilmez. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
+msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off. Running timed actions keep their time. Switching it online starts with its health check."
+msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve modeli kapalıyken alarm üretilmez. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
 
 msgid "The mode can be set only while the brain is online."
 msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
@@ -4578,8 +4599,8 @@ msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
 msgid "Schedule"
 msgstr "Zamanlama"
 
-msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. With a MAC set, the firewall sends the brain's box a Wake-on-LAN packet when it switches the brain online; it never powers the box off."
-msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. MAC yazılmışsa firewall, beyni çevrimiçi yaparken kutusuna Wake-on-LAN paketi gönderir; kutuyu hiçbir zaman kapatmaz."
+msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off."
+msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. Ajan her zaman bu kutudadır; pencere, makinesi bütün gün açık olmayan bir model içindir. O makinenin MAC adresi yazılmışsa firewall, beyin çevrimiçi yapıldığında ona Wake-on-LAN paketi gönderir; onu hiçbir zaman kapatmaz."
 
 msgid "Next: online at %(at)s."
 msgstr "Sıradaki: %(at)s zamanında çevrimiçi."
@@ -4599,14 +4620,14 @@ msgstr "önce bağlantıyı kurun: zamanlama [brain] bölümünün parçasıdır
 msgid "Daily window"
 msgstr "Günlük pencere"
 
-msgid "Wake-on-LAN MAC"
-msgstr "Wake-on-LAN MAC adresi"
+msgid "Wake-on-LAN MAC of the model's machine"
+msgstr "Model makinesinin Wake-on-LAN MAC adresi"
 
 msgid "Stage the schedule"
 msgstr "Zamanlamayı hazırla"
 
-msgid "Leave a field empty for no window or no packet. This stages the change like any other setting; it takes effect with Changes → Apply."
-msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
+msgid "Leave a field empty for no window or no packet. The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks. This stages the change like any other setting; it takes effect with Changes → Apply."
+msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Paket, modelin adresinin bulunduğu ağa gönderilir; bu yüzden modelin URL'sinde bu kutunun ağlarından birindeki bir makinenin adresi yazmalıdır. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
 
 msgid "pick online or offline"
 msgstr "çevrimiçi ya da çevrimdışı seçin"
