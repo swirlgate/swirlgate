@@ -603,8 +603,8 @@ msgstr "tanımlı değil — swirlgate olmadan bağlantı kuramaz"
 msgid "Store the PPPoE password"
 msgstr "PPPoE şifresini kaydet"
 
-msgid "The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy, the audit log or a backup, and this page never shows it back. Press <em>Next</em> after storing it, to write the login itself."
-msgstr "Şifre hemen bu kutuda, yalnızca root'un okuyabildiği şekilde tutulur ve uygulanmış bir PPPoE hattını yeniden arar. Yapılandırmaya, hazırlanan kopyaya, denetim kaydına ya da yedeğe girmez; bu sayfa onu bir daha göstermez. Kaydettikten sonra kullanıcı adının da yazılması için <em>Sonraki</em>'e basın."
+msgid "The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy or the audit log, and this page never shows it back. A backup of the box holds it, as a restore needs it. Press <em>Next</em> after storing it, to write the login itself."
+msgstr "Şifre hemen bu kutuda, yalnızca root'un okuyabildiği şekilde tutulur ve uygulanmış bir PPPoE hattını yeniden arar. Yapılandırmaya, hazırlanan kopyaya ya da denetim kaydına girmez; bu sayfa onu bir daha göstermez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Kaydettikten sonra kullanıcı adının da yazılması için <em>Sonraki</em>'e basın."
 
 # welcome_step4.html, the first LAN. "this LAN today" and "management, in use" are the port notes above.
 # `br-lan`, RFC 1918, the address placeholder and the lease are the box's own words.
@@ -1445,8 +1445,8 @@ msgstr "Şifreyi değiştir"
 msgid "Store password"
 msgstr "Şifreyi kaydet"
 
-msgid "The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config, its history or a backup, and this page never shows it back. The login and the MTU are ordinary settings above."
-msgstr "Şifre hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/pppoe.secret) ve uygulanmış bir PPPoE hattını yeniden arar; yapılandırmaya, geçmişine ya da bir yedeğe asla girmez ve bu sayfa onu bir daha göstermez. Kullanıcı adı ve MTU yukarıdaki olağan ayarlardır."
+msgid "The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it. The login and the MTU are ordinary settings above."
+msgstr "Şifre hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/pppoe.secret) ve uygulanmış bir PPPoE hattını yeniden arar; yapılandırmaya ya da geçmişine asla girmez ve bu sayfa onu bir daha göstermez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Kullanıcı adı ve MTU yukarıdaki olağan ayarlardır."
 
 # the Networks routes' own refusals, shown on the page (translated where they are shown).
 msgid "give the network a name"
@@ -2140,8 +2140,8 @@ msgstr "chrony Debian varsayılanlarında çalışıyor."
 msgid "VPN interfaces on this box and the peers allowed to use them. An interface belongs to a zone: what its peers may reach is set on the <a href=\"/firewall\">Firewall</a> page, like any other zone. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Bu kutudaki VPN arayüzleri ve bu arayüzleri kullanan eşler. Bir arayüz bir zone'a aittir: eşlerinin neleri görebileceği, diğer tüm zone'larda olduğu gibi <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "Each interface's private key is made on this box by the first apply and never leaves it — it is not in the config, the history or a backup. Peers are added by their <em>public</em> key only."
-msgstr "Her arayüzün özel anahtarı ilk uygulamada bu kutuda üretilir ve kutudan asla çıkmaz — ne yapılandırmada, ne geçmişte ne de bir yedekte bulunur. Eşler yalnızca <em>genel</em> anahtarlarıyla eklenir."
+msgid "Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it. Peers are added by their <em>public</em> key only."
+msgstr "Her arayüzün özel anahtarı ilk uygulamada bu kutuda üretilir ve hiçbir yerde gösterilmez — ne yapılandırmada ne de geçmişte bulunur. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Eşler yalnızca <em>genel</em> anahtarlarıyla eklenir."
 
 msgid "up"
 msgstr "çalışıyor"
@@ -2538,8 +2538,8 @@ msgstr "OpenVPN bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\
 msgid "A VPN server for remote devices that cannot run <a href=\"/wireguard\">WireGuard</a> or are on networks that only let TCP 443 out. Active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "<a href=\"/wireguard\">WireGuard</a> çalıştıramayan ya da yalnızca TCP 443'ün dışarı çıkabildiği ağlardaki uzak cihazlar için VPN sunucusu. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "The box is its own certificate authority; its keys are never in the config, the history or a backup. A new client gets its certificate at the next apply. A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access."
-msgstr "Kutu kendi sertifika otoritesidir; anahtarları yapılandırmaya, geçmişe ve yedeğe girmez. Yeni istemci sertifikasını bir sonraki uygulamada alır. Kaldırılan istemcinin erişimi değişiklik uygulanınca kesilir, sertifikası onaylanınca iptal edilir; geri alma erişimini geri verir."
+msgid "The box is its own certificate authority; its keys are never in the config or the history. A backup of the box holds them, as a restore needs them. A new client gets its certificate at the next apply. A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access."
+msgstr "Kutu kendi sertifika otoritesidir; anahtarları yapılandırmaya ve geçmişe girmez. Kutunun yedeği onları içerir, çünkü geri yükleme için gereklidir. Yeni istemci sertifikasını bir sonraki uygulamada alır. Kaldırılan istemcinin erişimi değişiklik uygulanınca kesilir, sertifikası onaylanınca iptal edilir; geri alma erişimini geri verir."
 
 msgid "Server:"
 msgstr "Sunucu:"
@@ -2657,8 +2657,8 @@ msgstr "strongSwan bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addo
 msgid "Tunnels to another gateway. Each tunnel is an interface in a zone, like a <a href=\"/wireguard\">WireGuard</a> one: what its peers may reach is set on the <a href=\"/firewall\">Firewall</a> page. Active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "Başka bir ağ geçidine kurulan tüneller. Her tünel, <a href=\"/wireguard\">WireGuard</a>'daki gibi bir zone'a ait bir arayüzdür: karşı tarafın nelere erişebileceği <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "A tunnel's pre-shared key is <strong>not</strong> in the config, the history or a backup: it is kept in a root-only file on this box and never shown back. The one exception: a key you generate here is shown once, because the other end needs it. A tunnel with no key is skipped at apply."
-msgstr "Tünelin önceden paylaşılan anahtarı yapılandırmaya, geçmişe ve yedeğe <strong>girmez</strong>: bu kutuda yalnızca root'un okuyabildiği bir dosyada saklanır ve bir daha gösterilmez. Tek istisna: burada ürettiğiniz anahtar bir kez gösterilir, çünkü karşı uca da yazılması gerekir. Anahtarı olmayan tünel uygulamada atlanır."
+msgid "A tunnel's pre-shared key is <strong>not</strong> in the config or the history: it is kept in a root-only file on this box and never shown back. A backup of the box holds it, as a restore needs it. The one exception: a key you generate here is shown once, because the other end needs it. A tunnel with no key is skipped at apply."
+msgstr "Tünelin önceden paylaşılan anahtarı yapılandırmaya ve geçmişe <strong>girmez</strong>: bu kutuda yalnızca root'un okuyabildiği bir dosyada saklanır ve bir daha gösterilmez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Tek istisna: burada ürettiğiniz anahtar bir kez gösterilir, çünkü karşı uca da yazılması gerekir. Anahtarı olmayan tünel uygulamada atlanır."
 
 msgid "Tunnels:"
 msgstr "Tüneller:"
@@ -2759,8 +2759,8 @@ msgstr "%(name)s tünelini düzenle"
 msgid "The name cannot be changed. Leave the new key empty to keep the stored one. A new key replaces it as soon as you press Save; a discard or a rollback does not bring the old one back. A running tunnel changes when you apply."
 msgstr "Ad değiştirilemez. Saklı anahtarı korumak için yeni anahtar alanını boş bırakın. Yeni anahtar Kaydet'e bastığınız anda eskisinin yerine geçer; vazgeçmek ya da geri almak eskisini geri getirmez. Çalışan tünel, uyguladığınızda değişir."
 
-msgid "Give the tunnel its own zone; where its traffic may go is set on the <a href=\"/firewall\">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config, its history or a backup listing, and never shown back). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply."
-msgstr "Tünele kendi zone'unu verin; trafiğinin nereye gidebileceği <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. Burada yazılan ya da üretilen anahtar formu gönderdiğiniz anda bu kutuda saklanır (yalnızca root; yapılandırmaya, geçmişine, yedek listesine girmez ve bir daha gösterilmez). Tünelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa anahtar silinir. Anahtarsız tünel <em>eksik</em> görünür ve uygulamada atlanır."
+msgid "Give the tunnel its own zone; where its traffic may go is set on the <a href=\"/firewall\">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply."
+msgstr "Tünele kendi zone'unu verin; trafiğinin nereye gidebileceği <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. Burada yazılan ya da üretilen anahtar formu gönderdiğiniz anda bu kutuda saklanır (yalnızca root; yapılandırmaya ve geçmişine girmez, bir daha da gösterilmez; kutunun yedeği onu içerir). Tünelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa anahtar silinir. Anahtarsız tünel <em>eksik</em> görünür ve uygulamada atlanır."
 
 msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: a tunnel belongs to one."
 msgstr "Önce <a href=\"/firewall\">Firewall</a> sayfasında bir zone ekleyin: her tünel bir zone'a aittir."
@@ -2829,8 +2829,8 @@ msgstr "MCP · swirlgate"
 msgid "MCP clients"
 msgstr "MCP istemcileri"
 
-msgid "An MCP client can read this box through <code>%(endpoint)s</code> with a token made here; no tool changes the box. Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also DHCP leases with device names). Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network."
-msgstr "Bir MCP istemcisi, burada üretilen bir anahtarla bu kutuyu <code>%(endpoint)s</code> üzerinden okuyabilir; hiçbir araç kutuda değişiklik yapmaz. Kapsamlar: <strong>status</strong> (sağlık, bağlantılar, hızlar, doctor, IPv6), <strong>config</strong> (ek olarak çalışan yapılandırma ve geçmişi), <strong>traffic</strong> (ek olarak cihaz adlarıyla DHCP kiralamaları). En dar kapsamı verin; <strong>traffic</strong> için kendi ağınızdaki bir modeli tercih edin."
+msgid "An MCP client can read this box through <code>%(endpoint)s</code> with a token made here; no tool changes the box. Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also the alerts, the audit trail of this console, DHCP leases with device names, the devices' DNS queries and the traffic counters). Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network."
+msgstr "Bir MCP istemcisi, burada üretilen bir anahtarla bu kutuyu <code>%(endpoint)s</code> üzerinden okuyabilir; hiçbir araç kutuda değişiklik yapmaz. Kapsamlar: <strong>status</strong> (sağlık, bağlantılar, hızlar, doctor, IPv6), <strong>config</strong> (ek olarak çalışan yapılandırma ve geçmişi), <strong>traffic</strong> (ek olarak uyarılar, bu konsolun denetim kaydı, cihaz adlarıyla DHCP kiralamaları, cihazların DNS sorguları ve trafik sayaçları). En dar kapsamı verin; <strong>traffic</strong> için kendi ağınızdaki bir modeli tercih edin."
 
 msgid "<strong>Token for %(name)s</strong> — copy it now, it is not shown again:"
 msgstr "<strong>%(name)s için anahtar</strong> — şimdi kopyalayın, bir daha gösterilmeyecek:"
@@ -3549,8 +3549,8 @@ msgstr "Bildirimler"
 msgid "Notifications · swirlgate"
 msgstr "Bildirimler · swirlgate"
 
-msgid "Channels swirlgate notifies you through: a Telegram chat or a webhook of your own. A channel's secret (bot token or optional bearer token) is stored on this box, never in the config or a backup listing, and is never shown again. The channels are staged and start with the next apply."
-msgstr "Telegram ya da kendi webhook'unuz üzerinden bildirim alabilirsiniz. Kanalın sırrı (bot belirteci ya da isteğe bağlı taşıyıcı belirteç) bu kutuda saklanır; yapılandırmada ve yedek listelerinde yer almaz, bir daha da gösterilmez. Değişiklikler sayfasından uygulandıktan sonra aktif olur."
+msgid "Channels swirlgate notifies you through: a Telegram chat or a webhook of your own. A channel's secret (bot token or optional bearer token) is stored on this box, never in the config, and is never shown again; a backup of the box holds it. The channels are staged and start with the next apply."
+msgstr "Telegram ya da kendi webhook'unuz üzerinden bildirim alabilirsiniz. Kanalın sırrı (bot belirteci ya da isteğe bağlı taşıyıcı belirteç) bu kutuda saklanır; yapılandırmada yer almaz, bir daha da gösterilmez; kutunun yedeği onu içerir. Değişiklikler sayfasından uygulandıktan sonra aktif olur."
 
 msgid "The spool holds %(waiting)s message(s) now."
 msgstr "Kuyrukta şu an %(waiting)s ileti var."
@@ -4674,7 +4674,7 @@ msgstr "Bu kanaldan gönder"
 msgid "Secret (bot token or bearer token, optional)"
 msgstr "Sır (bot belirteci ya da taşıyıcı belirteç, isteğe bağlı)"
 
-msgid "The secret is stored on this box as soon as you send this form (root only), never in the config, its history, a backup listing or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it."
+msgid "The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it."
 msgstr "Değişiklikler sayfasından uygulanmaz veya geri alınırsa sır dahil girdiler silinir."
 
 msgid "New pre-shared key (optional)"
@@ -4695,14 +4695,14 @@ msgstr "PPPoE şifresi (yalnız pppoe): saklı olanı korumak için boş bırak�
 msgid "PPPoE password (pppoe only, optional)"
 msgstr "PPPoE şifresi (yalnız pppoe, isteğe bağlı)"
 
-msgid "The password is stored on this box as soon as you send this form (root only), never in the config, its history, a backup listing or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
-msgstr "PPPoE şifresini eklediğinizde yalnızca root erişimiyle saklanır; yapılandırmaya, geçmişine, yedek listesine girmez. Bir daha gösterilmez. Değişiklikler sayfasından uygulanmaz veya geri alınırsa şifre silinir. Girilmiş şifreyi korumak için şifre alanını sonraki işlemlerde boş bırakın; yeni şifre girerseniz hemen eskinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
+msgid "The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
+msgstr "PPPoE şifresini eklediğinizde yalnızca root erişimiyle saklanır; yapılandırmaya ve geçmişine girmez. Bir daha gösterilmez. Değişiklikler sayfasından uygulanmaz veya geri alınırsa şifre silinir. Girilmiş şifreyi korumak için şifre alanını sonraki işlemlerde boş bırakın; yeni şifre girerseniz hemen eskinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
 msgid "DNS API token (optional)"
 msgstr "DNS API belirteci (isteğe bağlı)"
 
-msgid "A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history, a backup listing or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
-msgstr "Burada yazılan belirteç Kaydet'e bastığınız anda bu kutuda saklanır (yalnız root); yapılandırmaya, geçmişine, yedek listesine girmez ve geri gösterilmez. Değişiklikler altından uygulanınca aktif olur. Aktif edilmeden geri alınırsa Let's Encrypt belirteci silinir. Saklı belirteci korumak için alanı boş bırakın; yeni bir belirteç hemen onun yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
+msgid "A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
+msgstr "Burada yazılan belirteç Kaydet'e bastığınız anda bu kutuda saklanır (yalnız root); yapılandırmaya ve geçmişine girmez, geri de gösterilmez. Değişiklikler altından uygulanınca aktif olur. Aktif edilmeden geri alınırsa Let's Encrypt belirteci silinir. Saklı belirteci korumak için alanı boş bırakın; yeni bir belirteç hemen onun yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
 msgid "API key (type it again: it is never kept in this page)"
 msgstr "API anahtarı (yeniden yazın: bu sayfada hiç tutulmaz)"
@@ -4710,8 +4710,8 @@ msgstr "API anahtarı (yeniden yazın: bu sayfada hiç tutulmaz)"
 msgid "API key (optional)"
 msgstr "API anahtarı (isteğe bağlı)"
 
-msgid "The key is stored on this box as soon as you press the button (root only; never in the config, its history or a backup listing, and never shown back). The model itself waits for Apply; if the change is not applied or is rolled back, a key stored for a model not yet applied is removed. Leave the key empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
-msgstr "Anahtar, düğmeye bastığınız anda bu kutuda saklanır (yalnızca root; yapılandırmaya, geçmişine, yedek listesine girmez ve bir daha gösterilmez). Modelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa, henüz uygulanmamış bir model için saklanan anahtar silinir. Saklı anahtarı korumak için alanı boş bırakın; yeni anahtar hemen eskisinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
+msgid "The key is stored on this box as soon as you press the button (root only; never in the config or its history, and never shown back; a backup of the box holds it). The model itself waits for Apply; if the change is not applied or is rolled back, a key stored for a model not yet applied is removed. Leave the key empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
+msgstr "Anahtar, düğmeye bastığınız anda bu kutuda saklanır (yalnızca root; yapılandırmaya ve geçmişine girmez, bir daha da gösterilmez; kutunun yedeği onu içerir). Modelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa, henüz uygulanmamış bir model için saklanan anahtar silinir. Saklı anahtarı korumak için alanı boş bırakın; yeni anahtar hemen eskisinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
 # Security: accepted warnings.
 msgid "Accepted"

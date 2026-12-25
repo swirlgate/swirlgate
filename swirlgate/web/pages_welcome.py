@@ -229,7 +229,7 @@ def register(app: FastAPI) -> None:
     #
     # PPPoE's password is the one answer on this step that is not staged: its own button sends it to the root
     # helper's stdin (the same `store_pppoe_password` the Networks page uses), so it never reaches the
-    # config, the staged file, the audit log or a backup. The login does.
+    # config, the staged file or the audit log. The login does.
 
     def pppoe_password_set(cfg: Config) -> bool | None:
         """Asks the helper only when a staged network actually dials PPPoE, like the Networks page."""

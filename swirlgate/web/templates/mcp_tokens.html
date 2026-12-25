@@ -4,7 +4,7 @@
 {% block title %}{% trans %}MCP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}MCP clients{% endtrans %}</h1>
-<p class="muted">{% trans endpoint=endpoint %}An MCP client can read this box through <code>{{ endpoint }}</code> with a token made here; no tool changes the box. Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also DHCP leases with device names). Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network.{% endtrans %}</p>
+<p class="muted">{% trans endpoint=endpoint %}An MCP client can read this box through <code>{{ endpoint }}</code> with a token made here; no tool changes the box. Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also the alerts, the audit trail of this console, DHCP leases with device names, the devices' DNS queries and the traffic counters). Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if new %}
 <div class="banner pending" role="status">

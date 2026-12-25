@@ -76,7 +76,7 @@ def password_step(proto: str, password: str, name: str | None = None, sessions: 
 
 def store_pppoe_password(stage, conn: sqlite3.Connection, who: str, password: str, network: str | None = None) -> str | None:
     """The one path a PPPoE password takes: to the root helper's stdin, never into the config, the
-    staged copy, the audit row or a backup. Returns None when it is stored, the helper's reason when
+    staged copy or the audit row. Returns None when it is stored, the helper's reason when
     it is not. The audit line records the fact, not the value."""
     code, out = stage.priv("pppoe-network-password", network, input=password + "\n") if network \
         else stage.priv("pppoe-password", input=password + "\n")

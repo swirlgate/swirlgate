@@ -77,7 +77,7 @@
       {% trans %}Use Let's Encrypt's staging service (its certificates are not trusted by browsers; for trying the setup without rate limits){% endtrans %}</label>
     <label>{% trans %}DNS API token (optional){% endtrans %}
       <input type="password" name="token" autocomplete="new-password" maxlength="256"></label>
-    <p class="help">{% trans %}A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history, a backup listing or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+    <p class="help">{% trans %}A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
     <p class="help">{% trans %}swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet. certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored.{% endtrans %}</p>
   </fieldset>
   <fieldset>

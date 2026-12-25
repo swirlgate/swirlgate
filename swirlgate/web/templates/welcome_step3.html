@@ -36,4 +36,4 @@
 {% for field in ("port", "proto", "address", "gateway", "dns", "username") %}
 <input type="hidden" name="{{ field }}" value="{{ vals[field] }}" form="wz-pppoe-password">
 {% endfor %}
-<p class="help">{% trans %}The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy, the audit log or a backup, and this page never shows it back. Press <em>Next</em> after storing it, to write the login itself.{% endtrans %}</p>
+<p class="help">{% trans %}The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy or the audit log, and this page never shows it back. A backup of the box holds it, as a restore needs it. Press <em>Next</em> after storing it, to write the login itself.{% endtrans %}</p>
