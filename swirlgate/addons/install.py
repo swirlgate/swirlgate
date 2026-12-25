@@ -364,14 +364,62 @@ def _install_own(a: Addon, run: Run) -> str | None:
     return warning
 
 
+BRAIN_UNIT = "swirlagent.service"
+NO_BRAIN_SECTION = ("the running configuration has no [brain] section, and without it the firewall refuses the agent: stage "
+                    "the brain's settings on Add-ons → Brain, apply and confirm, then switch it on")
+
+
+def _on_disk(run: Run, package: str) -> bool:
+    """Does dpkg have files of the package here, finished or not?"""
+    r = run(["dpkg-query", "-W", "-f=${db:Status-Status}", package])
+    return r.returncode == 0 and (r.stdout or "").split(" ")[0].strip() not in ("", "not-installed", "config-files")
+
+
+def _switch_brain_on(a: Addon, run: Run, root: Path) -> dict:
+    """Switch the brain on: its package, its pairing with the console, its service. A step that fails undoes the
+    ones before it, and the error names it. A package that was installed before this run stays: only what this run did
+    is undone."""
+    from swirlgate import brain_local
+    if not ai._brain_section(root):
+        raise AddonError(NO_BRAIN_SECTION)
+    had_package = status(a.name, run, root)["installed"]
+    undo: list[tuple[str, Callable[[], object]]] = []
+    step = "installing the package"
+    try:
+        if not had_package:
+            undo.append(("removing the package", lambda: _must(run, APT + ["remove", *a.packages], "apt-get remove")))
+        try:
+            warning = _install_own(a, run)
+        except AddonError:
+            if not any(_on_disk(run, p) for p in a.packages):
+                undo.clear()                     # refused before apt unpacked anything: nothing to take off
+            raise
+        step = "pairing the agent with the console"
+        undo.append(("ending the pairing", lambda: brain_local.drop_pairing(root)))
+        brain_local.make_pairing(root)
+        step = "starting the agent"
+        undo.append(("stopping the agent", lambda: run(["systemctl", "disable", "--now", BRAIN_UNIT])))
+        _must(run, ["systemctl", "daemon-reload"], "systemctl daemon-reload")
+        _must(run, ["systemctl", "enable", BRAIN_UNIT], f"enabling {BRAIN_UNIT}")
+        _must(run, ["systemctl", "restart", BRAIN_UNIT], f"starting {BRAIN_UNIT}")
+    except (AddonError, brain_local.PairingFailed) as e:
+        left = []
+        for what, back in reversed(undo):
+            try:
+                back()
+            except (AddonError, brain_local.PairingFailed) as why:
+                left.append(f"{what} failed too: {why}")
+        raise AddonError("\n".join([f"the brain was not switched on: {step} failed. {e}", *left])) from None
+    return status(a.name, run, root) | ({"warning": warning} if warning else {})
+
+
 def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[str], bytes] = fetch) -> dict:
     a = get(name)
     lacks = _missing_needs(a, run, root)
     if lacks:
         raise AddonError(lacks)
-    if a.own:
-        warning = _install_own(a, run)
-        return status(name, run, root) | ({"warning": warning} if warning else {})
+    if name == "brain":
+        return _switch_brain_on(a, run, root)
     if a.builtin:
         return _install_builtin(a, run, root)
     why = REFUSE_INSTALL[name](run) if name in REFUSE_INSTALL else None
@@ -676,6 +724,13 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
         existed = data_paths_present(a, root)     # before the purge, which removes some of them itself
     for unit in (*a.timers, *a.units, *a.package_units):
         run(["systemctl", "disable", "--now", unit])
+    if name == "brain":
+        # Before the package goes: from here on the token is dead, also when apt then fails.
+        from swirlgate import brain_local
+        try:
+            brain_local.drop_pairing(root)
+        except brain_local.PairingFailed as e:
+            raise AddonError(f"the agent is stopped, but {e}; its package was not removed") from None
     verb = "purge" if delete else "remove"
     _must(run, APT + [verb, *a.packages], f"apt-get {verb}")
     if a.source:

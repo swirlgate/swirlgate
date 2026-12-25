@@ -128,6 +128,11 @@ def same_address(peer: str | None, address: str | None) -> bool:
 
 
 
+def from_this_box(peer: str | None) -> bool:
+    """Is the caller on this box? The socket's own peer is loopback (`brain_local` tells the agent to call there)."""
+    return same_address(peer, "127.0.0.1")
+
+
 def code_state(conn: sqlite3.Connection, now: float | None = None) -> dict | None:
     """The live code's non-secret facts (`expires`, `by`, `tries`), or None when there is none (or it ran out)."""
     now = time.time() if now is None else now
@@ -263,7 +268,7 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
         return None, "the [brain] link is not in the running configuration"
-    if not same_address(peer, cfg.brain.address):
+    if not (from_this_box(peer) or same_address(peer, cfg.brain.address)):
         return None, f"a brain token from {str(peer)[:45]}"
     if follow_may_enter(conn, cfg, emit=emit):         # a lowered may_enter ends a higher mode at once
         row = get(conn)
