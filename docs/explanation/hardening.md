@@ -213,7 +213,7 @@ what stops each.**
 | Where it may connect | the unit, and `table inet swirlgate` | one address and port: the model's. Written by the box from the running configuration at every apply, in two layers the agent cannot change |
 | Its secrets | systemd credentials | the pairing's token and the model's key are files only root reads; systemd hands them to the unit. Neither is in a file of the agent's, a page, a log line or an answer of the console |
 | What it may use | the unit | memory, CPU, tasks, open files and the size of a file are capped; it is the first process the kernel ends when memory runs out; its state lives on a file system of its own, 64 MiB |
-| Check | `swirlgate doctor` | `sandbox` reads the running agent like the other services; `brain-model` says what holds the agent to the model's endpoint and what does not |
+| Check | `swirlgate doctor` | `sandbox` reads the running agent like the other services; `brain-agent` says whether it runs, is paired and is heard; `brain-model` says what holds the agent to the model's endpoint and what does not |
 
 ### Who is calling the console
 
@@ -236,9 +236,8 @@ there), without TLS: there is no wire.
 - **Nothing from outside is the loopback.** The kernel drops a packet from the network that claims a loopback source
   or destination (`route_localnet` is off, and `swirlgate doctor` checks it; IPv6 has no such switch and always drops
   it), and the ruleset drops it once more ahead of every accept a packet from the network can match.
-- **The agent knows the console by the socket's place.** Across a wire the agent pinned the console's key. On one box
-  the socket's directory does that work: only root and the console's user can put a socket there. The console's
-  certificate may change without the agent noticing.
+- **The agent knows the console by the socket's place.** It checks no key and no certificate, because only root and the
+  console's user can put a socket in that directory. The console's certificate may change without the agent noticing.
 
 At rest the token is `/etc/swirlgate/brain-agent/token`, root's, mode 0600, in a directory only root enters; the
 console's database holds its hash. The agent reads its copy from the unit's credentials, which no other user can read
@@ -248,7 +247,7 @@ unprivileged user.
 
 ### What the agent sees of the box
 
-The firewall holds what a separate machine would never have held: every secret under `/etc/swirlgate`, the console's
+The firewall holds much that the agent has no business with: every secret under `/etc/swirlgate`, the console's
 database and TLS key, the configuration and its history, the root helper's sockets, the journal, the other services'
 state. The unit gives the agent a file system in which most of that does not exist:
 
@@ -310,9 +309,9 @@ agent's user can change.
 ### The model's key
 
 The key is `/etc/swirlgate/brain-model.secret`, root's, mode 0600. systemd copies it into the agent unit's credentials
-when the unit starts; storing or removing a key restarts the agent. The console no longer hands it out: `brain_config`
-carries the model's settings without it, so the key is in no answer of the console at all, and the console's user
-cannot read the file. It is in the backup, as before, with the rest of `/etc/swirlgate`.
+when the unit starts; storing or removing a key restarts a running agent. `brain_config` carries the model's settings
+without it, so the key is in no answer of the console at all, and the console's user cannot read the file. It is in the
+[backup](../guides/backup.md) with the rest of `/etc/swirlgate`; the pairing's token is not.
 
 ### What the agent may use
 
@@ -327,10 +326,9 @@ cannot read the file. It is in the backup, as before, with the rest of `/etc/swi
 
 ### What still runs as root for the agent
 
-No unit and no timer of the box reads a file the agent's user can write. The one-word request file for the egress and
-the root job that read it are gone: the box writes the egress from its own configuration. What remains is a person's
-own `sudo swirlagent status` or `checkup`: those commands give up root for the agent's user before they open anything
-in its directory.
+No unit and no timer of the box reads a file the agent's user can write: the box writes the agent's way out from its own
+configuration, and nothing the agent asks for. What remains is a person's own `sudo swirlagent status` or `checkup`: those
+commands give up root for the agent's user before they open anything in its directory.
 
 ### How the package gets on the box
 
@@ -340,8 +338,8 @@ that source has, checked against the same archive key as an update. A box with n
 where any source that does not offer `swirlgate` offers a package of that name: apt could take that one. Later versions
 arrive with the box's updates like those of any package. The firewall and the agent need not have the same version, and
 no limit of the firewall depends on the agent's.
-The package's install scripts make the user, the directories and the state file system, and nothing else: they add no
-package source, no key and no sudo rule, and enable nothing.
+The package's install scripts make the user, when the firewall's package has not, and the state directory. They add no
+package source, no key and no sudo rule, and enable nothing. The state file system is made when the agent first starts.
 
 ### The machine the model runs on
 
