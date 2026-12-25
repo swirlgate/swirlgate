@@ -17,12 +17,12 @@ def props(active="active", sub="running", load="loaded", result="success", resta
 
 
 @pytest.mark.parametrize("found, kind, words", [
-    (props("failed", "failed", result="exit-code", restarts=5, age=9), "failed", ["given up", "ended with an error", "systemctl restart"]),
+    (props("failed", "failed", result="exit-code", restarts=5, age=9), "failed", ["given up", "ended with an error", "run sudo systemctl restart swirlagent.service"]),
     (props("failed", "failed", result="start-limit-hit"), "failed", ["started too often"]),
-    (props("inactive", "dead", load="masked", age=None), "masked", ["is not running", "masked", "systemctl unmask"]),
-    (props("failed", "failed", load="masked", result="signal"), "masked", ["systemctl unmask"]),
+    (props("inactive", "dead", load="masked", age=None), "masked", ["is not running", "masked", "Run sudo systemctl unmask swirlagent.service, then sudo systemctl start swirlagent.service"]),
+    (props("failed", "failed", load="masked", result="signal"), "masked", ["sudo systemctl unmask"]),
     (props("inactive", "dead", load="not-found", age=None), "absent", ["Add-ons"]),
-    (props("inactive", "dead"), "stopped", ["is not running", "systemctl start"]),
+    (props("inactive", "dead"), "stopped", ["is not running", "run sudo systemctl start swirlagent.service"]),
     (props("activating", "auto-restart", result="watchdog", restarts=7, age=4), "restarting",
      ["again and again (7 times)", "it hung and was killed", "journalctl"]),
     (props(restarts=3, age=20), "restarting", ["again and again (3 times)"]),
