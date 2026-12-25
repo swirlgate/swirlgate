@@ -6,8 +6,8 @@
 `stop_reason`; "" when it said nothing). `Reply.cut` is True when that was the length limit (`length`,
 `max_tokens`): the answer, a tool call's arguments too, may be cut off.
 
-`cfg` is the `model` object of the firewall's `brain_config` result (api, url, model, context_tokens, key, and
-`temperature` when it is not the default).
+`cfg` is the `model` object of the firewall's `brain_config` result (api, url, model, context_tokens, `temperature`
+when it is not the default, and `addresses` for a model by name). The API key is not in it: the caller hands it over.
 
 Sampling: every request carries `temperature` (default 0.2, so a server's own default, often 1.0, is never what
 the agent runs with; the Anthropic API takes 0 to 1, so it is sent as at most 1 there). No seed is sent. A server
@@ -49,6 +49,10 @@ on some, ignored on others); a tool call is the one shape every server that does
 `json_schema` here means "add the tool `finish` whose input schema is this schema"; the loop checks the arguments
 itself.
 
+Where it connects: to the host of the configured URL and nowhere else. A model by name is dialled at `addresses`, what
+the firewall resolved the name to, in their order; the name stays the HTTP `Host` and the name the TLS certificate is
+checked for. The agent looks no name up: it has no DNS, and a name without addresses is an error.
+
 Transport: `urllib` only, no proxy from the environment, no redirects (a redirect would carry the key
 elsewhere), connect timeout 10 s and read timeout 180 s, no streaming, no retry (the loop decides). The
 API key lives in this object only: it is in a header, never in a log line, a message or an exception text
@@ -56,16 +60,20 @@ API key lives in this object only: it is in a header, never in a log line, a mes
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import json
 import socket
 import ssl
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 CONNECT_TIMEOUT = 10
+DIAL_TOTAL = 30             # for all addresses of a name together: a dead list must not hold a caller for minutes
 READ_TIMEOUT = 180
 DEFAULT_TEMPERATURE = 0.2                  # the firewall's [brain.model] temperature default
 PROBE_READ = 10             # the probe runs beside the heartbeat: it must not hold anything for long
@@ -108,18 +116,58 @@ class Reply:
         return self.stop in CUT_AT_LENGTH
 
 
+def host_of(url: str) -> str | None:
+    try:
+        return urllib.parse.urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
+def is_address(host) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return isinstance(host, str)
+
+
+def _dial(addresses: list[str], failed: Callable[[], None] | None = None) -> Callable:
+    """A replacement for http.client's way to open its socket: the first of `addresses` that answers, whatever the
+    host of the URL is. `failed` is called when none does."""
+    def create(address, timeout=None, source_address=None):
+        deadline, last = time.monotonic() + DIAL_TOTAL, None
+        for a in addresses:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            try:
+                return socket.create_connection((a, address[1]), min(timeout or DIAL_TOTAL, left), source_address)
+            except OSError as e:
+                last = e
+        if failed is not None:
+            failed()
+        raise last or TimeoutError("no address answered in time")
+    return create
+
+
 class _Plain(http.client.HTTPConnection):
     read_timeout = READ_TIMEOUT
+    dial: Callable | None = None
 
     def connect(self) -> None:
+        if self.dial is not None:
+            self._create_connection = self.dial
         super().connect()                       # self.timeout (10 s) applied to the connect
         self.sock.settimeout(self.read_timeout)
 
 
 class _Secure(http.client.HTTPSConnection):
     read_timeout = READ_TIMEOUT
+    dial: Callable | None = None
 
     def connect(self) -> None:
+        if self.dial is not None:
+            self._create_connection = self.dial
         super().connect()
         self.sock.settimeout(self.read_timeout)
 
@@ -145,9 +193,9 @@ def _tls() -> ssl.SSLContext:
         return _TLS
 
 
-def _opener(connect: float, read: float) -> urllib.request.OpenerDirector:
-    plain = type("P", (_Plain,), {"read_timeout": read})
-    secure = type("S", (_Secure,), {"read_timeout": read})
+def _opener(read: float, dial: Callable) -> urllib.request.OpenerDirector:
+    plain = type("P", (_Plain,), {"read_timeout": read, "dial": staticmethod(dial)})
+    secure = type("S", (_Secure,), {"read_timeout": read, "dial": staticmethod(dial)})
 
     class Http(urllib.request.HTTPHandler):
         def http_open(self, req):
@@ -188,7 +236,7 @@ def _id(raw, n: int) -> str:
 class Model:
     def __init__(self, api: str, url: str, model: str, key: str | None = None, *, context_tokens: int = 32768,
                  connect_timeout: float = CONNECT_TIMEOUT, read_timeout: float = READ_TIMEOUT,
-                 temperature: float | None = DEFAULT_TEMPERATURE) -> None:
+                 temperature: float | None = DEFAULT_TEMPERATURE, addresses: list[str] | None = None) -> None:
         if api not in ("openai", "anthropic"):
             raise ModelError(f"unknown model api '{api}'")
         parts = urllib.parse.urlsplit(url or "")
@@ -199,20 +247,27 @@ class Model:
         self.api, self.url, self.model, self.context_tokens = api, url.rstrip("/"), model, context_tokens
         self._key = key or None
         self._connect, self._read = connect_timeout, read_timeout
+        self.host = parts.hostname
+        # Only literal addresses: anything else would be looked up when it is dialled
+        self.addresses = [self.host] if is_address(self.host) else [a for a in addresses or [] if is_address(a)]
+        self.on_unreachable = None              # called when a model by name answered at none of its addresses, or has none
         self.unlisted = False                   # the last probe's list did not name `model`
         self.temperature = temperature          # None: left out of the request (the server refused it)
         self.on_temperature_refused = None      # called once when the server refused it
 
     @classmethod
-    def from_config(cls, cfg: dict, **kw) -> "Model":
+    def from_config(cls, cfg: dict, key: str | None = None, **kw) -> "Model":
+        """`key` is the unit's credential. One in `cfg` is not looked at."""
         if not isinstance(cfg, dict):
             raise ModelError("no model is configured")
         ctx = cfg.get("context_tokens")
         temp = cfg.get("temperature")
+        found = cfg.get("addresses")
         usable = isinstance(temp, (int, float)) and not isinstance(temp, bool) and 0 <= temp <= 2
-        return cls(str(cfg.get("api", "")), str(cfg.get("url", "")), str(cfg.get("model", "")), cfg.get("key"),
+        return cls(str(cfg.get("api", "")), str(cfg.get("url", "")), str(cfg.get("model", "")), key,
                    context_tokens=ctx if isinstance(ctx, int) and not isinstance(ctx, bool) else 32768,
-                   temperature=float(temp) if usable else DEFAULT_TEMPERATURE, **kw)
+                   temperature=float(temp) if usable else DEFAULT_TEMPERATURE,
+                   addresses=found if isinstance(found, list) else None, **kw)
 
     def __repr__(self) -> str:                  # the key must not leak through a log line or a traceback
         return f"Model({self.api}, {self.url!r}, {self.model!r})"
@@ -223,13 +278,20 @@ class Model:
             text = text.replace(self._key, "[key]")
         return text[:200]
 
+    def _unreachable(self) -> None:
+        if self.on_unreachable is not None and not is_address(self.host):
+            self.on_unreachable()
+
     def _request(self, method: str, url: str, headers: dict, body: dict | None = None, read: float | None = None) -> dict:
+        if not self.addresses:
+            self._unreachable()
+            raise ModelError("the firewall has not resolved the model's name yet")
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, method=method,
                                      headers={**({"Content-Type": "application/json"} if data else {}),
                                               "Accept": "application/json", **headers})
         try:
-            with _opener(self._connect, read or self._read).open(req, timeout=self._connect) as resp:
+            with _opener(read or self._read, _dial(self.addresses, self._unreachable)).open(req, timeout=self._connect) as resp:
                 raw = resp.read(MAX_ANSWER + 1)
         except urllib.error.HTTPError as e:
             detail = ""

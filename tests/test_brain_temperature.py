@@ -15,8 +15,11 @@ LOCAL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.21:8081/v1"\n
 
 @pytest.fixture(autouse=True)
 def agent_state(tmp_path, monkeypatch):
+    """The agent's directory, and the model's key as systemd hands it to the unit."""
     monkeypatch.setenv("SWIRLAGENT_STATE", str(tmp_path / "agent"))
-    (tmp_path / "agent").mkdir()
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path / "agent/cred"))
+    (tmp_path / "agent/cred").mkdir(parents=True)
+    (tmp_path / "agent/cred/model.key").write_text(KEY)
 
 
 def load(extra):
@@ -56,7 +59,7 @@ def test_brain_config_sends_the_temperature_only_when_it_is_not_the_default(mbox
     assert "temperature" not in call(bc, token, "brain_config")["result"]["structuredContent"]["model"]
     running.write_text(running.read_text() + "temperature = 0.6\n")
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
-    assert out["model"]["temperature"] == 0.6 and out["model"]["key"] == KEY
+    assert out["model"]["temperature"] == 0.6
     running.write_text(running.read_text().replace("temperature = 0.6", "temperature = 0.2"))
     assert "temperature" not in call(bc, token, "brain_config")["result"]["structuredContent"]["model"]
 

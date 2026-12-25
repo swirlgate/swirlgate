@@ -34,7 +34,7 @@ from pathlib import Path
 
 from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
-from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
+from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_egress, brain_host, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
 from swirlgate.mcp_tokens import Client
 from swirlgate.modules import brain_proxy
 
@@ -1580,8 +1580,9 @@ def _near_mac(near: dict | None) -> str | None:
 
 
 def _brain_config(ctx: Context, args: dict) -> dict:
-    """The owner's model settings, and the one place the model's API key leaves the box: to the paired
-    brain, over the console's TLS. The audit row (`brain.config`, no detail) is written by the HTTP side."""
+    """The owner's model settings, without the API key: the console does not know it, and the agent has it from
+    systemd as a credential of its unit. For a model by name, `addresses`: what this box resolved the name to, because
+    the agent has no DNS (absent until it is resolved). The audit row (`brain.config`, no detail) is written by the HTTP side."""
     if ctx.client is None or ctx.client.kind != "brain":
         raise ToolError("no brain is paired")
     b = ctx.running().brain
@@ -1589,9 +1590,11 @@ def _brain_config(ctx: Context, args: dict) -> dict:
         raise ToolError("the [brain] link is not in the running configuration")
     m = b.model
     model = None if m is None else {"api": m.api, "url": m.url, "model": m.model,
-                                    "context_tokens": m.context_tokens, "key": brain_model.read(ctx.sys_root),
+                                    "context_tokens": m.context_tokens,
                                     # only when it is not the default: an agent that is sent none asks with 0.2
                                     **({"temperature": m.temperature} if m.temperature != 0.2 else {})}
+    if model is not None and (found := brain_egress.addresses(ctx.running(), ctx.sys_root)):
+        model["addresses"] = found
     a = ctx.running().actions
     # The owner's protected list and declared testers, so the agent can tell an attack on a protected
     # host and never act against a tester. The firewall still refuses a protected target by itself.
@@ -1894,11 +1897,11 @@ TOOLS = (
                              "reason": {"type": "string", "minLength": 1, "maxLength": brain_proposals.REASON_MAX}}}},
           "cannot": {"type": "string", "enum": list(brain_proposals.CANNOT)}},
          writes=True, required=("request",)),
-    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and the API key or "
-         "null), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
+    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and for a model given "
+         "by name the `addresses` this box resolved it to), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
          f"testers and the brain's own host ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default), and 'updates': {{\"port\": {config.BRAIN_PROXY_PORT}}} when this firewall runs the update "
-         "proxy for a direct-link brain's apt, else null (the address is the firewall's, from pairing). Keep the key "
-         "in memory only: never write it to a file or a log.", _brain_config),
+         "proxy for a direct-link brain's apt, else null (the address is the firewall's, from pairing). The model's API "
+         "key is not here: the agent has it as a credential of its systemd unit.", _brain_config),
     Tool("brain_host", "brain", "Who answers for the brain's own address now: `answers_from`, the MAC the firewall's "
          "neighbour table holds for `[brain] address` on the brain's network (null: none), and `own`: true when that "
          "MAC is the brain's own network card, false when it is another device (one may be impersonating the "

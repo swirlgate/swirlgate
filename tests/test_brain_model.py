@@ -211,14 +211,14 @@ def paired(mbox):
     return token
 
 
-def test_brain_config_hands_the_paired_brain_its_model_and_key(mbox):
+def test_brain_config_hands_the_paired_brain_its_model_without_the_key(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
     assert "brain_config" in tool_names(bc, token)
     r = call(bc, token, "brain_config")["result"]
     assert r["isError"] is False
     assert r["structuredContent"] == {"model": {"api": "anthropic", "url": "https://api.example.net/v1", "model": "big-one",
-                                                "context_tokens": 32768, "key": KEY},
+                                                "context_tokens": 32768},
                                       "fallback": "act", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL, "updates": None}
 
 
@@ -238,11 +238,29 @@ def test_brain_config_carries_the_digest_hour_in_poll(mbox):
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["poll"] == {**POLL, "digest_hour": 21}
 
 
-def test_brain_config_without_a_key_or_a_model(mbox):
+def test_brain_config_carries_what_the_box_resolved_the_models_name_to(mbox):
+    import time
+
+    from swirlgate import brain_egress
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
-    brain_model.path(running.parent.parent).unlink()
-    assert call(bc, token, "brain_config")["result"]["structuredContent"]["model"]["key"] is None
+    f = running.parent.parent / str(brain_egress.ANSWERS).lstrip("/")
+    f.parent.mkdir(parents=True, exist_ok=True)
+
+    def told(host, port=443):
+        now = time.time()
+        f.write_text(json.dumps({"host": host, "port": port, "addresses": {
+            "203.0.113.1": now - 1800, "203.0.113.2": now - 60, "203.0.113.3": now - 3601}}))
+        return call(bc, token, "brain_config")["result"]["structuredContent"]["model"].get("addresses")
+    assert told("api.example.net") == ["203.0.113.2", "203.0.113.1"]       # the newest first, none older than an hour
+    assert told("other.example.net") is None and told("api.example.net", 8443) is None
+    running.write_text(running.read_text().replace("https://api.example.net/v1", "https://203.0.113.9/v1"))
+    assert told("203.0.113.9") is None                                     # an address needs none
+
+
+def test_brain_config_without_a_model(mbox):
+    admin, bc, conn, sent_, running = mbox
+    token = paired(mbox)
     running.write_text(LAN_BRAIN.replace('address = "192.168.50.7"', 'address = "192.168.50.7"\nfallback = "notify"') + GRANTS)
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
     assert out == {"model": None, "fallback": "notify", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL, "updates": None}
@@ -299,7 +317,7 @@ def test_brain_config_from_another_address_is_refused(mbox):
     assert r.status_code == 401 and KEY not in r.text
 
 
-def test_the_key_is_in_exactly_one_tools_result_and_on_no_page(mbox):
+def test_the_key_is_in_no_tools_result_and_on_no_page(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
     assert call(bc, token, "mode_set", {"mode": "defense", "reason": "look at everything"})["result"]["isError"] is False
@@ -307,7 +325,8 @@ def test_the_key_is_in_exactly_one_tools_result_and_on_no_page(mbox):
     for name in tool_names(bc, token):
         args = {"mode": "defense", "reason": "again"} if name == "mode_set" else {}
         seen[name] = json.dumps(rpc(bc, token, "tools/call", {"name": name, "arguments": args}).json())
-    assert [n for n, text in seen.items() if KEY in text] == ["brain_config"]
+    assert [n for n, text in seen.items() if KEY in text] == []
+    assert "brain_config" in seen
     assert {"status", "config", "leases", "dns_queries"} <= set(seen)
     pages = sorted({r.path for r in admin.app.routes if "GET" in getattr(r, "methods", ())
                     and "{" not in r.path and r.path not in ("/docs", "/openapi.json", "/redoc")})
