@@ -1,5 +1,6 @@
 """One config with several features that write into the same chains at once (NTP serve, a brain with a private model, a multi-port bridged LAN and single-port LANs with a quarantine entry and a
 MAC feed, OpenVPN), read for the order of each feature's lines against the others'."""
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -98,7 +99,11 @@ def test_nft_accepts_everything_with_its_egress_blocks(tmp_path, everything):
     (tmp_path / "e.nft").write_text(out[firewall.EGRESS])
     f = tmp_path / "r.nft"
     f.write_text(out[NFT] + "".join(egress.blocks(tmp_path / "e.nft").values()))
-    r = subprocess.run(["sudo", "-n", "nft", "-c", "-f", str(f)], capture_output=True, text=True)
+    # An egress chain names its device, and some kernels refuse one that is not there even for a check: the check runs
+    # in a network namespace of its own that has a device of each name.
+    devices = sorted(set(re.findall(r'hook egress device "([^"]+)"', f.read_text())))
+    script = 'for d in "$@"; do ip link add "$d" type dummy || exit 97; done; exec nft -c -f "$0"'
+    r = subprocess.run(["sudo", "-n", "unshare", "-n", "sh", "-c", script, str(f), *devices], capture_output=True, text=True)
     if r.returncode != 0 and "nft" not in r.stderr.split(":", 1)[0] and "Error:" not in r.stderr:
         pytest.skip(f"cannot run nft as root here: {r.stderr.strip()[:80]}")
     assert r.returncode == 0, r.stderr
