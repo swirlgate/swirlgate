@@ -382,6 +382,27 @@ class Firewall:
         console_cap = [f"tcp dport {_config.CONSOLE_PORT} ct state new add @console_conn_v{v} "
                        f"{{ {fam} saddr ct count over {cap} }} reject with tcp reset "
                        'comment "console: connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+        # The same for DNS over TCP (config.DNS_TCP_CONNECTIONS says why); `force_dns` redirects arrive here too.
+        L += ["\tset dns_conn_v4 {", "\t\ttype ipv4_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", "",
+              "\tset dns_conn_v6 {", "\t\ttype ipv6_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", ""]
+        from swirlgate.modules.dhcp import policy_port as _dns_port      # a [[dns.policy]] instance has its own port
+        dns_ports = ", ".join(str(n) for n in [53, *(_dns_port(i) for i in range(len(cfg.dns.policy)))])
+        dns_ports = f"{{ {dns_ports} }}" if cfg.dns.policy else "53"
+        console_cap += [f"tcp dport {dns_ports} ct state new add @dns_conn_v{v} "
+                        f"{{ {fam} saddr ct count over {_config.DNS_TCP_CONNECTIONS_PER_ADDRESS} }} reject with tcp reset "
+                        'comment "dns: tcp connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+        # And for DNS over UDP, by questions a second (config.DNS_FORWARD_MAX says why). An address that has asked
+        # nothing for a minute is forgotten; a full set lets a new address through uncounted.
+        for v in (4, 6):
+            L += [f"\tset dns_rate_v{v} {{", f"\t\ttype ipv{v}_addr", "\t\tsize 65535", "\t\tflags dynamic, timeout",
+                  "\t\ttimeout 1m", "\t}", ""]
+        # Before the accept of established flows: a resolver asks from one port, and that flow is established with
+        # its first answer.
+        # The counter is what `nft list chain inet swirlgate input` shows of it.
+        dns_rate = [f"udp dport {dns_ports} add @dns_rate_v{v} {{ {key} limit rate over "
+                    f"{_config.DNS_QUERIES_PER_ADDRESS}/second burst {_config.DNS_QUERIES_BURST} packets }} counter drop "
+                    'comment "dns: questions per address"'
+                    for v, key in ((4, "ip saddr"), (6, "ip6 saddr & ffff:ffff:ffff:ffff::"))]
         from swirlgate.modules import metrics as _metrics
         L += _metrics.set_lines(cfg)
         from swirlgate import canary
@@ -531,7 +552,7 @@ class Firewall:
                         'comment "upnp"']
         # [metrics] (modules/metrics.py): the exporters' two ports, open from the listed networks (or `allow`) and
         # closed on those addresses for every other source, whatever a zone's input says.
-        chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo,
+        chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo, *dns_rate,
                         "ct state established,related accept", "ct state invalid drop",
                         *console_cap, *brain_in, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in, *_metrics.input_rules(cfg),
                         *dispatch("input", "iifname")],

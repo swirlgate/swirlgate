@@ -18,11 +18,15 @@ PRIV = "/usr/sbin/swirlgate-priv"
 # The add-ons whose logs grow with the traffic. reopen_on_hup: the unit reopens its log files on
 # SIGHUP, so trim may rotate a live file (Suricata does; zeekctl rotates its own hourly).
 # user: who the add-on runs as and so who owns the directories.
+# logs: which files of the directories are logs, where they hold other things too (storage._is_log). Zeek's spool is
+# also zeekctl's working directory; its logs end in .log (live, and rotated in the logger's directory) or .log.gz
+# (archived), and what a crashed node leaves lies below spool/tmp.
 ADDON_LOGS = {
     "suricata": {"dirs": ["/var/log/suricata"], "unit": "swirlgate-suricata.service", "user": "suricata",
                  "reopen_on_hup": True},
     "zeek": {"dirs": ["/opt/zeek/logs", "/opt/zeek/spool"], "unit": "swirlgate-zeek.service",
-             "user": "swirlgate-zeek", "reopen_on_hup": False},
+             "user": "swirlgate-zeek", "reopen_on_hup": False,
+             "logs": {"suffixes": [".log", ".log.gz"], "under": ["tmp"]}},
 }
 
 

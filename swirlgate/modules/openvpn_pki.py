@@ -1,7 +1,7 @@
 """openvpn_pki: the box's own certificate authority for [openvpn], on the box itself.
 
 Like WireGuard's keys (modules/wireguard_keys.py) none of this is configuration: it is never in
-swirlgate.toml, the staged config or a config backup. apply.activate() calls ensure() before it installs
+swirlgate.toml or the staged config (the box's backup does hold it). apply.activate() calls ensure() before it installs
 the server's config, so the first apply with [openvpn] makes the CA, and every apply after makes the
 certificates of new clients. ensure() revokes nothing: activate also runs for a change on trial, and a
 revocation cannot be taken back. revoke_unlisted() revokes the clients a *confirmed* config no longer

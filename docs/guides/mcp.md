@@ -126,11 +126,10 @@ claude mcp add --transport http swirlgate https://<box>:8443/mcp --header "Autho
 The console's certificate is self-signed: trust its fingerprint (shown on the box's login screen) in
 the client, or put the box behind a name with a certificate you trust.
 
-The certificate carries the box's host name only (`swirlgate` on a box from the installer) and no IP address, so a client
-that connects by address fails the name check even when it trusts the certificate. Connect by the name
-(`https://swirlgate:8443/mcp`), make the client's machine resolve it (its hosts file, or a
-[local record](dns.md#local-records) on the box), and trust the public file `/var/lib/swirlgate/console/tls.crt`
-copied from the box. The steps are in [the quick start](mcp-quick.md).
+The certificate names the box's host name and the addresses its config gives it, so a client that trusts the public file
+`/var/lib/swirlgate/console/tls.crt`, copied from the box, accepts `https://192.0.2.1:8443/mcp` with its checks on
+([The self-signed certificate](certificate.md#the-self-signed-certificate)). The steps are in
+[the quick start](mcp-quick.md).
 
 To see the endpoint answer without a client, send the three calls by hand, from another computer on the LAN:
 

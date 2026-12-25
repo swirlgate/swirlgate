@@ -8,6 +8,7 @@ import pytest
 
 from swirlgate import acme_secret, apply, config, console_cert
 from swirlgate.modules import console_tls
+from tests.golden_util import assert_same, golden
 
 
 def _errors(text: str) -> list[str]:
@@ -20,10 +21,10 @@ ACME = '[console]\ntls = "acme"\nname = "fw.example.net"\n'
 
 # --- config ------------------------------------------------------------------------------------
 
-def test_no_section_is_self_signed_and_nothing_is_rendered():
+def test_no_section_is_self_signed_and_renders_no_settings():
     cfg, errors = config.loads("")
     assert errors == [] and cfg.console is None
-    assert console_tls.MODULE.render(cfg) == {}
+    assert set(console_tls.MODULE.render(cfg)) == {console_tls.NAMES}
 
 
 def test_acme_needs_a_name_and_the_defaults_are_the_production_ca():
@@ -76,6 +77,72 @@ def test_render_has_no_secret_and_reload_starts_the_unit_without_waiting():
     assert doc == {"tls": "acme", "name": "fw.example.net", "provider": "cloudflare", "staging": True, "email": None}
     assert console_tls.MODULE.reload({console_tls.PATH}) == [["systemctl", "start", "--no-block", "swirlgate-cert.service"]]
     assert console_tls.MODULE.reload(set()) == []
+
+
+ADDRESSED = """
+[system]
+hostname = "gw"
+[[port]]
+name = "lan1"
+mac = "02:00:5e:00:53:01"
+[[port]]
+name = "wan1"
+mac = "02:00:5e:00:53:02"
+[[zone]]
+name = "lan"
+[[zone]]
+name = "wan"
+[[network]]
+name = "wan"
+ports = ["wan1"]
+proto = "dhcp"
+zone = "wan"
+[[network]]
+name = "lan"
+ports = ["lan1"]
+address = "192.0.2.1/24"
+ipv6 = "static"
+address6 = "2001:db8:0:10::1/64"
+zone = "lan"
+[[wireguard]]
+name = "wg0"
+address = "198.51.100.1/24"
+address6 = "2001:db8:0:20::1/64"
+listen_port = 51820
+zone = "lan"
+"""
+
+
+@pytest.mark.parametrize("console", ["", ACME, '[console]\ntls = "file"\ncert = "/c.pem"\nkey = "/k.pem"\n'])
+def test_every_mode_renders_the_names_the_config_gives_the_box(console):
+    cfg, errors = config.loads(ADDRESSED + console)
+    assert errors == []
+    doc = json.loads(console_tls.MODULE.render(cfg)[console_tls.NAMES])
+    assert doc == {"host": "gw", "addresses": ["192.0.2.1", "2001:db8:0:10::1", "198.51.100.1", "2001:db8:0:20::1"]}
+
+
+def test_a_config_without_a_host_name_leaves_it_to_the_box():
+    """A render says the same on every machine, so it does not look the host name up."""
+    cfg, _ = config.loads("")
+    assert json.loads(console_tls.MODULE.render(cfg)[console_tls.NAMES]) == {"host": None, "addresses": []}
+
+
+def test_an_address_is_named_once_and_the_first_64_are_kept():
+    cfg = config.Config()
+    cfg.wireguard = [config.Wireguard(name=f"wg{i}", address=f"198.51.100.{i // 2 + 1}/32", zone="lan", listen_port=1)
+                     for i in range(140)]
+    assert len(console_tls.addresses_of(cfg)) == 70
+    doc = json.loads(console_tls.MODULE.render(cfg)[console_tls.NAMES])
+    assert doc["addresses"] == [f"198.51.100.{i}" for i in range(1, 65)]
+
+
+def test_changed_names_start_the_unit_without_waiting():
+    assert console_tls.MODULE.reload({console_tls.NAMES}) == [["systemctl", "start", "--no-block", "swirlgate-cert.service"]]
+    assert len(console_tls.MODULE.reload({console_tls.NAMES, console_tls.PATH})) == 1
+
+
+def test_the_reference_layout_renders_its_golden_names(home):
+    assert_same(console_tls.MODULE.render(home), golden("home", "/run/swirlgate/console-names"))
 
 
 def _openssl(d: Path, name: str, cn: str = "fw.example.net", days: int = 90) -> tuple[Path, Path]:
@@ -523,6 +590,14 @@ def test_the_renewal_unit_runs_a_verb_that_exists_and_the_timer_is_enabled_by_th
     postinst = (PACKAGING / "debian/postinst").read_text()
     assert "systemctl enable" in postinst and postinst.count("swirlgate-cert.timer") == 2
     assert console_cert.UNIT == "swirlgate-cert.service"
+
+
+def test_every_start_of_the_console_runs_the_certificate_step_beside_it():
+    # a fresh install serves the package's certificate, which names no address, until this step has run once
+    web = (PACKAGING / "systemd/swirlgate-web.service").read_text()
+    head = web[:web.index("[Service]")].splitlines()
+    assert f"Wants={console_cert.UNIT}" in head
+    assert not any(ln.startswith(("After=", "Requires=", "BindsTo=")) and console_cert.UNIT in ln for ln in head)
 
 
 def test_certbot_is_suggested_not_required():

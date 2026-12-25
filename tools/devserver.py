@@ -290,7 +290,7 @@ def cert_status(cfg: config.Config, now: int) -> dict:
                 "missing": []}
     return {"mode": "acme", "name": c.name, "provider": c.provider, "staging": c.staging,
             "secret_set": True, "secret_provider": c.provider,
-            "cert": {"issuer": "C=US, O=Let's Encrypt, CN=R11", "subject": f"CN={c.name}", "names": [c.name],
+            "cert": {"issuer": "C=US, O=Let's Encrypt, CN=R11", "subject": f"CN={c.name}", "names": [c.name], "addresses": [], "ca": False,
                      "not_after": now + 64 * 86_400 + 4_000, "days_left": 64},
             "last": {"at": now - 26 * 86_400, "ok": True, "action": "renewed", "ok_at": now - 26 * 86_400},
             "missing": []}

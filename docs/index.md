@@ -18,6 +18,8 @@ want them and not before: intrusion detection and prevention (Suricata), connect
 ban lists (CrowdSec), OpenVPN, IPsec, a UPS, a DNS resolver of the box's own (Unbound), and the AI add-on (MCP access and the brain). The firewall is
 complete without any of them.
 
+Everything it does is listed on one page, each line with its guide: [Features](features.md).
+
 ## Where to start
 
 <div class="grid" markdown>

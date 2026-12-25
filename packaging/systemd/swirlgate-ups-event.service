@@ -7,6 +7,10 @@ Description=swirlgate: turn news of the UPS into notifications
 # Sent at once and not at the timer's next minute: when the box is about to shut down there may be no next minute.
 OnSuccess=swirlgate-notify.service
 StartLimitIntervalSec=0
+# The directory is the monitor's runtime directory, made at the monitor's first start. systemd starts the hourly timer
+# with the monitor's unit even when the monitor's own conditions keep it from running (the add-on installed, no [ups]
+# applied): without this line the service then failed once an hour on a directory that is not there.
+ConditionPathExists=/run/swirlgate-ups-events
 
 [Service]
 Type=oneshot

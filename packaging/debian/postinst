@@ -70,6 +70,8 @@ if [ "$1" = configure ]; then
     if [ ! -f $C/tls.crt ]; then
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
             -subj "/CN=$(hostname)" -addext "subjectAltName=DNS:$(hostname)" \
+            -addext "basicConstraints=critical,CA:FALSE" -addext "keyUsage=critical,digitalSignature" \
+            -addext "extendedKeyUsage=serverAuth" \
             -keyout $C/tls.key -out $C/tls.crt >/dev/null 2>&1
         chown swirlgate:swirlgate $C/tls.key $C/tls.crt; chmod 600 $C/tls.key
         echo "swirlgate: console certificate fingerprint:"

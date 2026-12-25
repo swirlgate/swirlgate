@@ -173,7 +173,8 @@ Keys: `title`, `text`, `severity`, `event`, `source`, `at` (UTC), `host`.
   device names and addresses (for example `192.0.2.10`). Use a chat only you can read, or a webhook
   to a service you run.
 - **Webhook:** the message goes to the URL you set. Prefer `https`; plain `http` is accepted only to
-  a private address.
+  a private address. The URL names another machine: one that names the box itself (`127.0.0.1`,
+  `0.0.0.0`, `::1`, `localhost`) is refused when the change is made.
 - The bot token or bearer token stays in the secret file and the sender's memory: it is not in the
   config, the history, the logs or the console.
 

@@ -84,7 +84,7 @@
   <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" placeholder="user@isp"></label>
   <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" placeholder="1492" inputmode="numeric"></label>
   <label>{% trans %}PPPoE password (pppoe only, optional){% endtrans %} <input type="password" name="password" autocomplete="new-password" maxlength="128"></label>
-  <p class="help">{% trans %}The password is stored on this box as soon as you send this form (root only), never in the config, its history, a backup listing or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+  <p class="help">{% trans %}The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
   <button>{% trans %}Add{% endtrans %}</button>
 </form>
 </details>
@@ -103,7 +103,7 @@
   <input type="password" name="password" autocomplete="new-password" placeholder="{% trans %}PPPoE password{% endtrans %}" required>
   <button class="small">{% if pppoe.password_set %}{% trans %}Replace password{% endtrans %}{% else %}{% trans %}Store password{% endtrans %}{% endif %}</button>
 </form>
-<p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config, its history or a backup, and this page never shows it back. The login and the MTU are ordinary settings above.{% endtrans %}</p>
+<p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it. The login and the MTU are ordinary settings above.{% endtrans %}</p>
 {% endif %}
 {% endfor %}
 {% if pppoe %}<p class="help">{% trans %}A provider may only accept the MAC address of the router it knew before. Set the address the provider knows on the port's row of the <a href="/ports">Ports</a> page; it applies to this uplink's port like any other.{% endtrans %}</p>{% endif %}

@@ -31,17 +31,22 @@ Shipped in 0.0.60:
 
 What each coming release is meant to carry. "Built in" is part of the swirlgate package: a config section and
 a console page. "Add-on" is an optional Debian package installed from the console, off until installed, like
-Suricata or Zeek. Every item comes in its narrowest form first.
+Suricata or Zeek. "Testing" is work on how the project is checked and changes nothing on a box. Every item
+comes in its narrowest form first.
+
+0.0.65 carries no new feature: it is for hardening and optimisation of what is there, and its rows below are
+of that kind.
 
 | Release | Item | Kind | Narrowest form |
 |---|---|---|---|
-| 0.0.64 | **Line quality** | built in | Continuous latency and loss to a few targets through each uplink, a 24-hour graph on Status, a doctor warning and a notification past a threshold. Evidence for SQM tuning and for the ISP; it tells the brain "the line is bad" apart from "an attack" |
-| 0.0.64 | **Adaptive SQM** | built in | The shaper's rate follows the line instead of one fixed number: on a line whose real rate moves (a provider whose upload limit comes and goes, LTE, a satellite link) a fixed rate either wastes capacity or stops shaping. The box already measures latency through each uplink (line quality above, and the probes of several uplinks); when latency rises under load the rate of that direction's cake steps down, and it climbs back slowly while the line is calm, between a floor and a ceiling the admin sets (`[sqm]` `download`/`upload` stay the ceiling; a new minimum and a target latency). One loop per uplink and direction, runtime state outside Apply and rollback, the current rate shown on the SQM page and in `swirlgate uplinks`. Works on a single uplink too. To settle by measurement before building: the step sizes and the damping, so the rate does not saw up and down |
-| 0.0.64 | **Tailscale** | add-on | For an uplink behind CGNAT, where nothing reaches WireGuard from outside. Subnet router and exit node, from the vendor's apt repository as Zeek is; the tailnet interface is a firewall zone like any VPN |
-| 0.0.64 | **AI use per device** | built in | The per-device summary and the Status card of "AI services: visibility" |
-| 0.0.64 | **Backup: an encrypted archive** | built in | The nightly archive is encrypted with a passphrase before it leaves the box, for a target that is somebody else's disk or share (an NFS share is neither encrypted nor authenticated). The passphrase is a secret of the box, shown once; restoring asks for it |
-| 0.0.64 | **UPS: network cards, and serving the inside** | add-on | A UPS reached over the network (SNMP or the vendor's XML card) next to the USB one, and the box as a NUT server for other machines on chosen inside networks |
-| 0.0.64 | **pppd without what uid 0 gives** | built in | A taken-over pppd keeps the network and nothing else: it cannot start an installed unit, read root's files, or use a socket that trusts uid 0 |
+| 0.0.65 | **pppd without what uid 0 gives** | built in | A taken-over pppd keeps the network and nothing else: it cannot start an installed unit, read root's files, or use a socket that trusts uid 0 |
+| 0.0.65 | **Fuzzing** | testing | Fuzz targets for the code that reads what the network or an administrator sends: the console's request-body guard and its reading of headers, the config's checks of addresses, URLs and host names, the reader of dnsmasq's query log, the host names of DHCP clients. Run in CI, briefly on every pull request and longer on a schedule; a crash or a hang is a finding |
+| 0.0.66 | **Line quality** | built in | Continuous latency and loss to a few targets through each uplink, a 24-hour graph on Status, a doctor warning and a notification past a threshold. Evidence for SQM tuning and for the ISP; it tells the brain "the line is bad" apart from "an attack" |
+| 0.0.66 | **Adaptive SQM** | built in | The shaper's rate follows the line instead of one fixed number: on a line whose real rate moves (a provider whose upload limit comes and goes, LTE, a satellite link) a fixed rate either wastes capacity or stops shaping. The box already measures latency through each uplink (line quality above, and the probes of several uplinks); when latency rises under load the rate of that direction's cake steps down, and it climbs back slowly while the line is calm, between a floor and a ceiling the admin sets (`[sqm]` `download`/`upload` stay the ceiling; a new minimum and a target latency). One loop per uplink and direction, runtime state outside Apply and rollback, the current rate shown on the SQM page and in `swirlgate uplinks`. Works on a single uplink too. To settle by measurement before building: the step sizes and the damping, so the rate does not saw up and down |
+| 0.0.66 | **Tailscale** | add-on | For an uplink behind CGNAT, where nothing reaches WireGuard from outside. Subnet router and exit node, from the vendor's apt repository as Zeek is; the tailnet interface is a firewall zone like any VPN |
+| 0.0.66 | **AI use per device** | built in | The per-device summary and the Status card of "AI services: visibility" |
+| 0.0.66 | **Backup: an encrypted archive** | built in | The nightly archive is encrypted with a passphrase before it leaves the box, for a target that is somebody else's disk or share (an NFS share is neither encrypted nor authenticated). The passphrase is a secret of the box, shown once; restoring asks for it |
+| 0.0.66 | **UPS: network cards, and serving the inside** | add-on | A UPS reached over the network (SNMP or the vendor's XML card) next to the USB one, and the box as a NUT server for other machines on chosen inside networks |
 
 Parked, for small and medium business, on demand: a captive portal with vouchers for a guest network;
 FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an ISP's IPTV; a 4G/5G modem as an uplink

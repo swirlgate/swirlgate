@@ -74,10 +74,11 @@ adds or edits such a record has a field for it, and one press does two things th
 
 - the record is **staged**, like any change, and waits for Apply and Confirm;
 - the secret is **stored at once**, in its usual file, through the root helper's standard input. It is not in the
-  staged config, the history, a backup listing, the audit log, a page, an error message or the browser's history: the
+  staged config, the history, the audit log, a page, an error message or the browser's history: the
   form is a POST, the field is a password field the browser is told not to fill or keep, and the audit row
   (`notify.secret`, `ipsec.psk`, `pppoe.password`, `cert.token`, `brain.model.key`) says that a secret was set and for
-  which record, never what it was.
+  which record, never what it was. A backup of the box does hold it, as a restore needs it
+  ([Backup](../guides/backup.md)).
 
 If the secret is refused, the record is not staged either, and the form says why without repeating the secret: nothing
 is left half-made. A secret the shape rule refuses (too short, a space) is refused before anything is staged.

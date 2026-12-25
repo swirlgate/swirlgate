@@ -31,7 +31,6 @@ again, heals without a visit to this box (a re-pair, the other remedy, restarts 
 from __future__ import annotations
 
 import json
-import os
 import signal
 import threading
 import time
@@ -42,6 +41,7 @@ from pathlib import Path
 from . import __version__, checkup, digest, log, words
 from .channel import Channel, ChannelDown, PinMismatch, TokenUnreadable, ToolRefused, Unauthorized
 from .loop import shorten
+from . import paths
 from .paths import state_file
 
 BEAT = 15
@@ -137,19 +137,10 @@ class Terminated(BaseException):
 
 def write_state(path: Path, state: dict) -> None:
     """state.json, replaced atomically; readable by the group `swirlagent` (the directory decides who gets in)."""
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
     try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(state, f)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
+        paths.write_atomic(path, json.dumps(state), 0o640, sync=True)
     except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        pass
         raise
 
 

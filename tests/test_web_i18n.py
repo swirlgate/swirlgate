@@ -322,7 +322,9 @@ def _account_messages(client, csrf):
              post("/account/password", current_password=PASSWORD, new_password="a fresh long pass1",
                   new_password2="another new pass2").text,
              post("/account/password", current_password=PASSWORD, new_password="short",
-                  new_password2="short").text]
+                  new_password2="short").text,
+             post("/account/password", current_password=PASSWORD, new_password="aaaaaaaaaaaa",
+                  new_password2="aaaaaaaaaaaa").text]
     post("/account/theme", theme="dark")
     post("/account/language", language="en")            # the post succeeds, so its line comes back
     texts += [client.get("/account?saved=theme").text, client.get("/account?saved=language").text]
@@ -958,7 +960,7 @@ def _ddns_pages(client, csrf, stage, priv):
 
 def _certificate_pages(client, csrf, stage, priv):
     """The System -> Certificate page in its shapes: the self-signed box, an ACME box after each kind of
-    attempt (issued, renewed, deployed, nothing due, failed after a success), packages missing, a certificate
+    attempt (issued, renewed, deployed, made again, nothing due, failed after a success), packages missing, a certificate
     about to end and an expired one, a file of its own, the helper not answering, and every sentence the
     routes put on it. The fake helper's status is put back afterwards."""
     from swirlgate.web import pages_certificate
@@ -969,7 +971,7 @@ def _certificate_pages(client, csrf, stage, priv):
     client.post("/certificate/settings", data=stage_acme)
     priv.cert.update(mode="acme", name="fw.example.net", provider="cloudflare", secret_set=True,
                      secret_provider="cloudflare")
-    for action in ("issued", "renewed", "deployed", "current"):
+    for action in ("issued", "renewed", "deployed", "renamed", "current"):
         priv.cert["last"] = {"ok": True, "action": action, "at": 1795253471, "ok_at": 1795253471}
         texts.append(client.get("/certificate").text)
     priv.cert["last"] = {"ok": False, "action": "failed", "at": 1795253500, "ok_at": 1795253471,
@@ -991,7 +993,7 @@ def _certificate_pages(client, csrf, stage, priv):
     texts.append(client.post("/certificate/token", data={"csrf": csrf, "token": ""}).text)
     texts.append(client.post("/certificate/token", data={"csrf": csrf, "token": "abcdefghij123"}).text)
     texts.append(client.post("/certificate/token/remove", data={"csrf": csrf}).text)
-    for action in ("issued", "renewed", "deployed", "current", "none"):
+    for action in ("issued", "renewed", "deployed", "renamed", "current", "none"):
         priv.cert_renew = {"ok": True, "action": action, "error": None}
         texts.append(client.post("/certificate/renew", data={"csrf": csrf}).text)
     priv.cert_secret_silent = True
@@ -1814,7 +1816,8 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
             asked.add(re.sub(r"\{\{\s*(\w+)\s*\}\}", r"%(\1)s", s))
     shown_elsewhere = {
         "The current password is wrong.", "The two new passwords differ.",
-        "Use at least 10 characters.", "Too many failed attempts. Wait %(minutes)s min and try again.",
+        "Use at least 10 characters.", "Use at least 4 different characters.",
+        "Too many failed attempts. Wait %(minutes)s min and try again.",
         "Appearance: choose Auto, Light, Dark or Terminal.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}

@@ -151,7 +151,7 @@ tools/apt-repo.sh verify http && tools/apt-repo.sh verify https
 ```
 and `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version 0.0.60` (stable is the default suite).
 Attach both `.deb`s, the ISO and its `.sha256` to the GitHub release `v0.0.60` with the key fingerprint in
-the notes.
+the notes, and the signed list of them (`SHA256SUMS`, `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
 
 **O6. Re-sign at least every 14 days** (a calendar reminder; CI fails at 10 days left):
 ```
@@ -224,7 +224,8 @@ not touch `/dists/` or `/pool/`.
 6. `tools/apt-repo.sh verify http` and `verify https` → `all checks passed`.
 7. `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version 0.0.60` → four releases `ok`.
 8. `SWIRLGATE_APT_LIVE=true` set; the `apt-repo` workflow run by hand once, green.
-9. The release page `v0.0.60` public, with both `.deb`s, the ISO and its `.sha256`.
+9. The release page `v0.0.60` public, with both `.deb`s, the ISO and its `.sha256` (and, for a release that is
+   signed, `SHA256SUMS` and `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
 10. A paired brain on a direct link on `stable`: `apt-get update` clean through the proxy.
 11. `swirlgate.org/docs`: the brain and updates guides show `apt.swirlgate.org` and the fingerprint.
 

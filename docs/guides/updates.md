@@ -111,7 +111,8 @@ signing: a box that has been fed nothing newer for that long refuses this source
 "Release file … is expired" (`apt-get update` fails, and the console's "Check now" shows it).
 
 If `apt update` cannot reach apt.swirlgate.org, install the `.deb` from the release page instead:
-<https://github.com/swirlgate/swirlgate/releases/latest> (`sudo apt install ./swirlgate_<version>_all.deb`).
+<https://github.com/swirlgate/swirlgate/releases/latest> (`sudo apt install ./swirlgate_<version>_all.deb`). The
+release's signed `SHA256SUMS` lists the `.deb`: [how to check a download](../install-quick.md#what-you-need).
 
 A direct-link brain's update proxy ([brain guide](brain-link.md#how-a-direct-link-brain-gets-its-updates)) is for the
 brain only: the firewall's own updates are unchanged.

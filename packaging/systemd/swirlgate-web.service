@@ -2,6 +2,11 @@
 Description=swirlgate: web console
 After=network.target swirlgate-priv.socket swirlgate-priv-ro.socket
 Wants=swirlgate-priv.socket swirlgate-priv-ro.socket
+# With every start of the console the certificate step runs once beside it (no ordering: the console does not wait).
+# A fresh install has the certificate the package made, which names the host name only, and a box that was off
+# for its daily run has none behind it: the step finds nothing to do, or makes the certificate name the config's
+# addresses and restarts the console onto it.
+Wants=swirlgate-cert.service
 # A console that cannot start (a certificate file nobody could repair yet) is tried again every few seconds for as
 # long as it takes, never given up on: the repair step before it runs every time, and the owner has no other way in.
 StartLimitIntervalSec=0

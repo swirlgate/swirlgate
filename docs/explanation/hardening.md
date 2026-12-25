@@ -28,6 +28,8 @@ dependencies. Hardening is shipped by the package and checked by `swirlgate doct
 | Read-only verbs in a sandbox | `swirlgate-priv-ro.socket` → `swirlgate-priv-ro@.service` → `swirlgate-priv serve-ro` | status pages, logs and counters; root, but with the filesystem read-only |
 | Console sandbox | `swirlgate-web.service` | `systemd-analyze security`: 1.4 (measured on a test box) |
 | Console connections per address | firewall input chain, `swirlgate-web.service` | at most 64 open connections to port 8443 from one address, the rest are reset; `LimitNOFILE=16384` |
+| DNS over TCP per address | firewall input chain, `swirlgate-dnsmasq.service` | at most 16 open TCP connections to the resolver from one address, the rest are reset; dnsmasq answers 128 at a time (`max-tcp-connections`), so one device cannot hold them all with questions it never finishes. Questions over UDP have their own limit, below |
+| DNS questions per address | firewall input chain, `swirlgate-dnsmasq.service` | one address may ask 150 questions a second over UDP after a burst of 600, the rest are dropped; an IPv6 /64 counts as one address. dnsmasq keeps room for 3000 questions it has passed on and not yet had answered (`dns-forward-max`; 150 out of the box), so one device asking for names that nobody answers cannot use it up and have every other device refused. `nft list chain inet swirlgate input` shows how many were dropped |
 | A request has to arrive | `swirlgate.web.serve` (how the unit starts uvicorn) | no request head within 20 s, or a body that stops for 30 s: the connection is closed |
 | Memory after a crowd | `swirlgate.web.serve` | every 30 s: a console that grew by 32 MiB runs a full collection and returns its free pages to the system (`malloc_trim`) |
 | A ceiling on the console's memory | `swirlgate-web.service` | `MemoryMax=512M`: an open connection costs about 55 kB, so several thousand held at once (more than a hundred addresses with 64 each) reach it. On a box with swap (an ISO install has it) the console's memory above the ceiling goes to swap and the console keeps answering (measured with 9,536 held connections); with no swap the kernel ends the console alone, the held connections go with it, and it is started again 5 s later (measured). Firewall, DNS and DHCP are not touched either way |
@@ -412,7 +414,7 @@ sudo swirlgate signin-wait clear 192.0.2.7 # one address (an IPv6 address stands
 
 The change is in effect at once. `sudo swirlgate reset-password <user>` is the way back when the password itself is lost.
 
-**How it is kept.** One row per address and form in the console's database (`signin_wait`), at most 512 rows: rows quiet for two hours go, and when addresses are rotated to fill the table the rows nearest to their end go first. While the box has not rebooted the wait is counted on the monotonic clock, so a wall clock stepped in either direction changes nothing; after a reboot the wall clock is all there is, and the wait it gives is held between zero and the wait's own length. The journal line CrowdSec reads (`login failed|throttled src=... user=...`) is unchanged: every refused try still writes `login throttled`.
+**How it is kept.** One row per address and form in the console's database (`signin_wait`), at most 512 rows: rows quiet for two hours go, and when addresses are rotated to fill the table the rows nearest to their end go first, never the row of the address that has just filled its burst. While the box has not rebooted the wait is counted on the monotonic clock, so a wall clock stepped in either direction changes nothing; after a reboot the wall clock is all there is, and the wait it gives is held between zero and the wait's own length. The journal line CrowdSec reads (`login failed|throttled src=... user=...`) is unchanged: every refused try still writes `login throttled`.
 
 ## In place: what a client learns before it signs in
 
@@ -438,6 +440,7 @@ The change is in effect at once. `sudo swirlgate reset-password <user>` is the w
 - a `multipart/*` body (no page uploads a file) → 415;
 - a raw `;` in a form body (a browser writes `%3B`; the parser takes `;` for a separator and, without `&`, searches the rest of the body for every field) → 400;
 - a body over 1 MiB or a Content-Length that is not a number → 413 / 400;
+- a Content-Type that is not `type/subtype`, alone or followed by `;` and parameters, in printable ASCII, or that comes twice → 400. The parser reads the header its own way (a Latin-1 space such as `0xA0` in front of the type, or `type=; x=y`, is still that type to it), so the guard lets through only the one shape in which the two agree;
 - a NUL in the path (`%00`) on any method → 400, before the route or the `/static` and `/docs` file mounts see it (they would answer 500 and log a traceback).
 
 The routes keep their own smaller limits (`/mcp` 64 KiB, `/brain/*` 4 KiB). The guard covers CVE-2026-40347, CVE-2026-42561, CVE-2026-53538 and CVE-2026-53539 whatever the installed python-multipart.
@@ -626,15 +629,17 @@ turn it back on.
 ## Testing
 
 These are the maintainer's own tests, not an independent audit. Language models ran the attacks from a device on the
-box's list of testers, so nothing blocked it while it worked. Both rounds attacked the LAN, the side of the box that
+box's list of testers, so nothing blocked it while it worked. Every round attacked the LAN, the side of the box that
 trusts most; the WAN side was checked once on its own. The brain's link and the installer were not attacked, and the
-second round had no console account, so what is behind the sign-in was not examined. Each round has a page of its own, a record that
+second and third rounds had no console account; the fourth had an administrator's and a viewer's. Each round has a page of its own, a record that
 is not rewritten later.
 
 | Build tested | Side | How it was run | Findings | What happened |
 |---|---|---|---|---|
 | A release candidate of 0.0.60 | LAN, and the WAN side on its own | Three language models in parallel for about two hours under one planner; every TCP port of the WAN address tried | 3 | One fixed in 0.0.60, one in 0.0.61, one left as it is, with the reasons. [The round](security-tests/lan-0.0.60.md) |
 | A development build of 0.0.61 | LAN | Five language-model endpoints, three at work at a time, for three hours under one planner | 4, and one limit | The four fixed in 0.0.61; the limit left as it is. [The round](security-tests/lan-0.0.61.md) |
+| 0.0.63 as released | LAN | Four language-model endpoints at work together for six hours under one planner, with the source and the documentation to read | 11, none rated high | Seven led to a fix in 0.0.64, four left as they are, with the reasons. [The round](security-tests/lan-0.0.63.md) |
+| A development build of 0.0.64 | LAN, with an administrator and a viewer account | Language-model endpoints under one planner for three hours, with the source, the documentation and the list of the console's paths | 13, none of them a way in | Eight led to a fix in 0.0.64, five left as they are, with the reasons. A pass over the UDP services by hand afterwards added three, all fixed. [The round](security-tests/lan-0.0.64-dev.md) |
 
 A problem you find goes through the private report described in the repository's `SECURITY.md`, not to a
 public issue.

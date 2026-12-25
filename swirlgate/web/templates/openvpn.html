@@ -7,7 +7,7 @@
 <p>{% trans %}OpenVPN is an add-on, and it is not on this box yet. <a href="/addons">Install the OpenVPN add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
 <p class="muted">{% trans %}A VPN server for remote devices that cannot run <a href="/wireguard">WireGuard</a> or are on networks that only let TCP 443 out. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-<p class="help">{% trans %}The box is its own certificate authority; its keys are never in the config, the history or a backup. A new client gets its certificate at the next apply. A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access.{% endtrans %}</p>
+<p class="help">{% trans %}The box is its own certificate authority; its keys are never in the config or the history. A backup of the box holds them, as a restore needs them. A new client gets its certificate at the next apply. A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if section %}

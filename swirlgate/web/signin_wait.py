@@ -96,7 +96,7 @@ class Ladder:
                          "last_fail, name, mixed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (source, kind, rounds, wait, now + wait, mono + wait, self.boot(), now,
                           sorted(seen)[0] if len(seen) == 1 else "", int(mixed or len(seen) > 1)))
-            self._prune(conn, now)
+            self._prune(conn, now, source, kind)
             conn.execute("COMMIT")
             return wait
         except BaseException:
@@ -106,13 +106,15 @@ class Ladder:
         finally:
             conn.close()
 
-    def _prune(self, conn: sqlite3.Connection, now: float) -> None:
+    def _prune(self, conn: sqlite3.Connection, now: float, source: str, kind: str) -> None:
         """Rows quiet for QUIET seconds go; if more than MAX_ROWS are left the ones nearest to their end go
         first, so rotating addresses cannot grow the table, and a source that is waiting now is the last to be
-        forgotten."""
+        forgotten. The row just written (`source`, `kind`) is never the one that goes: its wait is the shortest
+        in a table full of longer ones, and losing it would let that source try again at once."""
         conn.execute("DELETE FROM signin_wait WHERE last_fail < ? OR last_fail > ?", (now - QUIET, now + QUIET))
         conn.execute("DELETE FROM signin_wait WHERE rowid IN (SELECT rowid FROM signin_wait "
-                     "ORDER BY until_wall DESC, last_fail DESC LIMIT -1 OFFSET ?)", (MAX_ROWS,))
+                     "WHERE NOT (source = ? AND kind = ?) "
+                     "ORDER BY until_wall DESC, last_fail DESC LIMIT -1 OFFSET ?)", (source, kind, MAX_ROWS - 1))
 
     def signed_in(self, source: str, kind: str, name: str) -> None:
         """A correct password for `name`: the ladder of this source starts again unless wrong tries for another

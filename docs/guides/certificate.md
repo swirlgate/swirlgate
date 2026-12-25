@@ -1,7 +1,8 @@
 # A trusted certificate for the console
 
-The console answers on port 8443 with a certificate made when swirlgate was installed. It is
-self-signed, so every browser warns about it, and you click through once per device. This page is
+The console answers on port 8443 with a certificate the box made for itself. It is
+self-signed, so every browser warns about it, and you click through once per device
+([what it names, and how a client can trust it](#the-self-signed-certificate)). This page is
 for the day you would rather open `https://swirlgate.example.net:8443` and see a padlock. The
 [MCP endpoint](mcp.md) and the [brain](brain.md)'s channel are on the same port and use the same
 certificate, so they get it too.
@@ -10,7 +11,7 @@ There are three ways, set in `[console]` or on **System → Certificate**:
 
 | `tls` | The certificate is | You need |
 |---|---|---|
-| `"self-signed"` | the one made at install. The default, and what a box with no `[console]` section does | nothing |
+| `"self-signed"` | [the box's own](#the-self-signed-certificate), with the key made at install. The default, and what a box with no `[console]` section does | nothing |
 | `"acme"` | a free one from [Let's Encrypt](https://letsencrypt.org), renewed by the box | a domain at a DNS provider with an API (Cloudflare today) |
 | `"file"` | a certificate and key you supply: any CA, your own internal one included | the two files on the box |
 
@@ -19,6 +20,38 @@ it already was, and **nothing is opened on the internet side**.
 
 ![System → Certificate](../images/console/certificate.png#gh-light-mode-only)
 ![System → Certificate](../images/console/certificate-dark.png#gh-dark-mode-only)
+
+## The self-signed certificate
+
+It names the box's host name and every address the config gives the box: `address` and `address6` of each
+`[[network]]` and each `[[wireguard]]`, 64 of them at most. An address the box gets from outside (DHCP, PPPoE, a
+delegated IPv6 prefix) is not in it, because it can change at any moment. **System → Certificate** lists what the
+certificate names. It is a server's certificate and nothing else: its key cannot sign a certificate for another name.
+
+When an apply changes the host name or one of these addresses, the box makes the certificate again a few seconds later,
+and the console restarts onto it (you stay signed in). An apply that changes neither leaves the certificate as it is. A
+box upgraded from a version whose certificate names the host name only gets a new one once, after the upgrade.
+
+- **The key stays**, so a [paired brain](#the-brains-pairing) stays paired.
+- **The fingerprint changes**, so a browser that stored an exception for the old certificate warns once more. Compare
+  the fingerprint with the one on the box's own screen, which shows the new one.
+
+A program that checks certificates (an MCP client, a script) needs no switched-off check. Give it the certificate as
+its own trust anchor and connect to an address the certificate names. On the box, print it:
+
+```
+sudo cat /var/lib/swirlgate/console/tls.crt
+```
+
+Save that text on the client, here as `swirlgate.crt`, and use it:
+
+```
+curl --cacert swirlgate.crt https://192.0.2.1:8443/
+```
+
+`tls.crt` is public; the `tls.key` next to it never leaves the box. Copy the file again after the certificate was made
+again. If that is too often, a certificate for a name, from Let's Encrypt or a CA of your own, does not change with the
+box's addresses.
 
 ## Let's Encrypt
 
@@ -141,7 +174,7 @@ The console reads `tls.crt` and `tls.key` from `/var/lib/swirlgate/console/` whe
 install, Let's Encrypt or a file of your own). If they are not (both deleted, one deleted or cut short, a key that
 does not belong to the certificate, a link or anything else that is not a plain file), it puts the self-signed pair made at
 install back when that copy is intact (the same key, so nothing has to be paired again), and otherwise makes a new self-signed certificate and key for the box's
-host name. It says so in the journal (`journalctl -u swirlgate-web`) and in `swirlgate doctor` for a week. A new key
+host name; the `swirlgate-cert` run that starts beside the console adds the addresses and restarts the console onto the result a few seconds later (a fresh install gets its addresses the same way, at its first boot). It says so in the journal (`journalctl -u swirlgate-web`) and in `swirlgate doctor` for a week. A new key
 means browsers ask to trust the certificate again and **a paired brain has to pair again**: it pins the old key and
 refuses this one. With Let's Encrypt or a file of your own configured, the next `swirlgate-cert` run (daily, or
 **Renew now**) puts that certificate back in front of the console.
@@ -163,7 +196,8 @@ fails `console-cert` while the files are unusable, with the reason the repair ga
 [`console-cert`](../reference/doctor.md#console-cert) fails while the console's certificate files are unusable (the
 console cannot start), and warns when the certificate ends in less than
 14 days or has expired, when the packages or the token are missing, when the last attempt failed,
-when the certificate does not cover the name, and, for a week, when the console had to make its
+when the certificate does not cover the name, when the self-signed certificate does not name one of the box's
+addresses an hour after the last apply (or there are more than 64 of them), and, for a week, when the console had to make its
 certificate files again at its start. [`console-name`](../reference/doctor.md#console-name)
 warns when the name does not lead to the box.
 
@@ -172,8 +206,8 @@ warns when the name does not lead to the box.
 A [brain](brain.md) pins the console's **public key** when it pairs, not its certificate, so a renewed
 certificate with the same key changes nothing for it. That is why swirlgate keeps the console's own
 private key through everything it does here: Let's Encrypt signs a certificate request made from that key
-(`certbot certonly --csr`), a renewal is another request from the same key, and going back to the
-self-signed certificate puts back the same key. **Switching to Let's Encrypt, renewing and switching back
+(`certbot certonly --csr`), a renewal is another request from the same key, and the self-signed certificate is always made from
+it, also when the box's addresses change. **Switching to Let's Encrypt, renewing and switching back
 never need a brain to pair again.**
 
 The one thing that does is a **certificate file of your own** with a key of its own: the console then
@@ -183,7 +217,8 @@ has a different key. The page says so, and when a paired brain stops answering a
 
 ## Back to the self-signed certificate
 
-Choose *the self-signed one made at install* (or remove `[console]`) and apply. The install-time
-certificate is kept aside and put back, so the fingerprint on the login screen is the old one again;
-the key was the same all along. certbot's account stays under `/etc/letsencrypt`, and the last signed
+Choose *the self-signed one made at install* (or remove `[console]`) and apply. The box's own
+certificate is kept aside and put back, so the fingerprint on the login screen is the old one again, unless the box's
+host name or addresses changed in the meantime: then it is made again for the new ones.
+The key was the same all along. certbot's account stays under `/etc/letsencrypt`, and the last signed
 certificate under `/var/lib/swirlgate/acme`, until you remove them.

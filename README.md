@@ -73,6 +73,8 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 | **Models and agents** | A read-only MCP server with a token per client, for any model or agent ([for agents](docs/guides/agents.md)); the [brain](docs/guides/brain-overview.md) for a local model that may act |
 | **Keeping it running** | A clean shutdown on a [UPS](docs/guides/ups.md) (add-on), nightly backups, unattended security updates, `swirlgate doctor` health checks, a [hardened](docs/explanation/hardening.md) console |
 
+Every feature, each with its guide: [Features](docs/features.md).
+
 <br>
 
 ## Hardware
@@ -101,8 +103,9 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 
 <br>
 
-1. **Get the installer ISO** and its `.sha256` from the
-   [latest release](https://github.com/swirlgate/swirlgate/releases/latest) (both are attached to each release),
+1. **Get the installer ISO** from the
+   [latest release](https://github.com/swirlgate/swirlgate/releases/latest) and check it
+   ([how](docs/install-quick.md#what-you-need)),
    or build it yourself with `installer/build-iso.sh`. Write it to a USB stick.
 
 2. **Boot the box from the stick.** The install asks three things: the keyboard, the password of
@@ -147,7 +150,7 @@ in [`docs/`](docs/index.md) (`make docs` builds it).
 | **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) · [Prometheus metrics](docs/guides/metrics.md) |
 | **Models and agents** | [MCP](docs/guides/mcp.md) · [For AI agents](docs/guides/agents.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
 | **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) · [UPS](docs/guides/ups.md) |
-| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.63.md) |
+| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.64.md) |
 | **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |
 | **Before you trust it** | [How it is built and tested](docs/explanation/how-it-is-built.md) · [Threat model: prompt injection](docs/explanation/threat-model.md) · [Compared with OPNsense, VyOS and OpenWrt](docs/explanation/compared.md) |
 

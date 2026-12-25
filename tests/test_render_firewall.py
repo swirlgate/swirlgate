@@ -817,6 +817,65 @@ def test_one_address_cannot_hold_every_connection_of_the_console(home):
         assert f"\tset console_conn_v{v} {{\n\t\ttype {kind}\n\t\tsize 65535\n\t\tflags dynamic\n\t}}" in text
 
 
+def test_one_address_cannot_hold_every_tcp_connection_of_the_resolver(home):
+    text = firewall.MODULE.render(home)[NFT]
+    inp = chain_body(text, "input").splitlines()
+    cap = [l.strip() for l in inp if "dns: tcp connections per address" in l]
+    assert cap == [
+        f"tcp dport 53 ct state new add @dns_conn_v{v} "
+        f"{{ {fam} saddr ct count over {config.DNS_TCP_CONNECTIONS_PER_ADDRESS} }} reject with tcp reset "
+        'comment "dns: tcp connections per address"' for v, fam in ((4, "ip"), (6, "ip6"))]
+    first_cap = next(i for i, l in enumerate(inp) if "dns: tcp connections per address" in l)
+    later = [l for l in inp[:first_cap] if " accept" in l or " jump " in l]
+    assert all("ct state established" in l or 'iif "lo"' in l or "DHCP only" in l for l in later), later
+    for v, kind in ((4, "ipv4_addr"), (6, "ipv6_addr")):
+        assert f"\tset dns_conn_v{v} {{\n\t\ttype {kind}\n\t\tsize 65535\n\t\tflags dynamic\n\t}}" in text
+    # several addresses are needed to take every process dnsmasq has for TCP, and dnsmasq is told that figure
+    assert config.DNS_TCP_CONNECTIONS >= 8 * config.DNS_TCP_CONNECTIONS_PER_ADDRESS
+    from swirlgate.modules import dhcp
+    assert f"max-tcp-connections={config.DNS_TCP_CONNECTIONS}" in dhcp.DNS_BLOCK
+
+
+def test_one_address_cannot_use_up_the_room_the_resolver_has_for_questions_it_passed_on(home):
+    text = firewall.MODULE.render(home)[NFT]
+    inp = [l.strip() for l in chain_body(text, "input").splitlines()]
+    rate, burst = config.DNS_QUERIES_PER_ADDRESS, config.DNS_QUERIES_BURST
+    assert [l for l in inp if "dns: questions per address" in l] == [
+        f"udp dport 53 add @dns_rate_v{v} {{ {key} limit rate over {rate}/second burst {burst} packets }} counter drop "
+        'comment "dns: questions per address"'
+        for v, key in ((4, "ip saddr"), (6, "ip6 saddr & ffff:ffff:ffff:ffff::"))]   # a device has all of its /64
+    # before the accept of established flows: a resolver's flow is established with its first answer; the box's own
+    # questions over the loopback are not counted
+    first = next(i for i, l in enumerate(inp) if "dns: questions per address" in l)
+    assert first < inp.index("ct state established,related accept") and inp.index('iif "lo" accept') < first
+    for v in (4, 6):
+        assert (f"\tset dns_rate_v{v} {{\n\t\ttype ipv{v}_addr\n\t\tsize 65535\n\t\tflags dynamic, timeout\n"
+                "\t\ttimeout 1m\n\t}") in text
+    # what one address can hold of dnsmasq's records leaves room for every other device, as much again as dnsmasq
+    # has for all of them out of the box, and dnsmasq is told that figure
+    held = rate * config.DNS_FORWARD_HELD + burst
+    assert config.DNS_FORWARD_MAX >= held + 150
+    from swirlgate.modules import dhcp
+    assert f"dns-forward-max={config.DNS_FORWARD_MAX}" in dhcp.DNS_BLOCK
+
+
+def test_the_question_limit_covers_the_port_of_every_dns_policy_instance(home):
+    import dataclasses
+    from swirlgate.modules import dhcp
+    cfg = dataclasses.replace(home, dns=dataclasses.replace(home.dns, policy=[config.DnsPolicy(name="strict", networks=["iot"])]))
+    inp = chain_body(firewall.MODULE.render(cfg)[NFT], "input")
+    assert f"udp dport {{ 53, {dhcp.policy_port(0)} }} add @dns_rate_v4" in inp
+
+
+def test_a_dns_policy_instance_is_under_the_same_cap(home):
+    import dataclasses
+    from swirlgate.modules.dhcp import policy_port
+    pol = type("P", (), {"name": "kids", "networks": []})()
+    cfg = dataclasses.replace(home, dns=dataclasses.replace(home.dns, policy=[pol]))
+    inp = chain_body(firewall.MODULE.render(cfg)[NFT], "input")
+    assert f"tcp dport {{ 53, {policy_port(0)} }} ct state new add @dns_conn_v4 " in inp
+
+
 def test_the_console_may_open_more_files_than_one_address_can_hold_connections():
     unit = (Path(__file__).resolve().parent.parent / "packaging/systemd/swirlgate-web.service").read_text()
     limit = next(int(l.split("=")[1]) for l in unit.splitlines() if l.startswith("LimitNOFILE="))

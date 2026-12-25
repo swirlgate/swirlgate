@@ -1,7 +1,7 @@
 """wireguard_keys: the secrets of a WireGuard interface, on the box itself.
 
 A private key is not configuration. It never goes in /etc/swirlgate/swirlgate.toml, so it is not in the
-history, not in the console's staged config and not in a config backup: `wg genkey` makes it here,
+history and not in the console's staged config (the box's backup does hold it): `wg genkey` makes it here,
 under /etc/swirlgate/wireguard/, and the rendered unit points at it (PrivateKeyFile in
 50-swirlgate-<name>.netdev, see modules/network.py). apply.activate() calls ensure() before it installs
 those units, so the first apply that adds an interface also gives it a key.

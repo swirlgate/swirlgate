@@ -80,6 +80,10 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
 - `acme`: the console's certificate from Let's Encrypt **staging** by DNS-01. Needs a zone and a DNS token of the
   operator's (`SWIRLGATE_BENCH_ACME_ZONE`, `SWIRLGATE_BENCH_ACME_TOKEN_FILE`; neither is in the repository) and skips with one
   line without them. Not yet run against a real zone.
+- `console-names`: the self-signed console certificate follows the box's addresses and keeps its key. Needs the .deb and the
+  console running.
+- `dns-flood`: one client floods the resolver with questions the bench's upstream never answers; another client still
+  has its answers. The upstream is the suite's own (`tests/vm/dns_flood.py`), in the bench's namespace: nothing leaves the VM.
 - `backup`: `[backup]` with a directory, a loop device as the USB disk, and an NFS 4 server (one round with 4.0 only) in the `up` netns. Needs the .deb
   of the tree. The NFS part needs `nfs-kernel-server` on the host (its own unit disabled) and is one SKIP line without it. For
   a moment it adds a line to `/etc/fstab`, holds `nfs-common` and `rpcbind` in apt and stops the VM's own `rpcbind`; it puts all three back.
