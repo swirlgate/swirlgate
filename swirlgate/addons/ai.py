@@ -37,8 +37,8 @@ NEEDS_PROXY = ("a direct link with updates = true needs the update proxy, and sq
 
 def config_errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     """What a config the administrator wants to stage or apply needs and the box lacks: every add-on its
-    sections ask for (swirlgate/addons/needs.py), the brain's included, in one list; and the argument, MAC
-    and fetched-URL rules that are checked in the same three places.
+    sections ask for (swirlgate/addons/needs.py), the brain's included, in one list; and the retired-key,
+    argument, MAC and fetched-URL rules that are checked in the same three places.
 
     Asked where a NEW config is accepted (the console's edit, `swirlgate validate`, apply) and not in
     config.validate: that one also runs at boot, before /var/lib/swirlgate (and so the marker) is
@@ -48,12 +48,13 @@ def config_errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     still boot (the doctor's brain-updates says so); refusing every later apply until squid is installed
     would hold unrelated changes hostage, so only a config that turns the proxy on newly is refused there."""
     from swirlgate.addons import needs
-    from swirlgate.config import argument_name_errors, duplicate_errors, fetch_url_errors, new_mac_errors
+    from swirlgate.config import (argument_name_errors, duplicate_errors, fetch_url_errors, new_mac_errors,
+                                  retired_key_errors)
     names = argument_name_errors(cfg, running)        # asked in the same three places
     names += duplicate_errors(cfg, running)           # likewise
     names += new_mac_errors(cfg, root, running)       # the MAC rules, likewise
     names += fetch_url_errors(cfg, running)           # a fetched URL that names the box itself, likewise
-    return needs.errors(cfg, root, running) + names
+    return needs.errors(cfg, root, running) + retired_key_errors(cfg) + names
 
 
 def _state(root: Path | str) -> Path:

@@ -110,9 +110,9 @@ def egress(cfg: config.Config) -> Egress | None:
     b = cfg.brain
     if b is None or b.model is None or b.link != "direct":
         return None
-    where = config.model_location(b.model.url, b.address)
+    where = config.model_location(b.model.url)
     ep = config.model_endpoint(b.model.url)
-    if where in (None, "on-brain") or ep is None or ep[0] == b.address or ":" in ep[0]:
+    if where in (None, "on-box") or ep is None or ep[0] == b.address or ":" in ep[0]:
         return None
     host, port, _ = ep
     return Egress(where, host, port, by_name=config._ip(host, config.BOTH) is None)

@@ -25,7 +25,7 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                and the CLI all ask it.
   wake         `python3 -m swirlgate.brain wake` (swirlgate-brain-wake.service, started by its .path unit when a
                switch online writes the request file): one Wake-on-LAN magic packet to `[brain] wake_mac`, sent to
-               the directed broadcast of `[brain] network`, three times.
+               the directed broadcast of the network the model's address is in, three times.
 
 Nothing secret is logged, audited or put in a notification: the code and the token exist in clear only in
 the answer that makes them. No brain paired means none of this does anything."""
@@ -608,13 +608,19 @@ def magic_packet(mac: str) -> bytes:
 
 
 def wake_destination(cfg: config.Config) -> str | None:
-    """The directed broadcast of `[brain] network` (for a /31, which has none, the brain's own address)."""
-    b = cfg.brain
-    net = cfg.network(b.network) if b is not None else None
-    if net is None or net.interface is None:
+    """The directed broadcast of the box's own network the model's address is in (for a /31, which has none, that
+    address). None with no model, a model named by a host name, or one on no network of this box."""
+    m = cfg.brain.model if cfg.brain is not None else None
+    ep = config.model_endpoint(m.url) if m is not None else None
+    try:
+        host = ipaddress.IPv4Address(ep[0] if ep is not None else "")
+    except ValueError:
         return None
-    n = net.interface.network
-    return str(n.broadcast_address) if n.prefixlen < 31 else b.address
+    for net in cfg.networks:
+        if net.interface is not None and host in net.interface.network:
+            n = net.interface.network
+            return str(n.broadcast_address) if n.prefixlen < 31 else str(host)
+    return None
 
 
 def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
@@ -639,7 +645,7 @@ def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
 def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path | None = None,
          sock_factory: Callable | None = None, sleep: Callable | None = None) -> int:
     """The service's one job: read and remove the request file, send the packet, audit `brain.wake`. 0 sent, 1 when
-    it could not (no request, a bad MAC, no [brain] network), 2 when every send failed."""
+    it could not (no request, a bad MAC, no network to send it on), 2 when every send failed."""
     path = wake_file(state_dir)
     try:
         mac = path.read_text().strip().lower()[:32]
@@ -652,7 +658,7 @@ def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path
         return 1
     dest = wake_destination(cfg) if cfg is not None else None
     if dest is None:
-        print("brain wake: no [brain] network with an address in the running configuration", file=sys.stderr)
+        print("brain wake: the model of the running configuration has no address on a network of this box", file=sys.stderr)
         return 1
     sent = send_wake(mac, dest, sock_factory=sock_factory, sleep=sleep)
     audit.record(conn, "swirlgate", "brain.wake", f"{mac} to {dest}:{WAKE_PORT}, {sent} of {WAKE_SENDS} sent")

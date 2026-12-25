@@ -569,7 +569,6 @@ class Backup:
     folder: str | None = None
 
 
-BRAIN_LINKS = ("direct", "lan")
 BRAIN_MODES = ("management", "monitoring", "defense")   # low to high
 # The permission groups an owner may tick for a mode; `brain` (what every paired brain has) is not
 # among them. swirlgate/mcp_tokens.py builds a token's scopes from the same names.
@@ -578,6 +577,7 @@ GROUPS_SAY = ("notify",)
 GROUPS_DRAFT = ("propose",)      # prepares something a person may apply; changes nothing itself
 GROUPS_ACT = ("maintain", "block", "isolate")
 GRANTABLE = GROUPS_READ + GROUPS_SAY + GROUPS_DRAFT + GROUPS_ACT
+BRAIN_PROXY_PORT = 3128
 CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirlgate-web.service)
 # How many connections one address may hold open to the console at once. A browser keeps about six, an MCP client
 # and the brain one or two each; without a cap a single device can hold every connection the console has and lock
@@ -602,15 +602,6 @@ DNS_FORWARD_MAX = 3000
 DNS_FORWARD_HELD = 10
 DNS_QUERIES_PER_ADDRESS = 150
 DNS_QUERIES_BURST = 600
-BRAIN_PROXY_PORT = 3128     # the update proxy a direct-link brain's apt uses (swirlgate/modules/brain_proxy.py)
-# The host names a direct-link brain's apt may reach through the proxy by default: the distributions'
-# own archives, the project's repository apt.swirlgate.org (plain HTTP like them; its packages are
-# signed, so no tunnel) and Raspberry Pi OS's archive.raspberrypi.com, the one extra host a stock
-# Raspberry Pi OS 13 names (raspi.sources). Any other registry is the deployer's to add
-# (docs/guides/brain-link.md).
-DEFAULT_UPDATE_HOSTS = ("deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com",
-                        "ports.ubuntu.com", "apt.swirlgate.org", "archive.raspberrypi.com")
-UPDATE_HOSTS_MAX = 32
 
 
 @dataclass
@@ -640,14 +631,15 @@ def brain_window(window) -> tuple[int, int] | None:
     return start, end
 MODEL_NAME_RE = re.compile(r"^[!-~]{1,128}\Z")
 _PRIVATE_NETS = tuple(ipaddress.ip_network(n) for n in
-                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"))
+                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10",
+                       "198.18.0.0/15"))       # the benchmarking range: the internet does not route it
 _MODEL_URL_RE = re.compile(r"^(?P<scheme>https?)://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::(?P<port>\d{1,5}))?"
                            r"(?P<path>/[A-Za-z0-9._~%/+-]*)?$")
 
 
 @dataclass
 class BrainModel:
-    """The owner's model (`[brain.model]`). `url` is the base URL as the brain sees it. The API key is not
+    """The owner's model (`[brain.model]`). `url` is the base URL the agent calls. The API key is not
     here: /etc/swirlgate/brain-model.secret (`swirlgate-priv brain-model-key`). An endpoint outside the
     owner's network (`external`) needs `allow_external`, which the console stages only after showing what
     would leave the network."""
@@ -671,22 +663,22 @@ def model_endpoint(url) -> tuple[str, int, str] | None:
     return host, int(m["port"] or (443 if m["scheme"] == "https" else 80)), m["scheme"]
 
 
-def model_location(url, brain_address: str | None = None) -> str | None:
+def model_location(url) -> str | None:
     """Where the endpoint is, decided from the URL's host only (a name can resolve anywhere, so every name
-    but `localhost` is `external`): `on-brain` (loopback or localhost), `private` (a literal RFC 1918 /
-    ULA / link-local address, or the brain's own address), `external` (anything else). None: no valid URL."""
+    but `localhost` is `external`): `on-box` (loopback or localhost: this box itself), `private` (a literal
+    RFC 1918 / ULA / link-local address, or one of the benchmarking range), `external` (anything else). None: no valid URL."""
     ep = model_endpoint(url)
     if ep is None:
         return None
     host = ep[0]
     if host == "localhost":
-        return "on-brain"
+        return "on-box"
     a = _ip(host, BOTH)
     if a is None:
         return "external"
     if a.is_loopback:
-        return "on-brain"
-    if host == brain_address or any(a in n for n in _PRIVATE_NETS if n.version == a.version):
+        return "on-box"
+    if any(a in n for n in _PRIVATE_NETS if n.version == a.version):
         return "private"
     return "external"
 
@@ -750,20 +742,21 @@ class BrainThresholds:
 
 @dataclass
 class Brain:
-    """Where the brain (the second box with the agent) is. `direct`: `network` is reserved for it (one
-    port, a /30 or /31, nothing else on the wire) and the firewall answers it nothing but the console's
-    port. `lan`: the brain is a host on an existing inside network, under that zone's own rules (doctor
-    says it is the weaker choice). `address`: the brain's IPv4 address in `network`."""
-    link: str
-    network: str
-    address: str
+    """The brain: the agent (`swirlagent`) that runs on this box, reads it and acts within the limits set here.
+    Every key has a default, so an empty `[brain]` is valid."""
+    # Not keys: what the modules of the brain's own link still read.
+    link = "lan"
+    network = None
+    address = "127.0.0.1"
+    updates = False
+    update_hosts = update_https_hosts = update_inside_hosts = ()
     may_enter: str = "defense"        # the highest mode the brain may set itself
     defense_minutes: int = 60         # defense falls back to monitoring after this unless renewed
     grants: BrainGrants | None = None # absent: no mode grants anything
     fallback: str = "act"             # the model does not answer in time: act | notify (the agent reads it)
     model: BrainModel | None = None   # the owner's model; absent: the brain runs with no model
     thresholds: BrainThresholds | None = None   # absent: every threshold at its default
-    digest_hour: int = 7              # the hour (0-23, the brain box's local time) of the brain's daily digest
+    digest_hour: int = 7              # the hour (0-23, this box's local time) of the brain's daily digest
     poll_management: int = 30         # seconds between the brain's polls in each mode (5-3600)
     poll_monitoring: int = 30
     poll_defense: int = 10
@@ -771,12 +764,35 @@ class Brain:
     max_action_minutes: int = 240     # the longest lifetime the brain may ask for (1-1440); above it is refused, not clamped
     start_minutes: int = 15           # how long "starting" may last after a switch online (1-60) before it is "silent"
     window: str | None = None         # "HH:MM-HH:MM", the firewall's local time, may cross midnight: online inside
-    wake_mac: str | None = None       # a unicast MAC sent a Wake-on-LAN packet when the brain goes online
-    updates: bool = True              # on a direct link, OS security updates and swirlagent through this box's proxy
-    update_hosts: list[str] = field(default_factory=lambda: list(DEFAULT_UPDATE_HOSTS))   # plain HTTP (GET/HEAD, port 80) through that proxy
-    update_https_hosts: list[str] = field(default_factory=list)   # CONNECT to 443, empty by default
-    update_inside_hosts: list[str] = field(default_factory=list)  # may resolve inside, empty by default
+    wake_mac: str | None = None       # the model server's network card: sent a Wake-on-LAN packet when the brain goes online
 
+
+
+# Keys `[brain]` had while the agent ran on a machine of its own: how the firewall reached that machine and what its
+# apt might fetch. A config that is in effect may still hold them, so reading one is no error: a box must boot, roll
+# back and reactivate with what it has.
+RETIRED_BRAIN_KEYS = ("link", "network", "address", "updates", "update_hosts", "update_https_hosts",
+                      "update_inside_hosts")
+RETIRED_KEY = "the brain now runs on this box, so this key means nothing any more: remove it"
+
+
+def retired_key_errors(cfg: "Config") -> list["ConfigError"]:
+    """One error per retired key the file holds. Asked for a new config only (swirlgate/addons/ai.py `config_errors`)."""
+    return [ConfigError(key, RETIRED_KEY) for key in cfg.retired]
+
+
+def without_retired_keys(text: str) -> str:
+    """`text` with the retired keys taken out, every other key kept as it is. Unchanged (comments and layout too) when it
+    holds none, or is not TOML."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return text
+    brain = data.get("brain")
+    if not isinstance(brain, dict) or not any(k in brain for k in RETIRED_BRAIN_KEYS):
+        return text
+    data["brain"] = {k: v for k, v in brain.items() if k not in RETIRED_BRAIN_KEYS}
+    return tomli_w.dumps(data)
 
 
 RULE_MINUTES = 30        # what the brain's rules and the model's default ask for (swirlagent backstop/defense)
@@ -969,6 +985,9 @@ class Config:
     # Sections owned by add-on modules ([suricata], [zeek], ...): kept as plain tables here and
     # validated by the module that owns them (swirlgate.addons.SECTIONS lists which names are allowed).
     extra: dict[str, dict] = field(default_factory=dict)
+    # Keys of the file that no longer mean anything (RETIRED_BRAIN_KEYS), dotted, with the values it holds. Nothing
+    # renders from them; a new config that has one is refused (`retired_key_errors`).
+    retired: dict = field(default_factory=dict, compare=False, repr=False)
     # What `parse` rewrote into a plain form while reading (see swirlgate.confignorm); not part of the file.
     normalised: list[str] = field(default_factory=list, compare=False, repr=False)
 
@@ -1402,7 +1421,11 @@ def _parse(data: dict) -> tuple[Config, list[ConfigError]]:
             cfg.multiwan.rule = [r for r in (_build(MultiwanRule, raw, f"multiwan.rule[{i}]", errors)
                                              for i, raw in enumerate(rules)) if r is not None]
     if "brain" in data:
-        cfg.brain = _build(Brain, data["brain"], "brain", errors)
+        raw_brain = data["brain"]
+        if isinstance(raw_brain, dict):
+            cfg.retired = {f"brain.{k}": raw_brain[k] for k in RETIRED_BRAIN_KEYS if k in raw_brain}
+            raw_brain = {k: v for k, v in raw_brain.items() if k not in RETIRED_BRAIN_KEYS}
+        cfg.brain = _build(Brain, raw_brain, "brain", errors)
         if cfg.brain is not None and cfg.brain.grants is not None:
             cfg.brain.grants = _build(BrainGrants, cfg.brain.grants, "brain.grants", errors)
         if cfg.brain is not None and cfg.brain.model is not None:
@@ -1689,8 +1712,6 @@ def _validate_upnp(cfg: Config, err) -> None:
                                      "the uplink cannot be a place where devices ask for mappings")
         if len(set(u.networks)) != len(u.networks):
             err("upnp.networks", "a network is listed twice")
-        if cfg.brain is not None and cfg.brain.network in u.networks:
-            err("upnp.networks", "the brain's network cannot ask for mappings")
     ups = wan_uplinks(cfg)
     if not ups:
         err("upnp", "needs an uplink: no network holds the default route, so there is no external address to map")
@@ -1931,7 +1952,9 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
     if cfg.ddns is not None:
         _validate_ddns(cfg, cfg.ddns, err)
     if cfg.brain is not None:
-        _validate_brain(cfg, vlan_names, trunks, err)
+        _validate_brain_modes(cfg.brain, err)
+        if cfg.brain.model is not None:
+            _validate_brain_model(cfg.brain.model, err, cfg.retired.get("brain.address"))
     gateways = [n.name for n in cfg.networks if n.gateway or n.proto == "pppoe"]
     if len(gateways) > 1 and cfg.multiwan is None:
         err("network", f"only one network may have a gateway (default route; a PPPoE network has one): "
@@ -2549,8 +2572,6 @@ def _validate_multiwan(cfg: Config, err) -> None:
                 err(f"{p}.uplink", f"'{n.name}' is an uplink itself: only an inside network is pinned to an uplink")
             elif not isinstance(n.uplink, str) or n.uplink not in up_names:
                 err(f"{p}.uplink", "the name of an uplink" + (": " + ", ".join(n.name for n in ups) if ups else ""))
-            elif cfg.brain is not None and cfg.brain.network == n.name:
-                err(f"{p}.uplink", f"'{n.name}' is the brain's link: it is not pinned to an uplink")
         if n.fallback is not None:
             if n.uplink is None:
                 err(f"{p}.fallback", f"only with uplink: network '{n.name}' is not pinned to an uplink")
@@ -2827,8 +2848,7 @@ def _validate_brain_modes(b: Brain, err) -> None:
         if not isinstance(b.wake_mac, str) or not MAC_RE.match(mac):
             err("brain.wake_mac", "must look like aa:bb:cc:dd:ee:ff")
         elif int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
-            err("brain.wake_mac", "a unicast MAC: the brain's own network card (not multicast, not broadcast, not zero)")
-    _validate_brain_updates(b, err)
+            err("brain.wake_mac", "a unicast MAC: the network card of the machine the model runs on (not multicast, not broadcast, not zero)")
     if b.thresholds is not None:
         _validate_brain_thresholds(b.thresholds, err)
     if b.grants is None:
@@ -2845,53 +2865,6 @@ def _validate_brain_modes(b: Brain, err) -> None:
             err(f"brain.grants.{mode}", "a group is listed twice")
 
 
-def _validate_brain_updates(b: Brain, err) -> None:
-    """`updates`, `update_hosts` (plain HTTP), `update_https_hosts` (CONNECT to 443) and
-    `update_inside_hosts` (names that may resolve inside the owner's networks, each also in one of the
-    other two). Exact host names only: the proxy matches them literally (squid `dstdomain -n`), so a
-    wildcard, an address or a name in upper case would either widen it or never match. A name may be in
-    both lists (a registry that serves both). Accepted on a `lan` link too, where they render nothing."""
-    if not isinstance(b.updates, bool):
-        err("brain.updates", "true or false")
-    hosts = b.update_hosts
-    if _validate_host_list("brain.update_hosts", hosts, err) and not hosts and b.updates is True:
-        err("brain.update_hosts", "empty: with updates = true the brain needs at least its distribution's "
-                                  "archive (or set updates = false)")
-    _validate_host_list("brain.update_https_hosts", b.update_https_hosts, err)
-    # The proxy refuses a destination inside the owner's networks unless its name is here. The other
-    # two lists say how (plain HTTP, a tunnel to 443), this one says where (it may resolve inside), so
-    # each name must be in one of them too.
-    inside = b.update_inside_hosts
-    if _validate_host_list("brain.update_inside_hosts", inside, err):
-        # only the string items: a malformed list has its own error above, and must not crash this one
-        listed = {h for x in (hosts, b.update_https_hosts) if isinstance(x, list) for h in x if isinstance(h, str)}
-        for h in inside:
-            if h not in listed:
-                err("brain.update_inside_hosts", f"'{h}' is in neither update_hosts nor update_https_hosts: list it "
-                                                 "there too (that says how the brain reaches it)")
-
-
-def _validate_host_list(key: str, hosts, err) -> bool:
-    """One list of update host names; False when it is not a list of strings at all."""
-    if not isinstance(hosts, list) or not all(isinstance(h, str) for h in hosts):
-        err(key, "a list of host names")
-        return False
-    if len(hosts) > UPDATE_HOSTS_MAX:
-        err(key, f"at most {UPDATE_HOSTS_MAX} host names")
-    for h in hosts:
-        if _ip(h.strip("[]"), BOTH) is not None or h.replace(".", "").isdigit():
-            err(key, f"'{h}' is an address: the proxy lets through host names only")
-        elif "*" in h or h.startswith("."):
-            err(key, f"'{h}': no wildcards, each name exactly as the brain's sources write it")
-        elif h != h.lower():
-            err(key, f"'{h}': write it in lower case")
-        elif len(h) > 253 or not FQDN_RE.fullmatch(h):
-            err(key, f"'{h}' is not a full host name like deb.debian.org")
-    if len(set(hosts)) != len(hosts):
-        err(key, "a host name is listed twice")
-    return True
-
-
 def _validate_brain_thresholds(t: BrainThresholds, err) -> None:
     """[brain.thresholds]: whole numbers inside BRAIN_THRESHOLDS' bounds, each refused with what it counts."""
     for key, (_, low, high, why) in BRAIN_THRESHOLDS.items():
@@ -2900,10 +2873,10 @@ def _validate_brain_thresholds(t: BrainThresholds, err) -> None:
             err(f"brain.thresholds.{key}", f"{low}-{high}, {why}")
 
 
-def _validate_brain_model(cfg: Config, err) -> None:
-    """[brain.model]. The three-way class comes from the URL's host (model_location)."""
-    b = cfg.brain
-    m = b.model
+def _validate_brain_model(m: BrainModel, err, retired_address=None) -> None:
+    """[brain.model]. The three-way class comes from the URL's host (model_location). `retired_address`: an endpoint
+    at the address a config in effect still names as the brain's was never asked for `allow_external`, and that config
+    must keep loading; once the key is gone the endpoint is judged like any other."""
     if m.api not in BRAIN_APIS:
         err("brain.model.api", f"one of {', '.join(BRAIN_APIS)}")
     if not isinstance(m.model, str) or not MODEL_NAME_RE.match(m.model):
@@ -2921,96 +2894,16 @@ def _validate_brain_model(cfg: Config, err) -> None:
     ep = model_endpoint(m.url)
     if ep is None:
         err("brain.model.url", "an http(s):// base URL: a host (or an address) with an optional port and path, "
-                               "e.g. http://127.0.0.1:8081/v1")
+                               "e.g. http://192.0.2.20:8081/v1")
         return
-    where = model_location(m.url, b.address if isinstance(b.address, str) else None)
-    if where == "external":
+    where = model_location(m.url)
+    if where == "external" and ep[0] != retired_address:
         if ep[2] != "https":
             err("brain.model.url", "an endpoint outside your network needs https://")
         if not m.allow_external:
             err("brain.model.allow_external", f"'{ep[0]}' is outside your network (a host name could resolve "
                                               "anywhere): setting it needs allow_external = true, which the "
                                               "console stages after a warning")
-    if b.link == "direct" and ":" in ep[0] and where != "on-brain":
-        err("brain.model.url", "a direct link carries no IPv6: use an IPv4 address")
-    elif b.link == "direct" and where == "external" and _ip(ep[0], BOTH) is None and not cfg.dhcp:
-        err("brain.model.url", "the brain finds a host name through this box's DNS, which needs a network "
-                               "with [dhcp.<name>]; or write the endpoint's address")
-
-
-def _validate_brain(cfg: Config, vlan_names: set[str], trunks: set[str], err) -> None:
-    """[brain] (the network exists, is static, is no uplink, holds the brain's address), and for
-    link = "direct" the reservations that let the firewall refuse everything but the console's port."""
-    b = cfg.brain
-    _validate_brain_modes(b, err)
-    if b.model is not None:
-        _validate_brain_model(cfg, err)
-    if b.link not in BRAIN_LINKS:
-        err("brain.link", f"one of {', '.join(BRAIN_LINKS)}")
-    if not isinstance(b.network, str) or not isinstance(b.address, str):
-        err("brain.network", "a network name and an IPv4 address (brain.address) are required")
-        return
-    idx = next((i for i, n in enumerate(cfg.networks) if n.name == b.network), None)
-    if idx is None:
-        err("brain.network", f"no network named '{b.network}'")
-        return
-    net = cfg.networks[idx]
-    ip = _ip(b.address)
-    if net.proto != "static" or net.interface is None:
-        err("brain.network", f"network '{b.network}' needs a static address of its own")
-    if ip is None:
-        err("brain.address", "an IPv4 address, e.g. 198.51.100.2")
-    elif net.interface is not None:
-        if ip not in net.interface.network:
-            err("brain.address", f"{ip} is not inside {b.network}'s subnet {net.interface.network}")
-        elif ip == net.interface.ip:
-            err("brain.address", f"{ip} is this box's own address on '{b.network}'; the brain needs another")
-        elif ip in (net.interface.network.network_address, net.interface.network.broadcast_address) \
-                and net.interface.network.prefixlen < 31:
-            err("brain.address", f"{ip} is the network or broadcast address of {net.interface.network}")
-    zone = cfg.zone(net.zone)
-    if net.gateway or (zone is not None and zone.masquerade):
-        err("brain.network", f"network '{b.network}' is an uplink (it has a gateway or its zone "
-                             "masquerades): the brain does not live there")
-    if b.link != "direct":
-        return
-    n_ports = net.ports if isinstance(net.ports, list) else []
-    if len(n_ports) != 1:
-        err("brain.network", f"a direct link takes exactly one port; '{b.network}' has {len(n_ports)}")
-    elif n_ports[0] in vlan_names or n_ports[0] in trunks:
-        err("brain.network", f"a direct link takes a port of its own: '{n_ports[0]}' is a VLAN or carries VLANs")
-    if net.interface is not None and net.interface.network.prefixlen not in (30, 31):
-        err("brain.network", f"a direct link is a /30 or /31; '{b.network}' is {net.interface.network}")
-    if net.ipv6 != "off":
-        err(f"network[{idx}].ipv6", "the brain's link carries no IPv6: it must be \"off\"")
-    if zone is None:
-        return
-    zi = cfg.zones.index(zone)
-    others = [d for d in cfg.devices_in(zone.name) if d != net.device]
-    if others:
-        err(f"zone[{zi}]", f"the brain's zone '{zone.name}' holds other interfaces ({', '.join(others)}): "
-                            "it is reserved for the brain")
-    for attr in ("input", "forward"):
-        if getattr(zone, attr) == "accept":
-            err(f"zone[{zi}].{attr}", "the brain's zone cannot accept: it is reserved, and the firewall "
-                                      "answers it the console's port only")
-    for i, f in enumerate(cfg.forwardings):
-        if zone.name in (f.src, f.dest):
-            err(f"forwarding[{i}]", "the brain's zone cannot be forwarded to or from")
-    for i, r in enumerate(cfg.rules):
-        if zone.name in (r.src, r.dest):
-            err(f"rule[{i}]", "the brain's zone cannot be a rule's src or dest")
-    if b.network in cfg.dhcp:
-        err(f"dhcp.{b.network}", "the brain's network has no DHCP: its address is the one in [brain]")
-    if cfg.mdns is not None and isinstance(cfg.mdns.networks, list) and b.network in cfg.mdns.networks:
-        err("mdns.networks", "the brain's network cannot be reflected")
-    if cfg.netflow is not None and isinstance(cfg.netflow.networks, list) and b.network in cfg.netflow.networks:
-        err("netflow.networks", "the brain's network cannot be exported")
-    for section in ("suricata", "zeek"):
-        sect = cfg.extra.get(section)
-        nets = sect.get("networks", []) if isinstance(sect, dict) else []
-        if isinstance(nets, list) and b.network in nets:
-            err(f"{section}.networks", "the brain's network cannot be watched")
 
 
 def ipsec_device(name: str) -> str:
@@ -3131,7 +3024,9 @@ def _clean(obj) -> dict:
     return {k: v for k, v in asdict(obj).items() if v is not None}
 
 
-def dumps(cfg: Config) -> str:
+def dumps(cfg: Config, keep_retired: bool = False) -> str:
+    """The config as swirlgate writes it. A retired key is not written, so a config that is saved loses it;
+    `keep_retired` writes it as the file had it, to compare two files or to rewrite one nobody asked to change."""
     data: dict = {"system": _clean(cfg.system)}
     if cfg.ipv6 is not None:
         data["ipv6"] = _clean(cfg.ipv6)
@@ -3220,12 +3115,11 @@ def dumps(cfg: Config) -> str:
             if data["multiwan"].get(key) == default:
                 del data["multiwan"][key]             # the defaults stay out of the file
     if cfg.brain is not None:
-        data["brain"] = _clean(cfg.brain)
+        kept = {k.removeprefix("brain."): v for k, v in cfg.retired.items()} if keep_retired else {}
+        data["brain"] = {**kept, **_clean(cfg.brain)}
         for key, default in (("may_enter", "defense"), ("defense_minutes", 60), ("fallback", "act"), ("digest_hour", 7),
                              ("poll_management", 30), ("poll_monitoring", 30), ("poll_defense", 10),
-                             ("actions_per_hour", 20), ("max_action_minutes", 240), ("start_minutes", 15),
-                             ("updates", True), ("update_hosts", list(DEFAULT_UPDATE_HOSTS)), ("update_https_hosts", []),
-                             ("update_inside_hosts", [])):
+                             ("actions_per_hour", 20), ("max_action_minutes", 240), ("start_minutes", 15)):
             if data["brain"].get(key) == default:
                 del data["brain"][key]
         if isinstance(data["brain"].get("model"), dict) and data["brain"]["model"].get("temperature") == 0.2:

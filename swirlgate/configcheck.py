@@ -162,7 +162,7 @@ def heal(paths: apply.Paths, text: str, cfg: config.Config, confirmed: bool = Tr
     copy now. A file somebody edited in place and did not apply was never confirmed and never enters the history (the
     boot's fallback would walk to it): it is kept under the set-aside directory, and the confirmed copy stays what a
     rollback returns to."""
-    plain = config.dumps(cfg)
+    plain = config.dumps(cfg, keep_retired=True)     # nobody asked for a key to go
     if not confirmed:
         kept = apply.set_aside(paths, text.encode())
         fsio.atomic_write(paths.running, plain)

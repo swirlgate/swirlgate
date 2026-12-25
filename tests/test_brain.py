@@ -10,8 +10,8 @@ from swirlgate import brain, config, db
 from tests.conftest import EXAMPLE
 
 NOW = 1_800_000_000
-BRAIN_IP = "192.168.50.7"                      # inside the example's `srv` network
-LINK = f'\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "{BRAIN_IP}"\n'
+BRAIN_IP = "127.0.0.1"                         # the agent runs on the box and calls the console over loopback
+LINK = "\n[brain]\n"
 GRANTS = ('\n[brain.grants]\nmanagement = ["health", "config", "alerts", "notify", "maintain"]\n'
           'monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]\n'
           'defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic", "block", "isolate"]\n')

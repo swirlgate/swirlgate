@@ -115,7 +115,7 @@ def permissions(staged: Config) -> dict:
 # What a model can be shown, by group. The activity groups are the ones that say what people and devices do.
 ACTIVITY = ("devices", "dns", "traffic")
 OTHER_READ = ("health", "config", "alerts", "propose")     # propose: the table of alerts by rule
-WHERE = {"on-brain": "on the brain", "private": "on your network", "external": "outside your network"}
+WHERE = {"on-box": "on this box", "private": "on your network", "external": "outside your network"}
 
 
 def leaks(brain_cfg: Brain | None, grants: dict[str, list[str]] | None = None) -> list[dict]:
@@ -134,7 +134,7 @@ def leaks(brain_cfg: Brain | None, grants: dict[str, list[str]] | None = None) -
 
 
 def is_external(b: Brain | None) -> bool:
-    return b is not None and b.model is not None and config.model_location(b.model.url, b.address) == "external"
+    return b is not None and b.model is not None and config.model_location(b.model.url) == "external"
 
 
 def model_view(staged: Config, running: Config | None, sys_root) -> dict | None:
@@ -143,7 +143,7 @@ def model_view(staged: Config, running: Config | None, sys_root) -> dict | None:
     if b is None:
         return None
     m = b.model
-    where = config.model_location(m.url, b.address) if m is not None else None
+    where = config.model_location(m.url) if m is not None else None
     ep = config.model_endpoint(m.url) if m is not None else None
     applied = running.brain.model if running is not None and running.brain is not None else None
     return {"model": m, "where": where, "where_label": WHERE.get(where, ""), "host": ep[0] if ep else None,
@@ -378,7 +378,7 @@ def register(app: FastAPI) -> None:
             return brain_page(request, session, conn, 400, "context tokens: a whole number, 4096-2000000")
         if staged.brain is None:
             return brain_page(request, session, conn, 400, "set up the link first: the model is part of the [brain] section")
-        where = config.model_location(fields["url"], staged.brain.address)
+        where = config.model_location(fields["url"])
         host = (config.model_endpoint(fields["url"]) or ("",))[0]
         old = staged.brain.model
         already = old is not None and old.allow_external and config.model_endpoint(old.url) == config.model_endpoint(fields["url"])

@@ -189,10 +189,10 @@
   <tr><th>{% trans %}Temperature{% endtrans %}</th><td>{{ m.temperature }} <span class="muted">· {% trans %}set as temperature in [brain.model]; the default is 0.2{% endtrans %}</span></td></tr>
   <tr><th>{% trans %}Where it is{% endtrans %}</th>
       <td>{% if mv.where == "external" %}<strong class="warn">{% trans %}outside your network{% endtrans %}</strong>{% elif mv.where == "private" %}{% trans %}on your network{% endtrans %}{% else %}{% trans %}on the brain{% endtrans %}{% endif %}
-          {% if mv.where == "on-brain" %}<br><span class="muted">{% trans %}What the brain sees stays on the brain.{% endtrans %}</span>{% elif mv.where == "private" %}<br><span class="muted">{% trans %}What the brain sees stays on your network.{% endtrans %}</span>{% else %}<br><span class="muted">{% trans %}What the brain sees goes to that provider.{% endtrans %}</span>{% endif %}</td></tr>
+          {% if mv.where == "on-box" %}<br><span class="muted">{% trans %}What the brain sees stays on the brain.{% endtrans %}</span>{% elif mv.where == "private" %}<br><span class="muted">{% trans %}What the brain sees stays on your network.{% endtrans %}</span>{% else %}<br><span class="muted">{% trans %}What the brain sees goes to that provider.{% endtrans %}</span>{% endif %}</td></tr>
   <tr><th>{% trans %}Reach{% endtrans %}</th>
       <td>{% if mv.link == "lan" %}{% trans %}On a shared network the firewall cannot limit where this brain connects; it renders no rule for the model.{% endtrans %}
-          {% elif mv.where == "on-brain" %}{% trans %}The brain has no way out of its link at all.{% endtrans %}
+          {% elif mv.where == "on-box" %}{% trans %}The brain has no way out of its link at all.{% endtrans %}
           {% else %}{% trans %}The firewall lets the brain reach this endpoint and nothing else.{% endtrans %}{% endif %}</td></tr>
   <tr><th>{% trans %}API key{% endtrans %}</th>
       <td>{% if mv.key_set %}<span class="ok">{% trans %}set{% endtrans %}</span>{% else %}{% if m.api == "anthropic" %}<span class="error">{% trans %}not set (required for anthropic){% endtrans %}</span>{% else %}{% trans %}not set (optional for openai){% endtrans %}{% endif %}{% endif %}</td></tr>

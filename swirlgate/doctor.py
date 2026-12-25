@@ -2448,14 +2448,14 @@ def check_brain_model(root: Path) -> Check:
         return Check("brain-model", "skip", "no [brain.model] configured")
     m = b.model
     ep = config.model_endpoint(m.url)
-    where = config.model_location(m.url, b.address)
+    where = config.model_location(m.url)
     if ep is None or where is None:
         return Check("brain-model", "skip", "[brain.model] has no usable url (apply refuses it)")
     if m.api == "anthropic" and not brain_model.is_set(root):
         return Check("brain-model", "fail", f"the model at {ep[0]} is an anthropic endpoint and has no API key",
                      "Add-ons → Brain -> Set key, or: swirlgate-priv brain-model-key")
     if where != "external":
-        return Check("brain-model", "ok", f"the model is {'on the brain' if where == 'on-brain' else 'on your network'} "
+        return Check("brain-model", "ok", f"the model is {'on this box' if where == 'on-box' else 'on your network'} "
                                           f"({ep[0]}): what the brain is shown stays on your network")
     grants = b.grants
     activity = sorted({g for mode in config.BRAIN_MODES for g in (getattr(grants, mode, []) if grants else [])
