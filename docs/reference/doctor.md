@@ -143,14 +143,6 @@ Each running service that reads what the network sends (PPPoE, DNS and DHCP, the
 
 **Usual fix:** `systemctl cat <unit>` shows the drop-ins: one under `/etc/systemd/system/<unit>.d/` that widens swirlgate's unit is the usual cause. Remove it, then `sudo systemctl daemon-reload` and `sudo systemctl restart <unit>`. After an upgrade a PPPoE session shows here until it is restarted or the box reboots: the upgrade does not restart it, because that drops the internet connection for a few seconds.
 
-## `brain-link`
-
-With `[brain]` configured: a `direct` link (a port of its own, nobody else on the wire) is fine; a `lan` link puts the brain on an inside network with other hosts, and the zone must let it reach the console's port (tcp 8443). It also says so when a paired brain has gone quiet since the console was given a different key (a certificate file of your own), and warns when a brain is paired but `[brain]` is not in the running configuration (its token is refused until the section is applied again). On a direct link, run as root, it also reads the live input chain: the drop of the link's own address from every other zone must be there, before any zone's rules, or the check fails. On a `lan` link it also warns when `[ntp] serve` still names a two-address network in a zone of its own (an old direct link, it seems) but not the brain's network: the brain then gets no time from this box.
-
-**Why it matters:** A brain among other hosts is exposed to everything else on that network, and the firewall cannot hold it to one destination. A brain the zone does not let through cannot pair or report at all. A brain pins the console's public key: a new key means it has to pair again. The link's address carries the update proxy, the console's port, ping and NTP for the brain alone: reachable from a zone whose input accepts, the proxy's parser would face your whole network.
-
-**Usual fix:** Give the brain a port of its own: `[brain] link = "direct"`. The link's address open to other zones: apply the configuration again (`sudo swirlgate apply /etc/swirlgate/swirlgate.toml`). On a `lan` link, add the `[[rule]]` the check names. After a key change, on the brain: `sudo swirlagent unpair`, then `sudo swirlagent pair`. A paired brain without `[brain]`: apply the section again (the same pairing works again), or unpair it on Add-ons > Brain. An old direct link left behind on a `lan` link: add the brain's network to `[ntp] serve` and remove the old link's `[[network]]` and `[[zone]]` (the brain guide, Moving the brain between link types).
-
 ## `user-names`
 
 No console user has a name the firewall writes for itself: `swirlgate` (its own clocks, such as the end of defense), `brain`, `root`, `cli`, `console` and `sshd` (in the audit trail). Such a name cannot be created; a user made by an older version keeps signing in, and this check warns.
@@ -158,14 +150,6 @@ No console user has a name the firewall writes for itself: `swirlgate` (its own 
 **Why it matters:** The brain reads a mode set by `swirlgate` as the firewall's own change, not a person's decision, so a model's verdict may lower a mode that user set by hand. In the audit trail that user's rows look like the firewall's.
 
 **Usual fix:** Create an admin with another name, sign in as it, and remove the old user on System > Users.
-
-## `brain-host`
-
-With a paired brain: its own host is not cut off by a MAC entry. The brain's MACs are the one it paired from (the firewall records it when the pairing succeeds), `[brain] wake_mac`, and on a direct link anything on that wire. A warning when one of them is in a `[[quarantine]]`, in a MAC block feed's list (the feed's set leaves it out), or, run as root, isolated by a timed action now; when the MAC is not known on a `lan` link (paired before the firewall recorded it); and when the brain's address answers from another MAC. Skipped without `[brain]` or a paired brain.
-
-**Why it matters:** An isolated or quarantined MAC loses what the box sends towards it as well as what it sends: the brain's host in such a set is silenced both ways, and nothing defends. On a `lan` link any inside host can claim the brain's address (ARP spoofing): an address that answers from a MAC that is not the brain's may be someone impersonating the brain or framing it, so that it gets isolated by its own hand.
-
-**Usual fix:** Remove the `[[quarantine]]` or stop using the feed; release the action on Firewall > Actions. To take the brain out, switch it offline or unpair it on Add-ons > Brain. A MAC that is not known: unpair and pair again, or set `[brain] wake_mac`. Another MAC behind the brain's address: find that device; if the brain's network card changed, unpair and pair again.
 
 ## `suricata-ips`
 

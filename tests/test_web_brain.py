@@ -65,7 +65,7 @@ def test_the_pair_exchange_end_to_end(brain_env):
     r = pair(bc, code)
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     body = r.json()
-    assert set(body) == {"token", "hostname", "version", "updates"} and body["token"].startswith("swirlgate_brain_")
+    assert set(body) == {"token", "hostname", "version"} and body["token"].startswith("swirlgate_brain_")
     assert body["hostname"] and body["version"]
     row = brain.get(conn)
     assert row["name"] == "test" and row["paired_by"] == "admin" and body["token"] not in str(tuple(row))
@@ -73,7 +73,7 @@ def test_the_pair_exchange_end_to_end(brain_env):
     assert [(m[0], m[1], m[2]) for m in sent.msgs] == [("brain", "warn", "A brain was paired: test")]
     # the token works on /mcp, from that address
     tools = rpc(bc, body["token"], "tools/list").json()["result"]["tools"]
-    assert {t["name"] for t in tools} == HEALTH | ALERTS | {"notify", "maintain"} | {"config", "history", "heartbeat", "mode_get", "mode_set", "report", "brain_config", "brain_host"}
+    assert {t["name"] for t in tools} == HEALTH | ALERTS | {"notify", "maintain"} | {"config", "history", "heartbeat", "mode_get", "mode_set", "report", "brain_config"}
     # the code is single use
     assert pair(bc, code, name="again").status_code == 403
 
@@ -91,21 +91,6 @@ def test_a_wrong_code_or_address_is_a_bare_403(brain_env):
         pair(bc, "AAAA-AAAA-AAAA")
     assert pair(bc, code).status_code == 403                  # five wrong tries: dead for the right code too
     assert brain.get(conn) is None
-
-
-def test_the_pairing_records_the_mac_the_brain_paired_from(env, sent):
-    """Once the code is accepted, the console records the MAC of the neighbour entry for the [brain] address on its network (br-srv)."""
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + LINK + GRANTS)
-    priv.neigh = [{"dev": "br-srv", "address": "192.168.50.9", "mac": "02:00:00:00:66:66", "state": "reachable"},
-                  {"dev": "br-srv", "address": BRAIN_IP, "mac": "02:00:00:00:b2:01", "state": "reachable"}]
-    conn = db.connect(running.parent.parent / "console")
-    try:
-        assert pair(peer_client(admin, BRAIN_IP), code_for(conn)).status_code == 200
-        assert brain.get(conn)["mac"] == "02:00:00:00:b2:01" and "neighbours" in priv.calls
-        assert ("brain:test", "brain.mac") in audit_actions(conn)
-    finally:
-        conn.close()
 
 
 def test_no_link_in_the_config_is_a_403(env, sent):
@@ -225,7 +210,7 @@ def tool_names(client, token):
 def test_tools_list_differs_by_mode(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
-    own = {"heartbeat", "mode_get", "mode_set", "report", "brain_config", "brain_host"}
+    own = {"heartbeat", "mode_get", "mode_set", "report", "brain_config"}
     assert tool_names(bc, token) == own | HEALTH | ALERTS | {"notify", "maintain"} | {"config", "history"}
     assert call(bc, token, "mode_set", {"mode": "monitoring", "reason": "odd scan"})["result"]["isError"] is False
     assert tool_names(bc, token) == own | HEALTH | ALERTS | {"notify", "maintain"} | {"config", "history", "leases", "neighbours", "dns_queries", "counters"}
@@ -263,7 +248,7 @@ def test_the_brain_cannot_go_above_may_enter(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     running = admin.app.state.staging.running
-    running.write_text(EXAMPLE.read_text() + LINK.replace('address =', 'may_enter = "monitoring"\naddress =') + GRANTS)
+    running.write_text(EXAMPLE.read_text() + LINK + 'may_enter = "monitoring"\n' + GRANTS)
     ok = call(bc, token, "mode_set", {"mode": "monitoring", "reason": "x"})["result"]
     assert ok["isError"] is False
     r = call(bc, token, "mode_set", {"mode": "defense", "reason": "x"})["result"]
@@ -554,7 +539,7 @@ def test_the_schedule_form_stages_exactly_the_two_keys(brain_env):
     from swirlgate import config
     running_lines = set(config.dumps(config_of(admin)).splitlines())
     staged_lines = set(config.dumps(stage.load()[0]).splitlines())
-    assert staged_lines - running_lines == {'window = "07:00-08:30"', 'wake_mac = "02:00:00:00:00:ab"'}
+    assert staged_lines - running_lines - {"[brain]"} == {'window = "07:00-08:30"', 'wake_mac = "02:00:00:00:00:ab"'}
     assert running_lines - staged_lines == set()
     assert ("admin", "staged.brain.schedule") in audit_actions(conn)
     page = admin.get("/brain").text
@@ -590,7 +575,7 @@ def test_the_page_shows_the_next_edge_of_the_running_window(brain_env):
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
     assert "No window: the brain is switched by hand only." in admin.get("/brain").text
-    running.write_text(EXAMPLE.read_text() + LINK.replace("address =", 'window = "00:00-23:59"\naddress =') + GRANTS)
+    running.write_text(EXAMPLE.read_text() + LINK + 'window = "00:00-23:59"\n' + GRANTS)
     page = admin.get("/brain").text
     assert "Next: offline at " in page or "Next: online at " in page
     assert "No window" not in page
@@ -624,53 +609,6 @@ def test_after_unpair_nothing_but_the_brain_page_mentions_a_brain(brain_env):
         if path == "/audit":                         # the audit log names what happened, by design
             continue
         assert "brain" not in html.lower(), path
-
-
-def test_a_failing_mac_lookup_does_not_lose_the_pairing(env, sent, monkeypatch):
-    """The code is spent once pair() has run, so the brain must get its token whatever learn_mac does."""
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + LINK + GRANTS)
-    conn = db.connect(running.parent.parent / "console")
-
-    def boom(*a, **k):
-        raise RuntimeError("database is locked")
-    monkeypatch.setattr(brain, "learn_mac", boom)
-    try:
-        r = pair(peer_client(admin, BRAIN_IP), code_for(conn))
-        assert r.status_code == 200 and r.json()["token"].startswith("swirlgate_brain_")
-    finally:
-        conn.close()
-
-
-def test_the_quarantine_form_refuses_the_paired_brains_mac(env, sent):
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + LINK + GRANTS)
-    conn = db.connect(running.parent.parent / "console")
-    try:
-        assert pair(peer_client(admin, BRAIN_IP), code_for(conn)).status_code == 200
-        from swirlgate import brain_host
-        brain_host.record_mac(conn, "02:00:00:00:b2:01")
-        r = admin.post("/firewall/quarantine/add", data={"csrf": csrf, "mac": "02:00:00:00:B2:01", "name": "brain"})
-        assert r.status_code == 400 and "own network card" in r.text
-        assert not stage.staged_path.exists()
-    finally:
-        conn.close()
-
-
-def test_the_quarantine_form_refuses_the_direct_links_mac_before_a_re_pair(env, sent):
-    """With no MAC recorded for the brain (paired before the console stored it), the form must still
-    refuse the brain's MAC: the direct link's wire, read over the root helper, is the source."""
-    from tests.test_brain_wake import DIRECT
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + DIRECT + GRANTS)
-    priv.neigh = [{"address": "198.18.0.2", "dev": "usb0", "mac": "02:00:00:00:d1:01", "state": "REACHABLE"}]
-    r = admin.post("/firewall/quarantine/add", data={"csrf": csrf, "mac": "02:00:00:00:d1:01", "name": "brain"})
-    import html as _html
-    assert r.status_code == 400 and "brain's own host" in _html.unescape(r.text)
-    assert not stage.staged_path.exists()
-    ok = admin.post("/firewall/quarantine/add", data={"csrf": csrf, "mac": "02:00:00:00:77:01", "name": "tv"},
-                    follow_redirects=False)
-    assert ok.status_code == 303 and stage.staged_path.exists()
 
 
 def test_a_new_brain_paired_within_the_hour_has_its_reads_counted_under_its_own_name(brain_env):

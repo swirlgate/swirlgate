@@ -212,26 +212,6 @@ def pair(conn: sqlite3.Connection, cfg: config.Config, peer: str | None, code, n
     return token
 
 
-def learn_mac(conn: sqlite3.Connection, cfg: config.Config, priv: Callable) -> str | None:
-    """Right after a pairing, the MAC behind `[brain] address` on the brain's network, from the root helper's
-    neighbour table (the console's sandbox has no netlink), kept in the brain row: from then on nothing isolates,
-    quarantines or feed-blocks it (swirlgate/brain_host.py). The TCP session that carried the one-time code has
-    just come from it. Not there (or the helper did not answer): NULL, and doctor `brain-host` says so. Audited."""
-    from swirlgate import brain_host
-    row = get(conn)
-    if row is None:
-        return None
-    try:
-        code, out = priv("neighbours")
-    except Exception:                       # noqa: BLE001 — a pairing that worked stands; the doctor tells the rest
-        code, out = 1, None
-    entries = out.get("neighbours") if code == 0 and isinstance(out, dict) else None
-    mac = brain_host.behind_address(cfg, entries if isinstance(entries, list) else [])
-    brain_host.record_mac(conn, mac)
-    audit.record(conn, f"brain:{row['name']}", "brain.mac", mac or "not in the neighbour table: not recorded")
-    return mac
-
-
 def unpair(conn: sqlite3.Connection, *, actor: str, emit: Callable | None = None) -> None:
     row = get(conn)
     if row is None:

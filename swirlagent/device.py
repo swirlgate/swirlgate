@@ -171,18 +171,9 @@ def address_mac(lease: dict | None, neigh, host: str | None = None) -> tuple[str
 
 def framer_mac(channel, owner, host: str) -> str | None:
     """The MAC behind the brain's own address when it is another device's (the likely impersonator, for the framed
-    message to name), or None. The firewall's `brain_host` first: the brain's own tool, so it does not depend on the
-    mode's grants, and the firewall knows which MACs are the brain's. An older firewall without it: the neighbour
+    message to name), or None. The neighbour
     table (who answers for the address now) before the lease (who should: for a brain that got its address from the
     box's DHCP that is the brain's own MAC, which named nobody)."""
-    if "brain_host" in listed_to_act(channel) and owner.is_brain(host):     # its answer is about the brain's address
-        try:
-            out = channel.call("brain_host")
-        except ToolRefused:
-            out = None
-        if isinstance(out, dict):
-            mac = norm_mac(out.get("answers_from"))
-            return mac if out.get("own") is False and mac and not owner.is_brain(mac=mac) else None
     if not owner.is_brain(host):
         return None
     seen = neighbour_macs(channel, host)

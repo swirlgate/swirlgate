@@ -47,7 +47,7 @@ def config_errors(cfg, root: Path | str = Path("/"), running=None) -> list:
                                   retired_key_errors)
     names = argument_name_errors(cfg, running)        # asked in the same three places
     names += duplicate_errors(cfg, running)           # likewise
-    names += new_mac_errors(cfg, root, running)       # the MAC rules, likewise
+    names += new_mac_errors(cfg, running)       # the MAC rules, likewise
     names += fetch_url_errors(cfg, running)           # a fetched URL that names the box itself, likewise
     return needs.errors(cfg, root, running) + retired_key_errors(cfg) + names
 

@@ -84,7 +84,7 @@ def test_a_hardened_box_is_all_ok(tmp_path):
     assert {c.name: c.level for c in checks} == {
         "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
         "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "sandbox": "skip", "suricata-ips": "skip",
-        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "squid": "skip",
+        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "squid": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
         "suricata-drops": "skip",
         "suricata-sources": "skip",
@@ -1032,78 +1032,9 @@ def test_notify_a_fresh_error_is_still_ok(tmp_path):
     _notify_state(tmp_path, phone={"last_success": None, "last_error": "URLError: down",
                                    "last_error_at": _stamp(NOW - 600)})
     assert _notify_check(tmp_path).level == "ok"
-# --- brain-link ------------------------------------------------------------------------
-
-BRAIN_LAN = '\n[brain]\n'
-BRAIN_DIRECT = """
-[[port]]
-name = "bp"
-mac = "02:00:00:00:00:03"
-
-[[zone]]
-name = "brain"
-
-[[network]]
-name = "brain"
-ports = ["bp"]
-address = "198.51.100.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "198.51.100.2"
-"""
-CONSOLE_RULE = ('\n[[rule]]\nname = "brain-console"\nsrc = "home"\nsrc_ip = "192.168.40.9"\n'
-                'proto = "tcp"\ndest_port = "8443"\ntarget = "accept"\n')
-
-
-def brain_check(tmp_path, text):
-    hardened_tree(tmp_path)
-    put(tmp_path, doctor.CONFIG_FILE, text)
-    base = runner()
-
-    def run(argv):              # brain-link reads the live input chain; here, the one this config renders
-        if argv[:3] == ["nft", "list", "chain"]:
-            from swirlgate import config
-            from swirlgate.modules import firewall
-            nft = firewall.MODULE.render(config.loads(text)[0])[Path("/run/swirlgate/nftables.nft")]
-            return subprocess.CompletedProcess(argv, 0, nft, "")
-        return base(argv)
-    return by_name(doctor.run_all(tmp_path, run, is_root=True))["brain-link"]
-
-
-def test_brain_link_skips_without_a_brain(tmp_path):
-    c = brain_check(tmp_path, MINIMAL)
-    assert c.level == "skip" and "no [brain]" in c.detail
-
-
-def test_a_direct_brain_link_is_ok(tmp_path):
-    c = brain_check(tmp_path, MINIMAL + BRAIN_DIRECT)
-    assert c.level == "ok" and "a link of its own" in c.detail
-
-
-def test_a_lan_brain_link_that_can_reach_the_console_is_a_warning(tmp_path):
-    c = brain_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE)
-    assert c.level == "warn" and "shares home with other hosts" in c.detail
-    assert '[brain] link = "direct"' in c.fix
-    open_zone = MINIMAL.replace('name = "home"\n\n[[network]]', 'name = "home"\ninput = "accept"\n\n[[network]]')
-    assert brain_check(tmp_path, open_zone + BRAIN_LAN).level == "warn"
-
-
-def test_a_lan_brain_link_the_zone_blocks_fails_and_names_the_rule(tmp_path):
-    c = brain_check(tmp_path, MINIMAL + BRAIN_LAN)
-    assert c.level == "fail" and "cannot reach the console" in c.detail
-    assert 'src = "home"' in c.fix and 'src_ip = "192.168.40.9"' in c.fix and 'dest_port = "8443"' in c.fix
-    # a rule for another port, another source or a drop does not open it
-    for other in (CONSOLE_RULE.replace("8443", "443"), CONSOLE_RULE.replace("192.168.40.9", "192.168.40.77"),
-                  CONSOLE_RULE.replace('"accept"', '"drop"')):
-        assert brain_check(tmp_path, MINIMAL + BRAIN_LAN + other).level == "fail", other
-    # a range that holds the port does
-    assert brain_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE.replace('"8443"', '"8000-9000"')).level == "warn"
-
-
 # --- brain-model ------------------------------------------------------------------------
+
+BRAIN = "\n[brain]\n"
 
 def model_text(url="http://127.0.0.1:8081/v1", api="openai", extra=""):
     return f'\n[brain.model]\napi = "{api}"\nurl = "{url}"\nmodel = "m"\n{extra}'
@@ -1119,18 +1050,18 @@ def model_check(tmp_path, text, key=False):
 
 def test_brain_model_skips_without_a_model(tmp_path):
     assert model_check(tmp_path, MINIMAL).level == "skip"
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT)
+    c = model_check(tmp_path, MINIMAL + BRAIN)
     assert c.level == "skip" and "no [brain.model]" in c.detail
 
 
 def test_a_model_on_this_box_or_your_network_stays_on_your_network(tmp_path):
     for url, where in (("http://127.0.0.1:8081/v1", "on this box"), ("http://192.168.40.20:8080/v1", "on your network")):
-        c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(url))
+        c = model_check(tmp_path, MINIMAL + BRAIN + model_text(url))
         assert c.level == "ok" and where in c.detail and "stays on your network" in c.detail, c
 
 
 def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+    c = model_check(tmp_path, MINIMAL + BRAIN + model_text("https://api.example.net/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "api.example.net" in c.detail and "outside your network" in c.detail
     assert "activity data" not in c.detail      # no grants
     assert "Add-ons → Brain" in c.fix
@@ -1138,25 +1069,25 @@ def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
 
 def test_a_hosted_model_with_activity_groups_says_activity_data_leaves(tmp_path):
     grants = '\n[brain.grants]\nmanagement = ["health"]\nmonitoring = ["health", "dns", "devices"]\ndefense = ["block"]\n'
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + grants +
+    c = model_check(tmp_path, MINIMAL + BRAIN + grants +
                     model_text("https://api.example.net/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "activity data leaves with it (devices, dns granted)" in c.detail
     read_only = '\n[brain.grants]\nmanagement = ["health", "config", "alerts"]\n'
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + read_only +
+    c = model_check(tmp_path, MINIMAL + BRAIN + read_only +
                     model_text("https://api.example.net/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "activity data" not in c.detail
 
 
 def test_anthropic_without_a_key_fails_and_with_one_follows_the_place(tmp_path):
     hosted = model_text("https://api.example.net/v1", api="anthropic", extra="allow_external = true\n")
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + hosted)
+    c = model_check(tmp_path, MINIMAL + BRAIN + hosted)
     assert c.level == "fail" and "no API key" in c.detail and "brain-model-key" in c.fix
     assert "sk-test" not in c.detail + c.fix
-    c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + hosted, key=True)
+    c = model_check(tmp_path, MINIMAL + BRAIN + hosted, key=True)
     assert c.level == "warn" and "sk-test" not in c.detail + c.fix
     (tmp_path / "etc/swirlgate/brain-model.secret").unlink()
-    assert model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(api="anthropic")).level == "fail"
-    assert model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(api="openai")).level == "ok"       # a key is optional there
+    assert model_check(tmp_path, MINIMAL + BRAIN + model_text(api="anthropic")).level == "fail"
+    assert model_check(tmp_path, MINIMAL + BRAIN + model_text(api="openai")).level == "ok"       # a key is optional there
 
 # --- DNS blocklist feeds on an address that moved upstream -------------------------------------
 
@@ -1366,18 +1297,6 @@ def test_actions_sync_fails_on_a_chain_bound_to_an_earlier_device_of_the_name(tm
     (tmp_path / "run/swirlgate/egress-bound.json").unlink()          # a name alone proves nothing
     c = doctor.check_actions_sync(tmp_path, three_runner({"inet": [], "netdev": []}, ["lan2"]), True)
     assert c.level == "fail" and "lan2" in c.detail
-
-
-def test_a_lan_brain_with_the_direct_links_ntp_serve_left_behind_warns(tmp_path):
-    """Moving direct → lan by hand, `[ntp] serve = ["brain"]` is easy to keep (with the direct link's
-    [[network]] still there, validate has nothing to say): the brain then gets no time from the box."""
-    left = BRAIN_DIRECT.replace('[brain]\n', "")
-    text = MINIMAL + left + BRAIN_LAN + CONSOLE_RULE + '\n[ntp]\nserve = ["brain"]\n'
-    c = brain_check(tmp_path, text)
-    assert c.level == "warn" and "[ntp] serve still names 'brain'" in c.detail and "not 'home'" in c.detail
-    assert "Moving the brain between link types" in c.fix
-    fixed = text.replace('serve = ["brain"]', 'serve = ["brain", "home"]')
-    assert "[ntp] serve" not in brain_check(tmp_path, fixed).detail
 
 
 def test_a_zone_that_cannot_be_read_says_what_works(tmp_path):

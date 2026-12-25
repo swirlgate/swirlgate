@@ -638,14 +638,12 @@ class Firewall:
         if arp is not None:
             out[canary.FILE] = arp
         if feeds or cfg.geoip is not None:
-            from swirlgate import brain_host
             from swirlgate.blockfeed import own_networks
             out[FEEDS] = json.dumps({"feeds": [{"name": f.name, "kind": f.kind} for f in feeds],
                                      "geoip": cfg.geoip is not None,
                                      "bridge": bridged(cfg),         # quarantine_feed in both tables
                                      "netdev": bool(egress_networks(cfg)),   # and in the netdev one
-                                     "own": [str(n) for n in own_networks(cfg)],
-                                     "brain": brain_host.rendered(cfg)}) + "\n"   # spared by a MAC feed
+                                     "own": [str(n) for n in own_networks(cfg)]}) + "\n"
         return out
 
     @staticmethod

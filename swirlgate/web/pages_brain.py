@@ -31,7 +31,6 @@ import sqlite3
 import time
 
 from fastapi import Depends, FastAPI, Form, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from swirlgate import __version__, audit, brain, brain_act, brain_model, brain_reports, config, users
@@ -442,9 +441,5 @@ def register(app: FastAPI) -> None:
             return refused
         except brain.BadRequest as e:
             return JSONResponse({"error": str(e)}, status_code=400, headers=NO_STORE)
-        try:                                            # the MAC it paired from, while the session is fresh
-            await run_in_threadpool(brain.learn_mac, conn, cfg, stage.priv)
-        except Exception:                               # noqa: BLE001 — the pairing stands; doctor brain-host says so
-            pass
         return JSONResponse({"token": token, "hostname": cfg.system.hostname or socket.gethostname(),
                              "version": __version__}, headers=NO_STORE)

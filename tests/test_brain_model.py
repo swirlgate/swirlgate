@@ -18,7 +18,7 @@ from tests.web_util import env  # noqa: F401
 
 POLL = {"digest_hour": 7, "poll_management": 30, "poll_monitoring": 30, "poll_defense": 10}
 LIMITS = {"max_action_minutes": 240, "actions_per_hour": 20}
-NO_LISTS = {"protected": [], "testers": [], "brain": [BRAIN_IP]}     # its own address, no MAC learnt (FakePriv)
+NO_LISTS = {"protected": [], "testers": [], "brain": []}
 KEY = "test-key-NOT-a-real-secret-0123"
 MODEL = '\n[brain.model]\napi = "anthropic"\nurl = "https://api.example.net/v1"\nmodel = "big-one"\nallow_external = true\n'
 LAN_BRAIN = EXAMPLE.read_text() + LINK
@@ -219,7 +219,7 @@ def test_brain_config_hands_the_paired_brain_its_model_and_key(mbox):
     assert r["isError"] is False
     assert r["structuredContent"] == {"model": {"api": "anthropic", "url": "https://api.example.net/v1", "model": "big-one",
                                                 "context_tokens": 32768, "key": KEY},
-                                      "fallback": "act", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL, "updates": None}
+                                      "fallback": "act", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL}
 
 
 def test_brain_config_carries_the_poll_intervals_and_their_settings(mbox):
@@ -245,7 +245,7 @@ def test_brain_config_without_a_key_or_a_model(mbox):
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["model"]["key"] is None
     running.write_text(LAN_BRAIN.replace('[brain]\n', '[brain]\nfallback = "notify"\n') + GRANTS)
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
-    assert out == {"model": None, "fallback": "notify", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL, "updates": None}
+    assert out == {"model": None, "fallback": "notify", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL}
 
 
 def test_brain_config_carries_the_protected_list_and_the_testers(mbox):
@@ -256,18 +256,7 @@ def test_brain_config_carries_the_protected_list_and_the_testers(mbox):
                                               'testers = ["192.0.2.50", "198.51.100.0/24"]\n')
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["actions"] == {
         "protected": ["192.0.2.10", "02:00:00:00:00:01"], "testers": ["192.0.2.50", "198.51.100.0/24"],
-        "brain": [BRAIN_IP]}
-
-
-def test_brain_config_names_the_brains_own_host_with_the_mac_it_paired_from(mbox):
-    """The brain's address and the MACs the firewall holds for it (paired, wake_mac), never-act targets."""
-    from swirlgate import brain_host
-    admin, bc, conn, sent_, running = mbox
-    token = paired(mbox)
-    brain_host.record_mac(conn, "02:00:00:00:b2:01")
-    running.write_text(running.read_text().replace(f'address = "{BRAIN_IP}"', f'address = "{BRAIN_IP}"\nwake_mac = "02:00:00:00:b2:02"', 1))
-    assert call(bc, token, "brain_config")["result"]["structuredContent"]["actions"]["brain"] == [
-        BRAIN_IP, "02:00:00:00:b2:01", "02:00:00:00:b2:02"]
+        "brain": []}
 
 
 def test_the_audit_row_says_brain_config_and_nothing_else(mbox):

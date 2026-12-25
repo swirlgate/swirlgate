@@ -377,28 +377,6 @@ def _refuse_if_always_protected(conn, actor, tool, cfg, target: str, now: float)
             raise refuse(conn, actor, tool, "protected", PROTECTED_MESSAGE)
 
 
-def _refuse_if_brain_host(conn, actor, tool, cfg, target: str, now: float) -> None:
-    """The brain's own host, refused here as "protected" before the tester list and the hourly limit, not only by
-    the engine after them: at the limit the firewall would otherwise tell the owner "NOT isolated <the brain's
-    MAC> … a person should isolate it", and a brain host listed as a tester by mistake would be refused as a
-    tester. The address (actions.reserved_addresses) and the MACs known without the neighbour table (the one it
-    paired from, `[brain] wake_mac`); a direct link's wire and the fail-closed cases stay the engine's."""
-    if cfg.brain is None:
-        return
-    if tool == BLOCK_IP:
-        try:
-            net = netparse.parse_net(target, unmap=True)
-        except ValueError:
-            return
-        hit = any(r.version == net.version and net.overlaps(r) for r in actions.reserved_addresses(cfg))
-    else:
-        from swirlgate import brain_host
-        hit = target in brain_host.macs(cfg, brain_host.paired_mac(conn))
-    if hit:
-        _turned_down(actor, now, tool, target)
-        raise refuse(conn, actor, tool, "protected", PROTECTED_MESSAGE)
-
-
 def _owner_protected(cfg, tool: str, target: str, root: Path | None) -> bool:
     """A target the engine would refuse anyway as the owner's (`[actions] protected`) or the box's own port: at the
     limit the firewall says nothing about it to the owner (the brain is still told "limit"). Read only when a
@@ -595,7 +573,6 @@ def start(conn: sqlite3.Connection, client: Client | None, cfg: config.Config, p
     _too_many_turn_downs(conn, actor, tool, now, target)
     if tool == BLOCK_IP:
         _refuse_if_always_protected(conn, actor, tool, cfg, target, now)
-    _refuse_if_brain_host(conn, actor, tool, cfg, target, now)
     _refuse_if_tester(conn, actor, tool, cfg, target, now, root)
     # The lock covers the decision only, never the root helper: a slow or hung helper must not hold every other
     # thread of the console. A request in flight is counted as a place taken (`_PENDING`) until its row exists.

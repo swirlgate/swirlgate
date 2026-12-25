@@ -1137,13 +1137,12 @@ def duplicate_errors(cfg: "Config", running: "Config | None" = None) -> list["Co
             for (iface, name), n in sorted(now.items(), key=str) if n > 1 and n > had.get((iface, name), 0)]
 
 
-def new_mac_errors(cfg: "Config", root: Path = Path("/"), running: "Config | None" = None) -> list["ConfigError"]:
+def new_mac_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:
     """MAC rules checked for a new config only (the console's edit, `swirlgate validate`, apply), never in
     `validate`, which also runs at boot, rollback and reactivate: a config that an older release accepted
     keeps booting, and an entry the running config already has is let through. Rules: a port's own MAC has
     no group bit; a device's MAC (protected, testers, [[host]], [[quarantine]]) is not multicast, broadcast
-    or all zeros; the brain's own network card ([brain] wake_mac, the MAC the pairing recorded) is not
-    quarantined."""
+    or all zeros."""
     out: list[ConfigError] = []
     had = running
 
@@ -1174,19 +1173,6 @@ def new_mac_errors(cfg: "Config", root: Path = Path("/"), running: "Config | Non
         if mac(q.mac) and not unicast_mac(q.mac) and q.mac.lower() not in old_q:
             # ff:ff:ff:ff:ff:ff quarantined would drop ARP between the bridged ports.
             err(f"quarantine[{i}].mac", NOT_UNICAST)
-    # The brain's network card, as the owner gives it (wake_mac) and as the pairing recorded it (the
-    # console's database, read-only; none on a box without a paired brain).
-    wake = str(cfg.brain.wake_mac).lower() if cfg.brain is not None and isinstance(cfg.brain.wake_mac, str) else None
-    paired = None
-    if cfg.brain is not None and cfg.quarantine:
-        from swirlgate import brain_host, db
-        paired = brain_host.stored_mac(db.state_dir() if Path(root) == Path("/") else Path(root) / "var/lib/swirlgate/console")
-    for i, q in enumerate(cfg.quarantine):
-        if str(q.mac).lower() in {m for m in (wake, paired) if m} and str(q.mac).lower() not in old_q:
-            what = "[brain] wake_mac" if str(q.mac).lower() == wake else "the MAC the paired brain paired from"
-            err(f"quarantine[{i}].mac", f"is {what}, the brain's own network card: quarantining it would cut "
-                                        "the brain off in both directions (to take the brain out, switch it offline "
-                                        "or unpair it)")
     return out
 
 

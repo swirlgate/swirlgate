@@ -188,7 +188,7 @@ def test_minutes_above_the_ceiling_is_refused_not_clamped(rig, conn):
 
 
 def test_the_ceiling_is_the_configured_one(conn):
-    cfg = config.loads(EXAMPLE.read_text() + LINK.replace('address', 'max_action_minutes = 10\naddress') + GRANTS)[0]
+    cfg = config.loads(EXAMPLE.read_text() + LINK + 'max_action_minutes = 10\n' + GRANTS)[0]
     engine = EnginePriv(conn, cfg, Clock())
     ctx = make_ctx(conn, cfg, brain_client(cfg), engine)
     with pytest.raises(mcp.ToolError, match="ceiling for the brain is 10"):
@@ -200,7 +200,6 @@ def test_the_ceiling_is_the_configured_one(conn):
     ("block_ip", {"address": "198.51.100.9"}),             # inside a protected prefix
     ("block_ip", {"address": "198.51.100.0/25"}),          # a smaller prefix of it
     ("block_ip", {"address": "198.51.0.0/16"}),            # a wider one that contains it
-    ("block_ip", {"address": BRAIN_IP}),                   # the brain's own address
     ("isolate_device", {"mac": "02:00:00:00:00:01"}),      # a protected MAC
     ("isolate_device", {"mac": "02:00:00:00:00:01".upper()}),
 ])
@@ -210,8 +209,7 @@ def test_a_protected_target_is_refused_by_the_engine_and_the_owners_list_is_not_
         run_tool(tool, ctx, reason="x", **target)
     assert "198.51.100.0/24" not in str(e.value) and "02:00:00:00:00:01" not in str(e.value)
     assert ledger(conn) == [] and engine.nft.scripts == []
-    # the engine was asked, and said no; the brain's own address is refused before the engine (and the limit)
-    assert len(engine.calls) == (0 if target == {"address": BRAIN_IP} else 1)
+    assert len(engine.calls) == 1                                        # the engine was asked, and said no
     (actor, detail), = refusals(conn)
     assert actor == "brain:test" and detail.startswith(f"{tool}: protected")
 
@@ -603,7 +601,7 @@ def test_maintain_needs_its_group_and_no_token_has_it(conn):
 # --- the enumerating test, the annotations ----------------------------------------------------
 
 # Adding a tool is a deliberate diff here. The brain's own few tools, then the groups' tools.
-BRAIN_OWN = {"heartbeat", "mode_get", "mode_set", "brain_config", "brain_host", "report"}
+BRAIN_OWN = {"heartbeat", "mode_get", "mode_set", "brain_config", "report"}
 EVERY_TOOL_A_BRAIN_MAY_SEE = sorted(BRAIN_OWN | {
     # health
     "status", "doctor", "ipv6", "updates", "backup", "snapshots", "storage", "services", "uplink",
@@ -1083,35 +1081,6 @@ def test_a_tester_mac_is_spared_inside_a_blocked_range_too(conn, sent, tmp_path)
     ctx = replace(make_ctx(conn, cfg, brain_client(cfg), engine, clock), sys_root=tmp_path)
     with pytest.raises(mcp.ToolError, match="declared tester"):
         run_tool("block_ip", ctx, address="192.168.50.120/29", reason="x")
-
-
-# --- the brain's own host before the tester list and the limit ---------------------------------
-
-def test_the_brains_own_host_is_protected_before_the_tester_list_and_the_limit(conn, sent):
-    """The brain's MAC (paired, wake_mac) and address listed as testers by mistake, and the hour's limit spent: the
-    answer is "protected", the engine is not asked, and the firewall does not send "NOT isolated <the brain's MAC>
-    … a person should isolate it"."""
-    from tests.test_brain_host import pair_row
-    paired, wake = "02:00:5e:00:53:07", "02:00:5e:00:53:08"
-    link = LINK + f'actions_per_hour = 1\nwake_mac = "{wake}"\n'
-    cfg, errors = config.loads(EXAMPLE.read_text() + link + GRANTS
-                               + f'\n[actions]\ntesters = ["{BRAIN_IP}", "{paired}", "{wake}"]\n')
-    assert errors == [], errors
-    pair_row(conn, mac=paired)
-    clock = Clock()
-    engine = EnginePriv(conn, cfg, clock)
-    ctx = make_ctx(conn, cfg, brain_client(cfg), engine, clock)
-    block(ctx, 1)                                                     # the hour's one action
-    asked = len(engine.calls)
-    for tool, arg, target in (("isolate_device", "mac", paired.upper()), ("isolate_device", "mac", wake),
-                              ("block_ip", "address", BRAIN_IP)):
-        with pytest.raises(mcp.ToolError, match="that target is protected"):
-            run_tool(tool, ctx, **{arg: target}, reason="20251129-013: framed")
-    assert len(engine.calls) == asked and len(ledger(conn)) == 1
-    assert [d.split(" — ")[0] for _, d in refusals(conn)] == ["isolate_device: protected", "block_ip: protected"]
-    assert not any(m[2].startswith("NOT ") for m in sent.msgs)
-    with pytest.raises(mcp.ToolError, match="actions an hour"):
-        run_tool("isolate_device", ctx, mac="02:00:00:00:00:52", reason="another")          # others: the limit
 
 
 def test_at_the_limit_no_notice_names_an_owner_protected_target(conn, sent):

@@ -774,8 +774,7 @@ def _main(argv: list[str] | None = None) -> int:
                 running = apply._running_config(apply.Paths())
             except apply.ApplyError:
                 running = None
-            from swirlgate import brain_host            # a new quarantine of the brain's own host
-            errors = ai.config_errors(cfg, running=running) + brain_host.config_errors(cfg, running=running) + \
+            errors = ai.config_errors(cfg, running=running) + \
                 [e for m in apply.all_modules() for e in m.validate(cfg)]
             for e in errors:
                 print(e, file=sys.stderr)
