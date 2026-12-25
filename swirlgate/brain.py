@@ -12,8 +12,9 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                but the link is gone from the config").
   heartbeat    the one tool only the brain has; it says "I am here" and is not written to the audit log.
   watch        `python3 -m swirlgate.brain watch`, every minute (swirlgate-brain-watch.timer): no heartbeat
-               for 90 s turns `silent` on, once, with one urgent notification; the heartbeat that ends it
-               says so once. It also ends a defense that ran past `[brain] defense_minutes`: back to
+               for 90 s turns `silent` on, once, with one urgent notification that says what systemd knows of
+               the agent's service (swirlgate/brain_unit.py); the heartbeat that ends it says so once. The timer,
+               the database and the notification spool are all it needs: it works while the console is down. It also ends a defense that ran past `[brain] defense_minutes`: back to
                monitoring, the only thing that lowers a mode by itself. It switches the brain at the edges
                of `[brain] window`, and it never calls a brain switched offline silent; one switched online that
                sends nothing within `start_minutes` "did not come up" (a warning, once).
@@ -46,7 +47,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import actions, audit, brain_reports, config, fsio, mcp_tokens, notify
+from swirlgate import actions, audit, brain_reports, brain_unit, config, fsio, mcp_tokens, notify
 from swirlgate.mcp_tokens import Client
 from swirlgate.setup_code import ALPHABET
 
@@ -727,12 +728,13 @@ def _window(conn: sqlite3.Connection, cfg: config.Config | None, now: float, emi
 
 
 def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable | None = None,
-          cfg: config.Config | None = None) -> int:
+          cfg: config.Config | None = None, unit: Callable[[], dict] | None = None) -> int:
     """One look. Returns how many messages it queued. Defense that has run past its time falls back to
     monitoring (the only thing that lowers a mode on its own, whoever set it); the window switches the brain at
     its edges; and a brain switched online that stopped sending heartbeats, or never came up, is called
     silent, once. Offline it is never silent. `cfg` is the running config (`defense_minutes`, `window`,
-    `start_minutes`); without it the defaults apply and there is no window."""
+    `start_minutes`); without it the defaults apply and there is no window. `unit` reads the agent's service
+    (brain_unit.look), asked only when there is a silence to explain; without it the message does not name a cause."""
     now = time.time() if now is None else now
     row = get(conn)
     if row is None:
@@ -757,8 +759,8 @@ def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable 
     at = time.strftime("%H:%M", time.localtime(since))
     audit.record(conn, "brain", "brain.silent", f"{row['name']}: no heartbeat since {at}")
     _emit(emit, "brain", "urgent", f"The brain is silent since {at}",
-          f"The brain '{row['name']}' has not sent a heartbeat for {SILENT_AFTER} seconds. Check its box and "
-          "the link; the firewall works without it.")
+          f"The brain '{row['name']}' has not sent a heartbeat for {SILENT_AFTER} seconds. "
+          f"{brain_unit.explain(unit() if unit is not None else {})} The firewall works without it.")
     return sent + 1
 
 
@@ -802,7 +804,7 @@ def main(argv: list[str] | None = None) -> int:
                 cfg = config.load(config.DEFAULT_PATH)[0]
             except (OSError, ValueError):
                 cfg = None
-        watch(conn, cfg=cfg)
+        watch(conn, cfg=cfg, unit=brain_unit.look)
     except sqlite3.Error as e:
         print(str(e)[-300:], file=sys.stderr)
         return 1
