@@ -542,6 +542,8 @@ def test_a_restart_is_queued_once_under_the_usual_name():
     run, calls = _restart_runner(first=0, timer=0)
     console_cert.schedule_web_restart(run)
     assert len(calls) == 1 and calls[0][0] == "systemd-run"
+    # on time: a timer left to its default accuracy fires up to a minute late
+    assert "--on-active=3" in calls[0] and "--timer-property=AccuracySec=100ms" in calls[0]
 
 
 def test_a_restart_that_waits_is_as_good_as_a_second_one():

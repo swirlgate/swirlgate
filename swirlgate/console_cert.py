@@ -510,8 +510,10 @@ def schedule_web_restart(run: Run) -> None:
     refuses a second unit of the same name until the first is gone. So when the name is taken and its timer is
     not waiting, the restart is queued under a name of its own."""
     def queue(unit: str) -> bool:
+        # AccuracySec: a timer fires within a minute of its time unless told otherwise, so "in three seconds" was
+        # anything up to a minute, with the console serving the certificate from before all that time
         r = run(["systemd-run", "--quiet", "--collect", f"--on-active={WEB_RESTART_AFTER}",
-                 f"--unit={unit}", "systemctl", "restart", WEB_UNIT])
+                 "--timer-property=AccuracySec=100ms", f"--unit={unit}", "systemctl", "restart", WEB_UNIT])
         return getattr(r, "returncode", 0) == 0
     try:
         if queue(WEB_RESTART_UNIT):
