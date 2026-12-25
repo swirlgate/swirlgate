@@ -103,6 +103,7 @@ nav = [
     { "Brand and logos" = "brand/README.md" },
   ] },
   { "Release notes" = [
+    { "0.0.65" = "releases/0.0.65.md" },
     { "0.0.64" = "releases/0.0.64.md" },
     { "0.0.63" = "releases/0.0.63.md" },
     { "0.0.62" = "releases/0.0.62.md" },
