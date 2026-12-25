@@ -41,6 +41,41 @@ def apt_origin_file() -> Path:
     return apt_conf_dir() / "52swirlagent-unattended-upgrades"
 
 
+def console_socket() -> Path:
+    """The console's Unix socket for the agent. Its directory can be written only by root and the console's user,
+    which is what tells the agent that the listener there is the console."""
+    return Path(os.environ.get("SWIRLAGENT_CONSOLE_SOCKET", "/run/swirlgate-console/agent.sock"))
+
+
+CREDENTIAL_MAX = 4096
+
+
+def credential(name: str) -> str | None:
+    """A secret systemd handed to the unit (`LoadCredential=` in swirlagent.service): the file `name` in
+    $CREDENTIALS_DIRECTORY, which only the unit's user can read and which is never on disk. None when the unit has no
+    such credential, when it is empty (the unit's fallback for a secret that is not set) or when it is not a small
+    plain file. The content is never part of an error."""
+    base = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not base or "/" in name or name in ("", ".", ".."):
+        return None
+    try:
+        fd = os.open(Path(base) / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, "rb") as f:
+            data = f.read(CREDENTIAL_MAX + 1)
+    except OSError:
+        return None
+    if len(data) > CREDENTIAL_MAX:
+        return None
+    try:
+        text = data.decode("ascii").strip()
+    except UnicodeDecodeError:
+        return None
+    return text or None
+
+
 def pairing_file() -> Path:
     return etc() / "pairing.json"
 
