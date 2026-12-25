@@ -6,8 +6,8 @@ Which model does the brain think with, where does it run, what leaves your netwo
 
 The brain thinks with a model **you** choose. Swirlgate ships none and works with any of them: an
 OpenAI-compatible endpoint (`api = "openai"`: Ollama, llama.cpp, vLLM, Strata and the like) or the
-Anthropic API (`api = "anthropic"`). The model is set here, in the firewall's console, not on the
-brain: the brain fetches it from this box over its credential, so there is one place to look.
+Anthropic API (`api = "anthropic"`). It is set in the console, on **Add-ons → Brain → Model**, and runs on **another machine**:
+on your network, or at a provider. It never runs on the firewall.
 Reasoning ("thinking") models are supported: the agent asks for room for the thinking and the answer,
 and when a reply is still cut off at that limit it asks once more with twice the room.
 A triage on a model you run yourself can take a minute or two; its budget allows for that.
@@ -21,7 +21,7 @@ to be enough.
 ```toml
 [brain.model]
 api = "openai"                       # openai | anthropic
-url = "http://127.0.0.1:8081/v1"     # the base URL as the brain sees it
+url = "http://192.0.2.20:8081/v1"    # the base URL, as this box reaches it
 model = "the-name-the-endpoint-uses" # 1-128 printable characters, no spaces
 context_tokens = 32768               # 4096-2000000: how much the agent may put in one request
 allow_external = false               # true only after the console showed you what leaves
@@ -32,12 +32,18 @@ matters for your privacy. The firewall decides it from the URL's host, and nothi
 
 | Where | The URL's host | What leaves |
 |---|---|---|
-| on the brain | `localhost`, or a loopback address (`127.0.0.1`) | Nothing. This is the strongest choice: what the brain sees never leaves the brain. |
-| on your network | a literal private address (10/8, 172.16/12, 192.168/16, link-local, `fc00::/7`), or the brain's own address | It stays on your network. |
-| **outside your network** | anything else, **every host name included** (except `localhost`) | It goes to that provider, and what the model answers comes back from there. |
+| on your network | a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, `fc00::/7`) | Nothing: it stays on your network. |
+| **outside your network** | anything else, **every host name included** | It goes to that provider, and what the model answers comes back from there. |
+| on this box | `localhost`, a loopback address, `0.0.0.0`, any of the box's own addresses | **Refused.** |
 
-A host name counts as outside your network on purpose: a name can resolve anywhere, and the firewall
-does not look it up to find out. If you run a model on your LAN, write its address.
+A host name counts as outside your network on purpose: a name can resolve anywhere, and whoever answers for it decides
+where. If you run a model on your LAN, write its address.
+
+**Why not on the firewall.** The box's own addresses are the firewall's own services (the console, the resolver, the
+add-ons), and the agent must never be able to reach them. A new configuration that names one is refused with that
+reason. One that is already in effect still loads, so the box comes up; the agent then has no model to reach, the brain
+works by its rules alone, and `swirlgate doctor` (`brain-model`) fails until the URL names another machine. Every new apply is refused until
+then too.
 
 ### The sampling temperature
 
@@ -67,10 +73,6 @@ confirmation button stages `allow_external = true` (audited as `brain.model.exte
 host). The same list appears again on the permissions form when you tick an activity group while the
 model is outside your network. An endpoint outside your network must use `https://`.
 
-On a `lan` link the confirmation adds one sentence: *on a shared network the firewall cannot limit
-where this brain connects*. A brain on a shared network can still be run with a hosted model, with
-that warning; a direct link is where the firewall can hold it to one destination (below).
-
 `swirlgate doctor` keeps a `brain-model` warning for as long as the model is outside your network. It
 names the host and, when any mode grants `devices`, `dns` or `traffic`, says that activity data
 leaves with it. Prefer a model on your own network for those groups.
@@ -84,14 +86,14 @@ The model's form has a field for the key. The model is staged and waits for **Ap
 stored on the box as soon as you press the button, and is removed again if the change is discarded or rolled back while
 the model was not yet applied (an outside endpoint asks you to confirm first, and then asks for the key again: it is
 never kept in the page). Leave the field empty to keep the stored key. Until a key is set, a model server that wants
-one refuses the brain, and the checkup says *the model did not answer*; the agent picks the key up within a few
-minutes, with no further Apply.
+one refuses the brain, and the checkup says *the model did not answer*. Storing or removing a key restarts the agent,
+which then has it; no further Apply is needed.
 
 </div>
 
 The key is optional for an `openai` endpoint and required for `anthropic` (doctor fails without it).
 It is **not** in `swirlgate.toml`: it is a file, `/etc/swirlgate/brain-model.secret`, readable by
-root and the console. Set it in the model's form, or on **Add-ons → Brain → Set key** (for the staged model too), or on the
+root alone. Set it in the model's form, or on **Add-ons → Brain → Set key** (for the staged model too), or on the
 box:
 
 ```
@@ -108,48 +110,43 @@ configuration and you **confirm** that change (audit row `brain.model.key`, *rem
 deletes nothing: when it is rolled back, by you or because nobody confirmed it in time, the key is still
 there.
 
-The one place it leaves this box is the `brain_config` tool: the paired
-brain asks for its model settings (api, url, model, context size, **and the key**) over the pinned,
-encrypted channel and keeps the key in memory. Every call that hands it out is audited as `brain.config`,
-without detail; a refused one (the brain switched offline, the link not in the running configuration) handed
-nothing out and is only a refusal row (`brain.refused` while offline).
+The console cannot read the key and hands it to nobody: when the agent's service starts, systemd reads the file and gives the
+agent its copy, in memory. It leaves the box only in the requests to your model.
 
-### What the firewall does on a direct link
+### Where the agent may connect
 
-On a direct link the firewall is the brain's only way anywhere, so it can enforce the choice:
+The agent can open connections to the model's address and port, and to nothing else outside the box. The box writes that
+rule itself, from the applied configuration, at every apply and in two places: the agent's service and the firewall's
+ruleset. The agent cannot change either, and has no DNS.
 
-- **On the brain:** nothing is rendered. The brain has no way out of its link for the model at all (its
-  apt has the update proxy, see [How a direct-link brain gets its updates](brain-link.md#how-a-direct-link-brain-gets-its-updates)).
-- **On your network:** one rule lets the brain's address reach that address and TCP port, and nothing
-  else; its packets leave masqueraded behind this box's address on the network they take, so the
-  model's host needs no route back to the link.
-- **Outside your network, a literal address:** the same rule against that address.
-- **Outside your network, a host name:** the rule matches a set, `brain_model_v4`, that this box's
-  DNS fills as it resolves that one name for the brain. The brain asks **this box** (its address on
-  the link, port 53: that query is the one thing it may send there beyond what every direct link allows, the console's port, ping, NTP and the update proxy), so the network
-  needs at least one `[dhcp.<name>]` (that is what makes the box run its DNS). The set's entries
-  carry the answer's lifetime; a connection already open when it ends is let finish. The brain is
-  masqueraded by the uplink like any inside host.
+- **A model by address:** exactly that address and that port.
+- **A model by name:** the box looks the name up every five minutes and lets the agent connect to the addresses it
+  answered with, on that port. The agent checks the server's certificate against the name. Until the name has resolved once,
+  the agent has nowhere to connect.
+- **A hosted model:** the box holds the agent to the provider's address, **not to your account there**. An agent that was
+  taken over could talk to the same service as somebody else. That is one more reason to prefer a model on your own network.
 
-A direct link carries no IPv6, so the endpoint must be an IPv4 address or a name. On a `lan` link
-**nothing is rendered**: the firewall cannot hold a host on a shared network to one destination, and
-the page says so next to the endpoint.
+No model answer, tool result or redirect becomes an address the agent opens. `swirlgate doctor`
+([`brain-model`](../reference/doctor.md#brain-model)) says what holds the agent and fails when a layer is missing;
+[Hardening](../explanation/hardening.md#where-the-agent-may-connect) has the details.
+
+**The model's machine is a device like any other.** Nothing spares it: when it attacks something, the brain can isolate it,
+and then works on without a model. List it in `[actions] protected` if you would rather decide that yourself.
 
 ## The reference setup
 
-This is the brain the project builds and measures on. It is an example, not a requirement: any
-OpenAI-compatible server or the Anthropic API works (see [Choosing a model](#choosing-a-model)), and a
-smaller box with a smaller model is still a brain.
+This is the model machine the project measures with. It is an example, not a requirement: any
+OpenAI-compatible server or the Anthropic API works (see [Choosing a model](#choosing-a-model)).
 
 | | |
 |---|---|
-| The box | an NVIDIA GPU with **16 GB** of VRAM, **64 GB** of RAM, an NVMe disk |
-| The server | Strata serving **Qwen3.8-Flash-Next** (a 125B mixture-of-experts model, ISTA IQ3_S), **bound to loopback** |
-| The endpoint | `on-brain`: nothing the brain is shown leaves the box |
+| The machine | an NVIDIA GPU with **16 GB** of VRAM, **64 GB** of RAM, an NVMe disk |
+| The server | Strata serving **Qwen3.8-Flash-Next** (a 125B mixture-of-experts model, ISTA IQ3_S) |
+| The endpoint | a private address: nothing the brain is shown leaves your network |
 
 A model of that size does not fit in 16 GB of VRAM. Strata keeps the experts it does not need on the GPU
 in system RAM (about 40 GiB of them), so **the RAM's size and speed matter more than the GPU's**; memory
-bandwidth is what limits it. What the project measured on such a box (an RTX 4070 Ti SUPER, 64 GB of
+bandwidth is what limits it. What the project measured on such a machine (an RTX 4070 Ti SUPER, 64 GB of
 DDR5-4800):
 
 - decoding at about **97.5 tokens a second**, reading a prompt at about 1,650 tokens a second (6.6K
@@ -158,20 +155,19 @@ DDR5-4800):
 - for a person, that is a page of 5-10K tokens read in 3-6 seconds and a 300-token answer in about 3
   seconds. It is a thinking model: a hard question takes it about 20 seconds.
 
-The model server listens on `127.0.0.1` only (the `listen` check of the
-[brain's doctor](brain-troubleshooting.md#hardening-the-brain) warns when a model server listens on every address), and the
-firewall's model settings point at it:
+The model server has to listen on that machine's network address, not only on its loopback, and the firewall's model
+settings point there. Let nobody else use it: allow only the firewall's address in that machine's own firewall, or give the
+server an API key.
 
 ```toml
 [brain.model]
 api = "openai"
-url = "http://127.0.0.1:8081/v1"           # Strata on the brain's loopback
+url = "http://192.0.2.20:8081/v1"          # the machine's address on your network
 model = "the-name-strata-serves-it-under"
 ```
 
-With the model on the brain, the firewall renders no way out for it on a direct link at all, and the
-`brain-model` check on the firewall and the `model` check on the brain both say nothing leaves.
-An AMD card of the same size is not measured.
+A machine like this need not run all day: the firewall can wake it when you switch the brain online
+([Wake-on-LAN](brain-running.md#wake-on-lan)). An AMD card of the same size is not measured.
 
 ## What the model does and does not do
 
@@ -180,10 +176,10 @@ or a network of its own.
 
 - **It reads through the firewall's tools, and only those.** The tools it is offered are exactly the ones
   the firewall lists to the brain at that moment (so the [mode and its groups](brain-permissions.md#modes-and-permissions)
-  decide), minus a short list the agent keeps back on its own: the model's API key (`brain_config`), the
+  decide), minus a short list the agent keeps back on its own: its settings (`brain_config`), the
   heartbeat, `report`, `notify`, `silence_request` and `propose_silence` (the agent sends the model's words itself), and every tool that
   acts or changes the mode (`block_ip`, `isolate_device`, `action_release`, `maintain`, `mode_set`).
-  It can run no command on the brain or on the firewall.
+  It can run no command on the firewall.
 - **A refusal is an answer.** When the firewall refuses a tool call (not granted in this mode, a bad
   argument), the model is handed the refusal as that tool's result and told it is final. Nothing is
   retried with another tool to get around it.
@@ -200,7 +196,7 @@ or a network of its own.
 - **It is limited in steps, time and context.** A checkup gets 12 model calls and 4 minutes, a triage 12
   calls and 3 minutes, a list of rules to silence 4 calls and 200 seconds, a digest and an incident report 20 calls and 5 minutes (one call at most 3 minutes of
   them: a model that hangs ends the task then); each tool result is cut to its share of the endpoint's `context_tokens`
-  (*[cut N characters]* shows where). One model call runs at a time on the brain.
+  (*[cut N characters]* shows where). The brain makes one model call at a time.
 - **It is optional everywhere.** If no model is set, the endpoint does not answer or the answer does not fit,
   nothing breaks: the agent's own checkup text goes out as it always did.
 
@@ -218,14 +214,14 @@ What it does for you:
   the same *Do this first* as the report before it, whatever the model answers the second time (a finding is the same
   when its code, its severity and what the firewall says it found, or else its detail, are). When the model does not answer, the
   report is the plain one with one more line, *The model did not answer: this is the plain checkup.*
-- **A daily digest.** Once a day, in the hour `digest_hour` (0-23, default 7, the brain box's own clock),
+- **A daily digest.** Once a day, in the hour `digest_hour` (0-23, default 7, this box's local time),
   the model looks at what the current mode lets it read and leaves a **digest** report (titled `Digest <date>`; its
   body is the model's words, one quoted line per item); you are also
   notified when it is a warning or worse. A notification holds at most 1,000 characters (for a phone): a longer
   digest's message leads with its WAITING FOR YOU and HEALTH sections and ends with *… the rest is on the Brain
   page*, where the report keeps the whole text in the model's order. A digest message the firewall refused (its hourly cap on the brain's
   messages) is kept and sent again every 10 minutes for up to 6 hours, with no second model call. Times in a
-  digest are in the brain box's local time: give it the same zone as the firewall.
+  digest are in this box's local time.
 
   Its packet names the incidents of the last 24 hours you have already heard of (`already_told`), those a running
   isolation held with no message of their own (`held`, also when the incident got no message at all), and for each the
@@ -242,32 +238,21 @@ What it does for you:
 digest_hour = 7                      # 0-23; set it in the console or the file like any other key
 ```
 
-**Time zone:** the firewall's clock runs on `[system] timezone`; an apply sets the zone again when the box runs on
-another one (a power cut right after the zone was set, or `timedatectl` by hand), and removing the key leaves the
-zone as it is. The brain's reports, the digest's hour and its window use the brain box's own local time : give the brain box the same zone (`sudo timedatectl
-set-timezone …` on the brain).
+**Time zone:** the reports, the digest's hour and the daily window use the box's local time, `[system] timezone`; an apply sets
+the zone again when the box runs on another one, and removing the key leaves the zone as it is.
 
 **What the brain keeps.** `/var/lib/swirlagent/runs.jsonl` has one line per model run: the time, the task,
 whether it worked, how many calls, the **names** of the tools it called, the token counts and the seconds.
 `seconds` is the whole time of the task; `wait_seconds` is the part of it spent waiting for the one model slot (the
 brain thinks about one thing at a time, so a report can wait behind a triage), and `run_seconds` is the time the
-task itself ran. A line written before these two existed has only `seconds`. A task's time budget (its seconds
+task itself ran. A task's time budget (its seconds
 and calls) counts `run_seconds`: a report that waited behind a triage still has its whole budget when its turn comes.
-No prompt, no result, no answer; it is rotated at 5 MB and one old file is kept. The API key lives in the
-agent's memory only (fetched at start and every ten minutes) and is in no file, log line or status output.
+No prompt, no result, no answer; it is rotated at 5 MB and one old file is kept. The API key is in no file of the
+agent's, no log line and no status output.
 
-**The egress allow-list follows the model.** The agent's unit may reach the firewall and the model and
-nothing else (`IPAddressDeny=any`). When the model's address changes, the agent writes one word into its
-state directory: `localhost`, an address, or `any` when the endpoint is a host name (a name cannot be an
-address; the agent logs one warning and the firewall's own egress rule for the brain is what holds). A
-root-owned `swirlagent-allow.path` unit sees it and runs `swirlagent apply-allow`, which checks that word,
-rewrites `/etc/systemd/system/swirlagent.service.d/10-addresses.conf` from the firewall's address in the
-pairing and the model's, and restarts the agent. The agent itself never writes systemd configuration.
-
-The
-heartbeat carries `model_ok`: whether the endpoint answers a probe with a model behind it (`GET <url>/models`
+**Does the model answer?** The heartbeat carries `model_ok`: whether the endpoint answers a probe with a model behind it (`GET <url>/models`
 for an OpenAI-compatible endpoint, true only when it lists at least one model: a gateway with nothing loaded
 answers an empty list, and that is *false*; a server without `/models` counts as answering; the Anthropic API
 is not probed, so it is unknown). While it is false the brain does not call the model at all. When the list
 does not name the configured model, the probe still counts (a server may list an alias, or ignore the name)
-and `swirlagent doctor` warns *answers, but does not list &lt;model&gt;*.
+and `sudo swirlagent status` says *answers, but does not list the model*.

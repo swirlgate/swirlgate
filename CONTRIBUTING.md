@@ -35,7 +35,7 @@ follows:
 
 - **Debian stable underneath.** Software comes from Debian's own archive, at Debian's versions. A change that
   needs a package from elsewhere, or a newer version than Debian ships, needs a strong reason.
-- **The firewall is x86-64 and Debian only.** The `swirlagent` package also runs on Ubuntu and Raspberry Pi OS, on x86-64 and arm64.
+- **The firewall is x86-64 and Debian only.** The `swirlagent` package runs on the firewall box and nowhere else.
 - **One file describes the box.** Every setting lives in `swirlgate.toml`, is checked before it is applied,
   and rolls back by itself when an apply cuts the owner off. A feature that cannot work that way does not
   fit yet.

@@ -406,7 +406,7 @@ with a line that says why. One request runs at a time, and at most 6 an hour.
 turned the rules off (`suricata.proposal.applied`; a change confirmed from a shell has only its `changes.confirm` row).
 A pick that is discarded, or whose rule is later turned off by hand, gets no such row.
 
-**Unpairing the brain** removes its list. Rules already picked from it stay staged.
+**Switching the brain off** removes its list. Rules already picked from it stay staged.
 
 ### Off by default: Suricata's stream-engine event rules
 

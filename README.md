@@ -15,7 +15,7 @@
 
 <div align="center">
 
-Debian-based | x86 | console for you | optional read-only MCP for agents$`\color{#EF4F5F}{\textsf{*}}`$ | optional brain that runs on your hardware$`\color{#EF4F5F}{\textsf{*}}`$ | single config file | built-in add-ons | signed kernel | secure boot | a btrfs root you can roll back
+Debian-based | x86 | console for you | optional read-only MCP for agents$`\color{#EF4F5F}{\textsf{*}}`$ | optional brain that runs on the box$`\color{#EF4F5F}{\textsf{*}}`$ | single config file | built-in add-ons | signed kernel | secure boot | a btrfs root you can roll back
 
 <small>$\color{#EF4F5F}{\textsf{*}}$ Any model & agent harness can connect. Inference on the same LAN recommended, the defence should not depend on the internet being up.</small>
 
@@ -89,10 +89,9 @@ Every feature, each with its guide: [Features](docs/features.md).
 - How much CPU and memory a box needs depends on your line's speed and on the add-ons you switch on, so there
   is no single recommended size. → [Hardware](docs/explanation/hardware.md)
 
-- Optional: a second box for the [brain](docs/guides/brain-overview.md): the `swirlagent` package, one package
-  for Debian, Ubuntu and Raspberry Pi OS on x86-64 or ARM (a Raspberry Pi 4 is enough; the firewall itself is
-  x86-64 only), watching or managing the firewall. The model can be on that machine, on an inference server on your
-  network, or hosted. → [Where the agent runs](docs/guides/brain-install.md#where-the-agent-runs)
+- Optional: a model for the [brain](docs/guides/brain-overview.md), on another machine of your network or hosted. The
+  brain's agent runs on the firewall itself and is small; the model never does.
+  → [Choosing a model](docs/guides/brain-model.md#choosing-a-model)
 
 - Runs as a VM too: on Proxmox, put inference, storage and management on separate bridges and let one
   swirlgate VM route and filter between them. → [Guide and measurements](docs/guides/proxmox.md)

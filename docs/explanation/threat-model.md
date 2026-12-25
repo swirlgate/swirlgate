@@ -44,10 +44,10 @@ not judge it. The question is what stands at each arrow.
 | No tool for it | Nothing lets a brain change, stage or apply the configuration, install updates, reboot, touch users, tokens or notification channels, change its own permissions, or release an action a person started. A test compares the full list of a brain's tools with a fixed list, so a new one cannot arrive unnoticed. | the firewall |
 | Modes | The brain sees only the tools of its current mode, and can raise its own mode only up to the ceiling you set (`may_enter`). A call to any other tool is refused and audited. | the firewall |
 | Checked arguments | A block takes one address, a number of minutes and a reason; an isolation one MAC, minutes and a reason. There is no free-form command. | the firewall |
-| The protected list | Addresses and MACs in `[actions] protected`, the box's own addresses, its gateways, DNS and NTP upstreams and VPN peers are refused. So is the brain's own host: traffic forged to make the brain look like the attacker cannot make it isolate itself. | the firewall |
+| The protected list | Addresses and MACs in `[actions] protected`, the box's own addresses, its gateways, DNS and NTP upstreams and VPN peers are refused. | the firewall |
 | A rate | At most `actions_per_hour` blocks and isolations in a rolling hour (default 20). Past it you are told which device was *not* acted on. | the firewall |
 | A lifetime | No action of the brain lasts longer than `max_action_minutes` (default 240; the brain asks for 30). A longer request is refused. | the firewall |
-| It ends by itself | The kernel removes a timed action when its time is up, whatever has happened to either box. | the kernel |
+| It ends by itself | The kernel removes a timed action when its time is up, whatever has happened to the agent or the console. | the kernel |
 | A cut-off for guessing | After 30 refused requests in 10 minutes you get one urgent message, and repeats of a refused request are turned down without being tried. | the firewall |
 | Announced by the firewall | The message that an action was taken is the firewall's own, not the model's, and no limit on the brain's messages can hold it back. | the firewall |
 | The model has no act tool | The model is never offered the tools that act or change the mode. It answers in a fixed shape, and the agent turns that answer into a request, which then meets every row above. | the agent |
