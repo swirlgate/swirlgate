@@ -129,16 +129,3 @@ def test_the_brain_reads_the_mode_right_before_it_raises(quiet):
     rnd(p, ch, NOW)
     names = ch.names()
     assert names.index("mode_set") > 0 and names[names.index("mode_set") - 1] == "mode_get"
-
-
-def test_the_framing_urgent_is_not_held_by_a_persons_lowering():
-    """An incident about the brain's own address is told whatever a person's decision holds."""
-    p = Pipeline(owner_ms(None), book=incidents.Book(), save=False)
-    # (the own test of who the brain's host is lives in test_brain_self.py; here: the channel it is handed)
-    p._framed = lambda channel, inc, now: (channel.call("notify", {"severity": "urgent", "title": "framed",
-                                                                   "text": "x"}), True)[1]
-    ch = Fw("defense", "brain:test", NOW - 100)
-    ch.set_by("monitoring", "admin", NOW - 10)
-    p.book.add([severe(SRC, NOW - 30)], NOW - 20)
-    rnd(p, ch, NOW)
-    assert [n["title"] for n in notes(ch, "urgent")] == ["framed"]

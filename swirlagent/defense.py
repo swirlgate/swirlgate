@@ -61,7 +61,7 @@ from . import calibration, incidents, log, notices, triage, verdicts
 # the tie and hold readers live in `device` and `hold`; this module keeps their names for its callers
 from . import device as ties
 from . import incidents as incidents_mod
-from .device import (NO_MAC_THEN, NO_MAC_WHY, NOTED_FRESH_S, UNANSWERED_S, address_mac, framer_mac, host_tie,
+from .device import (NO_MAC_THEN, NO_MAC_WHY, NOTED_FRESH_S, UNANSWERED_S, address_mac, host_tie,
                      listed_to_act, neighbour_macs, norm_addr, norm_mac, norm_target, sees_now)
 from .evidence import (EVIDENCE_MARGIN_S, OTHER_DEVICE_WHY, VERDICT_CODES, claim_of, evidence_of, other_device,
                        other_entry, other_record, other_why, split_record)
@@ -751,11 +751,11 @@ def spared_words(kind: str, why: str, points_at_it: bool) -> tuple[str, str]:
 
 def covered_or_spared(entry: dict) -> bool:
     """A not-done action that needs nobody: the target is already covered (a running action, its device isolated), a
-    person released it, or it is a tester, a protected host or the brain's own (never a target)."""
+    person released it, or it is a tester or a protected host (never a target)."""
     why = str(entry.get("why") or "")
     return (why.startswith("already covered") or why == PERSON_RELEASED or why.startswith("its device ")
             or why.startswith(HELD_WHY)
-            or why in (calibration.TESTER_WHY, calibration.PROTECTED_WHY, calibration.BRAIN_WHY)
+            or why in (calibration.TESTER_WHY, calibration.PROTECTED_WHY)
             or why.startswith(REFUSED_BY.format("protected")) or why.startswith(REFUSED_BY.format("tester")))
 
 
@@ -1538,7 +1538,7 @@ class Defense:
             return mode                     # known from the firewall's mark, without the leases
         owner = owner or calibration.NOBODY
         why = "no model verdict" if said is None else f"the model said {said}"
-        if owner.testers or owner.protected or owner.brain:  # a protected source is spared like a tester (the brain: framed)
+        if owner.testers or owner.protected:         # a protected source is spared like a tester
             spared = owner.spared(incident.host, host_tie(channel, incident.host) if owner.needs_leases() else None)
             if spared is not None:
                 incident.note(now, f"{why}: {calibration.who_of(spared)}, so the rule did not act")

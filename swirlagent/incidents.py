@@ -111,7 +111,6 @@ class Incident:
     told: bool = False                              # its one "no model verdict" notification went out
     protected_rule: bool = False                    # the rule for attacks on protected hosts acted without a verdict
     defense_score: int | None = None                # the score when it was last looked at in defense
-    framed_told: bool = False                       # the one "impersonated or framed?" message went out
     # When its newest evidence happened (the firewall's time of the alert or scan when it gives one,
     # else the poll's), and whether an urgent message about it went out: evidence from before a person's (or the
     # firewall's) mode change raises nothing and repeats no urgent (pipeline.py `_old_evidence`)
@@ -989,7 +988,7 @@ class Book:
                                "failures": i.failures, "failed_at": i.failed_at,
                                "first_failed_at": i.first_failed_at, "told": i.told,
                                "protected_rule": i.protected_rule, "defense_score": i.defense_score,
-                               "framed_told": i.framed_told, "evidence_at": i.evidence_at,
+                               "evidence_at": i.evidence_at,
                                "urgent_told": i.urgent_told, "isolate_told": i.isolate_told,
                                "isolate_told_ev": i.isolate_told_ev, "offered_change": i.offered_change,
                                "code_at": dict(i.code_at),
@@ -1156,7 +1155,7 @@ def _from_row(row) -> Incident | None:
         inc.verdict_pending = (dict(vp) if isinstance(vp, dict) and isinstance(vp.get("cause"), str)
                                and all(_num(vp.get(k)) for k in ("at", "seen")) else None)
         inc.verdict_owed = owed_of(row.get("verdict_owed"))
-        for flag in ("defense", "fallback", "reported", "told", "protected_rule", "framed_told", "urgent_told",
+        for flag in ("defense", "fallback", "reported", "told", "protected_rule", "urgent_told",
                      "held_told", "tester", "timed", "protected_src", "until_lifted", "was_spared"):
             setattr(inc, flag, row.get(flag) is True)
         ev = row.get("evidence_at")
