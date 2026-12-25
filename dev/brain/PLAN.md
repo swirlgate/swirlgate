@@ -150,7 +150,7 @@ lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
    (`/etc/swirlgate/brain-agent/token`, `/etc/swirlgate/brain-model.secret`); the console's database holds the
    token's hash. Both reach the agent as systemd credentials of its unit and nowhere else: not through
    `brain_config`, a page, a log line, argv, an audit row or a file of the agent's. Notification tokens stay the
-   firewall's (D8).
+   firewall's: the agent asks the firewall to send, and never holds one.
 6. **Where the agent connects.** The console through the socket of 1, and the model's address and port, written by
    the box from the running configuration at every apply in two layers the agent cannot change: the unit
    (`IPAddressDeny=any` and a drop-in) and the first rules of the ruleset's `output` chain on the agent's user. No
