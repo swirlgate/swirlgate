@@ -7414,10 +7414,14 @@ s.bind((sys.argv[1], int(sys.argv[2]))); s.listen(64)
 while True: s.accept()[0].close()' "$2" "$3" </dev/null >/dev/null 2>&1 &
         echo $! >> $BENCH/agent-listeners
     }
-    agent_cfg() {   # the model's URL: the bench config with a brain whose model is there
+    agent_cfg() {   # the model's URL (none: a brain without a model): the bench config with a brain whose model is there
         cat $BENCH/bench.toml
-        printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "bench-model"\n' "$1"
+        printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n'
+        [ -z "$1" ] || printf '\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "bench-model"\n' "$1"
+        # outside the box's own networks a model takes https and this word: every name, every global IPv6 address
+        case "$1" in https:*) echo 'allow_external = true' ;; esac
     }
+    refused() { agent_cfg "$1" > $BENCH/agent-bad.toml; ! $CTL validate $BENCH/agent-bad.toml > $BENCH/agent-said 2>&1 && grep -q "brain.model.url: .*$2" $BENCH/agent-said; }   # URL, part of the reason
     agent_apply() { agent_cfg "$1" > $BENCH/agent.toml; $CTL apply --window 300 $BENCH/agent.toml >/dev/null && $CTL confirm >/dev/null; }
     pairing() {   # make | drop: what turning the brain on, or off, does to the token and the console's row
         python3 - "$1" <<'PY'
@@ -7586,13 +7590,13 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     eq "the kernel does not route the loopback's addresses in from a network" "sysctl -n net.ipv4.conf.all.route_localnet" "0"
 
     echo "-- a model over IPv6, and a model by name"
-    ok "the model on [$M6] is applied" "agent_apply 'http://[$M6]:8081/v1' && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
+    ok "the model on [$M6] is applied" "agent_apply 'https://[$M6]:8081/v1' && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
     eq "now the IPv6 address and port" "A tcp $M6 8081" "connected"
     no "and no longer the IPv4 one" "A tcp $M 8081"
     no "nor another port there" "A tcp $M6 8082"
     cp -p /etc/hosts $BENCH/agent-hosts
     echo "$M $NAME" >> /etc/hosts
-    ok "the model by name is applied" "agent_apply http://$NAME:8081/v1 && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
+    ok "the model by name is applied" "agent_apply https://$NAME:8081/v1 && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
     ok "the box looks the name up, as its own unit" "systemctl start swirlgate-brain-model.service"
     ok "the ruleset's set holds the answer" "wait_for 10 \"nft list set inet swirlgate agent_model_v4 | grep -qw $M\""
     eq "the agent reaches the address the name has" "A tcp $M 8081" "connected"
@@ -7606,9 +7610,9 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     no "a name that now answers with the loopback puts no loopback address in the set" "nft list set inet swirlgate agent_model_v4 | grep -qw 127.0.0.1"
     no "and opens no way to the box" "A tcp 127.0.0.1 18081"
     cat $BENCH/agent-hosts > /etc/hosts
-    no "a model on the loopback is refused as a setting" "agent_cfg http://127.0.0.1:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
-    no "so is one on an address of the box's own" "agent_cfg http://$BOX:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
-    no "and one called localhost" "agent_cfg http://localhost:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
+    ok "a model on the loopback is refused as a setting, for that reason" "refused http://127.0.0.1:8081/v1 'the loopback addresses'"
+    ok "so is one on an address of the box's own" "refused http://$BOX:8081/v1 \"is this box's own address\""
+    ok "and one called localhost" "refused https://localhost:8081/v1 'the loopback addresses'"
     ok "back to the model on $M" "agent_apply http://$M:8081/v1 && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
 
     echo "-- who the console takes for the agent"
