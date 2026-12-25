@@ -38,7 +38,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import (backstop, calibration, cutnotice, defense, fwclock, incident_report, incidents, log, loop, paths,
+from . import (backstop, boxclock, calibration, cutnotice, defense, fwclock, incident_report, incidents, log, loop, paths,
                reports, signals, triage, verdicts)
 from .channel import ChannelDown, ToolRefused
 from .digest import parse_iso
@@ -310,7 +310,7 @@ class _Told:
         the mode went down ("landed"), another incident still needs defense ("kept"), or the lowering was refused or
         the channel dropped ("failed"); the incident's note says the same."""
         inc, pipe = self.inc, self._pipe
-        now = pipe._round[0] if pipe._round else time.time()
+        now = pipe._round[0] if pipe._round else boxclock.CLOCK.now()
         kind = None
         self._rechecking = True
         try:
@@ -393,8 +393,8 @@ class Pipeline:
         # What the book's incidents still have running (a verdict gated by the mode says it is done).
         self.defense.elsewhere = lambda now: {t for i in self.book.incidents.values()
                                               for t in defense.still_running(i, now)}
-        # The firewall's times on the agent's clock. `fw_offset()` is the last heartbeat's measure of the offset (the
-        # daemon's); every `mode_get` answer measures it too.
+        # The firewall's times on the agent's clock. `fw_offset()` measures the offset now (boxclock.py); every
+        # `mode_get` answer measures it too.
         self.fwclock = fwclock.FwClock()
         self.fw_offset = fw_offset
         self.defense.to_agent = self.fwclock.to_agent
@@ -410,7 +410,6 @@ class Pipeline:
         self._prev_round_agent: float | None = None     # the last round the offset agreed (agent clock)
         self._pending = False                           # a step in the firewall's clock sensed, not yet followed
         self._owner_round: float | None = None          # the round that last read the owner's lists
-        self._last_beat = None                          # the last heartbeat measure added
         self._sensed_at: float | None = None            # the round that first sensed the pending step
         self._first_measure = self.book.fw_offset is None   # the first offset after a start is no step
         if self.book.fw_offset is not None:
@@ -567,10 +566,7 @@ class Pipeline:
         self._round = (now, started if isinstance(started, (int, float)) else self.clock())
         self.defense.ceiling = getattr(self.model_state, "ceiling", None)      # brain_config's limits
         if self.fw_offset is not None:
-            measure = self.fw_offset()                      # the last heartbeat's measure
-            if measure != self._last_beat:                  # the same (stale) measure is added once
-                self._last_beat = measure
-                self.fwclock.add(measure, at=now)
+            self.fwclock.add(self.fw_offset(), at=now)
         before = self.fwclock.offset
         self.fwclock.begin_round()                          # one offset for the whole round
         self._step_seen(now, before, self.fwclock.offset)
@@ -898,12 +894,12 @@ class Pipeline:
         when it cannot say. `_confirmed` says whether the firewall answered; only then may the agent's own defense
         end on a mode below it (`_left_outside`, `_defense_round`)."""
         self._confirmed = False
-        sent = self._seen_at(self._round[0]) if self._round else time.time()
+        sent = self._seen_at(self._round[0]) if self._round else boxclock.CLOCK.now()
         try:
             out = channel.call("mode_get", {})
         except (ChannelDown, ToolRefused):
             return mode
-        received = self._seen_at(self._round[0]) if self._round else time.time()
+        received = self._seen_at(self._round[0]) if self._round else boxclock.CLOCK.now()
         now = out.get("mode") if isinstance(out, dict) else None
         if now not in ("management", "monitoring", "defense"):
             return mode
@@ -931,7 +927,7 @@ class Pipeline:
         What it decides here is `tester` and `protected_src`: a declared tester or protected host by address, or by
         MAC through the firewall's mark or the lease/neighbour tie. A host taken off a list stays what it was for its
         evidence from before the change. "Newer" is incidents.judge_new everywhere."""
-        if defense.device_releases(self.book.incidents.values(), self._round[0] if self._round else time.time()) \
+        if defense.device_releases(self.book.incidents.values(), self._round[0] if self._round else boxclock.CLOCK.now()) \
                 and defense.norm_addr(inc.host):
             tie = defense.host_tie(channel, inc.host)
             inc.device_mac = defense.norm_mac(tie.get("mac")) if isinstance(tie, dict) else None
@@ -1024,7 +1020,7 @@ class Pipeline:
         5. else everything, except a device a person released for this incident with nothing newer since
            (defense.released_by_person, lifted by defense.rearm_after_release).
         "Newer" is incidents.judge_new everywhere; decision and evidence times are on the firewall's clock (fwclock)."""
-        now = now if now is not None else (self._round[0] if self._round is not None else time.time())
+        now = now if now is not None else (self._round[0] if self._round is not None else boxclock.CLOCK.now())
         if inc.tester:
             return Permit("tester", f"{inc.host} is a declared tester ([actions] testers)", False, False, False,
                           False, "none")
@@ -1260,7 +1256,7 @@ class Pipeline:
         since = parse_iso(raw)
         if not isinstance(by, str) or defense.by_brain(by) or since is None or mode not in defense.MODE_ORDER:
             return
-        now = self._round[0] if self._round is not None else time.time()
+        now = self._round[0] if self._round is not None else boxclock.CLOCK.now()
         seen = self._fw(now)                    # decisions and evidence on the firewall's clock
         at = since
         if at > seen + fwclock.FUTURE_S:
@@ -1664,7 +1660,7 @@ class Pipeline:
         more, new evidence within QUIET_S, and its permit lets it hold defense (as for the renewal); for monitoring:
         score 3 or more, open, and not a tester's or one a person's decision holds (as for the hour-long quiet
         clock)."""
-        now = self._round[0] if self._round is not None else time.time()
+        now = self._round[0] if self._round is not None else boxclock.CLOCK.now()
         for other in sorted(self.book.incidents.values(), key=lambda i: -i.last_at):
             if other is inc or other.host in (incidents.NOISE_HOST,) or not other.is_open(now):
                 continue
@@ -1883,7 +1879,7 @@ class Pipeline:
         self._round_mode = mode
         # Who the host is and what holds it are judged again now, with the lists as they are now (a removal during the call
         # is recorded first).
-        self._owner_changed(now, channel, upto=max(self._seen_at(now), time.time()))     # the time now
+        self._owner_changed(now, channel, upto=max(self._seen_at(now), boxclock.CLOCK.now()))     # the time now
         owner = calibration.owner_of(self.model_state)
         permit = self._judge(channel, inc)
         if not out.ok:
@@ -2627,7 +2623,7 @@ class Pipeline:
         # A list change the model job fetched during the call is recorded (dated by the fetch) before any rule judges
         # what the watch read.
         start = self._round[0] if self._round is not None else cur.at
-        self._owner_changed(start, channel, upto=max(self._seen_at(start), time.time()))
+        self._owner_changed(start, channel, upto=max(self._seen_at(start), boxclock.CLOCK.now()))
         permits = {inc.id: self._judge(channel, inc) for inc in due}     # before any rule may act for it
         todo = [inc for inc in due
                 if not (inc is current and own is not None and own < RULE_WAIT_S and not inc.rearmed)

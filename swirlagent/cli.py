@@ -23,7 +23,7 @@ import sys
 import time
 from collections.abc import Callable
 
-from . import __version__, channel, loop, modelcfg, paths
+from . import __version__, boxclock, channel, loop, modelcfg, paths
 from . import words as _words
 
 UNIT_CREDENTIALS = f"/run/credentials/{paths.UNIT}"      # where systemd keeps them while the unit runs
@@ -126,12 +126,13 @@ def cmd_status(args, term: Terminal, ctl: Callable) -> int:
 
 
 def cmd_run(args, term: Terminal, ctl: Callable) -> int:
-    from . import daemon
+    from . import daemon, incidents
     try:
         channel.unit_token()                # the pairing is the unit's token: without one there is nothing to run
     except channel.TokenUnreadable as e:
         print(str(e), file=sys.stderr)
         return 1
+    boxclock.CLOCK.resume(incidents.Book.load().fw_offset)      # the clock the book's times were kept on
     model = modelcfg.ModelState()
     d = daemon.Daemon(_channel(), jobs=daemon.default_jobs(model, mode=lambda: d.state.get("mode"), period=lambda: d.state,
                                                            own_refused=lambda: list(d.refused_periods)),

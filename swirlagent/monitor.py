@@ -39,7 +39,7 @@ import math
 import time
 from collections.abc import Callable
 
-from . import log
+from . import boxclock, log
 from .channel import NOT_GRANTED_IN, Channel, ToolRefused
 from .daemon import Job
 from .signals import IDS_WINDOW, Poll
@@ -225,17 +225,16 @@ def run_once(channel: Channel, poller: Poller, mode: str | None, now: float, hoo
 def monitor_job(model, mode: Callable[[], str | None], *, poller: Poller | None = None,
                 wall: Callable[[], float] | None = None, hook: Callable | None = None,
                 seq: Callable[[], object] | None = None, own_refused: Callable[[], list] | None = None,
-                fw_offset: Callable[[], object] | None = None,
                 stamp: Callable[[], object] | None = None) -> Job:
     """The daemon job. `model` is the modelcfg.ModelState (its `poll_cfg` holds brain_config's `poll`); `mode()` is the
     firewall's mode as the last heartbeat told it; `seq()` its `incident_seq`; `stamp()` what the
     poller's kept refusals depend on besides the mode: the online period and the configuration stamp of the last
     heartbeat. Runs after the first answered heartbeat, in its own thread,
     every `interval(mode)` seconds (read each time; a shorter one moves a pending round forward, daemon `_follow`); a round
-    that could not reach the firewall is tried again in 15 s."""
-    import time
+    that could not reach the firewall is tried again in 15 s. The rounds run on the agent's own clock (boxclock.py),
+    which a step of the box's clock does not move; `wall` replaces it (tests)."""
     poller = poller or Poller()
-    clock = wall or time.time
+    clock = wall or boxclock.CLOCK.now
     pipe: list = []                                   # built at the first round (it reads the incident store)
 
     def now_stamp():
@@ -244,11 +243,18 @@ def monitor_job(model, mode: Callable[[], str | None], *, poller: Poller | None 
     def every() -> float:
         return interval(mode(), model.poll_cfg)
 
+    def periods() -> list:
+        """The daemon's refused periods, which are on the box's clock, on the rounds' clock."""
+        if wall is not None:
+            return own_refused()
+        return [[None if t is None else boxclock.CLOCK.from_wall(t) for t in p] for p in own_refused()]
+
     def run(channel: Channel) -> None:
         poller.poll_cfg = model.poll_cfg
         if hook is None and not pipe:
             from .pipeline import Pipeline
-            pipe.append(Pipeline(model, seq=seq, own_refused=own_refused, fw_offset=fw_offset))
+            pipe.append(Pipeline(model, seq=seq, own_refused=periods if own_refused is not None else None,
+                                 fw_offset=boxclock.CLOCK.offset if wall is None else None))
             pipe[0].watch = lambda ch: (lambda cur: (poller.prev, cur))(
                 poller.poll_once(ch, mode() if mode() in DEFAULTS else "management", clock(), now_stamp()))
         run_once(channel, poller, mode(), clock(), hook or pipe[0].on_poll, now_stamp())

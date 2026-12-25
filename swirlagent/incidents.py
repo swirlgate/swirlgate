@@ -55,7 +55,7 @@ import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import log, paths
+from . import boxclock, log, paths
 from .loop import shorten as _short
 from .signals import Signal
 
@@ -718,11 +718,11 @@ def clean_verdict(verdict: dict | None) -> dict:
 
 
 def _day(now: float) -> str:
-    """The date in an incident's id: the calendar day on the agent's own clock, which is the day the owner reads
+    """The date in an incident's id: the calendar day on the box's clock, which is the day the owner reads
     in every time the brain writes (the digest, the reports). An id opened at 02:29 on the 5th reads `…0205-…`, not
     the UTC day before. Ids already stored keep the date they were given; a counter is per date label, so the two
     kinds never collide."""
-    return time.strftime("%Y%m%d", time.localtime(now))
+    return time.strftime("%Y%m%d", time.localtime(boxclock.CLOCK.to_wall(now)))
 
 
 class Book:
@@ -743,7 +743,7 @@ class Book:
         self.steps: list = []
         # The rules' retries (defense.Defense.retries, the same dict), kept with the book so
         # an agent restart does not lose them: {incident id: {kind, target, minutes, reason, by, at, tries,
-        # refused_at}}; `at` and `refused_at` are the agent's wall-clock times (time.time), meaningful after a restart
+        # refused_at}}; `at` and `refused_at` are times of the agent's clock (boxclock), meaningful after a restart
         self.retries: dict = {}
         self.big: list = []                         # steps beyond a band: [agent time sensed, offset]
         self.uncertain: list = []
