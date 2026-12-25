@@ -75,6 +75,8 @@ in a pull request anyway and say so: a maintainer runs the checks.
 - One topic per pull request, described in plain words: the problem, then what the change does.
 - Tests for what you changed, and the whole suite passing: `WEB=1 make test`
   (one file: `WEB=1 make test T=test_config`).
+- `make lint` reports nothing. It looks for mistakes such as an unused import or an undefined name, not for
+  layout; the rules are in `pyproject.toml`, and the same check runs on every pull request.
 - Documentation in the same change. Anything a user can see changes `docs/` too; `make docs` builds the
   pages and fails on a broken link or anchor.
 - No test value copied from a real network: use documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`,

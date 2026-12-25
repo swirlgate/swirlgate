@@ -18,7 +18,7 @@
 - `teardown` at the end of a session. `reboot-*`/`pin-*` only when asked.
 
 ## Workflow
-- Tests: `WEB=1 make test`. Reviewer sub-agent on `git diff origin/main..HEAD` before any push.
+- Tests: `make lint` and `WEB=1 make test`. Reviewer sub-agent on `git diff origin/main..HEAD` before any push.
 - **Docs are part of done.** A change a user, an admin or an operator can notice (a config key, a
   console page or card, a CLI verb, a doctor check, a default, the installer) is not finished until
   `docs/` says it: the guide that covers it (a new one in `zensical.toml`'s nav if none does), the
