@@ -4,9 +4,9 @@ if [ "$1" = remove ]; then
     # swirlgate-uplink-dns.service: a run in progress would write /etc/resolv.conf after postrm put it back. The stop waits
     # until that run has finished its files, so postrm finds them whole.
     systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-uplink-dns.service swirlgate-brain-wake.path swirlgate-issue.path swirlgate-ddns.path swirlgate-boot-mark.service >/dev/null 2>&1 || true
-    # The boot record goes with the code that keeps it: a box that later gets the package back would compare its next
+    # The boot record is emptied with the code that keeps it: a box that later gets the package back would compare its next
     # start with a boot long ago and tell of a restart nobody asked for.
-    rm -f /var/lib/swirlgate/boot.json
+    [ ! -f /var/lib/swirlgate/boot.json ] || : > /var/lib/swirlgate/boot.json
 fi
 # A downgrade runs the installed version's prerm with `upgrade <the older version>`. A timer that only the
 # newer version ships has no unit file in the older one, so its enablement link would be left naming a unit
@@ -41,9 +41,9 @@ fi
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63~~; then
     systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service >/dev/null 2>&1 || true
 fi
-# The mark of an orderly shutdown, which an older version would never leave; its record goes too, as on a remove.
+# The mark of an orderly shutdown, which an older version would never leave; its record is emptied too, as on a remove.
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.65~~; then
     systemctl disable --now swirlgate-boot-mark.service >/dev/null 2>&1 || true
-    rm -f /var/lib/swirlgate/boot.json
+    [ ! -f /var/lib/swirlgate/boot.json ] || : > /var/lib/swirlgate/boot.json
 fi
 exit 0

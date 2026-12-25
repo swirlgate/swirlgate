@@ -192,12 +192,14 @@ def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, tar
     assert [c for c in calls if "systemctl disable" in c] == disabled
 
 
-def test_the_boot_record_goes_with_the_code_that_keeps_it(box):
+def test_the_boot_record_is_emptied_with_the_code_that_keeps_it(box):
+    box.run("prerm", "remove")                                       # none there: none made
+    assert not (box.root / "var/lib/swirlgate/boot.json").exists()
     record = box.root / "var/lib/swirlgate/boot.json"
     for args, kept in ((("upgrade", "0.0.65"), True), (("upgrade", "0.0.64"), False), (("remove",), False)):
         record.write_text("{}")
         box.run("prerm", *args)
-        assert record.exists() is kept
+        assert record.read_text() == ("{}" if kept else "")
 
 
 def test_abort_remove_stops_nothing(box):

@@ -70,7 +70,7 @@ def test_the_watch_exits_at_once_without_the_addon(tmp_path, monkeypatch, ai_add
     db.connect(state).close()
     monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(state))
     seen = []
-    monkeypatch.setattr(brain, "watch", lambda conn, cfg=None: seen.append(1) or 0)
+    monkeypatch.setattr(brain, "watch", lambda conn, cfg=None, unit=None: seen.append(1) or 0)
     assert brain.main(["watch"]) == 0 and seen == [1]
     ai_addon.on = False
     assert brain.main(["watch"]) == 0 and seen == [1]          # the database was not even opened

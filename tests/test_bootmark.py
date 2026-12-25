@@ -90,8 +90,9 @@ def test_the_unit_started_late_claims_nothing(box):
     assert box.start("z", state="running") is None and box.said == []
 
 
-def test_a_damaged_record_and_no_boot_id_claim_nothing(box):
-    box.path.write_text("{")
+@pytest.mark.parametrize("text", ["{", ""])
+def test_a_damaged_or_emptied_record_and_no_boot_id_claim_nothing(box, text):
+    box.path.write_text(text)
     assert box.start("b") is None and bootmark.read(box.path)["boot"] == "b"
     assert box.start("") is None and box.stop("") is False
 
@@ -164,6 +165,6 @@ def test_the_package_ships_the_values_the_unit_and_the_way_out():
     enable = postinst.index("systemctl enable swirlgate-boot-mark.service")
     assert postinst.index("systemctl daemon-reload") < enable < postinst.index("systemctl start swirlgate-boot-mark.service")
     prerm = (REPO / "packaging/debian/prerm").read_text()
-    assert "systemctl disable --now swirlgate-boot-mark.service" in prerm and "rm -f /var/lib/swirlgate/boot.json" in prerm
+    assert "systemctl disable --now swirlgate-boot-mark.service" in prerm and prerm.count(": > /var/lib/swirlgate/boot.json") == 2
     unit = (REPO / "packaging/systemd/swirlgate-boot-mark.service").read_text()
     assert "RemainAfterExit=yes" in unit and "RequiresMountsFor=/var/lib/swirlgate" in unit      # stopped before the unmount
