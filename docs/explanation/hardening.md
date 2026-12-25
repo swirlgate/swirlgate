@@ -235,7 +235,7 @@ there), without TLS: there is no wire.
   address for every try.
 - **Nothing from outside is the loopback.** The kernel drops a packet from the network that claims a loopback source
   or destination (`route_localnet` is off, and `swirlgate doctor` checks it; IPv6 has no such switch and always drops
-  it), and the ruleset drops it once more ahead of every accept.
+  it), and the ruleset drops it once more ahead of every accept a packet from the network can match.
 - **The agent knows the console by the socket's place.** Across a wire the agent pinned the console's key. On one box
   the socket's directory does that work: only root and the console's user can put a socket there. The console's
   certificate may change without the agent noticing.

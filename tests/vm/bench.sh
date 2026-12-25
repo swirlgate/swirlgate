@@ -7585,8 +7585,9 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     ok "the ruleset counted what it refused" "nft list chain inet swirlgate output | grep -E 'counter packets [1-9][0-9]* .*comment \"brain agent\"'"
     ok "the rules for the agent stand ahead of the accept for the loopback" \
        "nft list chain inet swirlgate output | awk '/brain agent/ && !a { a = NR } /oif \"lo\" accept/ && !l { l = NR } END { exit !(a && l && a < l) }'"
-    ok "packets from a network that claim a loopback address are dropped ahead of every accept" \
-       "nft list chain inet swirlgate input | awk '/loopback from outside/ && !g { g = NR } / accept/ && !a { a = NR } END { exit !(g && a && g < a) }'"
+    # The accept for what comes in on the loopback itself stands first; no packet from a network matches it
+    ok "packets from a network that claim a loopback address are dropped ahead of every accept they could match" \
+       "nft list chain inet swirlgate input | awk '/^[ \t]*iif \"lo\" accept\$/ { next } /loopback from outside/ { n++; g = NR } / accept/ && !a { a = NR } END { exit !(n == 4 && a && g < a) }'"
     eq "the kernel does not route the loopback's addresses in from a network" "sysctl -n net.ipv4.conf.all.route_localnet" "0"
 
     echo "-- a model over IPv6, and a model by name"
