@@ -4283,6 +4283,8 @@ console_names_test() {   # the self-signed console certificate names the box's a
     # by the address, with the certificate as the only trust anchor and every check on
     trusted() { curl -s -o /dev/null --max-time 5 --cacert $BENCH/console.crt "https://$1:8443/"; }
     teardown >/dev/null; setup >/dev/null; install_units
+    # the console may still be coming back from the units' install (or from a package installed just before the suite)
+    wait_for 30 "[ -n \"\$(pub)\" ]"
     KEY=$(pub)
     ok "the console serves a certificate to begin with" "[ -n '$KEY' ]"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  apply refused"; return 1; }
