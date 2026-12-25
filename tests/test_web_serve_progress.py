@@ -225,7 +225,8 @@ def test_the_unit_starts_the_console_through_this_module(monkeypatch):
     serve.main(argv[3:])
     ours = argv.index("--agent-socket")
     assert argv[ours + 1] == str(brain_local.SOCKET)
-    assert seen["args"] == [*argv[3:ours], *argv[ours + 2:], "--no-proxy-headers", "--http", serve.NAME]
+    assert seen["args"] == [*argv[3:ours], *argv[ours + 2:], "--no-proxy-headers", "--http", serve.NAME,
+                            "--ssl-ciphers", serve.CIPHERS]
     assert uvicorn.Config(FastAPI(), http=serve.NAME).http == serve.NAME
     from uvicorn.importer import import_from_string
     assert import_from_string(serve.uvicorn_config.HTTP_PROTOCOLS[serve.NAME]) is serve.Protocol
