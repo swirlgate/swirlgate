@@ -49,7 +49,7 @@ shuts the agent in: what it sees, where it connects and how much of the box it c
 
 | Check | What it says |
 |---|---|
-| [`brain-agent`](../reference/doctor.md#brain-agent) | whether the agent's service runs and is paired with the console, and the versions of the agent and the firewall |
+| [`brain-agent`](../reference/doctor.md#brain-agent) | the versions of the agent and the firewall (they may differ), and what is wrong with the agent ([below](#what-brain-agent-finds)) |
 | [`brain-model`](../reference/doctor.md#brain-model) | where the model is, whether the agent is held to its address, and what leaves your network |
 | [`brain-limits`](../reference/doctor.md#brain-limits) | whether `max_action_minutes` cuts the brain's isolations short |
 | [`sandbox`](../reference/doctor.md#sandbox) | whether the running agent, like the other services, has its limits |
@@ -59,6 +59,24 @@ A check that warns or fails is also in the brain's next [checkup](brain-running.
 What is left to you: tick only the groups a mode needs, prefer a model on your own network, and fill in
 `[actions] protected` before you tick `block` or `isolate`.
 
+### <a id="what-brain-agent-finds"></a>What `brain-agent` finds
+
+Run it as root (`sudo swirlgate doctor`): without root it cannot see the pairing, and says so. While the brain is
+switched off the check is skipped.
+
+| It finds | What to do |
+|---|---|
+| the agent's service failed, was stopped, is masked or is started again and again | the line says which, in the words of the [silent message](brain-running.md#the-heartbeat-and-silent), where the commands are too |
+| the service does not start with the box | `sudo systemctl enable swirlagent.service` |
+| the agent's token is missing, or is not the one the console knows: after a [restored backup](brain-install.md#after-restoring-a-backup), for one | switch the brain off and on once |
+| the console has a brain switched on, and the package `swirlagent` is not installed | switch the brain off and on once, or off |
+| the package is installed and the console knows of no pairing | switch the brain on |
+| the applied configuration has no `[brain]`, so the firewall refuses the agent (a warning) | apply `[brain]` again, or switch the brain off |
+| the service runs, and no heartbeat has come for 90 seconds (a warning) | `journalctl -u swirlagent -n 50` |
+
+From a shell, `sudo swirlgate addon-remove brain` switches the brain off and `sudo swirlgate priv addon-install brain`
+switches it on. The second alone also makes a new pairing for a brain that is on.
+
 ### The brain does nothing
 
 Look in this order:
@@ -67,7 +85,8 @@ Look in this order:
    you were sent says what is wrong with the service ([The heartbeat and "silent"](brain-running.md#the-heartbeat-and-silent)).
 2. The **Model** row on the same page: without a model that answers, the brain checks and reports, and acts by its fixed rules only.
 3. The **Permissions**: a mode with no group ticked grants nothing.
-4. `sudo swirlagent status` for the last problem in full, and `sudo swirlgate doctor`.
+4. `sudo swirlagent status` for the last problem in full, and `sudo swirlgate doctor`
+   ([what it finds](#what-brain-agent-finds)).
 
 **A damaged incident book:** when `/var/lib/swirlagent/incidents.json` cannot be read, or some of its incidents
 are damaged, the agent starts with what it can read (an empty book if nothing), keeps the file as

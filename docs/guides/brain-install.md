@@ -4,14 +4,19 @@ How do I put the brain on the box, what does that install, how is it kept curren
 
 ## Before you switch it on
 
-Three things have to be in place. The Brain page says which one is missing.
+Three things have to be in place.
 
 1. **The AI add-on.** Install it on **Add-ons** ([Add-ons: AI](addons.md#ai)). Until then there is no Brain page.
-2. **The brain's settings, applied.** On **Add-ons → Brain**, tick the [permissions](brain-permissions.md#modes-and-permissions)
-   of each mode, and set a [model](brain-model.md#choosing-a-model) if you have one. Then **Changes → Apply** and **Confirm**. A
-   mode with no group ticked grants nothing: a brain switched on without permissions reads nothing at its first checkup.
+2. **The brain's settings, applied.** On **Add-ons → Brain**, tick the
+   [permissions](brain-permissions.md#modes-and-permissions) of each mode, and set a
+   [model](brain-model.md#choosing-a-model) if you have one. Then **Changes → Apply** and **Confirm**. A mode with no
+   group ticked grants nothing: a brain switched on without permissions reads nothing at its first checkup. Until the
+   settings are applied, the button to switch the brain on is grey and the page says *Missing: a [brain] section in the
+   applied configuration.*
 3. **A package source.** The agent is a package, `swirlagent`, and it comes from the same source this box takes
-   `swirlgate` from. A box installed from a `.deb` file has no such source: [add it](updates.md#where-swirlgate-itself-comes-from) first.
+   `swirlgate` from. A box installed from a `.deb` file has no such source: [add
+   it](updates.md#where-swirlgate-itself-comes-from) first. The box looks for it when you press the button, and says so
+   when there is none.
 
 Fill in `[actions] protected` before you tick `block` or `isolate` for any mode
 ([your safety net](brain-overview.md#your-safety-net)).
@@ -33,12 +38,13 @@ On **Add-ons → Brain**, an admin presses **Switch the brain on**. That takes a
 The page then shows **Starting…**, and **Online** after the agent's first heartbeat. The
 [first checkup](brain-running.md#the-first-checkup) follows at once, the urgent things first.
 
-From a shell on the box, `sudo swirlgate priv addon-install brain` does the same.
+**Install** beside *Brain* on the **Add-ons** page does the same, and so does `sudo swirlgate priv addon-install brain` in a
+shell on the box. The audit row and the notification name who asked: the console's user, or `root` for a shell.
 
 **When a step fails**, the ones before it are undone and the message names the step. It is refused before anything is
-installed when the AI add-on is missing, when the applied configuration has no `[brain]`, when no package source of
-this box offers `swirlgate`, and when another source also offers a package named `swirlagent`: the agent is taken from the
-source swirlgate comes from and from nowhere else.
+installed when the AI add-on is missing, when the applied configuration has no `[brain]`, when no source that offers
+`swirlgate` to this box offers `swirlagent` too, and when a source that does not offer `swirlgate` has a package named
+`swirlagent`, whatever its version: the agent is taken from the source swirlgate comes from and from nowhere else.
 
 ### What is on the box then
 
@@ -69,14 +75,15 @@ The agent's log is in the journal (`journalctl -u swirlagent`): one line per eve
 
 **When the console refuses the agent**, its log says `refused kind=token` once, and it tries again after 15, 30, then
 every 60 seconds. The usual reason is that `[brain]` left the applied configuration: apply it again and the agent goes
-on by itself, with the same pairing. While `[brain]` is gone the agent sends no heartbeats the console accepts, so you
-are told that the brain is silent.
+on by itself, with the same pairing. After a restored backup the reason is [another one](#after-restoring-a-backup).
+While `[brain]` is gone the agent sends no heartbeats the console accepts, so you are told that the brain is silent.
 
 ## Updates
 
 `swirlgate` and `swirlagent` are two packages and they update separately. **System → Updates** lists `swirlagent` when your
-source has a newer one and upgrades it like any other package of the box. Neither upgrade waits for the other, and
-neither is blocked by it.
+source has a newer one and upgrades it like any other package of the box; a running agent is restarted onto the new version.
+The [nightly run](updates.md) takes Debian's packages only, so it upgrades neither of the two. Neither upgrade waits for the
+other, and neither is blocked by it.
 
 The two versions may differ. Each side ignores what it does not know from the other, so a newer firewall works with an older
 agent and the other way round; a fix is in effect once the side it was made for has it. `swirlgate doctor`
@@ -84,9 +91,9 @@ agent and the other way round; a fix is in effect once the side it was made for 
 
 ## <a id="removing-it"></a>Switching it off
 
-**Switch the brain off** on **Add-ons → Brain** stops the agent, ends its pairing and removes its package. The token stops
-working at once. It is audited (`brain.unpair`) and you are notified. From a shell, `sudo swirlgate addon-remove brain` does
-the same.
+**Switch the brain off** on **Add-ons → Brain** stops the agent, ends its pairing and removes its package. The token
+stops working at once. It is audited (`brain.unpair`) and a `brain` notification (`warn`) says so. From a shell,
+`sudo swirlgate addon-remove brain` does the same.
 
 What stays:
 
@@ -95,8 +102,9 @@ What stays:
 - **The reports and the audit rows**, as history.
 - **Timed actions the brain started.** They end at their own time; release them on **Firewall → Actions** if you want them gone
   now.
-- **The agent's own records** in `/var/lib/swirlagent`: its incident book and the day of its last digest. To delete them
-  too, remove the brain on the **Add-ons** page and tick *Delete its data*.
+- **The agent's own records**, its incident book and the day of its last digest, in the file `/var/lib/swirlagent.img`. To
+  delete them too, remove the brain on the **Add-ons** page with *Delete its data* ticked, or run
+  `sudo swirlgate addon-remove brain --delete-data`.
 
 Each time the brain is switched on it gets a new token, and the mode starts at `management`.
 
@@ -106,8 +114,9 @@ To give the brain a rest without removing anything, switch it **offline** instea
 ## After restoring a backup
 
 The brain's token is not in a [backup](backup.md), so a restored box has your settings and the reports but no agent that the
-console accepts. **Switch the brain off and on once** on **Add-ons → Brain**: that makes a new pairing. The model's API key is
-in the backup and needs nothing.
+console accepts: the page calls the brain silent, and `swirlgate doctor` (`brain-agent`) says why. **Switch the brain off and
+on once** on **Add-ons → Brain**: that installs the agent and makes a new pairing. The model's API key is in the backup and
+needs nothing.
 
 ## If you ran the agent on another machine
 
@@ -118,5 +127,5 @@ that machine: switch the brain on here as described above, then take the agent o
 sudo apt purge swirlagent
 ```
 
-On a machine without swirlgate the package does nothing. The [release note](../releases/0.0.65.md) lists the settings to
-look at after the upgrade, the model's address first.
+On a machine without swirlgate the package does nothing, and says so when it is installed there. The [release
+note](../releases/0.0.65.md) lists the settings to look at after the upgrade, the model's address first.

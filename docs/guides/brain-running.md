@@ -25,6 +25,8 @@ next:
 | it is not on this box | install the agent again under **Add-ons** |
 | it runs but does not reach the console | `systemctl status swirlgate-web`, and the agent's journal |
 
+The commands in the message are printed without `sudo`. Those that start, restart or unmask need it, as in the table.
+
 **An agent that hangs is started again by itself.** It tells systemd after each pass of its loop that it is alive; after three
 minutes without a word systemd ends it and starts it again. An agent that keeps ending is started thirty times in ten
 minutes at most, and then stays *failed* until you restart it, switch the brain on again or reboot the box.

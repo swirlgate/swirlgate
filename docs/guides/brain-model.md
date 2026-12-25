@@ -86,8 +86,8 @@ The model's form has a field for the key. The model is staged and waits for **Ap
 stored on the box as soon as you press the button, and is removed again if the change is discarded or rolled back while
 the model was not yet applied (an outside endpoint asks you to confirm first, and then asks for the key again: it is
 never kept in the page). Leave the field empty to keep the stored key. Until a key is set, a model server that wants
-one refuses the brain, and the checkup says *the model did not answer*. Storing or removing a key restarts the agent,
-which then has it; no further Apply is needed.
+one refuses the brain, and the checkup says *the model did not answer*. Storing or removing a key restarts a running agent,
+because it is given the key when it starts; no further Apply is needed.
 
 </div>
 
@@ -100,9 +100,8 @@ box:
 sudo swirlgate-priv brain-model-key       # the key on stdin; an empty line removes it
 ```
 
-`sudo swirlgate priv brain-model-key` takes the key on stdin the same way, and so does `sudo swirlgate-priv
-brain-model-key`. Without any input either refuses and changes nothing; `echo | sudo swirlgate priv
-brain-model-key` (an empty line) removes the key.
+`sudo swirlgate priv brain-model-key` takes the key on stdin the same way. Without any input either refuses and changes
+nothing; `echo | sudo swirlgate priv brain-model-key` (an empty line) removes the key.
 
 It is never an argument, never in a log line or an audit row, and no page shows it. It travels in
 the [backup](backup.md) with the rest of `/etc/swirlgate`, and goes when `[brain.model]` leaves the
