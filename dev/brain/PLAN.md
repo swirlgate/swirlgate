@@ -1,6 +1,6 @@
 # The brain — project plan
 
-The plan for the two-box model: a firewall, and a second box whose agent reads it and, within limits, acts.
+The plan for the brain: an agent on the firewall box that reads the firewall and, within limits, acts.
 
 ## What is being built
 
@@ -9,21 +9,22 @@ Two things, and the first is useful alone:
 1. **In the firewall** (`swirlgate`): notifications, timed actions (block an address, isolate a
    device — a person can use them from the console today), and a narrow, typed door for one paired
    agent: the MCP endpoint that exists, with tools chosen by **permission groups** per **mode**.
-2. **On a second box** (`swirlagent`, its own .deb): a small agent that talks to nothing but the
-   firewall and the model its owner chose. It checks the box's health, watches, and — inside what the
-   owner granted — acts.
+2. **The agent** (`swirlagent`, its own .deb, on the box only while the brain is switched on): a small
+   program that talks to nothing but the console and the model its owner chose. It checks the box's
+   health, watches, and — inside what the owner granted — acts.
 
 ```
-              the owner's model (local on the brain, on the LAN, or — with a warning — hosted)
-                       ▲
-                       │  only through the firewall on a direct link
-   ┌───────────────────┴──┐   direct cable (recommended) or a LAN address   ┌──────────────────────┐
-   │ brain box            │ ───────── HTTPS, pinned cert, one token ──────► │ swirlgate            │
-   │ swirlagent (no       │   tools/list · tools/call · heartbeat           │ /mcp  → grants by    │
-   │ listener, no shell)  │ ◄──────── answers only; nothing is pushed ───── │ mode → engine checks │
-   └──────────────────────┘                                                 └──────────┬───────────┘
-                                                              notifications ◄──────────┤
-                                                              timed nft sets ◄─────────┘
+   ┌──────────────────────────────── the firewall box ─────────────────────────────────┐
+   │ ┌──────────────────────┐    a Unix socket, one token     ┌──────────────────────┐ │
+   │ │ swirlagent           │ ──────────────────────────────► │ swirlgate            │ │
+   │ │ (a user of its own,  │  tools/list · tools/call ·      │ /mcp  → grants by    │ │
+   │ │ a sandbox, no        │  heartbeat                      │ mode → engine checks │ │
+   │ │ listener, no shell)  │ ◄─ answers only; no push ────── │                      │ │
+   │ └──────────┬───────────┘                                 └──────────┬───────────┘ │
+   └────────────┼────────────────────────────────────────────────────────┼─────────────┘
+                │ one address and port, written by the box               ├──► notifications
+                ▼                                                        └──► timed nft sets
+   the owner's model, on another machine: on the LAN, or — with a warning — hosted
 ```
 
 ## Decisions
@@ -38,13 +39,13 @@ Two things, and the first is useful alone:
 | D6 | **Defense is not free rein.** Even there the brain can only start *timed actions* from a closed list, each with a lifetime the kernel enforces, never against a protected target, at most N an hour. It cannot change the config, the management access, its own grants, or delete anything. | D5 is only safe with this |
 | D7 | **Timed actions live outside the config.** Elements with a timeout in nft sets, plus a ledger so a firewall reload puts back what is still running. They expire with every daemon dead. | "the safe side is the action ending" |
 | D8 | **Notifications are the firewall's.** The token stays on the firewall; the brain calls a `notify` tool. Works with no brain (box events, actions). | the brain never holds an outside credential |
-| D9 | **Two ways to connect:** `direct` — a port of the firewall reserved for the brain, point to point (a USB NIC is enough: no traffic flows over it), doctor OK; `lan` — the brain is a host on an inside network, doctor WARN. | recommended, not required |
-| D10 | **On a direct link the firewall is the brain's only way anywhere.** It forwards the brain to the configured model endpoint and nothing else. | makes D11 enforceable |
-| D11 | **The owner picks the model, the product is model-agnostic:** an OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata…) or the Anthropic API. An endpoint outside private address space needs `allow_external = true`, set from the console after a warning that says what leaves the network; doctor keeps a WARN. | — |
-| D12 | **The model is configured in the firewall's console**, not on the brain. The agent fetches it over the channel. The brain keeps no settings of its own beyond its pairing. | one console for both boxes |
-| D13 | **`swirlagent` is a package, not an image:** a .deb for Debian/Ubuntu, pure stdlib Python, built from this repo with the same version. It ships no model and no model server. A reference setup (local GPU box) is documentation. | — |
+| D9 | **One box.** The agent runs on the firewall itself, as an add-on of its own (`brain`, package `swirlagent`, which needs the AI add-on). There is no other shape: no agent on another machine, no link, no pairing over a network. Switching the brain on installs the agent and pairs it; switching it off ends the pairing and takes the package away. | fewer machines to run, and one box to defend |
+| D10 | **The agent's only ways out are the console's socket and the model's address.** The box writes both from its own configuration; the agent asks for neither and can change neither. | makes D11 enforceable |
+| D11 | **The owner picks the model, the product is model-agnostic:** an OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata…) or the Anthropic API. The model never runs on the firewall: the box's own addresses are refused. An endpoint outside private address space needs `allow_external = true`, set from the console after a warning that says what leaves the network; doctor keeps a WARN. | — |
+| D12 | **The model is configured in the firewall's console.** The agent fetches the settings over its channel and keeps none of its own; the model's API key reaches it as a credential of its unit. | one place to look |
+| D13 | **`swirlagent` is a package of its own:** pure stdlib Python, built from this repo, installed from the source the box takes `swirlgate` from. The two update separately, neither waits for the other, and each tolerates an older or newer other side. It ships no model and no model server. A reference setup (a local GPU machine for the model) is documentation. | the firewall is complete without it |
 | D14 | **The agent has no listener and no conversation.** It opens outbound connections only; the model is called on a packet the agent built (a checkup, an incident), never on text a person or a device typed at it. | smallest surface; chat is the page assistant's job (see `../ROADMAP.md`) |
-| D15 | **The first thing a newly connected brain does is a health check**, and anything urgent is reported first. Deterministic: it works before a model is set. | — |
+| D15 | **The first thing a brain does when it is switched on or online is a health check**, and anything urgent is reported first. Deterministic: it works before a model is set. | — |
 | D16 | "Read-only management mode" (an earlier idea) is dropped: it is what management mode with read groups already is. | — |
 
 ### Choices of the first version
@@ -52,10 +53,9 @@ Two things, and the first is useful alone:
 - **Bounded autonomy (D5/D6), not a second key.** The model may decide alone; what it can decide is small.
   The agent-side habit stays: the model only ever sees incident packets that began from a
   deterministic signal.
-- **No WireGuard on the link in the first version.** TLS with a pinned certificate plus the token,
-  on a wire with nobody else on it. WireGuard, signed actions and a second cable stay in "Later".
-- **The log archive on the brain** (journal export, NetFlow into the brain, append-only) is "Later":
-  the first version asks the firewall's tools for summaries.
+- **No wire, so no encryption on the channel.** The kernel says which user opened the connection, and the
+  pairing's token ties that user to the pairing.
+- **No raw logs.** The agent asks the firewall's tools for summaries.
 - **Heartbeat lost** → an alarm and a notification, no posture change yet.
 
 ## Modes and permission groups
@@ -101,9 +101,6 @@ kind = "telegram"            # telegram | webhook; the secret is not here
 chat = "100200300"
 
 [brain]
-link = "direct"              # direct | lan
-network = "brain"            # the network the brain is on (direct: reserved for it)
-address = "198.51.100.2"     # the brain's address there
 may_enter = "defense"        # management | monitoring | defense
 defense_minutes = 60
 actions_per_hour = 20
@@ -116,7 +113,7 @@ defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns",
 
 [brain.model]
 api = "openai"               # openai | anthropic
-url = "http://127.0.0.1:8081/v1"
+url = "http://192.0.2.20:8081/v1"      # another machine, never this box
 model = "name-as-the-endpoint-knows-it"
 allow_external = false
 ```
@@ -161,8 +158,8 @@ lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
    agent the first to be ended when memory runs out.
 8. **Root never reads what the agent writes.** No unit, timer or helper verb opens a file under the agent's state
    directory or takes a request from it. A new need of that kind is a finding, not a helper.
-9. **The package.** `swirlagent` is installed by the root helper under a name fixed in the add-on's manifest, at
-   exactly the firewall's version, from the source `swirlgate` comes from. Its maintainer scripts add no package
+9. **The package.** `swirlagent` is installed by the root helper under a name fixed in the add-on's manifest, from
+   the source `swirlgate` comes from and no other, at the version that source offers. Its maintainer scripts add no package
    source, key or sudo rule and enable nothing.
 
 ## Milestones
@@ -170,31 +167,22 @@ lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
 | | Ships | Proof on the bench | State |
 |---|---|---|---|
 | M1 | notifications; timed actions and their page | an action blocks, survives an apply, expires alone; a notification arrives at a fake webhook | **done** (`notify`, `actions`) |
-| M2 | link, pairing, grants, read tools; swirlagent pairs, beats, checks up | two bench VMs: pair, checkup report on the Brain page, pull the link → "brain silent" notification | **done** (`brain`, `brain-agent`) |
-| M3 | model endpoint; the agent explains its checkup in words | a fake OpenAI endpoint on the brain VM; external endpoint refused until confirmed | **done** |
+| M2 | pairing, grants, read tools; swirlagent beats, checks up | switch the brain on, checkup report on the Brain page, stop the agent → "brain silent" notification | **done** (`brain`, `brain-agent`) |
+| M3 | model endpoint; the agent explains its checkup in words | a fake OpenAI endpoint on the spare client; an endpoint on the box refused; external endpoint refused until confirmed | **done** |
 | M4 | monitoring: signals, incidents, triage | replayed alerts → one incident, one verdict, mode raised | **done** |
-| M5 | act tools; defense; agent doctor; the drill | the drill: an inside host scans, the brain isolates it within the target time, nothing protected is touched, everything expires | **done** (`brain-drill`) |
+| M5 | act tools; defense; the drill | the drill: an inside host scans, the brain isolates it within the target time, nothing protected is touched, everything expires | **done** (`brain-drill`) |
 
-The bench needs a second VM for the brain (Debian 13, no GPU; the model is a scripted fake). The suites
-are told its address through an environment variable, never an address in the repo.
+The agent runs on the bench host itself; the model is a scripted fake on the bench's spare client machine.
 
 ## Later (not specified)
 
-- Hardening the channel: WireGuard on the link, signed actions with nonces, separate read and act
-  credentials, a second cable, an independent alert line on the brain.
-- The log archive on the brain: journal export and NetFlow over the link, append-only.
+- Separate credentials for reading and for acting.
 - More actions: pause a port forward, narrow lateral protocols, protect the backup target, siege mode.
 - A mild, reversible posture when the brain goes silent.
-- Powering the brain box off when it goes offline (D22 only wakes it); a longer look-back for the
+- Powering the model's machine off when the brain goes offline (D22 only wakes it); a longer look-back for the
   catch-up digest than the `alerts` tool's 24 hours.
 - An evaluation set from marked incidents; a per-model score ("on this box, this model is enough").
-- The brain's own doctor needs root (socket owners, `sshd -T`, sudoers) and the agent's sandbox
-  has none, so a root timer runs it and the checkup reads its file. A doctor check the firewall could see for
-  itself (the brain's listeners, from its side of the link) would not depend on the brain telling the truth.
-- The bench's two hosts share only the management network, so the drill runs on a `lan` link. A
-  direct-link drill needs a second NIC on each VM, wired to each other.
 - A drill with a real model (the reference setup, D19) instead of the scripted one, run by hand per release.
-- Several brains; a brain for several firewalls.
 - The other Phase 2 rows (page assistant, proposals beyond the rules to silence, onboarding assistant) are their own track; they will
   reuse the brain's model settings.
 
@@ -203,14 +191,14 @@ are told its address through an environment variable, never an address in the re
 | # | Decision |
 |---|---|
 | D17 | **When the model does not answer, the brain isolates on its own.** `fallback = "act"` is the default: for the one clearest case (a severe alert and a spreading pattern from the same inside host) the agent raises the mode to defense, if `may_enter` allows it, and isolates that host for 30 minutes — by rule, with no model. `fallback = "notify"` turns it off. Everything in D6 still holds. |
-| D18 | **A brain on a `lan` link may use a hosted model**, with the same warning and confirmation as on a direct link. The firewall cannot hold that brain to one destination; the page and the doctor check say so. |
-| D19 | **The reference brain in the docs:** an NVIDIA GPU with 16 GB of VRAM, 64 GB of RAM, an NVMe disk; Strata serving Qwen3.8-Flash-Next on loopback. It is the measured example, not a requirement: any endpoint of D11 works. |
+| D18 | **A hosted model is allowed**, with a warning and a confirmation that lists what would leave. The box holds the agent to the endpoint's address and port; it cannot hold it to the owner's account behind that address, and the page and the doctor check say so. |
+| D19 | **The reference model machine in the docs:** an NVIDIA GPU with 16 GB of VRAM, 64 GB of RAM, an NVMe disk; Strata serving Qwen3.8-Flash-Next to the firewall over the owner's network. It is the measured example, not a requirement: any endpoint of D11 works. |
 | D21 | **A Suricata rule is named by its SID, nowhere else.** When the brain or MCP names a rule or acts on one (turn it off or on, report it), it uses the SID. `[suricata] disable` stays a list of SIDs and matchers, with no rule names. The rule names the console shows live in its own state file (`/var/lib/swirlgate/console/suricata-rule-names.json`, from the Suricata rules table): display data, not an interface — no tool reads it, and a signature's text reaching the model is untrusted like any other alert field. |
 
 ## Settled later
 
 | # | Decision |
 |---|---|
-| D22 | **The brain can be switched online and offline, from the console or on a daily window.** A GPU box is not on all day: the owner may want to turn it on, get a look and advice, and turn it off. **Offline** the firewall behaves as if there were no brain: the pairing stays, the token answers only `heartbeat` (which says "offline"), no tool, no mode above management, no "silent" alarm. **Online** it starts like a fresh connection — the checkup first (D15), then a catch-up digest of the time it was away — and works with its grants until it is switched off. Switching is runtime state like the mode, not staged config: one click, one audit row. Optional: a daily `window` that switches it on and off, and a `wake_mac` the firewall sends a Wake-on-LAN packet to when it goes online. The firewall never powers the brain box off (that would be power over another machine; "Later"). |
+| D22 | **The brain can be switched online and offline, from the console or on a daily window.** The agent is always on the box; the machine its model runs on often is not on all day: the owner may want to turn it on, get a look and advice, and turn it off. **Offline** the firewall behaves as if there were no brain: the pairing stays, the token answers only `heartbeat` (which says "offline"), no tool, no mode above management, no "silent" alarm. **Online** it starts fresh — the checkup first (D15), then a catch-up digest of the time it was away — and works with its grants until it is switched off. Switching is runtime state like the mode, not staged config: one click, one audit row. Optional: a daily `window` that switches it on and off, and a `wake_mac`, the network card of the model's machine, which the firewall sends a Wake-on-LAN packet to when the brain goes online. A model that has not answered `start_minutes` later is told once; the brain works on without it. The firewall never powers that machine off (that would be power over another machine; "Later"). |
 | D23 | **An inside host attacking a protected host is isolated, unless it is a declared tester.** A model can read the attack right and still not act because it "could not rule out an authorised test", and a device-chosen DHCP name ("pen-vm") can talk it into false_alarm. When an inside host sends exploit or scan traffic (severe IDS signatures) at a **protected** host, the default answer is the reversible **30-minute isolate** (D6 limits all hold; Actions page releases it). Authorised testing is told to the brain, never inferred: `[actions] testers = [...]` (addresses/MACs; their traffic is reported, not acted on). Names, banners, audit rows and any device-chosen text are claims, never evidence of identity or intent. |
 
