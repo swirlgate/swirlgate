@@ -174,7 +174,7 @@ The console reads `tls.crt` and `tls.key` from `/var/lib/swirlgate/console/` whe
 install, Let's Encrypt or a file of your own). If they are not (both deleted, one deleted or cut short, a key that
 does not belong to the certificate, a link or anything else that is not a plain file), it puts the self-signed pair made at
 install back when that copy is intact (the same key, so nothing has to be paired again), and otherwise makes a new self-signed certificate and key for the box's
-host name; the next `swirlgate-cert` run (daily, or **Renew now**) adds the addresses. It says so in the journal (`journalctl -u swirlgate-web`) and in `swirlgate doctor` for a week. A new key
+host name; the `swirlgate-cert` run that starts beside the console adds the addresses and restarts the console onto the result a few seconds later (a fresh install gets its addresses the same way, at its first boot). It says so in the journal (`journalctl -u swirlgate-web`) and in `swirlgate doctor` for a week. A new key
 means browsers ask to trust the certificate again and **a paired brain has to pair again**: it pins the old key and
 refuses this one. With Let's Encrypt or a file of your own configured, the next `swirlgate-cert` run (daily, or
 **Renew now**) puts that certificate back in front of the console.

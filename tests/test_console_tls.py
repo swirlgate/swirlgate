@@ -592,6 +592,14 @@ def test_the_renewal_unit_runs_a_verb_that_exists_and_the_timer_is_enabled_by_th
     assert console_cert.UNIT == "swirlgate-cert.service"
 
 
+def test_every_start_of_the_console_runs_the_certificate_step_beside_it():
+    # a fresh install serves the package's certificate, which names no address, until this step has run once
+    web = (PACKAGING / "systemd/swirlgate-web.service").read_text()
+    head = web[:web.index("[Service]")].splitlines()
+    assert f"Wants={console_cert.UNIT}" in head
+    assert not any(ln.startswith(("After=", "Requires=", "BindsTo=")) and console_cert.UNIT in ln for ln in head)
+
+
 def test_certbot_is_suggested_not_required():
     build = (PACKAGING / "build-deb.sh").read_text()
     suggests = next(line for line in build.splitlines() if line.startswith("Suggests:"))
