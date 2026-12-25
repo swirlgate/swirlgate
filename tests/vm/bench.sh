@@ -7673,12 +7673,17 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     eq "nor more than its number of files" "A names /var/lib/swirlagent | awk '{ print (\$1 > 100 && \$1 <= 2048) ? \"full under 2048\" : \$1 }'" "full under 2048"
     ok "after all of it the agent runs, the console answers and the box forwards" "wait_for 40 'systemctl is-active -q $UNIT' && console_answers && forwards"
 
-    echo "-- turned off and removed"
+    echo "-- without a model, turned off and removed"
+    ok "a brain without a model is applied, and the agent runs" "agent_apply '' && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT' && A read /etc/passwd | grep -q passwd"
+    ok "the control: root still connects to the model" "R tcp $M 8081"
+    no "without a model the agent may connect nowhere" "A tcp $M 8081"
+    no "the unit alone" "A_unit tcp $M 8081"
+    no "the ruleset alone" "A_user tcp $M 8081"
     ( umask 077; cat $TOKEN > $BENCH/agent-token-was )
     ok "the brain is turned off: the token is gone" "pairing drop && [ ! -e $TOKEN ]"
     eq "the token it had no longer opens the agent's socket" "A mcp-unix $SOCK < $BENCH/agent-token-was" "401"
     rm -f $BENCH/agent-token-was
-    ok "without a model the agent may connect nowhere" "$CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null && sleep 3; ! A tcp $M 8081"
+    ok "without [brain] the ruleset holds the agent's user to nowhere" "$CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null && ! A_user tcp $M 8081"
     agent_sandbox_clean
     no "the package's purge leaves no state file system" "test -e $IMG || findmnt /var/lib/swirlagent"
     ok "the user stays (the ruleset names its number)" "getent passwd swirlagent"
