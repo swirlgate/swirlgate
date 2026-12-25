@@ -284,6 +284,22 @@ def _files(dirs: list[str]) -> list[_Log]:
     return out
 
 
+def _is_log(addon: dict, log: _Log) -> bool:
+    """Is this file one that trim may rotate or delete? An add-on's directories hold more than logs: zeekctl keeps
+    each node's pid and status, its state and the installed scripts in the spool, and they are the oldest files
+    there, so a trim by age alone removed them before any log; zeekctl then called a running cluster stopped. A file
+    whose name starts with a dot is never a log. Where the add-on's policy has `logs` (modules/logs.py), only a name
+    with one of its `suffixes` is, and anything below one of its `under` directories (what a crash leaves)."""
+    if log.entry.name.startswith("."):
+        return False
+    rule = addon.get("logs")
+    if not isinstance(rule, dict):
+        return True
+    if log.entry.parts and log.entry.parts[0] in (rule.get("under") or []):
+        return True
+    return log.entry.name.endswith(tuple(rule.get("suffixes") or ()))
+
+
 def open_inodes(proc: Path = Path("/proc")) -> set[tuple[int, int]]:
     """(device, inode) of every file a process holds open now, from /proc/<pid>/fd (root sees them
     all). A file in the set is never unlinked by trim: a daemon holding a deleted log keeps writing into
@@ -346,13 +362,13 @@ def trim(run: Run, state_path: Path = STATE, now: float | None = None,
         rotated, deleted = [], []
         # a live log that outgrew half the cap: rotate it (only where the unit reopens on HUP)
         if addon.get("reopen_on_hup"):
-            for log in _files(dirs):
+            for log in (f for f in _files(dirs) if _is_log(addon, f)):
                 if log.st.st_size > cap // 2 and now - log.st.st_mtime < QUIET_SECONDS \
                         and not log.entry.name.endswith(".1") and _rotate(log, busy):
                     rotated.append(log.path)
             if rotated:
                 run(["systemctl", "kill", "-s", "HUP", addon["unit"]])
-        files = _files(dirs)
+        files = [f for f in _files(dirs) if _is_log(addon, f)]
         total = sum(log.st.st_size for log in files)
         late: list[str] = []                # open files rotated here, for one HUP after the loop
         for log in sorted(files, key=lambda f: f.st.st_mtime):

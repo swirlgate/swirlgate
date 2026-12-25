@@ -73,7 +73,9 @@ reopens its files.
 
 A file some program still holds open is never deleted (an old `suricata.log` would
 otherwise be deleted while Suricata kept writing into it, and its own log lost until its next restart): Suricata's is renamed to `.1` and Suricata gets a `HUP` instead, so the space comes back at a later
-trim; Zeek's open files are left to Zeek, which rotates its own. In `ram` mode the cap is also the size of the
+trim; Zeek's open files are left to Zeek, which rotates its own. Only logs are trimmed: Zeek's
+working files in the same directory (each node's state, the installed scripts) and any file whose name starts with
+a dot stay, however old. In `ram` mode the cap is also the size of the
 add-on's tmpfs.
 
 That is the only rotation of `/var/log/suricata`. Debian's own `/etc/logrotate.d/suricata` (from the suricata
