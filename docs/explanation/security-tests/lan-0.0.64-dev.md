@@ -14,18 +14,18 @@ It was the maintainer's own test again.
 
 ## What was not covered
 
-It stopped at its time limit and says its work is not complete. Its own report lists as open: the full pass over
+It was stopped before its time limit and finished later the same day; the two findings of that second part are in the table below. When it was stopped its own report listed as open: the full pass over
 every write path as the viewer, the paths that carry a name or a number into the console's database, and more of the
 fields that take a URL. Its workers had no way to send UDP, so DHCP, NTP and DNS over UDP were not examined by the tool; the maintainer
 went over them by hand afterwards, [below](#udp-services-by-hand).
-It reported nothing on malformed HTTP requests or on the add-on install path. No brain was paired.
+Of malformed HTTP requests it examined the Content-Type header and nothing else, and it reported nothing on the add-on install path. No brain was paired.
 
 ## Findings
 
 It found no way past the sign-in, and no way for a viewer to do what an administrator does: every write it tried as
 the viewer was refused, a viewer could make no token, and a token of a narrow scope was refused every tool outside
-it. It reported eleven findings. The tool
-rated two of them high; both are one statement of the console that was wrong, not a way in. Six led to a change, five
+it. It reported thirteen findings. The tool
+rated two of them high; both are one statement of the console that was wrong, not a way in. Eight led to a change, five
 are left as they are:
 
 | Finding | What was done |
@@ -38,6 +38,8 @@ are left as they are:
 | A viewer reads the running config and every earlier one on the History page, with the SSH public keys, the PPPoE login name and the ports' MAC addresses in it | Left as it is: a viewer reads the pages, and the same values are on them. The config holds no secret; the logs and the audit trail stay with administrators |
 | An apply that changes an address of the box makes the console's self-signed certificate again and restarts the console: about four seconds without it, twice in the test | Left as it is: this is how the certificate comes to name the box's addresses, new in this build. Sessions survive the restart |
 | The resolver tells its version, the names of the devices that got an address from it, and answers for any name | Left as it is, as in the third round |
+| Without a sign-in: the console's guard in front of the form parser could be passed. It read the type of a request out of the Content-Type header with other code than the parser does, and one byte that only the parser takes for white space (`0xA0`) in front of the type hid a form from the guard. The body then reached the parser's slow path: one request of 1 MiB kept the console busy for nine seconds, and repeated requests would have kept it away | Fixed in 0.0.64: the guard lets through one shape of Content-Type only, the one the two read alike, and refuses the rest and a header that comes twice. Writing the test for it showed a second header of the same kind (`type=; x=y`), which is refused with it |
+| As an administrator: the address of a NetFlow collector or of the log export could be a name that resolves to the loopback, and the box's exporter then connected to a service that listens there only. Nothing of an answer came back but the status line of a failed upload | Fixed in 0.0.64 for an address written as one in another form (`0x7f.1`). A name that resolves to the loopback is not seen, as with the addresses the box fetches: the config is checked when it is written, and the programs that connect are not the box's own |
 | A few wrong passwords from one address, and a correct one from that address is refused for a minute or two | Left as it is: the wait is per address by design, and [First setup](../../first-setup.md) says so. A wait per account would let anyone on the LAN lock the administrator out by name |
 
 ## UDP services, by hand

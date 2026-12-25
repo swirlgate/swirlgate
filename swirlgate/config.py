@@ -1462,6 +1462,14 @@ def _collector_problem(value) -> str | None:
         return "not a valid host name"
     if host == "localhost" or host.endswith(".localhost"):
         return "the collector is another machine: not localhost"
+    if re.fullmatch(r"[0-9a-fx.]+", host):
+        # what looks like a name and the resolver reads as an address: 0x7f.1, 0x7f000001
+        try:
+            a = ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+        if a.is_loopback or a.is_unspecified:
+            return "the collector is another machine: not 127.0.0.0/8, not 0.0.0.0"
     return None
 
 
