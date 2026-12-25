@@ -1341,9 +1341,19 @@ PY
         if wait_for 40 session_is 10.64.1.$i; then good=$((good+1)); else echo "      bounce $i: $(grep -h ^nameserver /run/swirlgate/uplink-resolv.conf /etc/resolv.conf | tr '\n' ' ')"; fi
     done
     eq "after every bounce the box asks the session's server and chrony is online" "echo $good" "10"
-    local old; systemctl stop swirlgate-pppoe.service; old=$(ip route show default | head -1); systemctl start swirlgate-pppoe.service
+    local old old_pid t0; systemctl stop swirlgate-pppoe.service; old=$(ip route show default | head -1); systemctl start swirlgate-pppoe.service
     wait_for 40 session_is 10.64.1.10; isp_dns 10.64.1.11; kill -9 $(systemctl show -p MainPID --value swirlgate-pppoe.service)
     ok "a pppd that dies by itself is started again" "wait_for 60 session_is 10.64.1.11"
+    # systemd's "Supervising process ... which is not our child" says that it may miss the end of such a process. It does not
+    for i in $(seq 1 40); do
+        journalctl --sync; t0=$(date +%s.%N); systemctl reset-failed swirlgate-pppoe.service; systemctl restart swirlgate-pppoe.service; sleep 0.5; journalctl --sync
+        journalctl -u swirlgate-pppoe.service --since @$t0 -o cat | grep -q 'not our child' && break
+    done
+    ok "the control: a session systemd takes for no child of its own (start $i)" "[ $i -lt 40 ]"
+    wait_for 40 session_new 10.64.1.11; old_pid=$(systemctl show -p MainPID --value swirlgate-pppoe.service); kill -9 $old_pid
+    ok "its pppd dies: systemd notices and starts another" \
+       "wait_for 30 '[ \"\$(systemctl show -p NRestarts --value swirlgate-pppoe.service)\" -ge 1 ] && systemctl is-active -q swirlgate-pppoe.service'"
+    ok "which dials" "wait_for 60 session_new 10.64.1.11"
     # what no pppd can do that was killed: bring back the default route it had replaced
     systemctl stop swirlgate-pppoe.service; [ -z "$old" ] || ip route replace $old; systemctl start swirlgate-pppoe.service
     wait_for 40 session_is 10.64.1.11
@@ -1364,7 +1374,7 @@ PY
     systemctl reset-failed wan-changed.path wan-changed.service 2>/dev/null
     systemctl disable --now wan-changed.path >/dev/null 2>&1
     rm -f /etc/systemd/system/wan-changed.path /etc/systemd/system/wan-changed.service /usr/local/sbin/wan-changed; systemctl daemon-reload
-    local t0; t0=$(date +%s); good=0
+    t0=$(date +%s); good=0
     for i in $(seq 1 10); do      # a stop in the first moments of a start, before pppd has a handler for the signal
         systemctl reset-failed swirlgate-pppoe.service; systemctl start swirlgate-pppoe.service; systemctl stop swirlgate-pppoe.service
         [ "$(systemctl show -p Result --value swirlgate-pppoe.service)" = success ] && ! cat /sys/fs/cgroup/system.slice/swirlgate-pppoe.service/cgroup.procs 2>/dev/null | grep -q . && good=$((good+1))
