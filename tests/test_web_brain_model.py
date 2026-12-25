@@ -68,10 +68,12 @@ def test_a_model_on_this_box_is_not_staged_and_an_applied_one_is_shown_as_not_al
     assert "on this box, which is not allowed" in page and "stays on your network" not in page
 
 
-def test_a_lan_link_says_the_firewall_cannot_limit_where_the_brain_connects(brain_env):
+def test_the_reach_row_says_what_the_firewall_holds_the_brain_to(brain_env):
     admin, bc, conn, sent = brain_env
     post_model(admin, **{**LOCAL, "url": "http://192.168.50.20:8080/v1"})
-    assert "cannot limit where this brain connects" in admin.get("/brain").text
+    page = admin.get("/brain").text
+    assert "The firewall lets the brain reach this address and port and nothing else." in page
+    assert "not to your account there" not in page and "Whoever answers for the name" not in page
 
 
 def test_an_external_model_without_the_confirmation_is_not_staged(brain_env):

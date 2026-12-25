@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from swirlgate import config
+from swirlgate import brain_egress, config
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "tests" / "fixtures" / "multiwan_off.json"
@@ -138,6 +138,7 @@ def snapshot() -> dict[str, dict[str, str]]:
     from swirlgate.modules import network
     network.DRIVERS_FILE = Path("/nonexistent/port-drivers.json")
     network.SYS_NET = Path("/nonexistent/net")
+    brain_egress.agent_uid = lambda: 990       # the ruleset names the agent's user by number: the same on every machine
     return {name: digest(cfg) for name, cfg in configs().items()}
 
 

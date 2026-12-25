@@ -77,7 +77,7 @@ def test_the_doctor_reads_this_input_chain_as_closed(everything):
 
 def test_output_the_proxys_rejects_come_first_before_lo(everything):
     _, out = everything
-    o = lines(out[NFT], "output")
+    o = [line for line in lines(out[NFT], "output") if 'comment "brain agent' not in line]     # those are ahead of all
     assert o[1].startswith("meta skuid 13 fib daddr type local tcp dport { 80, 443 } reject")
     assert o[2].startswith("meta skuid 13 ip daddr {") and o[2].endswith('comment "brain updates inside"')
     assert o[3] == 'oif "lo" accept'

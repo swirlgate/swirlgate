@@ -11,14 +11,14 @@ Description=swirlagent: the brain's agent for this swirlgate firewall
 After=swirlgate-boot-state.service swirlgate-firewall.service swirlgate-web.service
 # Nothing starts without the pairing's token, which only the firewall's root helper makes (switching the brain on).
 ConditionPathExists=/etc/swirlgate/brain-agent/token
-# The state directory is a file system of its own with a fixed size (var-lib-swirlagent.mount). Requires=, not only
-# the automatic dependency of StateDirectory=: without the mount the agent must not start and write to the disk
-# the firewall logs to.
 # An agent that keeps ending is given up on: thirty starts in ten minutes, and the unit stays failed until the brain
 # is switched on again or the box restarts. Restarted for ever, a broken or hostile agent would cost the box a start
 # every five seconds and fill the journal. The watchdog's own restarts are too far apart to count up to this.
 StartLimitIntervalSec=600
 StartLimitBurst=30
+# The state directory is a file system of its own with a fixed size (var-lib-swirlagent.mount). Requires=, not only
+# the automatic dependency of StateDirectory=: without the mount the agent must not start and write to the disk
+# the firewall logs to.
 Requires=var-lib-swirlagent.mount
 After=var-lib-swirlagent.mount
 
