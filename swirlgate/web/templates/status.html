@@ -58,6 +58,8 @@ form in this language and the slack sits at its end, not in the middle. -#}
   <div class="card">
     <div class="label">{% trans %}Uptime{% endtrans %}</div>
     <div class="value">{% call(w) steady() %}{{ "999d 23h" if w else uptime | dur }}{% endcall %}</div>
+    {% if restart == "watchdog" %}<div class="sub">{% trans %}hung before: the watchdog restarted it{% endtrans %}</div>
+    {% elif restart %}<div class="sub">{% trans %}restarted without being asked{% endtrans %}</div>{% endif %}
   </div>
   {% endif %}
   {% if writes %}

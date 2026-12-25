@@ -34,7 +34,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2.environment import create_cache
 from starlette.concurrency import run_in_threadpool
 
-from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
+from swirlgate import (__version__, actions, addon_summary, audit, bootmark, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
                    users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
@@ -859,7 +859,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     running_errors=errors,
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
-                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root),
+                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root), restart=bootmark.restart_of(sys_root),
                     writes=storage.disk_writes(sys_root / storage.STATE.relative_to("/"), sys_root),
                     # the add-on cards: shown when the running config turns the add-on on; the
                     # figures come from the minute timer's summary (addon_summary.py), never the logs

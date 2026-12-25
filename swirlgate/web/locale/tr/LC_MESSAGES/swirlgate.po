@@ -311,6 +311,12 @@ msgstr "NVMe sıcaklığı"
 msgid "Uptime"
 msgstr "Açık kalma süresi"
 
+msgid "hung before: the watchdog restarted it"
+msgstr "takılmıştı: watchdog yeniden başlattı"
+
+msgid "restarted without being asked"
+msgstr "kendiliğinden yeniden başladı"
+
 msgid "Network traffic"
 msgstr "Ağ trafiği"
 

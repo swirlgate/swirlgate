@@ -1556,8 +1556,23 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     pages += client.get("/security").text                # an accepted warning, and one that can be accepted
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
+    pages += _restart_pages(client)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _restart_pages(client) -> str:
+    """The Status page after a restart nobody asked for, with and without the watchdog's word."""
+    root, pages = client.app.state.sys_root, ""
+    for rel, text in (("proc/uptime", "120.0 100.0\n"), ("proc/sys/kernel/random/boot_id", "b\n")):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    record = root / "var/lib/swirlgate/boot.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    for restart in ("watchdog", "unasked"):
+        record.write_text(f'{{"boot": "b", "ended": false, "restart": "{restart}"}}')
+        pages += client.get("/").text
+    return pages
 
 
 def _metrics_pages(client, csrf, stage, priv) -> str:

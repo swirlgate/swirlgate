@@ -13,7 +13,7 @@ Every message has an **event class** and a **severity**.
 
 | Event class | What |
 |---|---|
-| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), a nightly backup that failed (`warn`) and the first good one after it (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day), the [UPS](ups.md#what-the-messages-mean): power gone (`warn`) and back (`info`), battery low and shutting down (`urgent`) |
+| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), a [restart nobody asked for](#when-the-box-hangs) (`warn`), a nightly backup that failed (`warn`) and the first good one after it (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day), the [UPS](ups.md#what-the-messages-mean): power gone (`warn`) and back (`info`), battery low and shutting down (`urgent`) |
 | `actions` | a [timed action](firewall.md#timed-actions) that was started (`warn`: "Blocked 203.0.113.9 for 30 min", with who started it and why; `urgent` when the [brain](brain.md) started it, with its reason, and then also sent to a channel that wants only `brain`) or that a person released (`info`). One that ran out says nothing |
 | `brain` | the paired [brain](brain.md): paired (`warn`), unpaired (`warn`), silent (`urgent`), back (`info`); its mode changes (`urgent` into defense, `warn` to monitoring, `info` to management); and the brain's own messages, whose titles start with `[brain]` |
 
@@ -36,6 +36,27 @@ info. **The first run sends nothing**: a box that already has a failing check is
 time. Before doctor it compares the timed actions' nft sets with their ledger; when they differ and the
 ledger can be read, it loads the ledger into them and sends one `system` warn, *Timed actions put back
 into their sets*, naming what differed ([Firewall](firewall.md)).
+
+### When the box hangs
+
+A box that hangs cannot send a message. Two things take its place:
+
+- **It restarts by itself**, if it has a hardware watchdog, as many x86 boxes and VMs do: a timer in the chipset
+  that resets the box when nobody feeds it. The package has systemd feed it, so a box that stops for 60 seconds is
+  reset. A reboot that gets stuck after the services have stopped is cut short the same way, after four minutes.
+- **It tells you afterwards.** An orderly shutdown leaves a mark on the disk. A start that finds none sends one `system`
+  warn and says so under **Uptime** on the Status page until the next restart: *The box hung and its watchdog
+  restarted it* when the hardware reports its reset, otherwise *The box restarted without being asked*, which can also
+  be a power cut, the reset button or a crash. Many watchdogs do not report it.
+
+The [doctor](../reference/doctor.md#watchdog) says whether the box has a watchdog and whether it is fed. On a box
+without one, a hang lasts until somebody restarts it. To turn the feeding off, or to change the time:
+
+```
+sudo mkdir -p /etc/systemd/system.conf.d
+printf '[Manager]\nRuntimeWatchdogSec=0\n' | sudo tee /etc/systemd/system.conf.d/90-watchdog.conf
+sudo systemctl daemon-reload
+```
 
 ## Add a channel
 

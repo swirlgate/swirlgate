@@ -328,6 +328,37 @@ def check_reboot(root: Path) -> Check:
     return Check("reboot", "ok", "no reboot pending")
 
 
+WATCHDOG_CONF = "/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf"
+
+
+def check_watchdog(root: Path, run: Run) -> Check:
+    """Does anybody feed the box's hardware watchdog? The kernel's own word (`state` in /sys/class/watchdog) counts
+    where it has one: `active` is a watchdog that resets the box when nobody feeds it. Otherwise systemd's: a time to
+    feed it by and a last time it did. The device node is not looked for alone: the console's doctor has its own /dev."""
+    devices = sorted((root / "sys/class/watchdog").glob("watchdog*"))
+    if not devices and not (root / "dev/watchdog").exists():
+        return Check("watchdog", "skip", "this box has no hardware watchdog: if it hangs, it stays hung until somebody "
+                                         "restarts it")
+    out = _run(run, ["systemctl", "show", "-p", "RuntimeWatchdogUSec,WatchdogLastPingTimestamp"])
+    props = dict(line.split("=", 1) for line in (out.stdout.splitlines() if out else []) if "=" in line)
+    wanted, fed = props.get("RuntimeWatchdogUSec", ""), props.get("WatchdogLastPingTimestamp", "")
+    by_systemd = wanted not in ("", "0", "infinity") and fed not in ("", "n/a", "0")
+    states = {d: (_read(d / "state") or "").strip() for d in devices}
+    armed = next((d for d, state in states.items() if state == "active"), None)
+    if armed is not None or (by_systemd and not any(states.values())):
+        name = (_read(armed / "identity") or "").strip() if armed is not None else ""
+        after = (_read(armed / "timeout") or "").strip() if armed is not None else ""
+        after = f"{after} s" if after.isdigit() else wanted
+        return Check("watchdog", "ok", f"the hardware watchdog{f' ({name})' if name else ''} is fed"
+                                       + (f": a box that hangs restarts after {after}" if after else ""))
+    why = "systemd is told not to (RuntimeWatchdogSec=0)" if wanted in ("0", "infinity") else "systemd does not reach it"
+    return Check("watchdog", "warn", f"this box has a hardware watchdog and nothing feeds it, so a box that hangs stays "
+                                     f"hung: {why}",
+                 f"see which file sets RuntimeWatchdogSec with systemd-analyze cat-config systemd/system.conf (swirlgate's is "
+                 f"{WATCHDOG_CONF}), take out the one that turns it off, then sudo systemctl daemon-reload; if it stays, "
+                 "sudo journalctl -b _PID=1 -g watchdog says why", key="watchdog:unfed")
+
+
 def check_packages(root: Path, run: Run, is_root: bool = False) -> Check:
     """Has dpkg finished every package? A half-configured package (a postinst that failed) makes every later apt run
     fail, while the Updates page would count 0 pending. The detection is the page's own (updates.read_unfinished).
@@ -2977,7 +3008,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
     return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
-            check_reboot(root), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
+            check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),

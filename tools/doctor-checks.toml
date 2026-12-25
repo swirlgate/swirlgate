@@ -33,6 +33,11 @@ what = "Whether an update asked for a reboot (a new kernel or C library), and wh
 why = "The fix is installed but not running until the box restarts."
 fix = "Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment."
 
+[watchdog]
+what = "The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it."
+why = "A router that hangs takes the network with it, and nobody can reach it to restart it. Fed, it is back by itself after about a minute and the time it takes to start."
+fix = "`systemd-analyze cat-config systemd/system.conf` shows which file sets `RuntimeWatchdogSec`; take out the one that turns it off and run `sudo systemctl daemon-reload`. If you turned it off on purpose, accept the warning."
+
 [packages]
 what = "Whether dpkg has finished every package: none is half-configured, half-installed, unpacked, or waiting for a trigger. It is not read while apt or dpkg is busy."
 why = "A package whose install step failed (a postinst that could not reach its service, say) makes every later update run fail, the nightly one too, while the Updates page has nothing pending to show. This check is a warning, never a failure."

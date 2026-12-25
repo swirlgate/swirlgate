@@ -60,6 +60,9 @@ install -m 644 packaging/systemd/systemd-journal-upload.service.d/swirlgate.conf
 install -d "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d"
 install -m 644 packaging/systemd/systemd-networkd-wait-online.service.d/50-swirlgate.conf \
     "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d/"
+# systemd feeds the hardware watchdog, on every box that has one
+install -d "$ROOT/usr/lib/systemd/system.conf.d"
+install -m 644 packaging/systemd/system.conf.d/50-swirlgate-watchdog.conf "$ROOT/usr/lib/systemd/system.conf.d/"
 install -d "$ROOT/usr/lib/swirlgate"
 install -m 755 packaging/lib/zeek-setup "$ROOT/usr/lib/swirlgate/zeek-setup"
 install -m 755 packaging/lib/zeek-prepare "$ROOT/usr/lib/swirlgate/zeek-prepare"
