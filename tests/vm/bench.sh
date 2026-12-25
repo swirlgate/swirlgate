@@ -275,6 +275,7 @@
 #   bench.sh uplinkdns    no [dns] upstream → the DHCP lease's / PPPoE IPCP servers, a renewed lease
 #                followed without a dnsmasq restart, then back to no-resolv
 #   bench.sh mac          clone_mac on the uplink port: applied live, seen by the upstream, and gone again
+#   bench.sh dns-flood      one device floods the resolver with questions nobody answers; another device still resolves
 #   bench.sh console-names  the self-signed console certificate: after an apply that changes a LAN address it names the new
 #                address and not the old one, with the same public key; curl with the certificate as its trust anchor
 #                accepts that address without -k and no other; the console answers on it again after its delayed restart;
@@ -4272,6 +4273,30 @@ names_settle() {   # the certificate unit an apply started has run: once more by
     wait_for 30 "/usr/sbin/swirlgate-priv cert-renew | grep -q '\"action\": \"none\"'"
 }
 
+dns_flood_test() {   # one device's questions do not take the resolver from the others
+    echo "== a flood of DNS questions from one address"
+    local F="python3 $REPO/tests/vm/dns_flood.py" IOT=192.168.30.1 HOME_=192.168.40.1 fl got
+    teardown >/dev/null; setup >/dev/null
+    do_apply >/dev/null || { echo "FAIL  apply"; return 1; }
+    kill "$(cat $BENCH/up-dns.pid)"; sleep 1
+    in_ up sh -c "$F upstream 100.64.0.1 >/dev/null 2>&1 &"
+    dhcp c_iot >/dev/null; dhcp c_home >/dev/null
+    ok "a name the upstream answers resolves" "[ \"\$(in_ c_home $F ask $HOME_ 5)\" = 5 ]"
+    ok "dnsmasq is told the figure the firewall's rate is sized for" "grep -qx dns-forward-max=3000 /run/swirlgate/dnsmasq.conf"
+    # forty seconds: at 5000 a second the resolver's room is gone in under one without the limit, and the records
+    # of the first questions are given up after ten, so by second thirty what is measured is the steady state
+    in_ c_iot $F flood $IOT 5000 40 & fl=$!
+    sleep 30
+    got=$(in_ c_home $F ask $HOME_ 20)
+    ok "thirty seconds into 5000 unanswered questions a second, another device still has its answers (got $got of 20)" "[ '$got' = 20 ]"
+    ok "the firewall dropped the flood's excess" "nft list chain inet swirlgate input | grep 'dns: questions per address' | grep -vq 'packets 0 '"
+    wait $fl
+    ok "dnsmasq never reached its limit" "! journalctl -u swirlgate-dnsmasq.service --since -2min | grep -q 'Maximum number of concurrent DNS queries'"
+    ok "the device that flooded is answered again within a minute of stopping" "wait_for 60 '[ \"\$(in_ c_iot $F ask $IOT 3)\" = 3 ]'"
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ "$FAILS" -eq 0 ]
+}
+
 console_names_test() {   # the self-signed console certificate names the box's addresses and keeps its key
     echo "== the names of the self-signed console certificate"
     [ -f /usr/lib/systemd/system/swirlgate-cert.service ] || { echo "FAIL  install the .deb first (swirlgate-cert.service)"; return 1; }
@@ -7350,6 +7375,7 @@ case "${1:-all}" in
     actions) actions_test ;;
     acme) acme_test ;;
     console-names) console_names_test ;;
+    dns-flood) dns_flood_test ;;
     backup) backup_test ;;
     suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;

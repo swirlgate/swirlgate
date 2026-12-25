@@ -591,6 +591,17 @@ CONSOLE_CONNECTIONS_PER_ADDRESS = 64
 # asks over TCP one or two at a time. Questions over UDP are not touched by either figure.
 DNS_TCP_CONNECTIONS = 128
 DNS_TCP_CONNECTIONS_PER_ADDRESS = 16
+# DNS over UDP: dnsmasq keeps a record for every question it has passed on and not yet had answered, DNS_FORWARD_MAX
+# of them (its own default is 150), and holds one for DNS_FORWARD_HELD seconds when no answer comes. Past that
+# number it refuses every question it would have to pass on, from every device. So without a cap one device asking
+# for a few dozen names a second that nobody answers keeps the names of all the others from resolving. The firewall
+# drops the questions of one address over DNS_QUERIES_PER_ADDRESS a second, after a burst of DNS_QUERIES_BURST
+# (modules/firewall.py); an IPv6 /64 counts as one address, a device has all of it. The three figures go together:
+# the records one address can hold stay under DNS_FORWARD_MAX with room for everyone else (a test holds them to it).
+DNS_FORWARD_MAX = 3000
+DNS_FORWARD_HELD = 10
+DNS_QUERIES_PER_ADDRESS = 150
+DNS_QUERIES_BURST = 600
 BRAIN_PROXY_PORT = 3128     # the update proxy a direct-link brain's apt uses (swirlgate/modules/brain_proxy.py)
 # The host names a direct-link brain's apt may reach through the proxy by default: the distributions'
 # own archives, the project's repository apt.swirlgate.org (plain HTTP like them; its packages are
