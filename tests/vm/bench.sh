@@ -7509,11 +7509,12 @@ PY"
              /run/swirlgate /run/swirlgate/nftables.nft /run/swirlgate/dnsmasq.conf /run/issue.d/50-swirlgate.issue \
              /run/systemd/system /run/systemd/network /run/credentials/swirlgate-web.service /run/log/journal /run/dbus \
              /root /home /boot /opt /opt/swirlgate /srv /mnt /media /sys /sys/class/net /proc/1/environ /proc/1/cmdline /proc/1/root \
-             /proc/net /proc/sys /proc/kallsyms /proc/self/net/arp /dev/kmsg /dev/mem $IMG; do
+             /proc /proc/net /proc/sys /proc/kallsyms /proc/self/status /proc/self/mountinfo /proc/self/net /proc/self/net/arp \
+             /proc/self/net/route /proc/self/net/tcp /proc/self/net/unix /proc/thread-self/net/arp /proc/$pid/net/arp /dev/kmsg /dev/mem $IMG; do
         # a path the box does not have proves nothing: said, not counted
         if [ -e "$f" ]; then eq "it cannot read $f" "A read $f" ""; else echo "      (no $f on this box)"; fi
     done
-    eq "of the other processes it sees none" "in_unit swirlagent swirlagent sh -c 'ls -d /proc/[0-9]* | wc -l' | awk '{ print (\$1 < 12) ? \"few\" : \$1 }'" "few"
+    eq "of the other processes it sees none" "in_unit swirlagent swirlagent sh -c 'ls -d /proc/[0-9]* | wc -l'" "0"
     no "not process 1" "in_unit swirlagent swirlagent test -e /proc/1/status"
 
     echo "-- what it can write"

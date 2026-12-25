@@ -207,7 +207,7 @@ what stops each.**
 | What | Where | How |
 |---|---|---|
 | Own user, no capability | `swirlagent.service` | the user `swirlagent`, in no other group; no capabilities, no new privileges, a system call filter, no user namespaces |
-| What it sees of the box | the same unit | of `/run` the console's socket for it and systemd's notify socket; of `/var` its own state directory; no `/etc/swirlgate`, `/var/lib/swirlgate`, `/run/swirlgate`, logs, home directories, `/sys`; of `/proc` its own processes only |
+| What it sees of the box | the same unit | of `/run` the console's socket for it and systemd's notify socket; of `/var` its own state directory; no `/etc/swirlgate`, `/var/lib/swirlgate`, `/run/swirlgate`, logs, home directories, `/sys`, `/proc` |
 | Who it can talk to on the box | the console, `swirlgate/web/serve.py` | one Unix socket, `/run/swirlgate-console/agent.sock`. No TCP to the box at all: not the console's port, not the resolver, not any service on the loopback |
 | Who the console takes for the agent | the console | the kernel's word for who connected to that socket (`SO_PEERCRED`: the user `swirlagent`), and the pairing's token. Never an address, never a header |
 | Where it may connect | the unit, and `table inet swirlgate` | one address and port: the model's. Written by the box from the running configuration at every apply, in two layers the agent cannot change |
@@ -259,7 +259,7 @@ state. The unit gives the agent a file system in which most of that does not exi
 | `/etc` | read-only, as every local user sees it, without `/etc/swirlgate` and the directories of the add-ons and the VPNs (`crowdsec`, `suricata`, `nut`, `wireguard`, `ppp`, `openvpn`, `swanctl`, `ipsec.d`, `ssh`, `sudoers.d`). The secret files there are closed by their own modes as well; the directories are hidden so that one wrong mode is not readable |
 | `/usr`, `/opt` | `/usr` read-only (its own code, Python, the CA certificates); `/opt` not there |
 | `/home`, `/root`, `/boot`, `/srv`, `/mnt`, `/media`, `/sys` | not there |
-| `/proc` | its own processes; no other process, no kernel tables |
+| `/proc` | not there: no process, no kernel table. Even a view of its own processes alone would show the box's neighbours, routes and connections (`/proc/self/net`), because the agent shares the box's network |
 | `/tmp`, `/var/tmp`, `/dev/shm` | empty and read-only. These are the places every user of a box can write, in memory or on the system's disk, where a file outlives the process that wrote it; the agent keeps no temporary file |
 | `/dev` | only the harmless devices; message queues and shared memory of its own, gone when the unit stops |
 
