@@ -522,3 +522,38 @@ def test_as_many_addresses_as_a_certificate_may_name_fit(named):
     assert named.renew() == RENAMED
     assert console_cert.cert_info(named.crt, real)["addresses"] == addresses
     assert named.renew() == NOTHING
+
+
+def _restart_runner(first: int, timer: int):
+    """A runner for schedule_web_restart: `first` is what systemd-run answers for the usual unit name, `timer` what
+    `systemctl is-active` answers for that name's timer."""
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "systemd-run":
+            usual = f"--unit={console_cert.WEB_RESTART_UNIT}" in argv
+            return subprocess.CompletedProcess(argv, first if usual else 0, "", "")
+        return subprocess.CompletedProcess(argv, timer, "", "")
+    return run, calls
+
+
+def test_a_restart_is_queued_once_under_the_usual_name():
+    run, calls = _restart_runner(first=0, timer=0)
+    console_cert.schedule_web_restart(run)
+    assert len(calls) == 1 and calls[0][0] == "systemd-run"
+
+
+def test_a_restart_that_waits_is_as_good_as_a_second_one():
+    run, calls = _restart_runner(first=1, timer=0)        # the name is taken, its timer has not fired
+    console_cert.schedule_web_restart(run)
+    assert [c[0] for c in calls] == ["systemd-run", "systemctl"]
+
+
+def test_a_restart_that_is_running_does_not_swallow_the_next_one():
+    # the console may have read the pair from before; systemd refuses the same name until that unit is gone
+    run, calls = _restart_runner(first=1, timer=3)
+    console_cert.schedule_web_restart(run)
+    assert [c[0] for c in calls] == ["systemd-run", "systemctl", "systemd-run"]
+    unit = next(a for a in calls[2] if a.startswith("--unit="))
+    assert unit.startswith(f"--unit={console_cert.WEB_RESTART_UNIT}-") and calls[2][-3:] == ["systemctl", "restart", console_cert.WEB_UNIT]

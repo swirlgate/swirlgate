@@ -505,13 +505,22 @@ def _name_selfsigned(root: Path | str, run: Run, want: dict, d: _Dirs) -> dict:
 def schedule_web_restart(run: Run) -> None:
     """The console reads its certificate at start only. A restart keeps every session (they are rows in
     its SQLite database); it is delayed a few seconds so that the request that asked for it (an apply, the
-    Renew button) has its answer first. A restart already queued is as good as a second one."""
+    Renew button) has its answer first. A restart that is queued and still waiting is as good as a second one.
+    One that is running is not: the console may have read the pair from before this one was written, and systemd
+    refuses a second unit of the same name until the first is gone. So when the name is taken and its timer is
+    not waiting, the restart is queued under a name of its own."""
+    def queue(unit: str) -> bool:
+        r = run(["systemd-run", "--quiet", "--collect", f"--on-active={WEB_RESTART_AFTER}",
+                 f"--unit={unit}", "systemctl", "restart", WEB_UNIT])
+        return getattr(r, "returncode", 0) == 0
     try:
-        run(["systemd-run", "--quiet", "--collect", f"--on-active={WEB_RESTART_AFTER}",
-             f"--unit={WEB_RESTART_UNIT}", "systemctl", "restart", WEB_UNIT])
+        if queue(WEB_RESTART_UNIT):
+            return
+        waiting = run(["systemctl", "is-active", "--quiet", f"{WEB_RESTART_UNIT}.timer"])
+        if getattr(waiting, "returncode", 1) != 0:
+            queue(f"{WEB_RESTART_UNIT}-{os.getpid()}-{time.monotonic_ns()}")
     except (OSError, subprocess.SubprocessError):
         pass
-
 
 
 def _redact(text: str, root: Path | str) -> str:
