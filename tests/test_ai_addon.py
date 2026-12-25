@@ -97,7 +97,7 @@ def test_the_brain_cli_refuses_without_the_addon(tmp_path, monkeypatch, capsys, 
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
     ai_addon.on = False
-    for verb in ("unpair", "online", "offline", "status"):      # the verbs refuse the same way
+    for verb in ("online", "offline", "status"):      # the verbs refuse the same way
         assert cli.main(["brain", verb]) == 2, verb
         out, err = capsys.readouterr()
         assert out == "" and "the AI add-on is not installed" in err and not (tmp_path / "state").exists()

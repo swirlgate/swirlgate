@@ -70,7 +70,7 @@ def test_a_directory_that_stands_open_is_closed(root, conn):
 def test_the_row_holds_the_hash_and_the_brain_is_online(root, conn, cfg):
     token = make(root, conn)
     row = brain.get(conn)
-    assert row["token_hash"] == brain._hash(token) and token not in str(tuple(row))
+    assert row["token_hash"] == brain.token_hash(token) and token not in str(tuple(row))
     assert (row["name"], row["paired_by"], row["agent_version"]) == ("local", "alice", "")
     assert (row["online"], row["came_up"], row["paired_at"], row["mode"]) == (1, 0, NOW, "management")
     assert accepted(conn, cfg, token)
@@ -97,7 +97,7 @@ def test_the_token_is_in_no_audit_row_and_no_setting(root, conn):
     said = rows(conn)
     assert [r[:2] for r in said] == [("alice", "brain.pair"), ("alice", "brain.pair"), ("alice", "brain.unpair")]
     kept = str(said) + str([tuple(r) for r in conn.execute("SELECT * FROM settings")])
-    assert all(t not in kept and brain._hash(t) not in kept for t in tokens)
+    assert all(t not in kept and brain.token_hash(t) not in kept for t in tokens)
 
 
 def test_a_link_in_place_of_the_file_is_replaced_and_its_target_untouched(root, conn, tmp_path):

@@ -29,7 +29,6 @@
   swirlgate action list|block|isolate|release   (root) timed actions: block an address or isolate a device for
                              minutes to hours, with no apply; the kernel ends them (docs/reference/cli.md)
   swirlgate brain online|offline|status   (root) switch the paired brain online or offline, or print its state
-  swirlgate brain unpair      (root) delete the pairing, as the console's Unpair button does
   swirlgate brain reports [--limit N] [--kind K] | report ID   (root) the brain's stored reports, one line each; one in full
   swirlgate backup [--out FILE] | --scheduled | --after-restore FILE   (root) the box's state in one tar.gz (docs/guides/backup.md)
   swirlgate updates           (root) what is pending, what the nightly run did, is a reboot needed
@@ -327,20 +326,6 @@ def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
     return 0
 
 
-def _brain_unpair(conn) -> int:
-    """`swirlgate brain unpair`: what Add-ons → Brain's Unpair button does, for a box whose console is not at
-    hand: the pairing is deleted, so the brain's token stops working, with the same audit row and the same
-    notification. The actor is `root`."""
-    from swirlgate import brain
-    try:
-        brain.unpair(conn, actor="root")
-    except brain.BrainError as e:
-        print(e, file=sys.stderr)
-        return 2
-    print("unpaired: the brain's token no longer works")
-    return 0
-
-
 def _brain_reports(conn, args) -> int:
     """`swirlgate brain reports` lists what the brain's `report` tool stored, newest first, one line each;
     `swirlgate brain report ID` prints one in full. Read only: the same rows Add-ons → Brain → Reports shows."""
@@ -383,9 +368,7 @@ def _accounts(args, state, conn) -> int:
     if args.cmd == "brain":
         if args.verb in ("reports", "report"):
             return _brain_reports(conn, args)
-        if args.verb in ("online", "offline", "status"):
-            return _brain_switch(conn, args.verb)
-        return _brain_unpair(conn)
+        return _brain_switch(conn, args.verb)
     if args.cmd == "setup-code":
         from swirlgate import setup_code, users
         if users.count(conn):
@@ -439,7 +422,7 @@ def _addon_remove(args) -> int:
         print("addon-remove: --yes belongs to --delete-data", file=sys.stderr)
         return 2
     if not args.delete_data:
-        code, out, err = privsock.request(["addon-remove", args.name])
+        code, out, err = privsock.request(["addon-remove", args.name], input=_who() + "\n")
         sys.stdout.write(out)
         sys.stderr.write(err)
         return code
@@ -615,13 +598,12 @@ def build_parser() -> argparse.ArgumentParser:
                              help="undo a staged OS rollback before the reboot")
     ap_rollback.add_argument("--yes", action="store_true", help="do not ask (an edited file nobody applied is replaced by the confirmed text)")
     ap_brain = sub.add_parser("brain", help="(root) the brain (needs the AI add-on): online and offline switch the "
-                                            "paired brain as the page's switch does; status prints its state; unpair deletes the pairing")
-    ap_brain.add_argument("verb", choices=["online", "offline", "status", "unpair", "reports", "report"],
+                                            "paired brain as the page's switch does; status prints its state")
+    ap_brain.add_argument("verb", choices=["online", "offline", "status", "reports", "report"],
                           help="one of: online, offline (switch the paired "
                                "brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac "
                                "is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the "
-                               "last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the "
-                               "page's Unpair button does; refused when nothing is paired); "
+                               "last heartbeat); "
                                "reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, "
                                "title; --limit and --kind narrow it); report ID (one report in full)")
     ap_brain.add_argument("id", nargs="?", type=int, help="report: the id `reports` printed in its first column")

@@ -113,8 +113,7 @@ install -m 644 packaging/ssh/09-swirlgate-keys.conf "$ROOT/etc/ssh/sshd_config.d
 install -m 644 packaging/apt/52swirlgate-unattended-upgrades "$ROOT/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades"
 install -m 644 packaging/apt/53swirlgate-addon-services "$ROOT/etc/apt/apt.conf.d/53swirlgate-addon-services"
 # The archive key (public key only), in a directory this package owns: the postinst puts it into
-# /usr/share/keyrings/swirlgate.gpg (swirlagent does the same from its own directory; dpkg would refuse one
-# file owned by both). A tree without the key builds without it and says so.
+# /usr/share/keyrings/swirlgate.gpg. A tree without the key builds without it and says so.
 if [ -s packaging/apt/swirlgate.gpg ]; then
     install -d "$ROOT/usr/share/swirlgate/keyring"
     install -m 644 packaging/apt/swirlgate.gpg "$ROOT/usr/share/swirlgate/keyring/swirlgate.gpg"

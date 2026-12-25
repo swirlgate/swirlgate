@@ -12,8 +12,8 @@ them, so the unit file never changes and a failure anywhere leaves the previous 
   acme          certbot (Debian's package and its DNS plugin) signs a CSR made from the console's **own,
                 unchanged private key** (`certbot certonly --csr`), proved by DNS-01 with the API token in
                 /etc/swirlgate/acme.secret. The certificate is renewed here, 30 days before it ends, with a
-                new CSR from the same key: a brain pins that key (swirlagent/channel.py), so neither a
-                renewal nor a switch between modes may change it. (`certbot renew` keeps no renewal config
+                new CSR from the same key: a client that pinned the key goes on trusting the console after
+                a renewal and after a switch between modes. (`certbot renew` keeps no renewal config
                 for --csr, and `--reuse-key` reuses certbot's own key, not the console's.)
   file          a certificate and key the admin keeps wherever they like.
 
@@ -228,26 +228,7 @@ def status(root: Path | str, run: Run, now: float | None = None) -> dict:
                  "last": read_state(root) or None, "missing": []}
     if mode == "acme":
         out["missing"] = missing_packages(run, st["provider"])
-    if mode == "file":
-        own = console_key(root)
-        out["own_key"] = (_same_public_key(Path(root) / str(st["key"]).lstrip("/"), own, run)
-                          if safefs.is_plain(own) else None)
     return out
-
-
-def _same_public_key(a: Path, b: Path, run: Run) -> bool | None:
-    """Do two private-key files hold the same key? None when that cannot be told (a file missing)."""
-    pubs = []
-    for f in (a, b):
-        try:
-            r = run(["openssl", "pkey", "-in", str(f), "-pubout"])
-        except (OSError, subprocess.SubprocessError):
-            return None
-        if r.returncode != 0 or not r.stdout:
-            return None
-        pubs.append(r.stdout)
-    return pubs[0] == pubs[1]
-
 
 
 def _own(tmp: Path) -> None:
@@ -453,7 +434,7 @@ def name_selfsigned(root: Path | str, run: Run) -> dict:
     calls the box, or when it may sign other certificates. {"changed": bool, "error": str | None}.
 
     Nothing happens when the names are not known, when the served files are not a matching pair (`ensure` repairs
-    those) or when the certificate is not self-signed. The key is never replaced: a paired brain pins it."""
+    those) or when the certificate is not self-signed. The key is never replaced: a client may have pinned it."""
     want = wanted_names(root)
     if want is None:
         return {"changed": False, "error": None}
@@ -661,10 +642,6 @@ REMADE = "regenerated_at"           # state key: when ensure() made the pair aga
 REMADE_KEY = "regenerated_key"
 REMADE_HOW = "regenerated_how"
 REMADE_WHY = "regenerated_why"
-PAIR_AGAIN = ("a paired brain pins the console's old key and will refuse this one: switch the brain off "
-              "and on again under Add-ons, which pairs it anew")
-
-
 ENSURE_FAILED = "ensure_failed"     # state key: {"at", "error"} while the last `ensure` could not make a usable pair
 
 
@@ -715,7 +692,7 @@ def ensure(root: Path | str, run: Run, host: str | None = None, now: float | Non
     Nothing happens while the two files are a matching pair, whoever made them (the install, Let's Encrypt, a file
     of the admin's). When they are not (both gone, one gone, a link or other special file, or a pair that does not
     match) the console could not start and nothing else would make them again: the install-time pair that deploy()
-    keeps comes back when it is intact (the same key, so a paired brain still trusts it), else a new self-signed pair
+    keeps comes back when it is intact (the same key, so a client that pinned it still trusts it), else a new self-signed pair
     is made the way the install makes it. {"made": None | "restored" | "new", "key_changed": bool, "why": str | None}.
 
     This runs as root against a directory the console's user can write: the files there are read without following
@@ -777,7 +754,7 @@ def main(argv: list[str] | None = None) -> int:
     _note_failure("/", None)
     if out["made"] == "new":
         print(f"swirlgate: the console's certificate files were unusable ({out['why']}); a new self-signed "
-              f"certificate and key were made. Browsers will ask to trust it again, and {PAIR_AGAIN}.")
+              f"certificate and key were made. Browsers will ask to trust it again.")
     elif out["made"] == "restored":
         print(f"swirlgate: the console's certificate files were unusable ({out['why']}); the self-signed pair made "
               "at install, which has the same key, is served again until the configured certificate is deployed "

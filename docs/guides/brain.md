@@ -59,4 +59,4 @@ go straight to the one whose question you have.
 The brain's settings are in the
 [configuration reference](../reference/configuration.md#brain), its commands in the
 [command line reference](../reference/cli.md#the-agents-command-line) and the checks of the brain box in the
-[agent doctor reference](../reference/agent-doctor.md).
+[agent doctor reference](../reference/doctor.md#brain-agent).

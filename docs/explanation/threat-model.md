@@ -76,7 +76,7 @@ These are real, and they are the price of letting a model act at all.
 - **Keep the model busy.** The brain runs one model call at a time. Evidence built to take long delays the
   judgement of the next incident; you get a message when the brain is being kept busy.
 - **Read what you granted.** A brain that was taken over reads whatever its mode's groups allow, until you
-  unpair it. If you gave it `devices`, `dns` or `traffic`, that is what the people at home do on the network.
+  switch it off. If you gave it `devices`, `dns` or `traffic`, that is what the people at home do on the network.
 
 ## Narrowing it
 

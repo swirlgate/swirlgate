@@ -10,11 +10,13 @@ add-on call a long timeout: apt over the network takes minutes, not seconds.
 from __future__ import annotations
 
 import sqlite3
+import time
 
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import audit, users
+from swirlgate import audit, brain, db, users
+from swirlgate.web.pages_brain import running_config
 
 
 def register(app: FastAPI) -> None:
@@ -31,8 +33,13 @@ def register(app: FastAPI) -> None:
     def addons_page(request: Request, session: users.Session, status_code: int = 200,
                     error: str | None = None, kept: list[str] | None = None, confirm: dict | None = None,
                     result: dict | None = None) -> HTMLResponse:
+        conn = db.connect(app.state.state_dir)
+        try:
+            state = brain.state(brain.get(conn), running_config(stage), time.time())
+        finally:
+            conn.close()
         return page(request, "addons.html", session, status_code, addons=addons(), error=error, kept=kept,
-                    confirm=confirm, result=result)
+                    confirm=confirm, result=result, brain_state=state)
 
     @app.get("/addons", response_class=HTMLResponse)
     def addons_view(request: Request, session: users.Session = Depends(current)):

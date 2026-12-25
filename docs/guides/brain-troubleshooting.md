@@ -85,7 +85,7 @@ pairing is never read), so it cannot report a box that is paired and running as 
 A result more than 15 minutes old (the checkup right after a restart reads the last timer run, up to six hours
 back) is listed with its time, "(as of HH:MM UTC)", and is never what the model puts under "Do this first":
 it may have been fixed since; the next doctor run says.
-Each check is described in the [agent doctor reference](../reference/agent-doctor.md).
+Each check is described in the [agent doctor reference](../reference/doctor.md#brain-agent).
 
 Beyond the checks: keep the brain box for this job only, close to the firewall and without a desktop
 session that anyone uses, and fill in `[actions] protected` before you tick `block` or `isolate`.

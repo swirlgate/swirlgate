@@ -50,9 +50,8 @@ the package restarts the console.
 A box installed from an ISO that carries the repository's key has both files from the start (the
 installer writes them, with `Suites: stable`; no network needed).
 
-**The key comes with the packages.** `swirlgate` and `swirlagent` each carry the repository's public key (in a
-directory of their own, `/usr/share/swirlgate/keyring/` and `/usr/share/swirlagent/keyring/`) and their
-installation puts it at `/usr/share/keyrings/swirlgate.gpg` when that file is missing or differs, replacing it in
+**The key comes with the package.** `swirlgate` carries the repository's public key (in
+`/usr/share/swirlgate/keyring/`) and its installation puts it at `/usr/share/keyrings/swirlgate.gpg` when that file is missing or differs, replacing it in
 one step.
 
 So a key that is rotated or extended reaches a box with an ordinary upgrade, signed by the key the box
@@ -60,10 +59,10 @@ already trusts. The package writes **only the key, never the source file**: a bo
 using another source does not gain a repository, and a key lying next to no source changes nothing for apt.
 
 `/usr/share/keyrings/swirlgate.gpg` is the project's file: a key of your own belongs in a file of its own with its
-own source. Removing or purging a package leaves the key in place (the other package, or your source, may use it).
+own source. Removing or purging the package leaves the key in place (your source may use it).
 
 **Adding the source by hand** (a box installed with apt on an existing Debian 13, or from an older ISO that did
-not write it). A box that has a current `swirlgate` or `swirlagent` already holds the key file, put there
+not write it). A box that has a current `swirlgate` already holds the key file, put there
 by the package, and needs only the source file (the last command below; check the key first with the
 `gpg --show-keys` line); packages from older versions did not carry the key.
 
@@ -554,12 +553,10 @@ After a run that changed packages the script asks `dpkg --audit` what is left un
   the package carries the key and puts it in place.
 - **`Missing key` again after a reinstall or a reconfigure.** The package puts its own copy of the key in place
   whenever it is installed or reconfigured and the file differs. After a key was rotated, reinstalling an *older*
-  `swirlgate` or `swirlagent` (`apt install ./old.deb`, `apt install swirlgate=<old version>`, `dpkg-reconfigure` of
-  one that was downgraded) therefore puts the older key back, and `apt update` refuses the repository again. The two
-  packages of one release carry the same key, but a swirlgate of one release next to a swirlagent of another can
-  take turns with the file. Fix: install the newest version of both (`sudo apt install --reinstall swirlgate
-  swirlagent` from a source that still works, or the `.deb`s of the newest release from the release page), or fetch
-  the key by hand as above. Nothing merges two keys.
+  `swirlgate` (`apt install ./old.deb`, `apt install swirlgate=<old version>`, `dpkg-reconfigure` of
+  one that was downgraded) therefore puts the older key back, and `apt update` refuses the repository again.
+  Fix: install the newest version (`sudo apt install --reinstall swirlgate` from a source that still works, or the
+  `.deb` of the newest release from the release page), or fetch the key by hand as above. Nothing merges two keys.
 - **The run failed and names a package** (`dpkg could not finish: crowdsec`). The package's own install step failed,
   most often because something it fetches was out of reach that evening. Read the step's own message in
   `/var/lib/swirlgate/upgrade/last.log`, then `sudo dpkg --configure -a` once the cause is gone. The service was started

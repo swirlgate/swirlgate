@@ -11,7 +11,7 @@ from tests.web_util import env, viewer  # noqa: F401
 
 PAGES = ("/mcp-tokens", "/brain")
 POSTS = ("/mcp-tokens/add", "/mcp-tokens/1/revoke", "/brain/mode", "/brain/grants",
-         "/brain/model", "/brain/model/remove", "/brain/model/key", "/brain/unpair",
+         "/brain/model", "/brain/model/remove", "/brain/model/key", "/brain/on", "/brain/off",
          "/brain/online", "/brain/schedule")                     # the switch and Schedule form too
 RPC = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 

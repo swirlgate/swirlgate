@@ -17,9 +17,8 @@ def mcp(data):
 
 @pytest.fixture
 def box(tmp_path, monkeypatch, unit_token):
-    for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
-        (tmp_path / name).mkdir()
-        monkeypatch.setenv(var, str(tmp_path / name))
+    (tmp_path / "state").mkdir()
+    monkeypatch.setenv("SWIRLAGENT_STATE", str(tmp_path / "state"))
     return tmp_path
 
 

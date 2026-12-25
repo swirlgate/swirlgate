@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
@@ -1006,7 +1007,6 @@ def check_user_names(root: Path) -> Check:
     reserved. Signing in is not affected; but such a user's changes read as the firewall's own (`swirlgate`: the
     brain then treats a mode that user set as the firewall's clock, not a person's decision) or are mixed up with the
     firewall's own rows in the audit trail."""
-    import sqlite3
     from swirlgate import users
     db_file = root / "var/lib/swirlgate/console/swirlgate.db"
     if not db_file.exists():
@@ -1145,7 +1145,6 @@ def check_actions_sync(root: Path, run: Run, is_root: bool) -> Check:
     if compare:
         # The sets are compared with the ledger itself (a reload that cannot read it loads empty sets), and a
         # ledger that cannot be read is a fail, never an OK
-        import sqlite3
         import time
         fix = ("sudo python3 -m swirlgate.actions load once the console database can be read (the hourly watch "
                "does it and says so), then: sudo swirlgate doctor")
@@ -1215,7 +1214,6 @@ def check_ssh_failures(root: Path, now: float | None = None) -> Check:
     sshd's journal (by the read-only helper, at each of the brain's `events` calls). If the helper's own
     socket refuses every read, nothing else says so. This reads the outcome the console stored."""
     import json
-    import sqlite3
     import time
     cfg_file = root / CONFIG_FILE
     try:
@@ -2313,6 +2311,89 @@ def check_brain_limits(root: Path) -> Check:
                                        f"{b.max_action_minutes} minutes")
 
 
+def _installed_version(run: Run, package: str) -> str | None:
+    r = _run(run, ["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", package])
+    state, _, version = (r.stdout or "").strip().partition(" ") if r is not None and r.returncode == 0 else ("", "", "")
+    return version if state == "installed" else None
+
+
+def _brain_row(root: Path):
+    """The console's record of the pairing. None: there is none, or no database; an sqlite3.Error is the caller's."""
+    db_file = root / "var/lib/swirlgate/console/swirlgate.db"
+    if not db_file.exists():
+        return None
+    conn = safefs.sqlite_ro(db_file)
+    try:
+        conn.row_factory = sqlite3.Row
+        return conn.execute("SELECT * FROM brain WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+
+
+BRAIN_ON = "sudo swirlgate priv addon-install brain"
+
+
+def check_brain_agent(root: Path, run: Run, is_root: bool, now: float | None = None) -> Check:
+    """The agent on this box, while the brain is switched on: its service is enabled and runs, its pairing with the
+    console is whole (the token root made and the hash of it in the console's database), and it is heard. Its version is
+    named beside the firewall's and is no fault: the two are updated separately. Only root sees the pairing."""
+    from swirlgate import brain, brain_local, brain_unit
+    agent, firewall = (_installed_version(run, p) for p in ("swirlagent", "swirlgate"))
+    row = None
+    broken = None
+    if is_root:
+        try:
+            row = _brain_row(root)
+            token = safefs.read_path(brain_local.token_path(root), limit=4096).decode("ascii", "replace").strip() \
+                if brain_local.paired(root) else None
+            if row is None and token is not None:
+                broken = "the console knows of no pairing"
+            elif row is not None and token is None:
+                broken = "the agent's token is missing (a restored backup does not hold it)"
+            elif row is not None and brain.token_hash(token) != row["token_hash"]:
+                broken = "the agent's token is not the one the console knows (a restored backup, for one)"
+        except (OSError, sqlite3.Error) as e:
+            broken = f"the pairing cannot be read ({type(e).__name__})"
+    if agent is None:
+        if row is None and broken is None:
+            return Check("brain-agent", "skip", "the brain is switched off")
+        return Check("brain-agent", "fail", "the console has a brain switched on, and its agent (swirlagent) is not installed",
+                     f"switch it on again: {BRAIN_ON}; or off: sudo swirlgate addon-remove brain")
+    problems, fixes = [], []
+    unit = brain_unit.look(run)
+    enabled = _run(run, ["systemctl", "is-enabled", brain_unit.UNIT])
+    enabled = (enabled.stdout or "").strip() if enabled is not None else ""
+    runs = brain_unit.kind(unit) == "running"
+    if not runs:
+        problems.append(brain_unit.explain(unit))
+        fixes.append(f"what the line above says; if that does not help, {BRAIN_ON}")
+    if enabled != "enabled":
+        problems.append(f"{brain_unit.UNIT} is {enabled or 'not known to be enabled'}: it does not start with the box")
+        fixes.append(f"sudo systemctl enable {brain_unit.UNIT}")
+    if is_root and row is None and broken is None:
+        broken = "the agent is not paired with the console"
+    if broken:
+        problems.append(broken)
+        fixes.append(f"{BRAIN_ON} (makes a new pairing)")
+    versions = f"swirlagent {agent} beside swirlgate {firewall or '(not installed as a package)'}"
+    if problems:
+        return Check("brain-agent", "fail", f"{versions}: " + "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+    if row is not None:
+        try:
+            cfg = config.load(root / CONFIG_FILE)[0]
+        except (OSError, ValueError):
+            cfg = None
+        if cfg is not None and cfg.brain is None:
+            return Check("brain-agent", "warn", f"{versions}: the brain is switched on, but the running configuration has no "
+                                                "[brain] section, so the firewall refuses the agent",
+                         "apply [brain] again (Add-ons → Brain), or switch the brain off")
+        if brain.state(row, cfg, time.time() if now is None else now) == "silent":
+            return Check("brain-agent", "warn", f"{versions}: no heartbeat for {brain.SILENT_AFTER} seconds. "
+                                                + brain_unit.explain(unit), brain_unit.JOURNAL)
+    return Check("brain-agent", "ok", f"{versions} runs" + (" and is paired with the console" if is_root else
+                                                            " (root sees whether its pairing is whole)"))
+
+
 def check_squid(root: Path) -> Check:
     """Debian's squid with its own service masked is what an earlier version installed as the update proxy of a brain
     on another machine. Nothing in swirlgate uses it any more, and only the administrator takes a package away. A
@@ -2345,8 +2426,8 @@ REMADE_DAYS = 7              # how long the doctor reminds that the console's ce
 
 def _console_remade(root: Path, now: float | None = None) -> str | None:
     """The console's certificate files were unusable at its start and were made again (console_cert.ensure): said for
-    a week, because what the owner has to do (browsers trust the new certificate again; a paired brain pairs again
-    when the key is new) is not visible anywhere else."""
+    a week, because what the owner has to do (have the browsers trust the new certificate) is not visible
+    anywhere else."""
     import time
     from swirlgate import console_cert
     st = console_cert.read_state(root)
@@ -2355,7 +2436,7 @@ def _console_remade(root: Path, now: float | None = None) -> str | None:
         return None
     if st.get(console_cert.REMADE_KEY):
         return ("the console's certificate files were unusable at its start, so it made a new self-signed certificate "
-                "and key; " + console_cert.PAIR_AGAIN)
+                "and key; browsers will ask to trust it again")
     return ("the console's certificate files were unusable at its start, so it serves the self-signed pair made at "
             "install again (the same key)")
 
@@ -2724,7 +2805,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
             check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_user_names(root),
-            check_brain_model(root, run, is_root), check_brain_limits(root), check_squid(root),
+            check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),

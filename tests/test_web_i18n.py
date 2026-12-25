@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from swirlgate import apply
-from swirlgate.addons import install
+from swirlgate.addons import REGISTRY, install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
 from tests.ssh_test_keys import ED
@@ -510,17 +510,14 @@ def _history_pages(client, tmp_path):
 
 
 def _brain_pages(client, csrf, stage, priv, running):
-    """Add-ons → Brain in every state it has (no brain, a pairing with another machine that ended, paired alive and
-    silent, paired with no [brain] in the config) and the messages its routes hand over, plus the Overview's Brain card."""
+    """Add-ons → Brain in every state it has (switched off with no section, with one staged, with one applied and with a
+    package that lost its pairing; switched on, alive and silent, and with the section gone) and the messages its
+    routes hand over, plus the Overview's Brain card."""
     from unittest import mock
     from swirlgate import notify
     link = '\n[brain]\n'
-    bare = ('\n[[port]]\nname = "up"\nmac = "02:00:00:00:00:01"\n\n[[zone]]\nname = "wan"\ninput = "drop"\n'
-            'forward = "drop"\nmasquerade = true\n\n[[network]]\nname = "wan"\nports = ["up"]\n'
-            'address = "100.64.0.2/30"\ngateway = "100.64.0.1"\nzone = "wan"\n')
-    texts = []
     with mock.patch.object(notify, "emit", lambda *a, **k: True):     # nothing may reach a real spool
-        texts = _brain_texts(client, csrf, priv, running, texts, bare, link)
+        texts = _brain_texts(client, csrf, stage, priv, running, link)
     from swirlgate import config
     from tests.conftest import EXAMPLE
     from tests.test_brain import GRANTS
@@ -596,17 +593,28 @@ def _brain_model_texts(client, csrf, priv, running, link):
     for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.1:8081/v1", "http://169.254.7.7:8081/v1"):
         running.write_text(EXAMPLE.read_text() + link + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
         texts.append(client.get("/brain").text)                      # a running config from before the refusal
+    client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
     return texts
 
 
-def _brain_texts(client, csrf, priv, running, texts, bare, link):
+def _brain_texts(client, csrf, stage, priv, running, link):
     from swirlgate import brain, db
     from tests.conftest import EXAMPLE
     client.post("/changes/discard", data={"csrf": csrf})            # the page reads the staged copy first
-    running.write_text(bare)
-    texts.append(client.get("/brain").text)                         # no [brain] and no brain
+    running.write_text(EXAMPLE.read_text())
+    texts = [client.get("/brain").text]                             # switched off, no section anywhere
     running.write_text(EXAMPLE.read_text() + link)
+    cfg = stage.load()[0]
+    running.write_text(EXAMPLE.read_text())
+    stage.save(cfg)
+    texts.append(client.get("/brain").text)                         # the section staged, not applied
+    client.post("/changes/discard", data={"csrf": csrf})
+    running.write_text(EXAMPLE.read_text() + link)
+    texts.append(client.get("/brain").text)                         # the section applied: ready
+    client.post("/brain/on", data={"csrf": csrf})                   # the fake helper installs and pairs nothing
+    texts.append(client.get("/brain").text)
+    client.post("/brain/off", data={"csrf": csrf})
     conn = db.connect(client.app.state.state_dir)
     db.set_setting(conn, brain.ENDED_KEY, "rack")
     texts.append(client.get("/brain").text)                         # a pairing with another machine ended
@@ -650,9 +658,8 @@ def _brain_texts(client, csrf, priv, running, texts, bare, link):
         texts.append(client.get("/brain").text)                     # silent
         texts.append(client.get("/").text)
         running.write_text(EXAMPLE.read_text())
-        texts.append(client.get("/brain").text)                     # paired, no [brain]
-        client.post("/brain/unpair", data={"csrf": csrf})
-        texts.append(client.post("/brain/unpair", data={"csrf": csrf}).text)  # nobody to unpair
+        texts.append(client.get("/brain").text)                     # switched on, the section gone
+        brain.unpair(conn, actor="admin", emit=lambda *a, **k: True)
     finally:
         conn.close()
     running.write_text(EXAMPLE.read_text())
@@ -1501,7 +1508,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     state.write_text(json.dumps({"state": "idle", "config_refused": {"problems": ["x"], "fix": "y"}}))
     pages += client.get("/").text
     state.unlink()
-    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "ai"):     # the question for each add-on
+    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "brain", "ai"):     # the question for each add-on
         priv.installed.add(name)
         pages += client.post(f"/addons/{name}/remove", data={"csrf": csrf, "delete_data": "1"}).text
     priv.data_left = [{"path": "/opt/zeek/logs", "why": "is a mount point: left alone"},
@@ -1517,6 +1524,12 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
         monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None, why=refusal: (
             (2, {"error": why}) if verb == "addon-remove" else original(self, verb, *a, input=input)))
         pages += client.post("/addons/nfs-client/remove", data={"csrf": csrf}).text
+    box = lambda argv: __import__("subprocess").CompletedProcess(argv, 1, "", "")          # noqa: E731 (nothing installed)
+    for refusal in (install.NO_BRAIN_SECTION, install._missing_needs(REGISTRY["brain"], box, tmp_path / "no-addons"),
+                    "the AI add-on is needed by the Brain add-on: remove Brain first"):     # (test_brain_addon.py asks for it)
+        monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None, why=refusal: (
+            (2, {"error": why}) if verb == "addon-install" else original(self, verb, *a, input=input)))
+        pages += client.post("/addons/brain/install", data={"csrf": csrf}).text
     # a removal that leaves data on the box
     monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None: (
         (0, {"name": "crowdsec", "installed": False, "kept": ["/etc/crowdsec"]}) if verb == "addon-remove"
@@ -2385,10 +2398,8 @@ def test_a_tr_user_reads_the_brain_page_in_turkish(env, real_tr):
     client, csrf, stage, priv, running = env
     set_language(client, csrf, "tr")
     page = client.get("/brain").text
-    assert "<h1>Beyin</h1>" in page and "Beyin, bu kutuda çalışan bir ajandır." in page and "Eşleştirilmiş beyin yok." in page
-    assert "The brain is an agent" not in page
-    bad = client.post("/brain/unpair", data={"csrf": csrf}).text
-    assert "no brain is paired" not in bad
+    assert "<h1>Beyin</h1>" in page and "Beyni aç" in page and "Değişiklikler sayfasında uygulayın" in page
+    assert "Switch it on" not in page and "Switch the brain on" not in page
 
 
 def test_a_tr_user_reads_the_networks_page_in_turkish(env, real_tr):
@@ -4389,7 +4400,7 @@ def test_the_addons_page_wraps_its_own_words(env, pseudo_tr):
     words = (BOX_WORDS + " suricata zeek crowdsec openvpn unbound ipsec charon systemd"
              " IPsec OpenVPN site to lts core crowdsec netcat add on addons install remove installed not registry named"
              " apt log config staged rollback system right away minutes fetches packages"
-             " AI nfs common nut server prometheus node exporter")       # the registry's own titles, and the packages' names
+             " AI nfs common nut server prometheus node exporter swirlagent")       # the registry's own titles, and the packages' names
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
     pages = _addons_pages(client, csrf, stage, priv)
     for part in pages:

@@ -334,10 +334,11 @@ in its directory.
 ### How the package gets on the box
 
 Switching the brain on makes the root helper install `swirlagent` and nothing the console names: the package's name is
-fixed in the add-on's manifest, the version is exactly the firewall's, and it comes from the source the box already
-takes `swirlgate` from, checked against the same archive key as an update. A box with no such source is refused. A
-package of that name from another source is not chosen, because the version asked for is exact and that source's pin
-is the one in use; an older `swirlagent` is refused by the same exact version, and the doctor says when the two differ.
+fixed in the add-on's manifest, and it comes from the source the box already takes `swirlgate` from, at the version
+that source has, checked against the same archive key as an update. A box with no such source is refused, and so is one
+where any source that does not offer `swirlgate` offers a package of that name: apt could take that one. Later versions
+arrive with the box's updates like those of any package. The firewall and the agent need not have the same version, and
+no limit of the firewall depends on the agent's.
 The package's install scripts make the user, the directories and the state file system, and nothing else: they add no
 package source, no key and no sudo rule, and enable nothing.
 

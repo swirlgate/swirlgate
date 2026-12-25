@@ -19,6 +19,8 @@ class Runner:
                 return subprocess.CompletedProcess(argv, 1, "", err)
         if argv[:2] == ["gpg", "--batch"] and "--show-keys" in argv:
             return subprocess.CompletedProcess(argv, 0, f"pub:-:255:22:X:::::\nfpr:::::::::{self.fpr}:\n", "")
+        if argv[0] == "dpkg-query" and argv[-1] == "swirlagent":        # the brain is off: it would hold the AI add-on
+            return subprocess.CompletedProcess(argv, 1, "", "")
         if argv[0] == "dpkg-query":
             out = "installed 1:7.0.10-1" if self.installed else "not-installed "
             return subprocess.CompletedProcess(argv, 0 if self.installed else 1, out, "")
@@ -169,7 +171,7 @@ def test_the_ai_addon_is_built_in_with_no_packages():
     a = REGISTRY["ai"]
     assert a.builtin and a.title == "AI" and a.packages == () and a.source is None
     assert a.mask == a.units == a.timers == a.after_install == ()
-    assert "MCP access for AI clients and the brain" in a.summary
+    assert "MCP access for AI clients" in a.summary
     assert "ai" not in SECTIONS                       # [ai] is no config section
 
 
@@ -190,7 +192,8 @@ def test_removing_unused_ai_drops_the_marker_and_runs_nothing(tmp_path):
     _console_db(tmp_path).close()                     # a console database with nothing of AI's in it
     run = Runner()
     assert install.remove("ai", run, root=tmp_path)["installed"] is False
-    assert not (tmp_path / "var/lib/swirlgate/addons/ai").exists() and run.calls == []
+    assert not (tmp_path / "var/lib/swirlgate/addons/ai").exists()
+    assert [c[0] for c in run.calls] == ["dpkg-query"]      # is the brain, which needs it, installed? nothing else runs
 
 
 def test_removing_ai_is_refused_while_a_token_a_brain_or_brain_section_uses_it(tmp_path):

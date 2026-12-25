@@ -56,16 +56,15 @@ def test_the_maintainer_scripts_parse(name):
     subprocess.run(["sh", "-n", str(script)], check=True)
 
 
-def test_prerm_stops_both_units_and_clears_the_byte_code():
+def test_prerm_stops_the_agent_and_clears_the_byte_code():
     text = (PKG / "prerm").read_text()
-    assert "disable --now swirlagent.service swirlagent-apt.path" in text
+    assert "disable --now swirlagent.service >" in text
     assert "-name __pycache__" in text and "/usr/lib/python3/dist-packages/swirlagent" in text
 
 
-def test_postinst_makes_the_user_and_the_two_directories():
+def test_postinst_makes_the_user_and_its_directory():
     text = (PKG / "postinst").read_text()
     assert "adduser --system --group" in text and "swirlagent" in text
-    assert re.search(r"install -d -m 750 -o root -g swirlagent /etc/swirlagent", text)
     assert re.search(r"install -d -m 750 -o swirlagent -g swirlagent /var/lib/swirlagent", text)
 
 
@@ -101,14 +100,14 @@ def test_the_agent_deb_builds_and_holds_what_it_should(tmp_path):
                  "usr/lib/python3/dist-packages/swirlagent/cli.py", "usr/lib/python3/dist-packages/swirlagent/channel.py",
                  "usr/lib/systemd/system/swirlagent-state.service", "usr/lib/systemd/system/var-lib-swirlagent.mount",
                  "usr/lib/swirlagent/state-image",
-                 "usr/lib/systemd/system/swirlagent-doctor.service", "usr/lib/systemd/system/swirlagent-doctor.timer",
-                 "usr/lib/python3/dist-packages/swirlagent/doctor.py",
                  "usr/lib/python3/dist-packages/swirlagent/model.py", "usr/lib/python3/dist-packages/swirlagent/modelcfg.py", "usr/lib/python3/dist-packages/swirlagent/loop.py",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/base.md",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/checkup.md",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/digest.md"):
         assert want in listing
     assert "allow" not in listing                # the agent asks for no address: the firewall writes what it may reach
+    for never in ("etc/", "keyring", "-apt.", "-doctor."):               # no apt configuration, no key, no other root helper
+        assert never not in listing
     assert "swirlgate/" not in listing.replace("swirlagent", "")        # none of the firewall's code
     assert ".gguf" not in listing and "docs/" not in listing
     info = subprocess.run(["dpkg-deb", "-f", str(deb)], check=True, capture_output=True, text=True).stdout
@@ -121,42 +120,13 @@ def test_purge_keeps_the_user_and_the_group():
     assert "deluser" not in text and "delgroup" not in text and "rules hold the agent by the number of its user" in text
 
 
-def _run_postinst(tmp_path, paired: bool, request: bool) -> list[str]:
-    """The real postinst, with its paths under `tmp_path` and every command a stub that records its arguments."""
-    import os
-    import subprocess
-    root = tmp_path / "root"
-    (root / "etc/swirlagent").mkdir(parents=True)
-    (root / "var/lib/swirlagent").mkdir(parents=True)
-    if paired:
-        (root / "etc/swirlagent/pairing.json").write_text("{}")
-    if request:
-        (root / "var/lib/swirlagent/apt-request").write_text("3128")
-    log = tmp_path / "calls"
-    bin_ = tmp_path / "bin"
-    bin_.mkdir()
-    for cmd in ("install", "getent", "adduser", "systemctl", "swirlagent"):
-        stub = bin_ / cmd
-        stub.write_text(f'#!/bin/sh\necho "{cmd} $*" >> {log}\nexit 0\n')
-        stub.chmod(0o755)
-    text = (PKG / "postinst").read_text().replace("/usr/bin/swirlagent", str(bin_ / "swirlagent"))
-    for d in ("/etc/swirlagent", "/var/lib/swirlagent"):
-        text = text.replace(d, str(root) + d)
-    script = tmp_path / "postinst"
-    script.write_text(text)
-    subprocess.run(["sh", str(script), "configure"], check=True, env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"})
-    return [ln for ln in log.read_text().splitlines() if ln.startswith("swirlagent ")]
+def test_the_unit_pulls_in_only_units_the_package_has():
+    assert "Wants" not in directives()
+    for unit in " ".join(directives()["Requires"]).split():
+        assert (PKG / unit).is_file(), unit
 
 
-@pytest.mark.parametrize("paired,kept,full", [(True, True, True), (True, False, False), (False, True, False)])
-def test_a_reinstall_of_a_paired_box_applies_the_kept_apt_request(tmp_path, paired, kept, full):
-    """`apt remove` deletes 80swirlagent-proxy and keeps the agent's `apt-request` word; the
-    agent never writes the same word again. The postinst of a paired box with a kept request applies it."""
-    calls = _run_postinst(tmp_path, paired, kept)
-    assert calls[0] == "swirlagent apply-apt --origin-only"
-    assert ("swirlagent apply-apt" in calls) is full
-
-
-def test_remove_and_purge_still_take_the_proxy_file_away():
-    text = (PKG / "postrm").read_text()
-    assert "/etc/apt/apt.conf.d/80swirlagent-proxy" in text and 'remove ] || [ "$1" = purge' in text
+def test_an_upgrade_takes_away_what_an_earlier_version_wrote_for_apt():
+    """Apt pointed at the update proxy of an earlier version would find no update any more."""
+    text = (PKG / "postinst").read_text()
+    assert "rm -f /etc/apt/apt.conf.d/80swirlagent-proxy /etc/apt/apt.conf.d/52swirlagent-unattended-upgrades" in text

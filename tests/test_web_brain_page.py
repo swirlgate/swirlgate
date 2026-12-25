@@ -8,17 +8,93 @@ import pytest
 from swirlgate import brain, config, db
 from tests.conftest import EXAMPLE
 from tests.test_brain import GRANTS, LINK
-from tests.test_web_brain import (audit_actions, brain_env, paired_token, rpc, sent)  # noqa: F401
+from tests.test_web_brain import (audit_actions, brain_env, paired_token, sent)  # noqa: F401
 from tests.web_util import csrf_of, env, viewer  # noqa: F401
 
-def test_without_a_brain_the_page_says_what_it_is_and_where_it_is_switched_on(env):
+
+def test_switched_off_with_no_section_the_page_says_what_comes_first(env):
     admin, csrf, stage, priv, running = env
     page = admin.get("/brain").text
-    assert "The brain is an agent that runs on this box." in page and "No brain is paired." in page
-    assert 'href="/addons"' in page and "brain-ended" not in page
-    assert "Unpair" not in page and 'action="/brain/mode"' not in page
-    for gone in ("/brain/link", "/brain/code", "/brain/pair", "/brain/proxy-install"):
+    assert "Switch it on" in page and "Stage the permissions below" in page and "nothing is granted until you stage" in page
+    assert re.search(r'class="small primary" disabled>Switch the brain on<', page)
+    assert 'id="brain-missing"' in page and "brain-ended" not in page
+    for gone in ("/brain/link", "/brain/code", "/brain/pair", "/brain/unpair", "/brain/proxy-install"):
         assert gone not in page and admin.post(gone, data={"csrf": csrf}).status_code == 404, gone
+    for gone in ("Pair a brain", "pairing code", "link", "proxy", "second box"):
+        assert gone not in page.split("<main>")[1], gone
+
+
+def test_switched_off_with_the_section_applied_the_button_is_there(brain_env):
+    admin, *_ = brain_env
+    page = admin.get("/brain").text
+    assert "settings are applied" in page and re.search(r'class="small primary" >Switch the brain on<', page)
+    assert "brain-missing" not in page
+
+
+def test_switching_on_asks_the_helper_for_the_add_on_and_is_audited_once(brain_env):
+    admin, bc, conn, sent = brain_env
+    priv = admin.app.state.staging.priv
+    r = admin.post("/brain/on", data={"csrf": csrf_of(admin)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/brain" and ("addon-install", "brain") in priv.calls
+    assert [tuple(x) for x in conn.execute("SELECT action, detail FROM audit WHERE action LIKE 'addon.%'")] == [("addon.install", "brain")]
+    assert ("addon-install", "admin\n") in priv.inputs                          # who asked, for the pairing's own row
+
+
+def test_a_switch_on_that_failed_says_the_step(brain_env):
+    admin, *_ = brain_env
+    admin.app.state.staging.priv.brain_refuse = "the brain was not switched on: installing the package failed. no source"
+    r = admin.post("/brain/on", data={"csrf": csrf_of(admin)})
+    assert r.status_code == 400 and "installing the package failed" in r.text and "Switch the brain on" in r.text
+
+
+def test_switched_on_the_page_shows_the_state_and_the_way_off(brain_env):
+    admin, bc, conn, sent = brain_env
+    paired_token(brain_env)
+    page = admin.get("/brain").text
+    assert "The brain is switched on" in page and "alive" in page and "management" in page
+    assert ">Switch the brain off<" in page and "Switch the brain on" not in page
+    conn.execute("UPDATE brain SET last_seen_at = ?", (1_000_000,))
+    assert "silent since" in admin.get("/brain").text
+    r = admin.post("/brain/off", data={"csrf": csrf_of(admin)}, follow_redirects=False)
+    assert r.status_code == 303 and ("addon-remove", "brain") in admin.app.state.staging.priv.calls
+    assert "addon.remove" in admin.get("/audit").text
+
+
+def test_a_package_without_a_pairing_is_said(brain_env):
+    admin, *_ = brain_env
+    admin.app.state.staging.priv.installed.add("brain")
+    admin.app.state.helpers["installed_addons"](force=True)
+    assert "not paired with the console" in admin.get("/brain").text
+
+
+def test_switched_on_but_the_section_left_the_config(brain_env):
+    admin, bc, conn, sent = brain_env
+    paired_token(brain_env)
+    admin.app.state.staging.running.write_text(EXAMPLE.read_text())
+    page = admin.get("/brain").text
+    assert "has no [brain] section, so the firewall refuses the agent" in page and "Switch the brain off" in page
+
+
+def test_a_viewer_sees_the_state_but_no_switches(brain_env, viewer):
+    admin, bc, conn, sent = brain_env
+    client, csrf, stage = viewer
+    assert "Switch it on" in client.get("/brain").text and 'action="/brain/on"' not in client.get("/brain").text
+    paired_token(brain_env)
+    page = client.get("/brain").text
+    assert "The brain is switched on" in page and 'action="/brain/off"' not in page
+    for path in ("/brain/on", "/brain/off"):
+        assert client.post(path, data={"csrf": csrf}).status_code == 403
+    assert not {("addon-install", "brain"), ("addon-remove", "brain")} & {c for c in admin.app.state.staging.priv.calls if isinstance(c, tuple)}
+
+
+@pytest.mark.parametrize("path,data", [("/brain/grants", {"may_enter": "monitoring", "defense_minutes": "30", "g_management_health": "on"}),
+                                       ("/brain/schedule", {"window": "07:00-08:30"}),
+                                       ("/brain/model", {"api": "openai", "url": "http://192.168.50.20:8080/v1", "model": "m"})])
+def test_the_first_form_makes_the_section(env, path, data):
+    admin, csrf, stage, priv, running = env
+    r = admin.post(path, data={"csrf": csrf, **data}, follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].brain is not None
+    assert "staged, not applied yet" in admin.get("/brain").text
 
 
 def test_a_pairing_with_another_machine_that_ended_is_said_until_a_brain_is_paired_here(brain_env):
@@ -46,49 +122,14 @@ def test_the_first_permissions_or_model_staged_make_the_brain_section(env):
         model=config.BrainModel(api="openai", url="http://192.168.50.20:8081/v1", model="m"))
 
 
-def write_cert(console):
-    """A real certificate; what is shown is the SHA-256 of its public key, worked out here by openssl."""
-    import subprocess
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-                    "-days", "2", "-subj", "/CN=fw", "-keyout", str(console / "tls.key"), "-out", str(console / "tls.crt")],
-                   check=True, capture_output=True)
-    pub = subprocess.run(["openssl", "x509", "-in", str(console / "tls.crt"), "-pubkey", "-noout"],
-                         check=True, capture_output=True).stdout
-    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub, check=True, capture_output=True).stdout
-    digest = hashlib.sha256(der).hexdigest().upper()
-    return ":".join(digest[i:i + 2] for i in range(0, 64, 2))
-
-
-def test_paired_state_unpair_and_the_page_after(brain_env):
-    admin, bc, conn, sent = brain_env
-    token = paired_token(brain_env)
-    page = admin.get("/brain").text
-    assert "test" in page and "alive" in page and "management" in page and "Unpair" in page
-    conn.execute("UPDATE brain SET last_seen_at = ?", (1_000_000,))
-    assert "silent since" in admin.get("/brain").text
-    r = admin.post("/brain/unpair", data={"csrf": csrf_of(admin)}, follow_redirects=False)
-    assert r.status_code == 303 and brain.get(conn) is None
-    assert rpc(bc, token, "ping").status_code == 401
-    assert "brain.unpair" in admin.get("/audit").text
-    assert "No brain is paired." in admin.get("/brain").text
-
-
-def test_paired_but_brain_left_the_config(brain_env):
+def test_a_pairing_whose_agent_is_not_installed_is_said(brain_env):
+    """What a restored backup leaves on a fresh box: the console knows the pairing, and nobody holds its token."""
     admin, bc, conn, sent = brain_env
     paired_token(brain_env)
-    admin.app.state.staging.running.write_text(EXAMPLE.read_text())
-    page = admin.get("/brain").text
-    assert "[brain] is not in the config" in page and "Unpair" in page
-
-
-def test_a_viewer_sees_the_state_but_no_buttons(brain_env, viewer):
-    admin, bc, conn, sent = brain_env
-    paired_token(brain_env)
-    client, csrf, stage = viewer
-    page = client.get("/brain").text
-    assert "test" in page and "Unpair" not in page
-    client.post("/brain/unpair", data={"csrf": csrf})
-    assert brain.get(conn) is not None
+    assert 'id="brain-no-agent"' in admin.get("/brain").text
+    admin.app.state.staging.priv.installed.add("brain")
+    admin.app.state.helpers["installed_addons"](force=True)
+    assert 'id="brain-no-agent"' not in admin.get("/brain").text
 
 
 def nav_free(html):
@@ -191,9 +232,9 @@ def test_a_bad_permissions_form_says_why_and_stages_nothing(brain_env, data, mes
 
 def test_the_permissions_form_is_there_before_pairing_and_after(brain_env):
     admin, bc, conn, sent = brain_env
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # link, nobody paired
+    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched off
     paired_token(brain_env)
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # paired
+    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched on
 
 
 def test_a_viewer_cannot_post_the_permissions_or_the_mode(brain_env, viewer):
@@ -239,17 +280,6 @@ def test_the_mode_form_is_not_there_without_a_brain(brain_env):
     assert 'action="/brain/mode"' not in admin.get("/brain").text
     r = admin.post("/brain/mode", data={"csrf": csrf_of(admin), "mode": "defense", "reason": "x"})
     assert r.status_code == 400 and "no brain is paired" in r.text
-
-
-def test_the_key_pin_survives_a_renewal_with_the_same_key_and_changes_with_a_new_key(tmp_path):
-    import subprocess
-    console = tmp_path
-    first = write_cert(console)
-    subprocess.run(["openssl", "req", "-x509", "-days", "2", "-subj", "/CN=fw-renewed", "-key", str(console / "tls.key"),
-                    "-out", str(console / "tls.crt")], check=True, capture_output=True)
-    assert brain.console_fingerprint(console) == first                      # a new certificate, the same pin
-    again = write_cert(console)                                            # a new key
-    assert again != first and brain.console_fingerprint(console) == again
 
 
 def test_a_default_the_admin_wrote_stays_in_the_written_config():

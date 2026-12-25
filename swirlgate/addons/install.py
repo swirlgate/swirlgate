@@ -7,6 +7,7 @@ from __future__ import annotations
 import errno
 import os
 import re
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -278,8 +279,173 @@ def _remove_builtin(a: Addon, run: Run, root: Path) -> dict:
     return status(a.name, run, root)
 
 
-def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[str], bytes] = fetch) -> dict:
+def _missing_needs(a: Addon, run: Run, root: Path) -> str | None:
+    """Why the add-on cannot be installed yet: another one it needs is not there. Both are named."""
+    missing = [REGISTRY[n].title for n in a.needs if not status(n, run, root)["installed"]]
+    if not missing:
+        return None
+    return (f"the {a.title} add-on needs the {', '.join(missing)} add-on, which is not installed: install "
+            f"{', '.join(missing)} on the Add-ons page first")
+
+
+def _needed_by(a: Addon, run: Run, root: Path) -> str | None:
+    """Why the add-on cannot be removed yet: an installed one needs it. Both are named."""
+    users = [b.title for b in REGISTRY.values() if a.name in b.needs and status(b.name, run, root)["installed"]]
+    if not users:
+        return None
+    return f"the {a.title} add-on is needed by the {', '.join(users)} add-on: remove {', '.join(users)} first"
+
+
+FIREWALL = "swirlgate"
+WHERE_FROM = ("it comes from the package source this box takes swirlgate from, http://apt.swirlgate.org unless you use "
+              "another (docs: OS updates)")
+
+
+def _offers(run: Run, package: str) -> list[tuple[str, str]]:
+    """(version, source) for every package source that offers `package`, from `apt-cache madison`. A version that is
+    only installed (from a file) is in no source, so it is not listed."""
+    r = run(["env", "LC_ALL=C", "apt-cache", "madison", package])
+    if r.returncode != 0:
+        raise _failed(run, r, "apt-cache madison", False)
+    out = []
+    for line in (r.stdout or "").splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) == 3 and cells[0] == package and not cells[2].endswith(" Sources"):
+            out.append((cells[1], cells[2]))
+    return out
+
+
+def _check_own_source(a: Addon, run: Run) -> None:
+    """Refuse a package of swirlgate's own unless every source that offers it offers swirlgate too, so that apt's
+    candidate comes from there: a package of the same name must not come from anywhere else."""
+    trusted = {source for _, source in _offers(run, FIREWALL)}
+    for pkg in a.packages:
+        found = _offers(run, pkg)
+        if not any(source in trusted for _, source in found):
+            raise AddonError(f"this box takes swirlgate from no package source that offers {pkg}, so the {a.title} "
+                             f"add-on cannot be installed: {WHERE_FROM}. A box installed from a .deb file has no such source until you add it")
+        foreign = sorted({source for _, source in found if source not in trusted})
+        if foreign:
+            raise AddonError(f"{pkg} is also offered by a source that does not offer swirlgate "
+                             f"({', '.join(foreign)}): take that source out first, {WHERE_FROM}")
+
+
+def _install_own(a: Addon, run: Run) -> str | None:
+    """apt for a package of swirlgate's own. Returns a warning (another source failed to refresh) or None."""
+    from swirlgate.updates import update_outcome
+    warning = None
+    r = _update(run)
+    if r.returncode != 0:
+        usable, failed = update_outcome(r)
+        if not usable:
+            raise _failed(run, r, "apt-get update", False)
+        warning = f"apt-get update: a package source failed (the others were fetched): {failed[-400:]}"
+    _check_own_source(a, run)
+    _must(run, APT + ["install", "--no-install-recommends", *a.packages], "apt-get install")
+    return warning
+
+
+BRAIN_UNIT = "swirlagent.service"
+NO_BRAIN_SECTION = ("the running configuration has no [brain] section, and without it the firewall refuses the agent: stage "
+                    "the brain's settings on Add-ons → Brain, apply and confirm, then switch it on")
+
+
+def _dpkg_state(run: Run, package: str) -> str:
+    """dpkg's word for the package, "" when it knows none of that name."""
+    r = run(["dpkg-query", "-W", "-f=${db:Status-Status}", package])
+    return (r.stdout or "").split(" ")[0].strip() if r.returncode == 0 else ""
+
+
+def _known(run: Run, package: str) -> bool:
+    """Is there anything of the package to remove or purge?"""
+    return _dpkg_state(run, package) not in ("", "not-installed")
+
+
+def _on_disk(run: Run, package: str) -> bool:
+    """Does dpkg have files of the package here, finished or not?"""
+    return _dpkg_state(run, package) not in ("", "not-installed", "config-files")
+
+
+def _pairing(make: bool, root: Path, actor: str) -> None:
+    """Make or end the agent's pairing (swirlgate/brain_local.py). The error names no token: neither function's does."""
+    from swirlgate import brain_local, db
+    state = ai._state(root)
+    what = "the pairing could not be " + ("made" if make else "ended")
+    try:
+        if not (state / "swirlgate.db").is_file():     # the console makes its database, as its own user
+            if make:
+                raise AddonError(f"{what}: the console has no database yet; start it (systemctl start swirlgate-web), then try again")
+            brain_local.remove_token(root)
+            return
+        conn = db.connect(state)
+        try:
+            (brain_local.make_pairing if make else brain_local.drop_pairing)(root, conn, actor=actor)
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as e:
+        raise AddonError(f"{what} ({type(e).__name__}: {e})") from None
+
+
+def _switch_brain_on(a: Addon, run: Run, root: Path, actor: str) -> dict:
+    """Switch the brain on: its package, its pairing with the console, its service. A step that fails undoes the
+    ones before it, and the error names it. A package that was installed before this run stays: only what this run did
+    is undone. From the pairing on a failure ends with the agent stopped and unpaired, also when it ran before: its old
+    token may be dead by then."""
+    if not ai._brain_section(root):
+        raise AddonError(NO_BRAIN_SECTION)
+    had_package = status(a.name, run, root)["installed"]
+    undo: list[tuple[str, Callable[[], object]]] = []
+    step = "installing the package"
+    try:
+        if not had_package:
+            undo.append(("removing the package", lambda: _must(run, APT + ["remove", *a.packages], "apt-get remove")))
+        try:
+            warning = _install_own(a, run)
+        except AddonError:
+            if not any(_on_disk(run, p) for p in a.packages):
+                undo.clear()                     # refused before apt unpacked anything: nothing to take off
+            raise
+        step = "pairing the agent with the console"
+        undo.append(("ending the pairing", lambda: _pairing(False, root, actor)))
+        undo.append(("stopping the agent", lambda: run(["systemctl", "disable", "--now", BRAIN_UNIT])))
+        _pairing(True, root, actor)
+        step = "starting the agent"
+        _must(run, ["systemctl", "daemon-reload"], "systemctl daemon-reload")
+        _must(run, ["systemctl", "enable", BRAIN_UNIT], f"enabling {BRAIN_UNIT}")
+        # An agent systemd gave up on is started again: its count of failed starts would refuse the start
+        run(["systemctl", "reset-failed", BRAIN_UNIT])
+        _must(run, ["systemctl", "restart", BRAIN_UNIT], f"starting {BRAIN_UNIT}")
+    except AddonError as e:
+        left = []
+        for what, back in reversed(undo):
+            try:
+                back()
+            except AddonError as why:
+                left.append(f"{what} failed too: {why}")
+        raise AddonError("\n".join([f"the brain was not switched on: {step} failed. {e}", *left])) from None
+    return status(a.name, run, root) | ({"warning": warning} if warning else {})
+
+
+def restart_brain(run: Run) -> bool:
+    """A running agent starts again with the secrets that are stored now: systemd reads them when the unit starts. One
+    that does not run stays as it is. False when a running one was not restarted."""
+    try:
+        if (run(["systemctl", "is-active", BRAIN_UNIT]).stdout or "").strip() != "active":
+            return True                      # asked first: a unit that is not on the box is an error to try-restart
+        return run(["systemctl", "try-restart", BRAIN_UNIT]).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[str], bytes] = fetch,
+            actor: str = "root") -> dict:
+    """`actor`: who asked, for what the brain's pairing writes down."""
     a = get(name)
+    lacks = _missing_needs(a, run, root)
+    if lacks:
+        raise AddonError(lacks)
+    if name == "brain":
+        return _switch_brain_on(a, run, root, actor)
     if a.builtin:
         return _install_builtin(a, run, root)
     why = REFUSE_INSTALL[name](run) if name in REFUSE_INSTALL else None
@@ -360,7 +526,10 @@ def data_paths_present(a: Addon, root: Path = Path("/")) -> list[str]:
 def _named_in(name: str, data: dict) -> bool:
     """Does this configuration (the parsed TOML, no validation) still ask for the add-on? The same rules as
     `needs.wanted`: Suricata, Zeek, the UPS, Unbound and the metrics exporters when switched on, CrowdSec and OpenVPN when
-    the section is there, IPsec with a tunnel, the NFS client with a backup to an NFS share."""
+    the section is there, IPsec with a tunnel, the NFS client with a backup to an NFS share. Never the brain: nothing
+    is rendered from its data, and [brain] is valid without its agent."""
+    if name == "brain":
+        return False
     if name == "nfs-client":
         backup = data.get("backup")
         return isinstance(backup, dict) and backup.get("target") == "nfs"
@@ -507,7 +676,7 @@ def delete_data(a: Addon, root: Path = Path("/")) -> tuple[list[str], list[dict]
     return deleted, left
 
 
-def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) -> dict:
+def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False, actor: str = "root") -> dict:
     """Take an add-on's packages off the box and leave it as it was before the install, except for what the owner
     may want: `apt remove`, not purge, so its settings, keys, rules and logs stay (`keeps`, and the answer says which
     of them exist). Units swirlgate masked for the install are unmasked again, and units of the package that would
@@ -520,7 +689,7 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
     a = get(name)
     if a.builtin and delete:
         raise AddonError(f"the {a.title} add-on has no data of its own to delete")
-    why = REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None
+    why = _needed_by(a, run, root) or (REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None)
     if why:
         raise AddonError(why)
     if a.builtin:
@@ -531,8 +700,17 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
         existed = data_paths_present(a, root)     # before the purge, which removes some of them itself
     for unit in (*a.timers, *a.units, *a.package_units):
         run(["systemctl", "disable", "--now", unit])
+    if name == "brain":
+        # Before the package goes: from here on the token is dead, also when apt then fails.
+        try:
+            _pairing(False, root, actor)
+        except AddonError as e:
+            raise AddonError(f"the agent is stopped, but {e}; its package was not removed") from None
     verb = "purge" if delete else "remove"
-    _must(run, APT + [verb, *a.packages], f"apt-get {verb}")
+    # The pairing can be here without the package (a restored backup, a package taken off by hand). apt fails on a
+    # name no source offers and dpkg does not know, and there is nothing for it to do.
+    if name != "brain" or any(_known(run, p) for p in a.packages):
+        _must(run, APT + [verb, *a.packages], f"apt-get {verb}")
     if a.source:
         for p in (f"etc/apt/sources.list.d/swirlgate-{a.source.name}.sources",
                   f"etc/apt/preferences.d/swirlgate-{a.source.name}",

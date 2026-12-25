@@ -7,7 +7,7 @@ connections only: it has no listener and no conversation.
 Rules this package keeps (tests/agent/ checks them):
 
 * standard library only, and nothing from the `swirlgate` package;
-* it runs on Python 3.10 and newer (Debian 12, Ubuntu 22.04 and later): no syntax or module newer than
+* it runs on Python 3.10 and newer: no syntax or module newer than
   that (no `tomllib`, no `datetime.UTC`, no `except*`);
 * nothing in it binds or listens on a socket;
 * a secret (the token, the model's key) is never put in argv, a log line or the status output.

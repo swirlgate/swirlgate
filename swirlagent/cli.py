@@ -1,10 +1,8 @@
-"""`swirlagent`: status / checkup / run (docs/guides/brain-install.md → Installing the agent).
+"""`swirlagent`: status / checkup / run.
 
-  swirlagent status       (group swirlagent) the service, the last heartbeat and the firewall's mode
+  swirlagent status       (group swirlagent) the service, the last heartbeat, the model and the firewall's mode
   swirlagent checkup      (sudo, with the service running) the first-contact health check now; exit 0/1/2 by the
                           worst finding
-  swirlagent doctor       (root) is this box fit to be a brain; exit 0/1/2 by the worst check (doctor.py)
-  swirlagent apply-apt    (root, systemd) apt's proxy through the firewall from the agent's request
   swirlagent run          what the systemd unit starts
 
 The pairing is made and ended by the firewall's root helper, when the brain is switched on and off in the console;
@@ -16,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import grp
 import io
 import json
 import os
@@ -25,9 +22,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from pathlib import Path
 
-from . import __version__, aptproxy, channel, loop, modelcfg, paths, selfupgrade
+from . import __version__, channel, loop, modelcfg, paths
 from . import words as _words
 
 UNIT_CREDENTIALS = f"/run/credentials/{paths.UNIT}"      # where systemd keeps them while the unit runs
@@ -46,23 +42,6 @@ def systemctl(*args: str) -> tuple[int, str]:
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, type(e).__name__
     return p.returncode, (p.stdout or p.stderr).strip()
-
-
-def _group_id() -> int | None:
-    try:
-        return grp.getgrnam(paths.USER).gr_gid
-    except KeyError:
-        return None
-
-
-def _write(path: Path, text: str, mode: int, *, group: bool = False) -> None:
-    """Atomic write, created with its final mode (no byte lands in a file more open than that). When root,
-    `group` gives it to root:swirlagent."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    uid = gid = None
-    if os.geteuid() == 0 and group and (gid := _group_id()) is not None:
-        uid = 0
-    paths.write_atomic(path, text, mode, uid=uid, gid=gid)
 
 
 def _become_agent() -> str | None:
@@ -137,6 +116,9 @@ def cmd_status(args, term: Terminal, ctl: Callable) -> int:
     says = _online_line(st, now)
     if says:
         term.say(f"Firewall says:   {says}{stale}")
+    if st.get("model_ok") is not None:
+        unlisted = f"answers, but does not list the model {st['model_unlisted']}: calls may fail" if st.get("model_unlisted") else "answers"
+        term.say(f"Model:           {unlisted if st['model_ok'] else 'does not answer'}")
     if st.get("last_error"):
         at = f" ({_ago(now - failed_at)})" if failed_at is not None else ""
         term.say(f"Last problem:    {loop.shorten(str(st['last_error']), 300)}{at}")
@@ -220,101 +202,27 @@ def _told(delta) -> str:
     return out
 
 
-def cmd_doctor(args, term: Terminal, ctl: Callable) -> int:
-    """Is this box fit to be a brain (doctor.py)? Prints the checks, keeps them in doctor.json for the daemon's
-    checkup, exits 0 ok, 1 a warning, 2 a failure."""
-    from . import doctor
-    checks = doctor.run_all()
-    text, code = doctor.report(checks, as_json=args.json)
-    term.say(text)
-    try:
-        _write(paths.doctor_file(), doctor.saved(checks), 0o640, group=True)
-    except OSError as e:
-        if not args.json:
-            term.say(f"(not kept for the checkup: {type(e).__name__} writing {paths.doctor_file()})")
-    return code
-
-
-def cmd_apply_apt(args, term: Terminal, ctl: Callable) -> int:
-    """(root, run by swirlagent-apt.service) apt's proxy file from the agent's request word (aptproxy.py): `off` removes
-    it, a port writes it with the firewall's address from the root-owned pairing.json, never from the request. Then
-    swirlagent's own upgrade origin (selfupgrade.py); `--origin-only` (the package's postinst) does only that."""
-    if args.origin_only:
-        return _apply_origin(term)
-    rc = _apply_proxy(term)
-    _apply_origin(term)
-    return rc
-
-
-def _apply_origin(term: Terminal) -> int:
-    try:
-        done = selfupgrade.apply(lambda path, text: _write(path, text, 0o644))
-    except OSError as e:
-        term.say(f"swirlagent's upgrade origin could not be written ({type(e).__name__}).")
-        return 1
-    if done == "failed":
-        term.say("apt-cache policy did not answer: swirlagent's upgrade origin is unchanged.")
-        return 1
-    site = selfupgrade.site_of_file()
-    term.say(f"New swirlagent versions install by themselves from {site} ({done})." if site else
-             "No package source offers swirlagent: new versions need a hand install.")
-    return 0
-
-
-def _apply_proxy(term: Terminal) -> int:
-    word = aptproxy.read_request_untrusted(aptproxy.request_file())
-    if word is None:
-        term.say("No valid apt request: apt's proxy is unchanged.")
-        return 1
-    if word == aptproxy.OFF:
-        done = aptproxy.apply(word, "", lambda p, text: None)
-        term.say("apt's proxy through the firewall is off." if done == "removed" else "apt's proxy is already off.")
-        return 0
-    try:
-        p = paths.load_pairing()
-    except paths.PairingError as e:
-        term.say(str(e))
-        return 1
-    done = aptproxy.apply(word, p["url"], lambda path, text: _write(path, text, 0o644))
-    if done == "unchanged" and aptproxy.render(p["url"], int(word)) is None:
-        term.say("The pairing's URL holds no address: apt's proxy is unchanged.")
-        return 1
-    term.say(f"apt reaches its package sources through the firewall's update proxy ({done}).")
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="swirlagent", description="the brain's agent for a swirlgate firewall")
     ap.add_argument("--version", action="version", version=f"swirlagent {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status", help="the service, the last heartbeat and the firewall's mode "
+    sub.add_parser("status", help="the service, the last heartbeat, the model and the firewall's mode "
                                   "(any user in the group swirlagent, or with sudo)")
     p = sub.add_parser("checkup", help="look the firewall over now, print what is found, tell the firewall (report and "
                                        "notification of what is new); exit 0 fine, 1 warnings, 2 urgent, 3 could not run")
     p.add_argument("--no-send", action="store_true", help="only print: no report, no notification, nothing remembered")
-    p = sub.add_parser("doctor", help="(root) is this box fit to be a brain: the pairing, the channel, the unit's sandbox, "
-                                      "listeners, routes, SSH, sudo, updates, the disk, the model, the clock; exit 0 "
-                                      "fine, 1 a warning, 2 a failure")
-    p.add_argument("--json", action="store_true", help="print the checks as JSON")
-    p = sub.add_parser("apply-apt", help="(root, run by systemd) point apt at the firewall's update proxy, or stop, "
-                                         "from the agent's validated request; then swirlagent's own upgrade origin")
-    p.add_argument("--origin-only", action="store_true", help="only swirlagent's upgrade origin for unattended-upgrades "
-                   "(the package's postinst)")
     sub.add_parser("run", help="run the agent (what the systemd unit starts)")
     return ap
 
 
-COMMANDS = {"status": cmd_status, "run": cmd_run, "checkup": cmd_checkup,
-            "apply-apt": cmd_apply_apt, "doctor": cmd_doctor}
-ROOT_ONLY = {"apply-apt", "doctor"}
+COMMANDS = {"status": cmd_status, "run": cmd_run, "checkup": cmd_checkup}
 AS_AGENT = {"status", "checkup"}
 
 
-def main(argv: list[str] | None = None, *, term: Terminal | None = None, ctl: Callable | None = None,
-         euid: int | None = None) -> int:
+def main(argv: list[str] | None = None, *, term: Terminal | None = None, ctl: Callable | None = None) -> int:
     """The entry point. A reader that went away (`… | head`, `… | grep -q`) is not a traceback."""
     try:
-        code = _main(argv, term=term, ctl=ctl, euid=euid)
+        code = _main(argv, term=term, ctl=ctl)
         if sys.stdout is not None:
             sys.stdout.flush()              # here, not at the interpreter's exit, where it cannot be caught
         return code
@@ -332,13 +240,9 @@ def _closed_pipe() -> None:
         pass
 
 
-def _main(argv: list[str] | None = None, *, term: Terminal | None = None, ctl: Callable | None = None,
-         euid: int | None = None) -> int:
+def _main(argv: list[str] | None = None, *, term: Terminal | None = None, ctl: Callable | None = None) -> int:
     args = build_parser().parse_args(argv)
     term, ctl = term or Terminal(), ctl or systemctl
-    if args.cmd in ROOT_ONLY and (os.geteuid() if euid is None else euid) != 0:
-        term.say(f"`swirlagent {args.cmd}` needs root: run it with sudo.")
-        return 1
     if args.cmd in AS_AGENT and (problem := _become_agent()) is not None:
         term.say(problem)
         return 1

@@ -12,9 +12,9 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from . import aptproxy, calibration, log, paths, signals
+from . import calibration, log, paths, signals
 from .channel import ChannelDown, ToolRefused
-from .model import Model, ModelError, host_of
+from .model import Model, ModelError
 
 REFRESH = 600
 
@@ -48,7 +48,6 @@ class ModelState:
             log.event("model_config_failed", error=type(e).__name__)
             return
         self._fetched = self.clock()
-        self.sync_apt(cfg.get("updates"))
         self.fallback = cfg.get("fallback") if isinstance(cfg.get("fallback"), str) else None
         owner = calibration.Owner.from_config(cfg.get("actions"))
         if owner != self.owner:
@@ -83,16 +82,6 @@ class ModelState:
         model.on_unreachable = self.stale
         self.model = model
 
-    def sync_apt(self, updates) -> None:
-        """Tell the root helper whether apt goes through the firewall's update proxy (only when it changed).
-        A firewall that sends no `updates` (older than the agent) means off."""
-        word = aptproxy.word_of(updates)
-        try:
-            if aptproxy.write_request(word):
-                log.event("apt_request_changed", request=word)
-        except OSError as e:
-            log.event("apt_request_not_written", error=type(e).__name__)
-
     def stale(self) -> None:
         """The firewall's configuration changed (the heartbeat's stamp), or the model's addresses are out of date: the
         next poll fetches."""
@@ -121,7 +110,6 @@ class ModelState:
             self._probe()
 
     def heartbeat_args(self) -> dict:
-        """The heartbeat's arguments; `model_unlisted` and `model_host` are the daemon's (state.json, for the doctor)
-        and are not sent."""
-        return {"model_ok": self.model_ok, "model_unlisted": self.model_unlisted,
-                "model_host": host_of(self.model.url) if self.model else None}
+        """The heartbeat's arguments; `model_unlisted` is the daemon's (state.json, for `swirlagent status`) and is not
+        sent."""
+        return {"model_ok": self.model_ok, "model_unlisted": self.model_unlisted}

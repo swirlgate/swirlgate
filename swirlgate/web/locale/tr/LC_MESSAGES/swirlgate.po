@@ -3751,32 +3751,20 @@ msgstr "Beyin"
 msgid "Brain · swirlgate"
 msgstr "Beyin · swirlgate"
 
-msgid "A brain is paired: the agent on this box reads the firewall with its own credential, and reports back. The firewall works the same without it."
-msgstr "Bir beyin eşleştirilmiş: bu kutudaki ajan firewall'u kendi kimlik bilgisiyle okur ve rapor verir. Firewall onsuz da aynı şekilde çalışır."
+msgid "The brain now runs on this box. The pairing with the brain %(name)s on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on below."
+msgstr "Beyin artık bu kutuda çalışıyor. Başka bir makinedeki %(name)s beyniyle eşleştirme sona erdi ve kimlik bilgisi artık geçmiyor; oradan hiçbir şey taşınmaz. Beyni aşağıdan açın."
 
-msgid "Paired, but [brain] is not in the config: the brain's credential is refused until a [brain] section is applied again. You can unpair it."
-msgstr "Eşleştirilmiş, ama yapılandırmada [brain] yok: bir [brain] bölümü yeniden uygulanana kadar beynin kimlik bilgisi reddedilir. Eşleştirmeyi kaldırabilirsiniz."
+msgid "The agent's package is not on this box, so nothing watches. Switch the brain off and on again."
+msgstr "Ajanın paketi bu kutuda yok, bu yüzden izleme yapılmıyor. Beyni kapatıp yeniden açın."
 
-msgid "The brain now runs on this box. The pairing with the brain %(name)s on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on under Add-ons."
-msgstr "Beyin artık bu kutuda çalışıyor. Başka bir makinedeki %(name)s beyniyle eşleştirme sona erdi ve kimlik bilgisi artık geçmiyor; oradan hiçbir şey taşınmaz. Beyni Eklentiler sayfasından açın."
+msgid "Missing: a [brain] section in the applied configuration."
+msgstr "Eksik: uygulanmış yapılandırmada [brain] bölümü."
 
-msgid "The brain is an agent that runs on this box. It reads the firewall with a credential of its own, revocable with one click, and tells you what it sees. It is optional: the firewall does not need it."
-msgstr "Beyin, bu kutuda çalışan bir ajandır. Firewall'u kendi kimlik bilgisiyle okur ve gördüklerini size bildirir; bu kimlik bilgisi tek tıkla iptal edilir. İsteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
-
-msgid "No brain is paired."
-msgstr "Eşleştirilmiş beyin yok."
-
-msgid "The key stays on this box, in a file only the console can read. It is given to the paired brain and shown nowhere else."
-msgstr "Anahtar bu kutuda, yalnızca konsolun okuyabildiği bir dosyada saklanır. Eşleşmiş beyne verilir; başka hiçbir yerde gösterilmez."
+msgid "The key stays on this box, in a file only root can read. The box hands it to the brain's agent when the agent starts, and shows it nowhere."
+msgstr "Anahtar bu kutuda, yalnızca root'un okuyabildiği bir dosyada saklanır. Kutu onu beynin ajanına ajan başlarken verir ve hiçbir yerde göstermez."
 
 msgid "Agent version"
 msgstr "Ajan sürümü"
-
-msgid "Paired"
-msgstr "Eşleştirildi"
-
-msgid "%(when)s by %(by)s"
-msgstr "%(when)s, %(by)s tarafından"
 
 msgid "Heartbeat"
 msgstr "Kalp atışı"
@@ -3792,9 +3780,6 @@ msgstr "%(since)s zamanından beri sessiz"
 
 msgid "Mode"
 msgstr "Kip"
-
-msgid "Unpair"
-msgstr "Eşleştirmeyi kaldır"
 
 msgid "No inside network with a static address."
 msgstr "Statik adresli iç ağ yok."
@@ -4259,10 +4244,6 @@ msgstr "Sertifika · swirlgate"
 msgid "The certificate the console presents on port 8443. The default is self-signed, which browsers warn about. Use a Let's Encrypt certificate (proved through your DNS provider; nothing is opened on the internet side) or your own certificate and key. Settings are staged until you apply them on the <a href=\"/changes\">Changes</a> page; the token and Renew now act at once on what is applied."
 msgstr "Konsolun 8443 portundan sunduğu sertifika. Varsayılan self-signed sertifika olduğu için tarayıcılarda uyarı verir. Let's Encrypt ya da kendi sertifikanızı ve anahtarınızı kullanabilirsiniz. Yapacağınız yeni girişler, <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar aktif olmaz; belirteç ve Şimdi yenile, aktif olana hemen etki eder."
 
-# only with the AI add-on installed
-msgid "The MCP endpoint is on the same port and uses it too, and because the key stays, a paired brain stays paired."
-msgstr "Sertifika MCP uç noktası için de geçerlidir; anahtar değişmediği sürece eşleşmiş bir beyin eşleşmiş kalır."
-
 msgid "The root helper did not answer: what is shown below may be out of date."
 msgstr "Yetkili yardımcı yanıt vermedi: aşağıda gösterilenler eski olabilir."
 
@@ -4443,12 +4424,6 @@ msgstr "sertifika yenilenemedi"
 
 msgid "choose how the console gets its certificate"
 msgstr "konsolun sertifikasını nasıl alacağını seçin"
-
-msgid "The key of this file is not the console's own, so a brain that was paired before must be switched off and on again."
-msgstr "Bu dosyanın anahtarı konsolun kendisinin değil; bu yüzden önceden eşleşmiş bir beynin kapatılıp yeniden açılması gerekir."
-
-msgid "A paired brain pins the console's public key. Your key is a different one from the console's own, so a brain that is already paired has to be switched off and on again under Add-ons. The other two ways keep the console's own key."
-msgstr "Eşleşmiş bir beyin konsolun açık anahtarını sabitler. Sizin anahtarınız konsolun kendisinden farklıdır; bu yüzden zaten eşleşmiş bir beynin Eklentiler sayfasında kapatılıp yeniden açılması gerekir. Diğer iki yol konsolun kendi anahtarını korur."
 
 # the brain online and offline: the state badge, the switch, the Schedule form, the Overview card.
 msgid "Online"
@@ -5026,8 +5001,12 @@ msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu ma
 msgid "Lets the nightly backup go to an NFS share (System → Backup)."
 msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
 
-msgid "MCP access for AI clients and the brain (an agent on this box that watches with a model you choose and, within limits, acts)."
-msgstr "AI istemcileri ve beyin için MCP erişimi (beyin: bu kutuda çalışan, seçtiğiniz bir modelle izleyen ve sınırlar içinde işlem yapan bir ajan)."
+msgid "MCP access for AI clients, and what the brain needs from the firewall."
+msgstr "AI istemcileri için MCP erişimi ve beynin firewall'dan ihtiyaç duydukları."
+
+msgid "An agent on this box that watches with the model you choose and, within limits, acts."
+msgstr "Bu kutuda çalışan, seçtiğiniz modelle izleyen ve sınırlar içinde eylem yapan bir ajan."
+
 
 # Refusal and form messages (shown through gettext on their pages)
 msgid "the VLAN id is a number, 1-4094"
@@ -5463,9 +5442,6 @@ msgstr "UPS bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">UP
 msgid "Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href=\"/notifications\">Notifications</a> page), and shuts the box down cleanly before the battery is empty. Active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "Kesintisiz güç kaynağını izler: elektrik kesilince ve geri gelince haber verir (<a href=\"/notifications\">Bildirimler</a> sayfasındaki kanallar), akü bitmeden kutuyu düzgünce kapatır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "does not answer"
-msgstr "yanıt vermiyor"
-
 msgid "on mains power"
 msgstr "şebekede"
 
@@ -5854,3 +5830,61 @@ msgstr "en az bir kural işaretleyin"
 
 msgid "nothing was staged: none of the rules you ticked can be turned off from this list any more"
 msgstr "hiçbir şey hazırlanmadı: işaretlediğiniz kuralların hiçbiri artık bu listeden kapatılamaz"
+
+msgid "Not set yet: these are proposed defaults, and nothing is granted until you stage and apply them."
+msgstr "Henüz ayarlanmadı: bunlar önerilen varsayılanlar; siz hazırlayıp uygulayana kadar hiçbir izin verilmez."
+
+msgid "Press the button. The agent's package is installed from the source this box takes swirlgate from, and the agent is started. That takes a minute or two, during which this page waits."
+msgstr "Düğmeye basın. Ajanın paketi, bu kutunun swirlgate'i aldığı kaynaktan kurulur ve ajan başlatılır. Bu bir iki dakika sürer; sayfa bu sırada bekler."
+
+msgid "Stage the permissions below, and a model if you have one, and apply them on the Changes page."
+msgstr "Aşağıdaki izinleri, varsa bir modelle birlikte hazırlayın ve Değişiklikler sayfasında uygulayın."
+
+msgid "Switch it on"
+msgstr "Beyni açma"
+
+msgid "Switch the brain off"
+msgstr "Beyni kapat"
+
+msgid "Switch the brain on"
+msgstr "Beyni aç"
+
+msgid "Switched on"
+msgstr "Açılış"
+
+msgid "Switching it off stops the agent, ends its credential and removes its package. What it wrote down stays on this box; to delete that too, remove the brain on the <a href=\"/addons\">Add-ons</a> page with its data."
+msgstr "Kapatınca ajan durur, kimlik bilgisi geçersiz olur ve paketi kaldırılır. Yazdıkları bu kutuda kalır; onları da silmek için beyni <a href=\"/addons\">Eklentiler</a> sayfasından verileriyle birlikte kaldırın."
+
+msgid "The MCP endpoint is on the same port and uses it too."
+msgstr "MCP uç noktası da aynı porttadır ve bu sertifikayı kullanır."
+
+msgid "The agent's package is installed, but it is not paired with the console. Switch the brain on again to mend that."
+msgstr "Ajanın paketi kurulu, ama konsolla eşleşmemiş. Düzeltmek için beyni yeniden açın."
+
+msgid "The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the settings below and apply them, or switch the brain off."
+msgstr "Uygulanmış yapılandırmada [brain] bölümü yok, bu yüzden firewall ajanı reddediyor. Aşağıdaki ayarları hazırlayıp uygulayın ya da beyni kapatın."
+
+msgid "The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it."
+msgstr "Beyin, bu kutuda çalışan bir ajandır: firewall'u seçtiğiniz modelle izler, gördüklerini size söyler ve koyduğunuz sınırlar içinde eylem yapar. Model başka yerde çalışır: sizin bir makinenizde ya da bir sağlayıcıda. Beyin isteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
+
+msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the permissions below, and reports back. The firewall works the same without it."
+msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve aşağıdaki izinler içinde okur, size rapor verir. Firewall onsuz da aynı şekilde çalışır."
+
+msgid "The brain's settings are applied."
+msgstr "Beynin ayarları uygulanmış."
+
+msgid "The brain's settings are staged, not applied yet: review and apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Beynin ayarları hazırlandı, henüz uygulanmadı: <a href=\"/changes\">Değişiklikler</a> sayfasında gözden geçirip uygulayın."
+
+msgid "the agent's incident book and what it remembers of its last checks. The reports on the Brain page stay."
+msgstr "ajanın olay defteri ve son denetimlerinden hatırladıkları. Beyin sayfasındaki raporlar kalır."
+
+# swirlgate/addons/install.py, why the brain is not switched on, or the AI add-on not removed
+msgid "the running configuration has no [brain] section, and without it the firewall refuses the agent: stage the brain's settings on Add-ons → Brain, apply and confirm, then switch it on"
+msgstr "çalışan yapılandırmada [brain] bölümü yok ve onsuz firewall ajanı reddeder: beynin ayarlarını Eklentiler → Beyin sayfasında hazırlayın, uygulayıp onaylayın, sonra beyni açın"
+
+msgid "the Brain add-on needs the AI add-on, which is not installed: install AI on the Add-ons page first"
+msgstr "Beyin eklentisi AI eklentisine ihtiyaç duyar, o ise kurulu değil: önce Eklentiler sayfasından AI eklentisini kurun"
+
+msgid "the AI add-on is needed by the Brain add-on: remove Brain first"
+msgstr "Beyin eklentisi AI eklentisine ihtiyaç duyuyor: önce Beyin eklentisini kaldırın"
