@@ -103,8 +103,7 @@ too, so a box on testing never falls behind stable. Going back to stable: write 
 not downgrade by itself (`sudo apt install swirlgate=<version>` does, on purpose).
 
 The source uses plain `http://` on purpose: every index is signed and apt checks every package against
-it, so HTTPS would add nothing apt relies on, and a direct-link brain can then fetch through the
-firewall's update proxy without a tunnel. What plain HTTP does let someone on the path do: see which
+it, so HTTPS would add nothing apt relies on. What plain HTTP does let someone on the path do: see which
 files a box fetches, and hold back updates by serving an older, still-valid index. apt never goes back
 to an older index once it has a newer one, and each index carries a `Valid-Until` 30 days after its
 signing: a box that has been fed nothing newer for that long refuses this source with
@@ -113,9 +112,6 @@ signing: a box that has been fed nothing newer for that long refuses this source
 If `apt update` cannot reach apt.swirlgate.org, install the `.deb` from the release page instead:
 <https://github.com/swirlgate/swirlgate/releases/latest> (`sudo apt install ./swirlgate_<version>_all.deb`). The
 release's signed `SHA256SUMS` lists the `.deb`: [how to check a download](../install-quick.md#what-you-need).
-
-A direct-link brain's update proxy ([brain guide](brain-link.md#how-a-direct-link-brain-gets-its-updates)) is for the
-brain only: the firewall's own updates are unchanged.
 
 ## The page (System → Updates)
 

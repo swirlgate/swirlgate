@@ -33,8 +33,7 @@ not judge it. The question is what stands at each arrow.
 
 - **The model can be steered.** Marking text as data helps, and is done (below), but no marking makes a
   language model immune to instructions inside that data. The design does not depend on it.
-- **The brain box can be taken over.** It is a second machine, and it holds the one credential the firewall
-  gave it. Everything below holds against a brain that is no longer yours.
+- **The agent can be taken over.** It holds the one credential the firewall gave it. Everything below holds against a brain that is no longer yours.
 - **The attacker is already inside.** The brain exists to deal with a device on your own network that
   misbehaves, so that device is the one to plan for.
 
@@ -88,11 +87,8 @@ These are real, and they are the price of letting a model act at all.
 | `[actions] testers` | Your own scanners are reported and never acted on. |
 | `[brain] fallback = "notify"` | The fixed rules only tell you. |
 | `actions_per_hour`, `max_action_minutes` | Lower the rate and the longest lifetime. |
-| A `direct` link | On a `lan` link any device on that network can silence or impersonate the brain: [what a `lan` link cannot protect](../guides/brain-link.md#what-a-lan-link-cannot-protect). |
 | A model on your own network | What the brain reads goes to the model. With a hosted model it goes to that provider. |
 | Leave `block` and `isolate` unticked | The brain then looks and talks, and an injection can only make it say something wrong. |
-
-[Hardening the brain](../guides/brain-troubleshooting.md#hardening-the-brain) covers the brain box itself.
 
 ## A read-only MCP client
 
@@ -106,7 +102,7 @@ results as data, and give it the smallest scope that does the job.
 
 - There has been **no independent security audit**. The tests on the [hardening page](hardening.md#testing)
   were the maintainer's own.
-- That test attacked the console and the box from the LAN side. **The brain's link and the agent were not
+- That test attacked the console and the box from the LAN side. **The brain and its agent were not
   attacked in it.** The limits above are covered by the project's own tests, and by attack scenarios run
   against a firewall and a brain on real hardware, which is evidence that they work as written and not
   evidence that nobody can get around them.

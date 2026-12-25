@@ -1,5 +1,7 @@
-"""POST /brain/pair and the brain's client on /mcp (+ the heartbeat tool). The peer address is faked
+"""The brain's client on /mcp (+ the heartbeat tool). The peer address is faked
 with TestClient's `client=`; every notification goes to a recording stand-in for notify.emit."""
+import time
+
 import pytest
 
 from swirlgate import brain, db, notify
@@ -38,14 +40,11 @@ def peer_client(admin, ip):
     return TestClient(admin.app, base_url="https://swirlgate.test", client=(ip, 50000))
 
 
-def code_for(conn, running_cfg=None):
-    from swirlgate import config
-    cfg, _ = config.loads(EXAMPLE.read_text() + LINK)
-    return brain.make_code(conn, cfg, actor="admin")[0]
-
-
-def pair(client, code, name="test", **extra):
-    return client.post("/brain/pair", json={"code": code, "name": name, "agent_version": "0.1.0", **extra})
+def pair_token(conn, name="test"):
+    """A paired brain whose agent has sent its first heartbeat; the token."""
+    token = brain.pair(conn, actor="admin", name=name)
+    conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?, agent_version = '0.1.0'", (int(time.time()),))
+    return token
 
 
 def rpc(client, token, method, params=None, ip=None):
@@ -59,70 +58,9 @@ def audit_actions(conn):
     return [(r["actor"], r["action"]) for r in conn.execute("SELECT actor, action FROM audit ORDER BY id")]
 
 
-def test_the_pair_exchange_end_to_end(brain_env):
-    admin, bc, conn, sent = brain_env
-    code = code_for(conn)
-    r = pair(bc, code)
-    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    body = r.json()
-    assert set(body) == {"token", "hostname", "version"} and body["token"].startswith("swirlgate_brain_")
-    assert body["hostname"] and body["version"]
-    row = brain.get(conn)
-    assert row["name"] == "test" and row["paired_by"] == "admin" and body["token"] not in str(tuple(row))
-    assert ("brain:test", "brain.pair") in audit_actions(conn)
-    assert [(m[0], m[1], m[2]) for m in sent.msgs] == [("brain", "warn", "A brain was paired: test")]
-    # the token works on /mcp, from that address
-    tools = rpc(bc, body["token"], "tools/list").json()["result"]["tools"]
-    assert {t["name"] for t in tools} == HEALTH | ALERTS | {"notify", "maintain"} | {"config", "history", "heartbeat", "mode_get", "mode_set", "report", "brain_config"}
-    # the code is single use
-    assert pair(bc, code, name="again").status_code == 403
-
-
-def test_a_wrong_code_or_address_is_a_bare_403(brain_env):
-    admin, bc, conn, sent = brain_env
-    code = code_for(conn)
-    other = peer_client(admin, "192.0.2.77")
-    a, b, c = pair(other, code), pair(bc, "AAAA-AAAA-AAAA"), pair(bc, 12345)
-    assert a.status_code == b.status_code == c.status_code == 403
-    assert a.json() == b.json() == c.json() == {"error": "refused"}
-    assert brain.code_state(conn)["tries"] == 2              # the stranger cost nothing
-    assert brain.get(conn) is None
-    for _ in range(3):
-        pair(bc, "AAAA-AAAA-AAAA")
-    assert pair(bc, code).status_code == 403                  # five wrong tries: dead for the right code too
-    assert brain.get(conn) is None
-
-
-def test_no_link_in_the_config_is_a_403(env, sent):
-    admin, csrf, stage, priv, running = env
-    assert pair(peer_client(admin, BRAIN_IP), "AAAA-AAAA-AAAA").status_code == 403
-
-
-def test_pair_is_rate_limited_to_ten_a_minute(brain_env):
-    admin, bc, conn, sent = brain_env
-    code = code_for(conn)
-    codes = [pair(bc, "AAAA-AAAA-AAAA").status_code for _ in range(10)]
-    assert codes == [403] * 10
-    r = pair(bc, code)
-    assert r.status_code == 429 and r.headers["retry-after"] == "60"
-    assert brain.get(conn) is None
-
-
-def test_pair_body_shapes(brain_env):
-    admin, bc, conn, sent = brain_env
-    code = code_for(conn)
-    assert bc.post("/brain/pair", content=b"x" * 5000).status_code == 413
-    assert bc.post("/brain/pair", content=b"not json").status_code == 400
-    assert bc.post("/brain/pair", json=["a"]).status_code == 400
-    bad = pair(bc, code, name="a b")
-    assert bad.status_code == 400 and "name" in bad.json()["error"]
-    assert brain.code_state(conn)["tries"] == 0 and brain.get(conn) is None
-    assert pair(bc, code).status_code == 200
-
-
 def paired_token(brain_env):
     admin, bc, conn, sent = brain_env
-    token = pair(bc, code_for(conn)).json()["token"]
+    token = pair_token(conn)
     sent.msgs.clear()
     return token
 
@@ -166,7 +104,7 @@ def test_a_plain_token_cannot_heartbeat_and_does_not_see_it(brain_env):
     assert "needs scope 'brain'" in r["error"]["message"]
 
 
-def test_the_token_from_another_address_is_a_401_and_audited_once_a_minute(brain_env):
+def test_the_token_from_another_machine_is_a_401_and_audited_once_a_minute(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     stranger = peer_client(admin, "192.0.2.77")
@@ -180,7 +118,7 @@ def test_the_token_from_another_address_is_a_401_and_audited_once_a_minute(brain
     assert rpc(bc, token, "ping").status_code == 200
 
 
-def test_the_token_is_dead_once_the_link_leaves_the_config(brain_env):
+def test_the_token_is_dead_once_brain_leaves_the_config(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     running = admin.app.state.staging.running
@@ -488,12 +426,12 @@ def test_an_admin_switches_the_brain_offline_and_online_on_the_page(brain_env):
     assert admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "maybe"}).status_code == 400
 
 
-def test_offline_with_a_recent_heartbeat_says_its_box_is_on(brain_env):
+def test_offline_with_a_recent_heartbeat_says_its_agent_is_running(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
     assert call(bc, token, "heartbeat")["result"]["structuredContent"]["state"] == "offline"
-    assert "Its box is on: it still sends heartbeats." in admin.get("/brain").text
+    assert "Its agent is running: it still sends heartbeats." in admin.get("/brain").text
 
 
 def test_the_mode_buttons_are_disabled_offline_and_the_mode_post_is_refused(brain_env):
@@ -563,12 +501,11 @@ def test_a_bad_schedule_says_why_and_stages_nothing(brain_env, data, message):
     assert stage.load()[0].brain == before
 
 
-def test_the_schedule_needs_a_link(env):
+def test_the_first_schedule_staged_makes_the_brain_section(env):
     admin, csrf, stage, priv, running = env
-    page = admin.get("/brain").text
-    assert "the schedule is part of the [brain] section" in page and 'action="/brain/schedule"' not in page
-    r = admin.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"})
-    assert r.status_code == 400 and stage.load()[0].brain is None
+    assert 'action="/brain/schedule"' in admin.get("/brain").text
+    r = admin.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}, follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].brain.window == "07:00-08:30"
 
 
 def test_the_page_shows_the_next_edge_of_the_running_window(brain_env):
@@ -618,7 +555,7 @@ def test_a_new_brain_paired_within_the_hour_has_its_reads_counted_under_its_own_
     for _ in range(3):
         rpc(bc, first, "tools/call", {"name": "status"})
     brain.unpair(conn, actor="admin")
-    second = pair(bc, code_for(conn), name="other").json()["token"]
+    second = pair_token(conn, name="other")
     for _ in range(2):
         rpc(bc, second, "tools/call", {"name": "status"})
     admin.app.state.mcp_flush()

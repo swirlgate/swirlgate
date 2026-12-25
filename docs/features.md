@@ -74,7 +74,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | Feature | What it does | |
 |---|---|---|
 | [MCP server](guides/mcp.md) | Read-only access for any model or agent, with a token per client and a choice of what each token may read | Add-on |
-| [The brain](guides/brain-overview.md) | A second box with a model you choose, which watches the firewall and, in the mode and within the limits you set, acts | Add-on |
+| [The brain](guides/brain-overview.md) | An agent on the box, with a model you choose, which watches the firewall and, in the mode and within the limits you set, acts | Add-on |
 
 ## Console and changes
 

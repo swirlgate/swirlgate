@@ -4,7 +4,7 @@
 <p class="admonition-title"><strong>In short</strong></p>
 
 swirlgate is a Debian firewall with a web console. An AI agent can meet a box in two ways: as an **MCP client** with a
-token a person made, which can **only read**, or as the **brain**, a paired second box that may act inside limits the
+token a person made, which can **only read**, or as the **brain**, an agent on the box itself that may act inside limits the
 firewall enforces. Nothing an agent does can change the configuration: changes are made by a person, who confirms them.
 
 </div>
@@ -24,8 +24,8 @@ adds an MCP endpoint and the brain ([Add-ons: AI](addons.md#ai)). These docs are
 
 | | MCP client | The brain |
 |---|---|---|
-| What it is | Any model or agent harness with an MCP client, on any machine that can reach the console | `swirlagent`, a package on a second box that is paired with the firewall |
-| Credential | A token, made on **Add-ons → MCP**, with a scope | A credential of its own kind, made by pairing, bound to one address |
+| What it is | Any model or agent harness with an MCP client, on any machine that can reach the console | `swirlagent`, a package that runs on the firewall box |
+| Credential | A token, made on **Add-ons → MCP**, with a scope | A credential of its own kind, made by pairing, which works only on the box itself |
 | Can it change anything | **No.** Every tool it can call only reads | Inside limits: block an address or isolate a device for a limited time, refresh block lists, send a message, leave a report |
 | Who sets its limits | The scope of the token | The firewall: the mode and the ceilings the owner set |
 

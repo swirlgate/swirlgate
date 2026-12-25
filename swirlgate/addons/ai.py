@@ -2,7 +2,7 @@
 
 The code is part of swirlgate; the add-on is a switch. Installed means the marker file the root helper
 writes (`swirlgate-priv addon-install ai`, swirlgate/addons/install.py). With it off, MCP and the brain are
-absent: their pages redirect to Add-ons, `POST /mcp` and `POST /brain/pair` answer 404, the brain watch
+absent: their pages redirect to Add-ons, `POST /mcp` answers 404, the brain watch
 exits, `swirlgate brain …` refuses, and `[brain]` in a config is refused by validation.
 
 Removing it is refused while anything uses it (`in_use`): an MCP token, a paired brain, or `[brain]` in the

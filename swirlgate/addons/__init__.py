@@ -214,7 +214,7 @@ REGISTRY: dict[str, Addon] = {
     "ai": Addon(
         name="ai",
         title="AI",
-        summary="MCP access for AI clients and the brain (a second box with a local model that watches and, "
+        summary="MCP access for AI clients and the brain (an agent on this box that watches with a model you choose and, "
                 "within limits, acts).",
         packages=(),
         builtin=True,

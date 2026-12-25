@@ -7,7 +7,7 @@ answers 405: this server sends no server-initiated messages (no SSE). The token 
 a token is a key to the box's data; a new token is shown once, on the page that answers. Tool calls go to
 the audit log as `mcp:<token name>`; read tools once per hour per token and tool.
 
-The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from `[brain] address` and
+The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from this box and
 only while `[brain]` is in the running config (swirlgate/brain.py); its calls are audited as `brain:<name>`:
 a read tool as one counted row an hour (`×N`), anything else on every call, except `heartbeat`, which is
 every few seconds and would drown the log.
@@ -144,7 +144,7 @@ def register(app: FastAPI) -> None:
                 brain.audit_offline(conn, app.state.brain_throttle, client.name, tool)
             return
         if tool == "brain_config":                     # a secret may have left: every call, no detail
-            # Only when it did. A refused call (offline, above; an error: no [brain] link, not this
+            # Only when it did. A refused call (offline, above; an error: no [brain] section, not this
             # client's) handed nothing out, and `brain.config` is the row that says the key may have left
             if not failed:
                 audit.record(conn, actor, "brain.config", "")

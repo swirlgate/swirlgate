@@ -1,5 +1,4 @@
-"""Swirlgate/brain.py — the pairing code, the pair exchange, the token's address rule, the heartbeat,
-the watch. No network, no root: a temp database and a recording `emit`."""
+"""Swirlgate/brain.py: the pairing, who may use its token, the heartbeat, the watch. No network, no root: a temp database and a recording `emit`."""
 import sqlite3
 from pathlib import Path
 import time
@@ -46,13 +45,10 @@ def sent():
     return Sent()
 
 
-def pair(conn, cfg, sent, code, peer=BRAIN_IP, name="test", now=NOW):
-    return brain.pair(conn, cfg, peer, code, name, "0.1.0", now=now, emit=sent)
-
-
-def paired(conn, cfg, sent, now=NOW):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=now)
-    token = pair(conn, cfg, sent, code, now=now)
+def paired(conn, cfg, sent, now=NOW, name="test"):
+    """A paired brain whose agent has sent its first heartbeat; the token."""
+    token = brain.pair(conn, actor="admin", name=name, now=now, emit=sent)
+    conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?, agent_version = '0.1.0'", (now,))
     sent.msgs.clear()
     return token
 
@@ -67,99 +63,90 @@ def test_the_migration_makes_a_one_row_table_with_the_mode_columns(conn):
     assert brain.get(conn)["mode"] == "management" and brain.get(conn)["silent"] == 0
 
 
-def test_a_code_needs_the_link_in_the_config_and_no_brain_paired(conn, sent):
-    plain, _ = config.loads(EXAMPLE.read_text())
-    with pytest.raises(brain.BrainError, match=r"\[brain\]"):
-        brain.make_code(conn, plain, actor="admin", now=NOW)
-    cfg, _ = config.loads(EXAMPLE.read_text() + LINK)
+def test_pairing_makes_a_token_that_is_stored_hashed_and_told_without_it(conn, cfg, sent):
+    token = brain.pair(conn, actor="admin", name="rack", now=NOW, emit=sent)
+    assert token.startswith(brain.PREFIX) and len(token) > 50
+    row = brain.get(conn)
+    assert (row["name"], row["paired_by"], row["online"], row["came_up"]) == ("rack", "admin", 1, 0)
+    assert token not in str(tuple(row)) + str([tuple(r) for r in conn.execute("SELECT * FROM audit")]) + str(sent.msgs)
+    assert [tuple(r) for r in conn.execute("SELECT actor, action, detail FROM audit")] == [("admin", "brain.pair", "rack")]
+    assert [m[:3] for m in sent.msgs] == [("brain", "warn", "A brain was paired: rack")]
+    assert brain.state(row, cfg, NOW + 10) == "starting"            # until the agent's first heartbeat
+
+
+def test_there_is_one_brain_and_its_name_is_plain(conn, cfg, sent):
+    for bad in ("a b", "", "x" * 33, "a;b", None):
+        with pytest.raises(brain.BrainError, match="name"):
+            brain.pair(conn, actor="admin", name=bad, now=NOW, emit=sent)
     paired(conn, cfg, sent)
     with pytest.raises(brain.BrainError, match="already paired"):
-        brain.make_code(conn, cfg, actor="admin", now=NOW)
+        brain.pair(conn, actor="admin", now=NOW, emit=sent)
+    assert brain.get(conn)["name"] == "test" and sent.msgs == []
 
 
-def test_the_code_is_stored_hashed_and_the_audit_row_has_no_code(conn, cfg):
-    code, expires = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    assert expires == NOW + 600
-    stored = db.get_setting(conn, brain.CODE_KEY)
-    assert code not in stored and code.replace("-", "") not in stored
-    assert all(code not in r["detail"] and code not in r["action"] for r in conn.execute("SELECT * FROM audit"))
-    assert brain.code_state(conn, NOW)["by"] == "admin"
+# --- a pairing with a brain on another machine ends with the upgrade ------------------------------------------------
+
+ENDS = next(i for i, s in enumerate(db.MIGRATIONS) if "brain_ended" in s)
 
 
-def test_a_code_works_once(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    token = pair(conn, cfg, sent, code.lower())            # case and dashes do not matter
-    assert token.startswith("swirlgate_brain_") and len(token) >= len("swirlgate_brain_") + 43
-    assert brain.code_state(conn, NOW) is None
-    with pytest.raises(brain.PairRefused):
-        pair(conn, cfg, sent, code, name="second")
-    row = brain.get(conn)
-    assert row["name"] == "test" and row["paired_by"] == "admin" and row["agent_version"] == "0.1.0"
-    assert row["token_hash"] != token and token not in str(tuple(row))
+def box_with_a_second_machine(directory, monkeypatch):
+    """The console's database as the version before left it, with a paired brain; the token."""
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:ENDS])
+    old = db.connect(directory)
+    token = brain.PREFIX + "old-token"
+    old.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, last_seen_at, mode) "
+                "VALUES (1, 'rack', ?, ?, 'admin', ?, 'defense')", (brain._hash(token), NOW, NOW))
+    db.set_setting(old, "brain_pair_code", "{}")
+    old.close()
+    monkeypatch.undo()
+    return token
 
 
-def test_a_code_expires_after_ten_minutes(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    with pytest.raises(brain.PairRefused):
-        pair(conn, cfg, sent, code, now=NOW + 600)
-    assert brain.get(conn) is None
-    assert pair(conn, cfg, sent, code, now=NOW + 599)
+def test_the_old_token_is_refused_from_any_address_and_the_row_is_gone(tmp_path, monkeypatch, cfg):
+    token = box_with_a_second_machine(tmp_path, monkeypatch)
+    new = db.connect(tmp_path)
+    assert brain.get(new) is None and db.get_setting(new, "brain_pair_code") is None
+    for peer in ("127.0.0.1", "::1", "192.168.50.7", "198.51.100.2"):
+        assert brain.client_for(new, f"Bearer {token}", peer, cfg) == (None, "unknown token")
+    rows = [tuple(r) for r in new.execute("SELECT actor, action, detail FROM audit")]
+    assert rows == [("swirlgate", "brain.unpair",
+                     "rack: the brain now runs on this box, so the pairing with another machine has ended")]
+    new.close()
 
 
-def test_five_wrong_tries_kill_the_code_even_for_the_right_one(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    for _ in range(5):
-        with pytest.raises(brain.PairRefused):
-            pair(conn, cfg, sent, "AAAA-AAAA-AAAA")
-    with pytest.raises(brain.PairRefused):
-        pair(conn, cfg, sent, code)
-    assert brain.get(conn) is None and brain.code_state(conn, NOW) is None
+def test_the_owner_is_told_once_whatever_starts_again(tmp_path, monkeypatch, cfg, sent):
+    box_with_a_second_machine(tmp_path, monkeypatch)
+    for i in range(3):                                               # each run of the watch opens the database again
+        c = db.connect(tmp_path)
+        assert brain.watch(c, now=NOW + 60 * i, emit=sent, cfg=cfg) == (1 if i == 0 else 0)
+        assert brain.ended(c) == "rack"                              # the page keeps saying it
+        c.close()
+    (event, severity, title, text, _), = sent.msgs
+    assert (event, severity, title) == ("brain", "warn", "The brain now runs on this box")
+    assert "'rack'" in text and "Add-ons" in text
+    c = db.connect(tmp_path)
+    assert c.execute("SELECT COUNT(*) FROM audit WHERE action = 'brain.unpair'").fetchone()[0] == 1
+    brain.pair(c, actor="admin", now=NOW, emit=sent)                 # switched on here: nothing left to say
+    assert brain.ended(c) is None and brain.tell_ended(c, sent) == 0
+    c.close()
 
 
-def test_a_wrong_address_learns_nothing_and_costs_no_try(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    for peer in ("192.0.2.77", "", None, "not-an-address", "::ffff:192.0.2.77"):
-        with pytest.raises(brain.PairRefused):
-            pair(conn, cfg, sent, code, peer=peer)
-    assert brain.code_state(conn, NOW)["tries"] == 0
-    assert pair(conn, cfg, sent, code, peer=f"::ffff:{BRAIN_IP}")        # a v4-mapped peer is the same peer
+def test_a_box_that_had_no_brain_is_told_nothing(tmp_path, sent):
+    c = db.connect(tmp_path)
+    assert brain.ended(c) is None and brain.watch(c, now=NOW, emit=sent) == 0 and sent.msgs == []
+    assert c.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 0
+    c.close()
 
 
-def test_a_bad_name_is_a_400_and_keeps_the_code(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    for name in ("", "x" * 33, "a b", "a/b", None, 5):
-        with pytest.raises(brain.BadRequest):
-            pair(conn, cfg, sent, code, name=name)
-    with pytest.raises(brain.BadRequest):
-        brain.pair(conn, cfg, BRAIN_IP, code, "ok", "v" * 33, now=NOW, emit=sent)
-    assert brain.code_state(conn, NOW)["tries"] == 0 and brain.get(conn) is None
-
-
-def test_no_link_in_the_config_no_pairing(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    plain, _ = config.loads(EXAMPLE.read_text())
-    with pytest.raises(brain.PairRefused):
-        pair(conn, plain, sent, code)
-
-
-def test_pairing_is_audited_and_announced_without_a_secret(conn, cfg, sent):
-    code, _ = brain.make_code(conn, cfg, actor="admin", now=NOW)
-    token = pair(conn, cfg, sent, code)
-    row = conn.execute("SELECT * FROM audit WHERE action = 'brain.pair'").fetchone()
-    assert row["actor"] == "brain:test" and "admin" in row["detail"]
-    (event, severity, title, text, kw), = sent.msgs
-    assert (event, severity, title) == ("brain", "warn", "A brain was paired: test")
-    assert token not in text and code not in text
-    assert all(token not in str(tuple(r)) for r in conn.execute("SELECT * FROM audit"))
-
-
-def test_the_token_works_from_the_brains_address_only(conn, cfg, sent):
+def test_the_token_works_for_a_caller_on_this_box_only(conn, cfg, sent):
     token = paired(conn, cfg, sent)
     auth = f"Bearer {token}"
     client, why = brain.client_for(conn, auth, BRAIN_IP, cfg)
     assert why is None and (client.id, client.name, client.kind) == (1, "test", "brain")
     assert client.allows("health") and client.allows("brain") and not client.allows("devices")
-    for peer in ("192.0.2.77", None, "", "bogus"):
+    for peer in ("::1", "::ffff:127.0.0.1", "127.0.0.2"):                 # every form of loopback
+        assert brain.client_for(conn, auth, peer, cfg)[0] is not None, peer
+    for peer in ("192.0.2.77", "192.168.50.1", "::ffff:192.0.2.77", None, "", "bogus", "localhost"):
         assert brain.client_for(conn, auth, peer, cfg)[0] is None
     assert brain.client_for(conn, "Bearer swirlgate_brain_nope", BRAIN_IP, cfg)[0] is None
     assert brain.client_for(conn, None, BRAIN_IP, cfg)[0] is None
@@ -171,7 +158,7 @@ def test_the_token_dies_when_brain_leaves_the_config(conn, cfg, sent):
     plain, _ = config.loads(EXAMPLE.read_text())
     client, why = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, plain)
     assert client is None and "running configuration" in why
-    assert brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)[0] is not None   # back with the link
+    assert brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)[0] is not None   # back with [brain]
 
 
 def test_unpair_deletes_the_row_and_the_token_dies(conn, cfg, sent):
@@ -271,42 +258,6 @@ def test_the_watch_unit_and_timer_ship_and_postinst_enables_the_timer():
         assert "swirlgate-brain-watch.timer" in line
 
 
-def test_the_cli_verb_prints_a_code_and_only_root_may_run_it(tmp_path, monkeypatch, capsys):
-    from swirlgate import cli
-    monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
-    path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text() + LINK)
-    monkeypatch.setattr(config, "DEFAULT_PATH", path)
-    monkeypatch.setattr(cli.os, "geteuid", lambda: 1000)
-    assert cli.main(["brain", "pair-code"]) == 2
-    assert "needs root" in capsys.readouterr().err and not (tmp_path / "state").exists()
-    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
-    assert cli.main(["brain", "pair-code"]) == 0
-    out, err = capsys.readouterr()
-    code = out.strip()
-    assert len(code) == 14 and code.count("-") == 2 and "valid until" in err and code not in err
-    conn = db.connect(tmp_path / "state")
-    cfg, _ = config.loads(path.read_text())
-    assert brain.code_state(conn)["by"] == "root"
-    assert brain.pair(conn, cfg, BRAIN_IP, code, "cli", "0.1.0", emit=Sent())
-    assert all(code not in str(tuple(r)) for r in conn.execute("SELECT * FROM audit"))
-    conn.close()
-
-
-def test_the_cli_verb_runs_as_the_console_user_after_roots_rerun(tmp_path, monkeypatch, capsys):
-    # sudo swirlgate brain pair-code execs itself as `swirlgate`; that second process must not be refused.
-    from swirlgate import cli
-    monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
-    path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text() + LINK)
-    monkeypatch.setattr(config, "DEFAULT_PATH", path)
-    monkeypatch.setattr(cli.os, "geteuid", lambda: 1000)
-    monkeypatch.setattr(cli, "_is_console_user", lambda: True)
-    assert cli.main(["brain", "pair-code"]) == 0
-    out, err = capsys.readouterr()
-    assert len(out.strip()) == 14 and "needs root" not in err
-
-
 def test_is_console_user_matches_only_the_console_users_uid(monkeypatch):
     import pwd
     from types import SimpleNamespace
@@ -320,24 +271,6 @@ def test_is_console_user_matches_only_the_console_users_uid(monkeypatch):
     monkeypatch.setattr(cli, "_console_user", lambda: None)       # a box without the package's user
     monkeypatch.setattr(cli.os, "geteuid", lambda: 999)
     assert not cli._is_console_user()
-
-
-def test_the_cli_verb_refuses_without_a_link_or_with_a_brain_paired(tmp_path, monkeypatch, capsys):
-    from swirlgate import cli
-    monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
-    path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text())
-    monkeypatch.setattr(config, "DEFAULT_PATH", path)
-    assert cli.main(["brain", "pair-code"]) == 2
-    assert "[brain]" in capsys.readouterr().err
-    path.write_text(EXAMPLE.read_text() + LINK)
-    conn = db.connect(tmp_path / "state")
-    cfg, _ = config.loads(path.read_text())
-    paired(conn, cfg, Sent())
-    conn.close()
-    assert cli.main(["brain", "pair-code"]) == 2
-    assert "already paired" in capsys.readouterr().err
 
 
 # --- the groups of a mode, mode_get / mode_set -----------------------------------------------
@@ -573,6 +506,7 @@ def test_a_brain_paired_before_the_migration_stays_online(tmp_path, monkeypatch)
                 "VALUES (1, 'old', 'x', ?, 'admin', ?)", (NOW, NOW))
     old.close()
     monkeypatch.undo()
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:ENDS])
     new = db.connect(tmp_path)
     row = brain.get(new)
     assert (row["online"], row["came_up"], row["offline_at"]) == (1, 1, None)
@@ -1084,21 +1018,21 @@ def test_the_cli_brain_verbs_on_a_box_with_no_configuration_say_so_in_one_line(c
     cli, state = cli_box
     missing = tmp_path / "none" / "swirlgate.toml"
     monkeypatch.setattr(config, "DEFAULT_PATH", missing)
-    for verb in ("online", "offline", "status", "pair-code"):
+    for verb in ("online", "offline", "status"):
         assert cli.main(["brain", verb]) == 2
         err = capsys.readouterr().err
         assert err == f"no configuration: {missing} does not exist\n"
 
 
-def test_the_cli_status_says_the_link_is_gone_like_the_page(cli_box, capsys):
+def test_the_cli_status_says_brain_is_gone_from_the_config_like_the_page(cli_box, capsys):
     """With [brain] removed from the applied config while a brain is paired, the CLI says so like the page does."""
     cli, state = cli_box
     config.DEFAULT_PATH.write_text(EXAMPLE.read_text())
     assert cli.main(["brain", "status"]) == 0
-    assert "paired, but the link is gone from the config" in capsys.readouterr().out
+    assert "paired, but [brain] is not in the config" in capsys.readouterr().out
     config.DEFAULT_PATH.write_text(EXAMPLE.read_text() + LINK + GRANTS)
     assert cli.main(["brain", "status"]) == 0
-    assert "link is gone" not in capsys.readouterr().out
+    assert "not in the config" not in capsys.readouterr().out
 
 
 def test_the_cli_status_of_a_silent_brain_is_since_its_last_heartbeat_and_names_nobody(cli_box, capsys):

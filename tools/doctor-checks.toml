@@ -139,9 +139,9 @@ why = "The brain reads a mode set by `swirlgate` as the firewall's own change, n
 fix = "Create an admin with another name, sign in as it, and remove the old user on System > Users."
 
 [brain-model]
-what = "With `[brain.model]` configured: a model on the brain or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails."
+what = "With `[brain.model]` configured: a model on this box or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails."
 why = "A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run without it."
-fix = "Run the model on the brain or on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`)."
+fix = "Run the model on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`)."
 
 [brain-limits]
 what = "With `[brain]` configured: the brain's limits. OK says how many actions an hour it may start and how long each may last. A warning when `max_action_minutes` is below the 30 minutes the brain's rules and the model ask for by default while `block` or `isolate` is granted to a mode."

@@ -13,7 +13,7 @@ from swirlgate import apply, backup, brain_model, config, db, priv, privsock, ve
 from swirlgate.apply import Paths
 from tests.conftest import EXAMPLE
 from tests.test_brain import BRAIN_IP, GRANTS, LINK
-from tests.test_web_brain import call, code_for, pair, peer_client, rpc, sent, tool_names  # noqa: F401
+from tests.test_web_brain import call, pair_token, peer_client, rpc, sent, tool_names  # noqa: F401
 from tests.web_util import env  # noqa: F401
 
 POLL = {"digest_hour": 7, "poll_management": 30, "poll_monitoring": 30, "poll_defense": 10}
@@ -206,7 +206,7 @@ def mbox(env, sent):                                              # noqa: F811
 
 def paired(mbox):
     admin, bc, conn, sent_, running = mbox
-    token = pair(bc, code_for(conn)).json()["token"]
+    token = pair_token(conn)
     sent_.msgs.clear()
     return token
 

@@ -353,11 +353,11 @@ With a notification channel configured: every enabled Telegram channel has its b
 
 ## `brain-model`
 
-With `[brain.model]` configured: a model on the brain or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails.
+With `[brain.model]` configured: a model on this box or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails.
 
 **Why it matters:** A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run without it.
 
-**Usual fix:** Run the model on the brain or on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** Run the model on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
 
 ## `brain-limits`
 

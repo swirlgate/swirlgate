@@ -1564,7 +1564,7 @@ def _brain_config(ctx: Context, args: dict) -> dict:
         raise ToolError("no brain is paired")
     b = ctx.running().brain
     if b is None:
-        raise ToolError("the [brain] link is not in the running configuration")
+        raise ToolError("[brain] is not in the running configuration")
     m = b.model
     model = None if m is None else {"api": m.api, "url": m.url, "model": m.model,
                                     "context_tokens": m.context_tokens, "key": brain_model.read(ctx.sys_root),
@@ -1797,7 +1797,7 @@ TOOLS = (
     Tool("block_ip", "block", "Block an IPv4/IPv6 address (or a small prefix) for a while: dropped both ways, in the "
          "firewall's kernel sets, so it ends by itself when the time is up even if everything else is down. "
          f"`minutes` (default {actions_mod.DEFAULT_MINUTES}) cannot exceed the owner's ceiling for the brain; you may start only so many "
-         "actions an hour. The box's own addresses, the owner's protected list and the brain's own address are "
+         "actions an hour. The box's own addresses and the owner's protected list are "
          f"refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} characters, one line) is kept and shown to "
          "the owner. Release it early with `action_release`.", _block_ip,
          {"address": {"type": "string", "maxLength": 64, "description": f"an IPv4 or IPv6 address, or a prefix no wider than /{actions_mod.MIN_PREFIX_V4} (IPv4) or /{actions_mod.MIN_PREFIX_V6} (IPv6)"},
@@ -1808,8 +1808,8 @@ TOOLS = (
          writes=True, act=True, required=("address", "reason")),
     Tool("isolate_device", "isolate", "Cut one device off the network for a while: its MAC may get an address from "
          f"DHCP and nothing else. It ends by itself when the time is up. `minutes` (default {actions_mod.DEFAULT_MINUTES}) cannot exceed the "
-         "owner's ceiling for the brain; you may start only so many actions an hour. The box's own ports, the "
-         f"brain's own network card and the owner's protected devices are refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} "
+         "owner's ceiling for the brain; you may start only so many actions an hour. The box's own ports "
+         f"and the owner's protected devices are refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} "
          "characters, one line) is kept and shown to the owner.", _isolate_device,
          {"mac": {"type": "string", "maxLength": 64, "description": "the device's MAC address, aa:bb:cc:dd:ee:ff"},
           "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "default": 30,

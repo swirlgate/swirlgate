@@ -168,13 +168,13 @@ def test_the_brain_page_says_when_the_staged_thresholds_differ(env):
     assert "holds other thresholds" in page
     row = next(r for r in page.split("<tr>") if "scan_ports" in r)
     assert row.split("<td>")[3].startswith("50<")                      # still the running value
-    assert "Set up the link first: the thresholds" not in page
 
 
-def test_the_brain_page_without_a_brain_asks_for_the_link_first(env):
+def test_the_brain_page_without_a_brain_section_shows_the_defaults(env):
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text())
-    assert "Set up the link first: the thresholds" in admin.get("/brain").text
+    row = next(r for r in admin.get("/brain").text.split("<tr>") if "scan_ports" in r)
+    assert row.split("<td>")[3].startswith("50<")
 
 
 NEW_KEYS = {"alert_rules": 4, "alert_targets": 7, "brain_refusals": 5, "dns_queries_per_round": 900}

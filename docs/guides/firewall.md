@@ -304,13 +304,6 @@ device is not a protected one and refuses: *no address of this device is known �
 The brain is told the same sentence; isolate the device once the box has seen it on the network, or use
 `--force`. With only MACs on the list there is nothing to look up, and an unknown MAC is isolated.
 
-**The brain's own host.** With a [brain](brain.md) paired, its address (`[brain] address`) and its network
-card are never blocked or isolated by an action, not even with `--force`, and a `[[quarantine]]` or a MAC block
-feed cannot cut it off either: an isolated device also loses what the box sends towards it, so the brain would
-be silenced both ways. Its network card is the MAC it paired from (the firewall records it when the pairing
-succeeds), `[brain] wake_mac`, and on a direct link whatever is on that cable. To take the brain out, switch it
-offline or unpair it on **Add-ons → Brain**.
-
 ```toml
 [actions]
 protected = ["192.0.2.10", "198.51.100.0/24", "02:00:00:00:00:01"]
@@ -408,7 +401,6 @@ is the isolation working, not a full buffer. What it cannot do:
   answered ARP for another device's address (an impersonator) would otherwise keep the box sending that
   address's traffic to the isolated MAC, where it is dropped — the other device then looks cut off too. On a
   single-port network an impersonator that keeps answering can win that question again; on a bridge it cannot.
-  The same goes for the [brain](brain-link.md#the-brain-on-a-lan-link) on a `lan` link.
 
 - **Block an address** acts only on traffic through the box: an inside address blocked by an action
   still reaches the devices on the box's other bridged ports. To cut off a device inside, isolate its

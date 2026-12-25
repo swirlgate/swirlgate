@@ -111,22 +111,7 @@
 #                lan3 deleted while home is isolated leaves its chain without a device; with udev held
 #                the doctor fails naming lan3; udev's add binds it again, nothing reaches home on the new lan3,
 #                the doctor is ok; the same after networkctl reload, a networkd restart and a second re-create
-#   bench.sh brainlink    [brain] link = "direct" on the spare port (a /30 of its own, c_spare standing in for the
-#                brain): from the brain's address the console's port and ping answer, from another address on
-#                the same wire nothing does, the brain cannot reach the console through the box's other addresses,
-#                the brain reaches nothing else of the box and nothing through it,
-#                no other network reaches the brain, no other zone (srv's input accepts) reaches the link's
-#                address, doctor says OK; NTP from the link address only with
-#                [ntp] serve = ["brain"] and only for the brain's address; link = "lan" adds no rule and doctor warns
-#                `swirlgate brain proxy-install` (squid.service masked), updates = true: from the brain's
-#                address through <link>:3128 a Debian InRelease is 200, example.org (http, https) 403, CONNECT to :22
-#                403, by default no CONNECT at all (deb.debian.org:443 403); with update_https_hosts = ["ftp.debian.org"]
-#                CONNECT to it on 443 200, on :22 403, plain http to it 403; an IP-literal URL 403, a Host: header unlike the URL 409 or the URL's host's
-#                answer; a listed name on a LAN address 403 (and the kernel resets uid 13 there), opted
-#                in 200, another name on that address 403; from .5 on the wire and from home
-#                nothing answers on 3128; ss shows :3128 on the link address only; doctor brain-updates OK; with
-#                updates = false the unit is down and the port closed (needs the VM to reach deb.debian.org)
-#   bench.sh brain        brainlink, then pairing with c_spare as the brain and the real console on the link:
+#   bench.sh brain        pairing with c_spare as the brain and the real console on the link:
 #                `swirlgate brain pair-code`, a wrong code (403), the exchange with curl (code and token never in
 #                argv), a heartbeat and a status call (only the status call is audited, as brain:bench), then
 #                no heartbeat: `silent` and the urgent message at the suite's fake webhook (python3 on
@@ -136,9 +121,7 @@
 #                only heartbeat, a call is refused, no "silent" after three minutes without a heartbeat; with
 #                [brain] start_minutes = 1, `brain online` and no heartbeat -> "The brain did not come up" at the
 #                webhook, once; online again and a heartbeat -> came_up = 1 and the tools are back.
-#                then the brain_act_test (about three minutes): the brain paired again (the pairing records
-#                c_spare's MAC, and `swirlgate action isolate` of it and `action block` of its address are refused,
-#                --force too; doctor brain-host OK), defense mode with `block` granted
+#                then the brain_act_test (about three minutes): the brain paired again, defense mode with `block` granted
 #                and [brain] actions_per_hour = 2, [actions] protected = ["192.0.2.10"], a webhook on 192.168.40.1:18083.
 #                In management tools/list has no block_ip (and a call is refused); after mode_set defense it has
 #                block_ip and action_release, not isolate_device or maintain. block_ip on 192.0.2.77 for one minute
@@ -539,8 +522,6 @@ teardown() {
     systemctl stop swirlgate-notify.service swirlgate-notify.path swirlgate-notify.timer 2>/dev/null; systemctl reset-failed swirlgate-notify.service 2>/dev/null
     pkill -f "[n]otify-hook.py" 2>/dev/null      # a notify run interrupted before its trap left it
     [ -f $BENCH/nfrecv.pid ] && kill "$(cat $BENCH/nfrecv.pid)" 2>/dev/null
-    # brainlink_test's two LAN names in /etc/hosts, should the suite stop before it puts the file back
-    [ -f $BENCH/hosts.before ] && cp $BENCH/hosts.before /etc/hosts && rm -f $BENCH/hosts.before
     pkill -f "[n]frecv.py" 2>/dev/null
     # the alerts a killed brain-agent or drill replayed into eve.json, read by the next pairing as a
     # live incident, and the brain VM's scripted models (transient units) an interrupted run left holding port 8081
@@ -5440,221 +5421,6 @@ while time.time() < end: s.sendto(b'r', peer); time.sleep(0.2)" >/dev/null 2>&1 
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
-brainlink_test() {   # the brain's direct link — c_spare on lan6 plays the brain
-    echo "== brain link"
-    teardown >/dev/null; setup >/dev/null; install_units
-    # 203.0.113.0/30 (not the internet's 198.51.100.0/24): .1 the box, .2 the brain; another host on the wire is .5 (below)
-    { cat $BENCH/bench.toml; cat <<'TOML'
-
-[[zone]]
-name = "brain"
-
-[[network]]
-name = "brain"
-ports = ["lan6"]
-address = "203.0.113.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "203.0.113.2"
-updates = false                  # the proxy has its own section in brainlink_test
-TOML
-    } > $BENCH/brainlink.toml
-    $CTL apply --window 120 $BENCH/brainlink.toml >/dev/null && $CTL confirm >/dev/null
-    dhcp c_home >/dev/null 2>&1
-    dhcp c_srv1 >/dev/null 2>&1          # srv's input accepts, the zone that proves the link address closed
-    in_ c_spare ip addr add 203.0.113.2/30 dev c0
-    # the other host on the wire: not .3, the /30's broadcast (a socket bound to it leaves from .2), but an
-    # address outside the link with a route back on the box, so a wrongly accepted packet would get its answer
-    in_ c_spare ip addr add 203.0.113.5/32 dev c0
-    ip route replace 203.0.113.5/32 dev lan6
-    in_ c_spare ip route add default via 203.0.113.1
-    # something to answer on the console's port: the real console when it runs, else a stand-in
-    ss -ltn | grep -q ":8443 " || { nc -lk 0.0.0.0 8443 </dev/null >/dev/null 2>&1 & echo $! > $BENCH/brain-nc.pid; }
-    in_ c_spare sh -c "nc -lk 203.0.113.2 22 </dev/null >/dev/null 2>&1 &"
-    sleep 1
-
-    echo "-- the brain's address: the console's port and ping, nothing else"
-    ok "the rules are in input" "nft list chain inet swirlgate input | grep -q 'comment \"brain link\"'"
-    ok "the brain reaches the console's port" "in_ c_spare nc -z -w3 -s 203.0.113.2 203.0.113.1 8443"
-    ok "and can ping the box" "in_ c_spare ping -c1 -W2 -I 203.0.113.2 203.0.113.1"
-    no "but not ssh" "in_ c_spare nc -z -w2 -s 203.0.113.2 203.0.113.1 22"
-    no "not DNS" "in_ c_spare dig +short +time=2 +tries=1 -b 203.0.113.2 @203.0.113.1 pub.test | grep -qv '^;'"
-
-    echo "-- another address on the same wire gets nothing"
-    ok "the box would answer .5 on the link (so the checks below can fail)" "ip route get 203.0.113.5 | grep -q 'dev lan6'"
-    no "the console's port from .5" "in_ c_spare nc -z -w2 -s 203.0.113.5 203.0.113.1 8443"
-    no "ping from .5" "in_ c_spare ping -c1 -W2 -I 203.0.113.5 203.0.113.1"
-    no "DNS from .5" "in_ c_spare dig +short +time=2 +tries=1 -b 203.0.113.5 @203.0.113.1 pub.test | grep -qv '^;'"
-
-    echo "-- the brain cannot reach the console through another address of the box"
-    no "the console's port on the box's srv address" "in_ c_spare nc -z -w2 -s 203.0.113.2 192.168.50.1 8443"
-    no "the console's port on the box's home address" "in_ c_spare nc -z -w2 -s 203.0.113.2 192.168.40.1 8443"
-    no "ping to the box's srv address" "in_ c_spare ping -c1 -W2 -I 203.0.113.2 192.168.50.1"
-
-    echo "-- the brain reaches nothing through the box"
-    no "the internet host" "in_ c_spare nc -z -w2 -s 203.0.113.2 198.51.100.1 80"
-    no "a home client" "in_ c_spare ping -c1 -W2 -I 203.0.113.2 $(addr c_home)"
-    no "web on srv" "in_ c_spare nc -z -w2 -s 203.0.113.2 192.168.50.6 443"
-
-    echo "-- nobody else reaches the brain"
-    no "home -> the brain's ssh" "in_ c_home nc -z -w2 203.0.113.2 22"
-    no "srv -> the brain's ssh" "in_ c_srv1 nc -z -w2 203.0.113.2 22"
-    no "the internet host -> the brain" "in_ up nc -z -w2 -s 198.51.100.1 203.0.113.2 22"
-
-    echo "-- the link's address answers only on the link (srv's input accepts)"
-    ok "the drop is in input" "nft list chain inet swirlgate input | grep -q 'ip daddr 203.0.113.1 drop comment \"brain link address\"'"
-    ok "srv reaches the console's port on the box's srv address" "in_ c_srv1 nc -z -w3 192.168.50.1 8443"
-    no "but not on the link's address" "in_ c_srv1 nc -z -w2 203.0.113.1 8443"
-    no "nor pings the link's address" "in_ c_srv1 ping -c1 -W2 203.0.113.1"
-
-    echo "-- doctor"
-    ok "brain-link is OK on a direct link" "$CTL doctor | grep -E '^OK +brain-link'"
-    ok "and says the link's address answers only there" "$CTL doctor | grep -E '^OK +brain-link .*answers only there'"
-
-    echo "-- NTP on the link only when [ntp] serve names it"
-    no "without serve the brain gets no time from the box" "in_ c_spare python3 $REPO/tests/vm/sntp.py 203.0.113.1 203.0.113.2"
-    { cat $BENCH/brainlink.toml; printf '\n[ntp]\nserve = ["brain"]\n'; } > $BENCH/brainntp.toml
-    $CTL apply --window 120 $BENCH/brainntp.toml >/dev/null && $CTL confirm >/dev/null; sleep 2
-    ok "the rule is in input" "nft list chain inet swirlgate input | grep -q 'udp dport 123 accept comment \"brain ntp\"'"
-    ok "the brain gets an NTP answer from the link address" "in_ c_spare python3 $REPO/tests/vm/sntp.py 203.0.113.1 203.0.113.2"
-    # chrony's own allow is the /30, so .5 and the no-serve case would get nothing from chrony anyway; the srv-address
-    # check and the rule's grep above are the ones that pin the firewall's address match
-    no "another address on the wire gets none" "in_ c_spare python3 $REPO/tests/vm/sntp.py 203.0.113.1 203.0.113.5"
-    no "nor from the box's srv address" "in_ c_spare python3 $REPO/tests/vm/sntp.py 192.168.50.1 203.0.113.2"
-    no "and still not ssh" "in_ c_spare nc -z -w2 -s 203.0.113.2 203.0.113.1 22"
-    no "nor the internet host" "in_ c_spare nc -z -w2 -s 203.0.113.2 198.51.100.1 80"
-    $CTL apply --window 120 $BENCH/brainlink.toml >/dev/null && $CTL confirm >/dev/null
-
-    echo "-- the update proxy (updates = true, squid installed by the verb)"
-    proxy_code() {   # the HTTP code the proxy answers the brain (from source address $1), the rest are curl's arguments
-        local src=$1; shift
-        in_ c_spare curl -s -o /dev/null -w '%{http_code}' -m 25 --interface "$src" -x http://203.0.113.1:3128 "$@"
-    }
-    connect_code() { in_ c_spare curl -s -o /dev/null -w '%{http_connect}' -m 25 --interface 203.0.113.2 \
-        -x http://203.0.113.1:3128 -p "$@"; }
-    ok "squid is installed by swirlgate brain proxy-install" "$CTL brain proxy-install && [ -x /usr/sbin/squid ]"
-    ok "Debian's squid.service is masked" "systemctl is-enabled squid.service 2>&1 | grep -qx masked"
-    no "and not running" "systemctl is-active -q squid.service"
-    sed -e '/^updates = false /d' $BENCH/brainlink.toml > $BENCH/brainproxy.toml
-    ok "a direct link with updates = true applies" \
-       "$CTL apply --window 120 $BENCH/brainproxy.toml && $CTL confirm"
-    ok "the proxy's unit runs" "wait_for 20 'systemctl is-active -q swirlgate-brain-proxy.service'"
-    ok "the rule is in input" "nft list chain inet swirlgate input | grep -q 'tcp dport 3128 accept comment \"brain updates\"'"
-    ok "ss shows :3128 on the link address only" \
-       "[ \"\$(ss -Hltn 'sport = :3128' | awk '{print \$4}' | sort -u)\" = 203.0.113.1:3128 ]"
-    ok "it runs as proxy, on our file" "ps -o user=,args= -C squid -C squid-gnutls | grep -q '^proxy .*-f /run/swirlgate/brain-proxy.conf'"
-    ok "a Debian InRelease through the proxy: 200" \
-       "[ \"\$(proxy_code 203.0.113.2 http://deb.debian.org/debian/dists/trixie/InRelease)\" = 200 ]"
-    ok "http://example.org/: 403" "[ \"\$(proxy_code 203.0.113.2 http://example.org/)\" = 403 ]"
-    ok "CONNECT example.org:443: 403" "[ \"\$(connect_code https://example.org/)\" = 403 ]"
-    ok "CONNECT deb.debian.org:22: 403" "[ \"\$(connect_code https://deb.debian.org:22/)\" = 403 ]"
-    ok "default: no tunnel, CONNECT deb.debian.org:443 (an update_hosts name): 403" \
-       "[ \"\$(connect_code https://deb.debian.org/debian/dists/trixie/InRelease)\" = 403 ]"
-    ok "default: the rendered file has no CONNECT allow" "! grep -q 'allow CONNECT' /run/swirlgate/brain-proxy.conf"
-    ok "an IP-literal URL: 403" "[ \"\$(proxy_code 203.0.113.2 http://198.51.100.1/)\" = 403 ]"
-    ok "a decimal IP-literal URL: 403" "[ \"\$(proxy_code 203.0.113.2 http://3325256705/)\" = 403 ]"
-    ok "POST to an allowed name: 403" "[ \"\$(proxy_code 203.0.113.2 -X POST -d x http://deb.debian.org/debian/)\" = 403 ]"
-    # squid answers 200 here rather than 409; what must hold is that the answer is the URL's host's
-    ok "a Host: header unlike the URL: refused (409) or answered for the URL's host, never for the header's" \
-       "code=\$(in_ c_spare curl -s -o $BENCH/hosthdr.out -w '%{http_code}' -m 25 --interface 203.0.113.2 \
-            -x http://203.0.113.1:3128 -H 'Host: example.org' http://deb.debian.org/debian/dists/trixie/InRelease); \
-        [ \"\$code\" = 409 ] || { [ \"\$code\" = 200 ] && grep -q '^Origin: Debian' $BENCH/hosthdr.out; }"
-    ok "squid's log names what the brain asked for" \
-       "journalctl -q -u swirlgate-brain-proxy.service --since '-5min' | grep -q 'example.org'"
-    no "from .5 on the wire nothing answers on 3128" "in_ c_spare nc -z -w2 -s 203.0.113.5 203.0.113.1 3128"
-    no "from home, the link address's 3128" "in_ c_home nc -z -w2 203.0.113.1 3128"
-    no "from srv (input accept), the link address's 3128" "in_ c_srv1 nc -z -w2 203.0.113.1 3128"
-    no "from home, the box's home address's 3128" "in_ c_home nc -z -w2 192.168.40.1 3128"
-    no "the brain, through the box's srv address" "in_ c_spare nc -z -w2 -s 203.0.113.2 192.168.50.1 3128"
-    no "and still nothing is forwarded for the brain" "in_ c_spare nc -z -w2 -s 203.0.113.2 198.51.100.1 80"
-    ok "doctor: brain-updates OK" "$CTL doctor | grep -E '^OK +brain-updates'"
-    echo "-- a tunnel only to [brain] update_https_hosts (here ftp.debian.org, not in update_hosts)"
-    sed -e 's/^address = "203.0.113.2"$/address = "203.0.113.2"\nupdate_https_hosts = ["ftp.debian.org"]/' \
-        $BENCH/brainproxy.toml > $BENCH/brainhttps.toml
-    pid_before=$(systemctl show -p MainPID --value swirlgate-brain-proxy.service)
-    ok "a listed https host applies" "$CTL apply --window 120 $BENCH/brainhttps.toml && $CTL confirm"
-    ok "the proxy came back" "wait_for 20 'systemctl is-active -q swirlgate-brain-proxy.service'"
-    ok "a list change reloads squid, not restarts it: the same main process" \
-       "[ \"\$(systemctl show -p MainPID --value swirlgate-brain-proxy.service)\" = '$pid_before' ]"
-    ok "and the reloaded proxy has the new list" "wait_for 10 '[ \"\$(connect_code https://ftp.debian.org/debian/dists/trixie/InRelease)\" = 200 ]'"
-    ok "listed: CONNECT ftp.debian.org:443: 200" \
-       "[ \"\$(connect_code https://ftp.debian.org/debian/dists/trixie/InRelease)\" = 200 ]"
-    ok "listed: CONNECT ftp.debian.org:22: 403" "[ \"\$(connect_code https://ftp.debian.org:22/)\" = 403 ]"
-    ok "listed for https only: plain http to it: 403" \
-       "[ \"\$(proxy_code 203.0.113.2 http://ftp.debian.org/debian/dists/trixie/InRelease)\" = 403 ]"
-    ok "update_hosts names still get no tunnel: CONNECT deb.debian.org:443: 403" \
-       "[ \"\$(connect_code https://deb.debian.org/debian/dists/trixie/InRelease)\" = 403 ]"
-    ok "and plain http still works: 200" \
-       "[ \"\$(proxy_code 203.0.113.2 http://deb.debian.org/debian/dists/trixie/InRelease)\" = 200 ]"
-    ok "doctor: brain-updates OK with one by HTTPS" "$CTL doctor | grep -E '^OK +brain-updates .*1 by HTTPS'"
-    echo "-- inside destinations only for a name in update_inside_hosts"
-    [ -n "$(addr c_srv1)" ] || dhcp c_srv1 >/dev/null 2>&1
-    lan=$(addr c_srv1)
-    mkdir -p $BENCH/www && echo registry > $BENCH/www/index.html
-    in_ c_srv1 sh -c "cd $BENCH/www && python3 -m http.server 80 --bind $lan </dev/null >/dev/null 2>&1 & echo \$! > $BENCH/brain-http.pid"
-    # two listed names on that LAN host, by the box's /etc/hosts (squid reads it at start and reload); restored below
-    cp /etc/hosts $BENCH/hosts.before
-    printf '%s registry.example.org mirror2.example.org\n' "$lan" >> /etc/hosts
-    sed -e 's/^address = "203.0.113.2"$/address = "203.0.113.2"\nupdate_hosts = ["deb.debian.org", "registry.example.org", "mirror2.example.org"]/' \
-        $BENCH/brainproxy.toml > $BENCH/braininside.toml
-    ok "two LAN names listed, none opted in, applies" "$CTL apply --window 120 $BENCH/braininside.toml && $CTL confirm"
-    ok "the proxy runs" "wait_for 20 'systemctl is-active -q swirlgate-brain-proxy.service'"
-    ok "the LAN host answers on 80 (so the checks below can fail)" "curl -s -o /dev/null -m 5 http://$lan/"
-    ok "a listed name pointed at a LAN address: 403" "[ \"\$(proxy_code 203.0.113.2 http://registry.example.org/)\" = 403 ]"
-    ok "and the public mirror still answers: 200" \
-       "[ \"\$(proxy_code 203.0.113.2 http://deb.debian.org/debian/dists/trixie/InRelease)\" = 200 ]"
-    # both resets come first, the local one before the inside one. Bench the
-    # first two *rules*: the chain's header (`type filter hook output priority filter; policy accept;`) is not one
-    eq "the kernel backstop is first in output (local, then inside)" \
-       "nft list chain inet swirlgate output | grep -vE '^[[:space:]]*(table |chain |type |\\}|\$)' | head -2 | grep -oE 'brain updates (local|inside)' | tr '\\n' ','" \
-       "brain updates local,brain updates inside,"
-    ok "and resets the proxy user's own connection to the LAN host" \
-       "! setpriv --reuid=13 --regid=13 --clear-groups curl -s -o /dev/null -m 5 http://$lan/"
-    ok "doctor: brain-updates WARN names the refused host" \
-       "$CTL doctor | grep -E '^WARN +brain-updates .*registry.example.org resolves inside'"
-    sed -e 's/^address = "203.0.113.2"$/address = "203.0.113.2"\nupdate_inside_hosts = ["registry.example.org"]/' \
-        $BENCH/braininside.toml > $BENCH/braininside2.toml
-    ok "registry.example.org opted in, applies" "$CTL apply --window 120 $BENCH/braininside2.toml && $CTL confirm"
-    ok "the proxy runs" "wait_for 20 'systemctl is-active -q swirlgate-brain-proxy.service'"
-    ok "opted in: the LAN registry by its name: 200" "wait_for 10 '[ \"\$(proxy_code 203.0.113.2 http://registry.example.org/)\" = 200 ]'"
-    ok "a different name on the same address: 403" "[ \"\$(proxy_code 203.0.113.2 http://mirror2.example.org/)\" = 403 ]"
-    ok "the address itself: 403" "[ \"\$(proxy_code 203.0.113.2 http://$lan/)\" = 403 ]"
-    no "with an opt-in the kernel backstop is gone" "nft list chain inet swirlgate output | grep -q 'brain updates inside'"
-    ok "the local one stays: the proxy user's own connection to the box's srv address is reset" \
-       "nft list chain inet swirlgate output | grep -q 'brain updates local' && ! setpriv --reuid=13 --regid=13 --clear-groups curl -s -o /dev/null -m 5 http://192.168.50.1:443/"
-    # the second listed LAN name is not opted in, so the doctor rightly stays WARN, about it alone
-    ok "doctor: brain-updates WARN names the name that is not opted in" \
-       "$CTL doctor | grep -E '^WARN +brain-updates .*mirror2.example.org resolves inside'"
-    no "and not the opted-in one" "$CTL doctor | grep -E '^WARN +brain-updates .*registry.example.org resolves inside'"
-    cp $BENCH/hosts.before /etc/hosts && rm -f $BENCH/hosts.before
-    kill "$(cat $BENCH/brain-http.pid 2>/dev/null)" 2>/dev/null; rm -f $BENCH/brain-http.pid
-    $CTL apply --window 120 $BENCH/brainlink.toml >/dev/null && $CTL confirm >/dev/null; sleep 2
-    no "updates = false: the unit is down" "systemctl is-active -q swirlgate-brain-proxy.service"
-    no "and the port is closed" "in_ c_spare nc -z -w2 -s 203.0.113.2 203.0.113.1 3128"
-    no "and its rule is gone" "nft list chain inet swirlgate input | grep -q 'brain updates'"
-    ok "doctor: brain-updates WARN, no updates through this box" "$CTL doctor | grep -E '^WARN +brain-updates .*no OS security updates'"
-
-    echo "-- link = lan adds no rule"
-    sed -e 's/^link = "direct"/link = "lan"/' -e 's/^network = "brain"/network = "home"/' -e 's/^address = "203.0.113.2"/address = "192.168.40.9"/' \
-        $BENCH/brainlink.toml > $BENCH/brainlan.toml
-    $CTL apply --window 120 $BENCH/brainlan.toml >/dev/null && $CTL confirm >/dev/null
-    # the zone and network keep the name "brain" (its input_brain chain), so look for the rules' comments
-    no "no brain rule in input" "nft list chain inet swirlgate input | grep -q 'comment \"brain'"
-    no "none in forward" "nft list chain inet swirlgate forward | grep -q 'comment \"brain'"
-    ok "doctor says the brain shares the network (a warning, or a failure when home cannot reach the console)" \
-       "$CTL doctor | grep -E '^(WARN|FAIL) +brain-link'"
-
-    echo "-- back to the plain config"
-    $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    [ -f $BENCH/brain-nc.pid ] && kill "$(cat $BENCH/brain-nc.pid)" 2>/dev/null
-    ip route del 203.0.113.5/32 2>/dev/null
-    teardown >/dev/null
-    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
-}
-
 brain_pair_test() {   # pairing, the brain's token, the heartbeat, silent and back at the fake webhook
     echo "== brain pairing (c_spare plays the brain; the real console answers on the link)"
     [ -f /usr/lib/systemd/system/swirlgate-brain-watch.timer ] || { echo "FAIL  install the .deb first (swirlgate-brain-watch.timer)"; return 1; }
@@ -5662,7 +5428,7 @@ brain_pair_test() {   # pairing, the brain's token, the heartbeat, silent and ba
     teardown >/dev/null; setup >/dev/null; install_units
     rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json
     local PORT=18081 LOG=$BENCH/brain-hook.jsonl API=https://203.0.113.1:8443
-    # the link of brainlink_test, plus one webhook channel that wants the brain's messages
+    # the link, plus one webhook channel that wants the brain's messages
     { cat $BENCH/bench.toml; cat <<'TOML'
 
 [[zone]]
@@ -5678,7 +5444,6 @@ zone = "brain"
 link = "direct"
 network = "brain"
 address = "203.0.113.2"
-updates = false                  # the proxy has its own section in brainlink_test
 
 # no [brain.grants] grants the brain nothing beyond its own group; health only, so config stays refused
 [brain.grants]
@@ -5846,7 +5611,6 @@ zone = "brain"
 link = "direct"
 network = "brain"
 address = "203.0.113.2"
-updates = false                  # the proxy has its own section in brainlink_test
 actions_per_hour = 2
 
 [brain.grants]
@@ -5918,20 +5682,6 @@ PY
     python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(open(sys.argv[1]))["token"])' $BENCH/brain-act-pair.json > $HDR
     chmod 600 $HDR; rm -f $BENCH/brain-act-pair.json
     eq "one brain, named bench, in management" "dbq 'SELECT name || \" \" || mode FROM brain'" "bench management"
-
-    echo "-- the brain's own host is never isolated or blocked, whoever asks"
-    local BMAC; BMAC=$(in_ c_spare cat /sys/class/net/c0/address)
-    eq "the pairing recorded the MAC the brain paired from" "dbq 'SELECT mac FROM brain'" "$BMAC"
-    # this pairing's row, the newest (dbq prints the first row: an earlier suite's pairing came first)
-    ok "the pairing's MAC is audited (brain.mac)" "[ \"\$(dbq \"SELECT detail FROM audit WHERE action = 'brain.mac' ORDER BY id DESC LIMIT 1\")\" = '$BMAC' ]"
-    no "swirlgate action isolate of it is refused, with --force too" "$CTL action isolate $BMAC --minutes 1 --reason bench --force"
-    ok "the refusal says to switch the brain offline or unpair it" \
-       "$CTL action isolate $BMAC --minutes 1 --reason bench 2>&1 | grep -q 'switch it offline or unpair it'"
-    no "swirlgate action block of its address is refused, with --force too" \
-       "$CTL action block 203.0.113.2 --minutes 1 --reason bench --force"
-    no "its MAC is in no act_isolate set" "nft list set inet swirlgate act_isolate | grep -qi '$BMAC'"
-    ok "doctor brain-host is OK" "$CTL doctor --json | tr -d ' \n' | grep -q '\"name\":\"brain-host\",\"level\":\"ok\"'"
-    eq "nothing was started" "dbq 'SELECT COUNT(*) FROM actions'" 0
 
     echo "-- management: no act tool listed, none callable"
     ok "tools/list answers" "tools | grep -q heartbeat"
@@ -6732,12 +6482,11 @@ zone = "brain"
 link = "direct"
 network = "brain"
 address = "203.0.113.2"
-updates = false                  # the proxy has its own section in brainlink_test
 TOML
     } > $BENCH/brainmodel-base.toml
     brain_up() {
         in_ c_spare ip addr add $BRAIN/30 dev c0
-        in_ c_spare ip addr add 203.0.113.5/32 dev c0       # the other host on the wire (see brainlink_test)
+        in_ c_spare ip addr add 203.0.113.5/32 dev c0       # the other host on the wire
         ip route replace 203.0.113.5/32 dev lan6
         in_ c_spare ip route add default via $BOX
     }
@@ -7367,8 +7116,7 @@ case "${1:-all}" in
 esac
 
 case "${1:-all}" in
-    brain) brainlink_test; r=$?; brain_pair_test; r=$((r + $?)); brain_act_test; r=$((r + $?)); brain_model_test; exit $((r + $?)) ;;
-    brainlink) brainlink_test ;;
+    brain) brain_pair_test; r=$?; brain_act_test; r=$((r + $?)); brain_model_test; exit $((r + $?)) ;;
     brain-agent) brain_agent_test ;;
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;

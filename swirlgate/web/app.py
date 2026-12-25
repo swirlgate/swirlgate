@@ -225,7 +225,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
 # any add-on that is not installed, and the two routes a client calls without a session answer 404 before
 # a token is looked at (no brain.refused row either).
 AI_PAGES = ("/mcp-tokens", "/brain")
-AI_ENDPOINTS = ("/mcp", "/brain/pair")
+AI_ENDPOINTS = ("/mcp",)
 
 
 def ai_route(path: str) -> bool:
@@ -390,7 +390,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state
-    app.state.brain_throttle = brain.Throttle()      # /brain/pair's rate, brain.refused's rhythm
+    app.state.brain_throttle = brain.Throttle()      # brain.refused's rhythm
     failures: dict[str, list[tuple[float, str]]] = {}      # key -> (slot, account name) of the tries in the window
     failures_lock = threading.Lock()
     ladder = signin_wait.Ladder(state)                      # the wait that grows (database; a restart keeps it)

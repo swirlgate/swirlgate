@@ -743,10 +743,6 @@ class BrainThresholds:
 class Brain:
     """The brain: the agent (`swirlagent`) that runs on this box, reads it and acts within the limits set here.
     Every key has a default, so an empty `[brain]` is valid."""
-    # Not keys: what the modules of the brain's own link still read.
-    link = "lan"
-    network = None
-    address = "127.0.0.1"
     may_enter: str = "defense"        # the highest mode the brain may set itself
     defense_minutes: int = 60         # defense falls back to monitoring after this unless renewed
     grants: BrainGrants | None = None # absent: no mode grants anything

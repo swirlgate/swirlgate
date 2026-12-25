@@ -661,8 +661,8 @@ REMADE = "regenerated_at"           # state key: when ensure() made the pair aga
 REMADE_KEY = "regenerated_key"
 REMADE_HOW = "regenerated_how"
 REMADE_WHY = "regenerated_why"
-PAIR_AGAIN = ("a paired brain pins the console's old key and will refuse this one: pair it again "
-              "(`sudo swirlgate brain unpair` here, then `sudo swirlagent unpair` and `sudo swirlagent pair` on the brain)")
+PAIR_AGAIN = ("a paired brain pins the console's old key and will refuse this one: switch the brain off "
+              "and on again under Add-ons, which pairs it anew")
 
 
 ENSURE_FAILED = "ensure_failed"     # state key: {"at", "error"} while the last `ensure` could not make a usable pair

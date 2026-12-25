@@ -9,7 +9,7 @@ HERE and always BEFORE the engine:
   group      the tool's group must be in the brain's current mode (mcp.handle checks it too)
   arguments  shapes and sizes, a reason of 1-200 printable characters
   lifetime   `minutes` above `[brain] max_action_minutes` is refused, never shortened
-  protected  the always-protected addresses (gateways, DNS, …) and the brain's own host, before the rest
+  protected  the always-protected addresses (gateways, DNS, …), before the rest
   tester     a target in `[actions] testers` (or tied to one by its lease), refused like a protected one
   limit      at most `[brain] actions_per_hour` block_ip + isolate_device in any rolling hour, counted from
              the ledger rows (table `actions`) whose actor is `brain:<name>`, so a restart forgets nothing.
@@ -143,7 +143,7 @@ def gate(conn: sqlite3.Connection | None, client: Client | None, tool: str, grou
 
 def _brain_cfg(conn, actor, tool, cfg: config.Config) -> config.Brain:
     if cfg.brain is None:
-        raise refuse(conn, actor, tool, "group", "the [brain] link is not in the running configuration")
+        raise refuse(conn, actor, tool, "group", "[brain] is not in the running configuration")
     return cfg.brain
 
 
