@@ -42,10 +42,11 @@ SyslogIdentifier=swirlagent
 # $CREDENTIALS_DIRECTORY. Neither is in a file of the agent's, in its environment or in its arguments, and a member
 # of the group swirlagent does not get them.
 LoadCredential=token:/etc/swirlgate/brain-agent/token
-# A model may have no key. A credential whose file is missing would stop the unit, so an empty one stands in: the
-# agent reads an empty credential as "no key".
+# A model may have no key. A credential whose file is missing would stop the unit, so one that holds a line break and
+# nothing else stands in: the agent reads a credential of white space as "no key". Not an empty one: in a unit file
+# systemd takes `SetCredential=name:` with nothing after it for a mistake and ignores the line.
 LoadCredential=model.key:/etc/swirlgate/brain-model.secret
-SetCredential=model.key:
+SetCredential=model.key:\n
 
 # --- where it may connect ----------------------------------------------------------------------------------------
 # No address at all from here. The model's address is added by a drop-in the box writes from its running

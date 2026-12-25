@@ -373,3 +373,16 @@ def test_a_pppoe_session_left_from_before_an_upgrade_has_its_own_advice(tmp_path
     c = doctor.check_sandbox(tmp_path, run)
     assert c.level == "warn" and c.fix.startswith("a PPPoE session started before an upgrade")
     assert "reboot" in c.fix
+
+
+def test_the_agent_starts_without_a_model_key():
+    """The key's file is missing while the model has no key. The stand-in must hold something: systemd ignores a
+    `SetCredential=` with an empty value in a unit file, and the unit then fails for the missing file. What it holds
+    must be what the agent reads as no key."""
+    unit = (Path(__file__).resolve().parents[1] / "packaging/agent/swirlagent.service").read_text()
+    stand_in = [ln.split("=", 1)[1] for ln in unit.splitlines() if ln.startswith("SetCredential=model.key:")]
+    assert len(stand_in) == 1
+    value = stand_in[0].split(":", 1)[1]
+    assert value, "an empty value is ignored by systemd"
+    assert value.encode().decode("unicode_escape").strip() == ""
+    assert "LoadCredential=model.key:/etc/swirlgate/brain-model.secret" in unit
