@@ -1036,7 +1036,8 @@ def test_notify_a_fresh_error_is_still_ok(tmp_path):
 
 BRAIN = "\n[brain]\n"
 
-def model_text(url="http://127.0.0.1:8081/v1", api="openai", extra=""):
+
+def model_text(url="http://192.168.40.21:8081/v1", api="openai", extra=""):
     return f'\n[brain.model]\napi = "{api}"\nurl = "{url}"\nmodel = "m"\n{extra}'
 
 
@@ -1045,7 +1046,7 @@ def model_check(tmp_path, text, key=False):
     put(tmp_path, doctor.CONFIG_FILE, text)
     if key:
         put(tmp_path, "etc/swirlgate/brain-model.secret", "sk-test-not-a-real-key\n")
-    return by_name(doctor.run_all(tmp_path, runner(), is_root=True))["brain-model"]
+    return doctor.check_brain_model(tmp_path)         # from the configuration alone; the running box has its own tests
 
 
 def test_brain_model_skips_without_a_model(tmp_path):
@@ -1054,32 +1055,32 @@ def test_brain_model_skips_without_a_model(tmp_path):
     assert c.level == "skip" and "no [brain.model]" in c.detail
 
 
-def test_a_model_on_this_box_or_your_network_stays_on_your_network(tmp_path):
-    for url, where in (("http://127.0.0.1:8081/v1", "on this box"), ("http://192.168.40.20:8080/v1", "on your network")):
+def test_a_model_on_your_network_stays_on_your_network(tmp_path):
+    for url, where in (("http://192.168.40.20:8080/v1", "on your network"),):
         c = model_check(tmp_path, MINIMAL + BRAIN + model_text(url))
         assert c.level == "ok" and where in c.detail and "stays on your network" in c.detail, c
 
 
 def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
-    c = model_check(tmp_path, MINIMAL + BRAIN + model_text("https://api.example.net/v1", extra="allow_external = true\n"))
-    assert c.level == "warn" and "api.example.net" in c.detail and "outside your network" in c.detail
-    assert "activity data" not in c.detail      # no grants
+    c = model_check(tmp_path, MINIMAL + BRAIN + model_text("https://203.0.113.9/v1", extra="allow_external = true\n"))
+    assert c.level == "warn" and "203.0.113.9" in c.detail and "outside your network" in c.detail
+    assert "activity data" not in c.detail                                            # no grants
     assert "Add-ons → Brain" in c.fix
 
 
 def test_a_hosted_model_with_activity_groups_says_activity_data_leaves(tmp_path):
     grants = '\n[brain.grants]\nmanagement = ["health"]\nmonitoring = ["health", "dns", "devices"]\ndefense = ["block"]\n'
     c = model_check(tmp_path, MINIMAL + BRAIN + grants +
-                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+                    model_text("https://203.0.113.9/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "activity data leaves with it (devices, dns granted)" in c.detail
     read_only = '\n[brain.grants]\nmanagement = ["health", "config", "alerts"]\n'
     c = model_check(tmp_path, MINIMAL + BRAIN + read_only +
-                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
+                    model_text("https://203.0.113.9/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "activity data" not in c.detail
 
 
 def test_anthropic_without_a_key_fails_and_with_one_follows_the_place(tmp_path):
-    hosted = model_text("https://api.example.net/v1", api="anthropic", extra="allow_external = true\n")
+    hosted = model_text("https://203.0.113.9/v1", api="anthropic", extra="allow_external = true\n")
     c = model_check(tmp_path, MINIMAL + BRAIN + hosted)
     assert c.level == "fail" and "no API key" in c.detail and "brain-model-key" in c.fix
     assert "sk-test" not in c.detail + c.fix

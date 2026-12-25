@@ -178,14 +178,15 @@ UNBOUND = "systemctl disable --now swirlgate-unbound-clock.timer swirlgate-unbou
 UPS = "systemctl disable --now swirlgate-upsmon.service swirlgate-upsd.service swirlgate-ups-driver.service"
 METRICS = "systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service"
 BOOT_MARK = "systemctl disable --now swirlgate-boot-mark.service"
+MODEL = "systemctl disable --now swirlgate-brain-model.timer"
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
-                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
-                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
-                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
-                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, BOOT_MARK]), ("0.0.62", [UNBOUND, UPS, METRICS, BOOT_MARK]),
-                                              ("0.0.63~pre1", [BOOT_MARK]), ("0.0.64", [BOOT_MARK]), ("0.0.65", [])])
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]),
+                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]),
+                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]),
+                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]),
+                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]), ("0.0.62", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL]),
+                                              ("0.0.63~pre1", [BOOT_MARK, MODEL]), ("0.0.64", [BOOT_MARK, MODEL]), ("0.0.65~pre1", []), ("0.0.65", [])])
 def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []

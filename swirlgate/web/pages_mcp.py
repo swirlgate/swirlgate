@@ -7,8 +7,9 @@ answers 405: this server sends no server-initiated messages (no SSE). The token 
 a token is a key to the box's data; a new token is shown once, on the page that answers. Tool calls go to
 the audit log as `mcp:<token name>`; read tools once per hour per token and tool.
 
-The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from this box and
-only while `[brain]` is in the running config (swirlgate/brain.py); its calls are audited as `brain:<name>`:
+The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from the agent's user on the
+agent's own socket and only while `[brain]` is in the running config (swirlgate/brain.py); no other token is
+accepted on that socket. The brain's calls are audited as `brain:<name>`:
 a read tool as one counted row an hour (`×N`), anything else on every call, except `heartbeat`, which is
 every few seconds and would drown the log.
 """
@@ -23,7 +24,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from swirlgate import audit, brain, brain_act, db, mcp, mcp_tokens, users
+from swirlgate import audit, brain, brain_act, brain_local, db, mcp, mcp_tokens, users
 from swirlgate.web.pages_brain import running_config
 
 MAX_BODY = 64 * 1024
@@ -205,6 +206,9 @@ def register(app: FastAPI) -> None:
             client, why = brain.client_for(conn, auth, peer, running_config(stage))
             if client is None:
                 brain.audit_refused(conn, app.state.brain_throttle, peer, why or "refused")
+        elif brain_local.is_socket_peer(peer):         # the socket is the brain's: no other client has business there
+            client = None
+            brain.audit_refused(conn, app.state.brain_throttle, peer, "no brain token on the agent's socket")
         else:
             client = mcp_tokens.client_for(conn, auth)
         if client is None:

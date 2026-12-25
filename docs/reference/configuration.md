@@ -595,12 +595,12 @@ The permission groups the brain has in each mode. A mode is nothing but this lis
 
 ## <a id="brain-model"></a>`[brain.model]`
 
-The model the brain uses, chosen by you. The product ships none: it is a server of yours, or a hosted one. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: `localhost` and loopback addresses are this box itself; a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, link-local, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
+The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `api` | string | required | `openai` (any OpenAI-compatible `/chat/completions` endpoint: Ollama, llama.cpp, vLLM, Strata and the like) or `anthropic`. |
-| `url` | string | required | The endpoint's base URL, e.g. `http://192.0.2.20:8081/v1`. `http://` is for your own network; anything else needs `https://`. |
+| `url` | string | required | The endpoint's base URL, e.g. `http://192.0.2.20:8081/v1`: an address, or a full host name such as `api.example.net`. `http://` is for your own network; anything else needs `https://`. Refused: `localhost`, loopback addresses, `0.0.0.0` and this box's own addresses (they are the firewall's own services), and multicast and link-local addresses. The brain's agent can connect to this one address and port and to nothing else; a host name is resolved by the box, every few minutes. |
 | `model` | string | required | The model's name as the endpoint knows it: 1-128 printable characters, no spaces. |
 | `context_tokens` | integer | `32768` | How much the brain may put in one request, 4096-2000000 tokens (default 32768). |
 | `allow_external` | boolean | `false` | `false` (default). `true` says you know the endpoint is outside your network and that what the brain sends it leaves with it. |

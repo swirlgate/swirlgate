@@ -13,6 +13,7 @@ import uvicorn  # noqa: E402
 from uvicorn.main import main as uvicorn_cli  # noqa: E402
 
 from swirlgate import __version__  # noqa: E402
+from swirlgate.web import serve  # noqa: E402
 from swirlgate.web.app import create_app  # noqa: E402
 from swirlgate.web.staging import Staging  # noqa: E402
 from tests.web_util import FakePriv, env  # noqa: E402,F401
@@ -23,7 +24,7 @@ UNIT = Path(__file__).resolve().parent.parent / "packaging/systemd/swirlgate-web
 def unit_arguments() -> list[str]:
     line = next(l for l in UNIT.read_text().splitlines() if l.startswith("ExecStart="))
     argv = line.removeprefix("ExecStart=").split()
-    return argv[argv.index("swirlgate.web.serve") + 1:]
+    return serve._take_agent_socket(argv[argv.index("swirlgate.web.serve") + 1:])[0]
 
 
 def test_the_unit_starts_uvicorn_without_the_server_header():

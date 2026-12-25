@@ -2,10 +2,12 @@
 
 The brain is an agent (`swirlagent`) that runs on this box. This module is the firewall's half of it:
 
-  pair         makes the one brain row and its token, of a kind of its own (`swirlgate_brain_` + 256 random bits, stored
-               as a SHA-256 hash like an MCP token). Only one brain can be paired.
-  client_for   /mcp's Bearer check for that token: it works only for a caller on this box (`from_this_box`), and only
-               while `[brain]` is in the running config (otherwise it is refused and the page says so).
+  pair         writes the one brain row and makes its token, of a kind of its own (`swirlgate_brain_` + 256 random bits,
+               stored as a SHA-256 hash like an MCP token). Called by the root helper's make_pairing
+               (swirlgate/brain_local.py), which puts the token where the agent's unit reads it.
+  client_for   /mcp's Bearer check for that token: it works only for a caller the kernel says is the agent's user on the
+               agent's own socket (swirlgate/brain_local.py), and only while `[brain]` is in the running config
+               (otherwise it is refused and the page says so).
   heartbeat    the one tool only the brain has; it says "I am here" and is not written to the audit log.
   watch        `python3 -m swirlgate.brain watch`, every minute (swirlgate-brain-watch.timer): no heartbeat
                for 90 s turns `silent` on, once, with one urgent notification that says what systemd knows of
@@ -35,7 +37,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import hmac
-import ipaddress
 import json
 import re
 import secrets
@@ -47,7 +48,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import actions, audit, brain_reports, brain_unit, config, fsio, mcp_tokens, notify
+from swirlgate import actions, audit, brain_local, brain_reports, brain_unit, config, fsio, mcp_tokens, notify
 from swirlgate.mcp_tokens import Client
 
 PREFIX = "swirlgate_brain_"
@@ -104,37 +105,30 @@ def get(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM brain WHERE id = 1").fetchone()
 
 
-def from_this_box(peer: str | None) -> bool:
-    """Is the caller a program on this box: does the connection come from loopback? An IPv4-mapped IPv6 peer counts as
-    its IPv4 address."""
-    try:
-        a = ipaddress.ip_address((peer or "").strip())
-    except ValueError:
-        return False
-    return (getattr(a, "ipv4_mapped", None) or a).is_loopback
-
-
 def valid_name(name) -> bool:
     return isinstance(name, str) and bool(NAME_RE.fullmatch(name))
 
 
 def pair(conn: sqlite3.Connection, *, actor: str, name: str = "brain", now: float | None = None,
-         emit: Callable | None = None) -> str:
+         emit: Callable | None = None, keep: Callable[[str], None] | None = None) -> str:
     """Pair the brain: the row, and its token, which exists in clear only in this answer. It starts online and is
-    "starting" until the agent's first heartbeat. BrainError when one is paired already."""
+    "starting" until the agent's first heartbeat. Called again it replaces the row whole: nothing of the pairing before
+    (its mode, its name, its token) is this one's. `keep` is given the token as the last step of the transaction: when
+    it raises, the row stays as it was, with the token it knows, and nobody is told of a pairing."""
     now = int(time.time() if now is None else now)
     if not valid_name(name):
         raise BrainError("name: 1-32 letters, digits, '_', '.', '-'")
     token = PREFIX + secrets.token_urlsafe(32)
     from swirlgate import db
     with _txn(conn):
-        if get(conn) is not None:
-            raise BrainError("a brain is already paired: unpair it first")
-        conn.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, online, online_since, online_by, "
-                     "came_up) VALUES (1, ?, ?, ?, ?, 1, ?, ?, 0)", (name, _hash(token), now, actor, now, actor))
+        again = get(conn) is not None
+        conn.execute("INSERT OR REPLACE INTO brain (id, name, token_hash, paired_at, paired_by, online, online_since, "
+                     "online_by, came_up) VALUES (1, ?, ?, ?, ?, 1, ?, ?, 0)", (name, _hash(token), now, actor, now, actor))
         for key in (ENDED_KEY, ENDED_TOLD_KEY):              # what the owner was told to do is done
             db.set_setting(conn, key, "")
-        audit.record(conn, actor, "brain.pair", name)
+        audit.record(conn, actor, "brain.pair", name + (": a new token, the one before no longer works" if again else ""))
+        if keep is not None:
+            keep(token)
     _emit(emit, "brain", "warn", f"A brain was paired: {name}",
           f"{actor} paired the brain '{name}'. If that was not you, unpair it on Add-ons → Brain.")
     return token
@@ -168,9 +162,10 @@ def unpair(conn: sqlite3.Connection, *, actor: str, emit: Callable | None = None
     if row is None:
         raise BrainError("no brain is paired")
     from swirlgate import brain_proposals
-    conn.execute("DELETE FROM brain WHERE id = 1")
-    brain_proposals.forget_list(conn)
-    audit.record(conn, actor, "brain.unpair", row["name"])
+    with _txn(conn):
+        conn.execute("DELETE FROM brain WHERE id = 1")
+        brain_proposals.forget_list(conn)
+        audit.record(conn, actor, "brain.unpair", row["name"])
     _emit(emit, "brain", "warn", f"The brain was unpaired: {row['name']}",
           f"{actor} removed the brain '{row['name']}'. Its token no longer works.")
 
@@ -183,10 +178,12 @@ def is_brain_token(authorization: str | None) -> bool:
 def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | None,
                cfg: config.Config | None, emit: Callable | None = None) -> tuple[Client | None, str | None]:
     """(the brain's client, None) or (None, why not). The reason is for the audit row only; the caller
-    answers 401 either way. A good token from another machine, or after `[brain]` left the config,
-    is a refusal."""
+    answers 401 either way. A good token from anyone but the agent on its own socket (the loopback included), or
+    after `[brain]` left the config, is a refusal."""
     if not is_brain_token(authorization):
         return None, "not a brain token"
+    if not brain_local.is_agent_peer(peer):
+        return None, "a brain token over the network"          # audit_refused adds from where
     token = authorization[len("Bearer "):].strip()
     row = get(conn)
     h = _hash(token)
@@ -194,8 +191,6 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
         return None, "[brain] is not in the running configuration"
-    if not from_this_box(peer):
-        return None, f"a brain token from {str(peer)[:45]}"
     if follow_may_enter(conn, cfg, emit=emit):         # a lowered may_enter ends a higher mode at once
         row = get(conn)
     if not row["online"]:                     # switched offline: the heartbeat tool and nothing else

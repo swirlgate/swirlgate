@@ -85,8 +85,13 @@ def model_view(staged: Config, running: Config | None, sys_root) -> dict:
     m = staged.brain.model if staged.brain is not None else None
     where = config.model_location(m.url) if m is not None else None
     ep = config.model_endpoint(m.url) if m is not None else None
+    # Only a config from before the refusal can hold such a URL. The address alone does not tell the box's own ones.
+    refused = config.model_refusal(staged, m.url) if m is not None else None
+    if refused is not None and where is not None:
+        where = "on-box"
     applied = running.brain.model if running is not None and running.brain is not None else None
     return {"model": m, "where": where, "where_label": WHERE.get(where, ""), "host": ep[0] if ep else None,
+            "refused": refused, "by_name": ep is not None and config.model_address(ep[0]) is None,
             "applied": applied is not None, "differs": m != applied,
             "key_set": brain_model.is_set(sys_root), "apis": BRAIN_APIS}
 
@@ -131,7 +136,8 @@ def register(app: FastAPI) -> None:
             view["paired"] = {"row": row, "alive": brain.alive(row, now),
                               # The switch: the state badge, since when and by whom, whether the agent runs
                               "state": st, "model": brain.model_state(conn, row, running, now),
-                              "start_minutes": brain.start_minutes(running), "switched_at": row["online_since"] if row["online"] else row["offline_at"],
+                              "start_minutes": brain.start_minutes(running),
+                              "fallback": live.fallback if live is not None else "act", "switched_at": row["online_since"] if row["online"] else row["offline_at"],
                               "switched_by": row["online_by"],
                               "agent_on": st == "offline" and row["last_seen_at"] is not None and brain.alive(row, now),
                               "since": row["last_seen_at"] or row["paired_at"],

@@ -157,6 +157,10 @@ if [ "$1" = purge ]; then
     fi
     rm -f /etc/ssh/sshd_config.d/10-swirlgate.conf
     getent passwd swirlgate >/dev/null && deluser --system swirlgate >/dev/null 2>&1 || true
+    # The agent's user came with this package for the rules that are gone now. An agent that is still installed keeps it.
+    if [ "$(dpkg-query -W -f '${db:Status-Status}' swirlagent 2>/dev/null)" != installed ]; then
+        getent passwd swirlagent >/dev/null && deluser --system swirlagent >/dev/null 2>&1 || true
+    fi
     systemctl unmask dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service >/dev/null 2>&1 || true
     systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # same for pmacct: swirlgate masked Debian's units, an admin who installed pmacct for other reasons

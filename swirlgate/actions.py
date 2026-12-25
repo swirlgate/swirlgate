@@ -14,8 +14,7 @@ after `nft -f`, the unit swirlgate-actions.service at boot), with the time they 
 
 Lifetime 1 minute to 24 hours, default 30; no permanent action exists (that is a [[quarantine]] or a
 [[block_feed]], through the config). What may never be a target is in `add`: the box's own addresses and
-ports, loopback and the like, a prefix wider than /16 (v4) or /32 (v6), `[actions] protected`, and what `reserved_addresses` names, for
-everyone and with `force` too.
+ports, loopback and the like, a prefix wider than /16 (v4) or /32 (v6), and `[actions] protected`, for everyone and with `force` too.
 
 An isolated MAC must also be cut off from the box's other bridged LAN ports, and bridged traffic never
 reaches the inet table. So every add, release and load of an `isolate_device` writes, in the same
@@ -168,12 +167,6 @@ def _text(net) -> str:
     return netparse.net_text(net)
 
 
-def reserved_addresses(cfg: config.Config) -> list:
-    """Networks that no action may touch beyond the box's own addresses, whoever asks. The one place for them: the
-    engine refuses a block of any, and `brain_config` hands them to the agent as hosts it never acts against. None now."""
-    return []
-
-
 def own_addresses(cfg: config.Config, run: Run) -> set:
     """The box's own addresses: the ones the config gives it, and the ones the kernel has now."""
     own = set()
@@ -275,9 +268,6 @@ def _refuse_block(net, cfg: config.Config, run: Run) -> None:
         if own.version == net.version and own in net:
             raise ActionError(f"{_text(net)} is, or contains, {own}, an address of this box: "
                               "blocking it would cut the box off")
-    for res in reserved_addresses(cfg):
-        if res.version == net.version and net.overlaps(res):
-            raise ActionError(f"{_text(net)} overlaps {res}, which swirlgate reserves for itself")
 
 
 def _refuse_isolate(mac: str, cfg: config.Config, root: Path, conn: sqlite3.Connection, run: Run) -> None:

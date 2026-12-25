@@ -332,7 +332,7 @@ DOCTOR_LEVEL = {"fail": "urgent", "warn": "warn"}
 def brain_findings(path: Path | None = None, now: float | None = None) -> list[Finding]:
     """The brain's own doctor (`swirlagent doctor`, run as root by swirlagent-doctor.timer, which this sandbox
     cannot do) as findings `brain.<check>`: fail → urgent, warn → warning, ok and skip → nothing. `channel` is left
-    out: the checkup that reads this has just used the channel. No file yet (a fresh pairing) is nothing; a file
+    out: the checkup that reads this has just used the channel. No file yet is nothing; a file
     older than a day is one note that the doctor stopped running."""
     try:
         data = json.loads((path or paths.doctor_file()).read_text())
@@ -344,11 +344,6 @@ def brain_findings(path: Path | None = None, now: float | None = None) -> list[F
     except (OSError, ValueError, KeyError, TypeError):
         return [Finding("info", "brain.doctor", "The brain's own doctor left an unreadable result",
                         "", "sudo swirlagent doctor")]
-    try:
-        if at < int(paths.pairing_file().stat().st_mtime):   # `at` is whole seconds; only `pair` writes the file
-            return []
-    except OSError:
-        pass
     out = []
     age = (time.time() if now is None else now) - at
     # The brain's own checks run as root on their timer (this sandbox cannot run them before a

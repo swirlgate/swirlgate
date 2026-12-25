@@ -34,7 +34,7 @@ from pathlib import Path
 
 from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
-from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_model, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
+from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_egress, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
 from swirlgate.mcp_tokens import Client
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -1558,8 +1558,9 @@ def _near_mac(near: dict | None) -> str | None:
 
 
 def _brain_config(ctx: Context, args: dict) -> dict:
-    """The owner's model settings, and the one place the model's API key leaves the box: to the paired
-    brain, over the console's TLS. The audit row (`brain.config`, no detail) is written by the HTTP side."""
+    """The owner's model settings, without the API key: the console does not know it, and the agent has it from
+    systemd as a credential of its unit. For a model by name, `addresses`: what this box resolved the name to, because
+    the agent has no DNS (absent until it is resolved). The audit row (`brain.config`, no detail) is written by the HTTP side."""
     if ctx.client is None or ctx.client.kind != "brain":
         raise ToolError("no brain is paired")
     b = ctx.running().brain
@@ -1567,15 +1568,15 @@ def _brain_config(ctx: Context, args: dict) -> dict:
         raise ToolError("[brain] is not in the running configuration")
     m = b.model
     model = None if m is None else {"api": m.api, "url": m.url, "model": m.model,
-                                    "context_tokens": m.context_tokens, "key": brain_model.read(ctx.sys_root),
+                                    "context_tokens": m.context_tokens,
                                     # only when it is not the default: an agent that is sent none asks with 0.2
                                     **({"temperature": m.temperature} if m.temperature != 0.2 else {})}
+    if model is not None and (found := brain_egress.addresses(ctx.running(), ctx.sys_root)):
+        model["addresses"] = found
     a = ctx.running().actions
     # The owner's protected list and declared testers, so the agent can tell an attack on a protected
     # host and never act against a tester. The firewall still refuses a protected target by itself.
-    owner = {"protected": list(a.protected) if a else [], "testers": list(a.testers) if a else [],
-             # Hosts the brain never acts against and whose alerts mean someone framed it.
-             "brain": [str(n) for n in actions_mod.reserved_addresses(ctx.running())]}
+    owner = {"protected": list(a.protected) if a else [], "testers": list(a.testers) if a else []}
     # The limits, so the agent asks for what it may have (min(30, ceiling)) and the rules still act
     # under a short ceiling; the firewall still refuses anything above it.
     limits = {"max_action_minutes": b.max_action_minutes, "actions_per_hour": b.actions_per_hour}
@@ -1845,10 +1846,10 @@ TOOLS = (
                              "reason": {"type": "string", "minLength": 1, "maxLength": brain_proposals.REASON_MAX}}}},
           "cannot": {"type": "string", "enum": list(brain_proposals.CANNOT)}},
          writes=True, required=("request",)),
-    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and the API key or "
-         "null), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
-         "testers and the hosts it never acts against ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default). Keep the key "
-         "in memory only: never write it to a file or a log.", _brain_config),
+    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and for a model given "
+         "by name the `addresses` this box resolved it to), what to do when the model does not answer ('fallback'), the owner's protected hosts and declared "
+         "testers ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default). The model's API "
+         "key is not here: the agent has it as a credential of its systemd unit.", _brain_config),
     Tool("mode_get", "brain", "The brain's current mode: since when, set by whom and why, the highest mode it may enter on "
          "its own, when defense runs out, the permission groups it has now, the mode before the last change ('from'), "
          "and the firewall's time now ('now', 'clock' with the fraction).", _mode_get),

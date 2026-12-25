@@ -7,15 +7,15 @@
 
 ## `pairing`
 
-The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, the unit's allow-list (`10-addresses.conf`) is there, and the firewall still presents the public key pinned at pairing.
+The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, and the token file is `swirlagent:swirlagent 0400`.
 
-**Why it matters:** A token file others can read hands the brain's credential to them; a key that is not the pinned one means the console's key was replaced, or something sits between the two boxes.
+**Why it matters:** A token file others can read hands the brain's credential to them.
 
-**Usual fix:** `sudo swirlagent unpair`, then pair again, comparing the fingerprint with Add-ons → Brain.
+**Usual fix:** Switch the brain off and on again under Add-ons.
 
 ## `channel`
 
-A `heartbeat` to the firewall succeeds now, over the pinned channel with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent; the pairing check still compares the key the firewall presents, sending nothing.
+A `heartbeat` to the firewall succeeds now, with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent.
 
 **Why it matters:** Without it the brain sees nothing and the firewall calls it silent.
 
@@ -23,11 +23,11 @@ A `heartbeat` to the firewall succeeds now, over the pinned channel with the bra
 
 ## `unit`
 
-`swirlagent.service` is active, its sandbox is in effect as `systemctl show` reports it (its own user, no new privileges, a read-only system, no capabilities, …), and the address allow-list is present: `IPAddressDeny` everything, `IPAddressAllow` the firewall and the model.
+`swirlagent.service` is active, its sandbox is in effect as `systemctl show` reports it (its own user, no new privileges, a read-only system, no capabilities, …), and it denies every address (`IPAddressDeny`) but what the firewall allows it, the model's (`IPAddressAllow`; nothing without a model).
 
 **Why it matters:** The sandbox and the allow-list are what keep a steered or broken agent from reaching anything but the firewall and the model. A drop-in can take them away silently.
 
-**Usual fix:** Remove the drop-in in `/etc/systemd/system/swirlagent.service.d/` that overrides them (other than `10-addresses.conf`), `systemctl daemon-reload`, restart the agent.
+**Usual fix:** Remove the drop-in in `/etc/systemd/system/swirlagent.service.d/` that overrides them, `systemctl daemon-reload`, restart the agent.
 
 ## `listen`
 
@@ -87,11 +87,11 @@ The root filesystem is on an encrypted device (LUKS: a `crypt` device under it i
 
 ## `model`
 
-What the agent itself last saw of its model: whether it answered the agent's own probe (from `state.json`; the probe counts only when the endpoint lists a model, so a gateway with nothing loaded is "did not answer", and an endpoint that answers but does not list the configured model name is a warning: calls may fail, or a server that lists an alias is fine), and where it is (from the address the agent asked its allow-list for): on this box, on your network, or outside it, in the same words as the firewall's `brain-model` check. When the probe failed and the unit's allow-list (`10-addresses.conf`) does not hold the model's address, it says that instead: the sandbox keeps the agent from its model, the model server is not at fault. The line also says which way the traffic to the model goes: the doctor asks the kernel (`ip route get`, a host name through the resolver) which interface it would use and names it (`reached via enp1s0`). On a direct link a model reached over another interface than the one toward the firewall is never OK: the line says *over wlan0, round the firewall: see routes* and is a warning, a failure when `routes` fails too. A model on this box has no path to judge, and when the route cannot be read the line says *path not checked* and keeps its rating. The doctor never calls the model itself: it runs as root, outside the agent's address allow-list, and the URL is the firewall's choice. With no probe yet (or the Anthropic API, which is not probed) the check skips.
+What the agent itself last saw of its model: whether it answered the agent's own probe (from `state.json`; the probe counts only when the endpoint lists a model, so a gateway with nothing loaded is "did not answer", and an endpoint that answers but does not list the configured model name is a warning: calls may fail, or a server that lists an alias is fine), and where it is (from the model's host as the agent recorded it): on this box, on your network, or outside it, in the same words as the firewall's `brain-model` check. The line also says which way the traffic to the model goes: the doctor asks the kernel (`ip route get`, a host name through the resolver) which interface it would use and names it (`reached via enp1s0`). On a direct link a model reached over another interface than the one toward the firewall is never OK: the line says *over wlan0, round the firewall: see routes* and is a warning, a failure when `routes` fails too. A model on this box has no path to judge, and when the route cannot be read the line says *path not checked* and keeps its rating. The doctor never calls the model itself: it runs as root, outside the agent's address allow-list, and the URL is the firewall's choice. With no probe yet (or the Anthropic API, which is not probed) the check skips.
 
 **Why it matters:** A model that does not answer leaves the brain with its fixed rules only; a model outside your network gets what the brain is shown.
 
-**Usual fix:** Start the model server and check that it listens where the URL on Add-ons → Brain → Model says; run the model on the brain or on your network. For a model reached round the firewall: fix what `routes` names (take the address off the other interface, one default route via the firewall). When the allow-list lacks the address: `sudo systemctl restart swirlagent` (the agent asks for it again at its start).
+**Usual fix:** Start the model server and check that it listens where the URL on Add-ons → Brain → Model says; run the model on the brain or on your network. For a model reached round the firewall: fix what `routes` names (take the address off the other interface, one default route via the firewall).
 
 ## `clock`
 

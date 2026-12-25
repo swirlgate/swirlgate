@@ -1,12 +1,12 @@
 """Apt on a direct-link brain through the firewall's update proxy — the request word the sandboxed agent
 writes, the root helper that turns it into /etc/apt/apt.conf.d/80swirlagent-proxy (the address always from the
-root-owned pairing.json), `pair` writing it from the pair answer, `unpair` removing it."""
+root-owned pairing.json)."""
 import json
 import os
 import stat
 
 import pytest
-from agent_fakes import FakeSystemctl, FakeTerminal, firewall  # noqa: F401
+from agent_fakes import FakeSystemctl, FakeTerminal
 
 from swirlagent import aptproxy, cli, modelcfg, paths, selfupgrade
 
@@ -126,43 +126,6 @@ def test_an_ipv6_firewall_url_is_bracketed():
     assert aptproxy.proxy_url("https://firewall.example.org:8443", 3128) is None
 
 
-# --- pair / unpair --------------------------------------------------------------------------------------------
-
-def pair(firewall):
-    term = FakeTerminal(answers=["y"])
-    return cli.main(["pair", firewall.url], term=term, ctl=FakeSystemctl(), euid=0), term
-
-
-@pytest.fixture
-def fresh(box):
-    paths.pairing_file().unlink()
-    return box
-
-
-def test_pair_writes_the_proxy_from_the_pair_answer(fresh, firewall):
-    firewall.pair_extra = {"updates": {"port": 3128}}
-    rc, term = pair(firewall)
-    assert rc == 0
-    host = firewall.url.split("//")[1].rsplit(":", 1)[0]
-    assert f'Acquire::http::Proxy "http://{host}:3128/";' in paths.apt_proxy_file().read_text()
-    assert "update proxy" in term.said()
-
-
-@pytest.mark.parametrize("extra", [{"updates": None}, {}])
-def test_pair_with_null_or_an_older_firewall_writes_nothing(fresh, firewall, extra):
-    firewall.pair_extra = extra
-    rc, term = pair(firewall)
-    assert rc == 0 and not paths.apt_proxy_file().exists()
-
-
-def test_unpair_removes_the_proxy_and_the_request(fresh, firewall):
-    firewall.pair_extra = {"updates": {"port": 3128}}
-    pair(firewall)
-    aptproxy.write_request("3128")
-    assert cli.main(["unpair"], term=FakeTerminal(), ctl=FakeSystemctl(), euid=0) == 0
-    assert not paths.apt_proxy_file().exists() and not aptproxy.request_file().exists()
-
-
 # --- the agent asks -------------------------------------------------------------------------------------------
 
 class Chan:
@@ -190,7 +153,8 @@ def test_the_units_are_shipped_and_the_package_removes_the_files():
     path_unit = (repo / "packaging/agent/swirlagent-apt.path").read_text()
     assert "PathChanged=/var/lib/swirlagent/apt-request" in path_unit and "Unit=swirlagent-apt.service" in path_unit
     assert "ExecStart=/usr/bin/swirlagent apply-apt" in (repo / "packaging/agent/swirlagent-apt.service").read_text()
-    assert "Wants=swirlagent-apt.path" in (repo / "packaging/agent/swirlagent.service").read_text()
+    # the agent's unit starts no root job that reads a file the agent writes
+    assert "swirlagent-apt" not in (repo / "packaging/agent/swirlagent.service").read_text()
     build = (repo / "packaging/build-agent-deb.sh").read_text()
     assert "swirlagent-apt.service" in build and "swirlagent-apt.path" in build
     postrm = (repo / "packaging/agent/postrm").read_text()

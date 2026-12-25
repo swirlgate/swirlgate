@@ -4,19 +4,19 @@
 # `fix`: the usual way out (the check's own output says the exact one).
 
 [pairing]
-what = "The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, the unit's allow-list (`10-addresses.conf`) is there, and the firewall still presents the public key pinned at pairing."
-why = "A token file others can read hands the brain's credential to them; a key that is not the pinned one means the console's key was replaced, or something sits between the two boxes."
-fix = "`sudo swirlagent unpair`, then pair again, comparing the fingerprint with Add-ons → Brain."
+what = "The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, and the token file is `swirlagent:swirlagent 0400`."
+why = "A token file others can read hands the brain's credential to them."
+fix = "Switch the brain off and on again under Add-ons."
 
 [channel]
-what = "A `heartbeat` to the firewall succeeds now, over the pinned channel with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent; the pairing check still compares the key the firewall presents, sending nothing."
+what = "A `heartbeat` to the firewall succeeds now, with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent."
 why = "Without it the brain sees nothing and the firewall calls it silent."
 fix = "Check the cable or the network to the firewall and the console's Add-ons → Brain page; pair again if the firewall lost this brain."
 
 [unit]
-what = "`swirlagent.service` is active, its sandbox is in effect as `systemctl show` reports it (its own user, no new privileges, a read-only system, no capabilities, …), and the address allow-list is present: `IPAddressDeny` everything, `IPAddressAllow` the firewall and the model."
+what = "`swirlagent.service` is active, its sandbox is in effect as `systemctl show` reports it (its own user, no new privileges, a read-only system, no capabilities, …), and it denies every address (`IPAddressDeny`) but what the firewall allows it, the model's (`IPAddressAllow`; nothing without a model)."
 why = "The sandbox and the allow-list are what keep a steered or broken agent from reaching anything but the firewall and the model. A drop-in can take them away silently."
-fix = "Remove the drop-in in `/etc/systemd/system/swirlagent.service.d/` that overrides them (other than `10-addresses.conf`), `systemctl daemon-reload`, restart the agent."
+fix = "Remove the drop-in in `/etc/systemd/system/swirlagent.service.d/` that overrides them, `systemctl daemon-reload`, restart the agent."
 
 [listen]
 what = "Nothing listens on an address other than loopback, except the SSH server (a DHCP client's socket does not count). The agent itself never listens. Each other socket is named with its process."
@@ -54,9 +54,9 @@ why = "The pairing token is on it: whoever takes the disk has the brain's creden
 fix = "Reinstall the brain box with an encrypted disk (the installer's guided, encrypted partitioning)."
 
 [model]
-what = "What the agent itself last saw of its model: whether it answered the agent's own probe (from `state.json`; the probe counts only when the endpoint lists a model, so a gateway with nothing loaded is \"did not answer\", and an endpoint that answers but does not list the configured model name is a warning: calls may fail, or a server that lists an alias is fine), and where it is (from the address the agent asked its allow-list for): on this box, on your network, or outside it, in the same words as the firewall's `brain-model` check. When the probe failed and the unit's allow-list (`10-addresses.conf`) does not hold the model's address, it says that instead: the sandbox keeps the agent from its model, the model server is not at fault. The line also says which way the traffic to the model goes: the doctor asks the kernel (`ip route get`, a host name through the resolver) which interface it would use and names it (`reached via enp1s0`). On a direct link a model reached over another interface than the one toward the firewall is never OK: the line says *over wlan0, round the firewall: see routes* and is a warning, a failure when `routes` fails too. A model on this box has no path to judge, and when the route cannot be read the line says *path not checked* and keeps its rating. The doctor never calls the model itself: it runs as root, outside the agent's address allow-list, and the URL is the firewall's choice. With no probe yet (or the Anthropic API, which is not probed) the check skips."
+what = "What the agent itself last saw of its model: whether it answered the agent's own probe (from `state.json`; the probe counts only when the endpoint lists a model, so a gateway with nothing loaded is \"did not answer\", and an endpoint that answers but does not list the configured model name is a warning: calls may fail, or a server that lists an alias is fine), and where it is (from the model's host as the agent recorded it): on this box, on your network, or outside it, in the same words as the firewall's `brain-model` check. The line also says which way the traffic to the model goes: the doctor asks the kernel (`ip route get`, a host name through the resolver) which interface it would use and names it (`reached via enp1s0`). On a direct link a model reached over another interface than the one toward the firewall is never OK: the line says *over wlan0, round the firewall: see routes* and is a warning, a failure when `routes` fails too. A model on this box has no path to judge, and when the route cannot be read the line says *path not checked* and keeps its rating. The doctor never calls the model itself: it runs as root, outside the agent's address allow-list, and the URL is the firewall's choice. With no probe yet (or the Anthropic API, which is not probed) the check skips."
 why = "A model that does not answer leaves the brain with its fixed rules only; a model outside your network gets what the brain is shown."
-fix = "Start the model server and check that it listens where the URL on Add-ons → Brain → Model says; run the model on the brain or on your network. For a model reached round the firewall: fix what `routes` names (take the address off the other interface, one default route via the firewall). When the allow-list lacks the address: `sudo systemctl restart swirlagent` (the agent asks for it again at its start)."
+fix = "Start the model server and check that it listens where the URL on Add-ons → Brain → Model says; run the model on the brain or on your network. For a model reached round the firewall: fix what `routes` names (take the address off the other interface, one default route via the firewall)."
 
 [clock]
 what = "This box's clock is within 60 seconds of the firewall's, read from the heartbeat's answer."

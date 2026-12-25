@@ -1,7 +1,7 @@
 """`swirlagent doctor` — each check ok and not ok from faked command output, `--json`, the exit codes.
 
 Every command the doctor runs goes through `doctor.run`, and every look at the firewall through
-`doctor.open_channel` and `doctor.peek`; the tests put fakes in their place. The doctor never calls the model. Nothing here
+`doctor.open_channel`; the tests put fakes in their place. The doctor never calls the model. Nothing here
 runs a real command or connects anywhere. Addresses are from the documentation ranges."""
 import json
 import os
@@ -13,7 +13,6 @@ from agent_fakes import FAKE_TOKEN, FakeTerminal, FakeTools
 from swirlagent import channel, cli, doctor, paths
 
 FW = "192.0.2.1"
-PIN = "ab" * 32
 NOW = 1_800_000_000
 
 SHOW_OK = "\n".join([
@@ -89,10 +88,8 @@ def box(tmp_path, monkeypatch):
     for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(var, str(tmp_path / name))
-    (tmp_path / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "key_pin": PIN,
-                                                           "name": "brain-example"}))
+    (tmp_path / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "name": "brain-example"}))
     (tmp_path / "etc/token").write_text(FAKE_TOKEN + "\n")
-    (tmp_path / "dropin/10-addresses.conf").write_text(f"[Service]\nIPAddressAllow={FW}\n")
     modes = {"pairing.json": ("root", "swirlagent", 0o640), "token": ("swirlagent", "swirlagent", 0o400)}
     monkeypatch.setattr(doctor, "owner", lambda p: modes[p.name])
     root = tmp_path / "root"
@@ -105,8 +102,7 @@ def box(tmp_path, monkeypatch):
     cmds = Commands()
     monkeypatch.setattr(doctor, "run", cmds)
     fw = Firewall(model={"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "m", "key": None})
-    monkeypatch.setattr(doctor, "open_channel", lambda pairing: fw)
-    monkeypatch.setattr(doctor, "peek", lambda url: (PIN, FW))
+    monkeypatch.setattr(doctor, "open_channel", lambda: fw)
     monkeypatch.setattr(doctor, "proxy_refusal", lambda site, scheme, pairing: None)   # no proxy to ask in a test
     agent_saw(tmp_path, True, "127.0.0.1")
     # swirlagent came from a package source (what the package's postinst writes)
@@ -129,15 +125,13 @@ def security_index(root, name, mtime):
 
 
 def agent_saw(box_dir, model_ok, entry):
-    """What the sandboxed daemon leaves: its last probe in state.json, its allow-list word in allow-request."""
+    """What the sandboxed daemon leaves: its last probe and its model's host, in state.json."""
     state = {"last_ok": NOW, "mode": "management"}
     if model_ok is not None:
         state["model_ok"] = model_ok
-    (box_dir / "state/state.json").write_text(json.dumps(state))
-    req = box_dir / "state/allow-request"
-    req.unlink(missing_ok=True)
     if entry is not None:
-        req.write_text(entry + "\n")
+        state["model_host"] = entry
+    (box_dir / "state/state.json").write_text(json.dumps(state))
 
 
 def checks(box, now=None):
@@ -158,7 +152,7 @@ def test_a_healthy_brain_is_ok_everywhere_in_the_order_of_the_table(box):
 def test_pairing_not_paired_fails_and_the_checks_that_need_it_skip(box):
     (box["dir"] / "etc/pairing.json").unlink()
     c = checks(box)
-    assert c["pairing"].level == "fail" and "swirlagent pair" in c["pairing"].fix
+    assert c["pairing"].level == "fail" and "Add-ons" in c["pairing"].fix
     assert c["channel"].level == c["routes"].level == c["clock"].level == "skip"
     assert box["fw"].calls == []
 
@@ -172,31 +166,6 @@ def test_pairing_a_token_file_with_the_wrong_mode_fails(box):
 def test_pairing_a_pairing_file_owned_by_someone_else_fails(box):
     box["modes"]["pairing.json"] = ("swirlagent", "swirlagent", 0o640)
     assert checks(box)["pairing"].level == "fail"
-
-
-def test_pairing_a_missing_allow_list_fails(box):
-    (box["dir"] / "dropin/10-addresses.conf").unlink()
-    c = checks(box)["pairing"]
-    assert c.level == "fail" and "allow-list" in c.detail
-
-
-def test_pairing_a_key_that_is_not_the_pinned_one_fails(box):
-    box["mp"].setattr(doctor, "peek", lambda url: ("cd" * 32, FW))
-    c = checks(box)["pairing"]
-    assert c.level == "fail" and "not the pinned one" in c.detail and "pair again" in c.fix
-
-
-def test_pairing_a_firewall_that_cannot_be_reached_to_compare_is_a_warning(box):
-    def down(url):
-        raise channel.ChannelDown("cannot connect to 192.0.2.1:8443: TimeoutError")
-    box["mp"].setattr(doctor, "peek", down)
-    assert checks(box)["pairing"].level == "warn"
-
-
-def test_pairing_an_old_certificate_pin_is_a_warning(box):
-    (box["dir"] / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "fingerprint": PIN,
-                                                             "name": "brain-example"}))
-    assert checks(box)["pairing"].level == "warn"
 
 
 # --- channel and clock -----------------------------------------------------------------------------------
@@ -249,12 +218,17 @@ def test_unit_not_active_fails(box):
     ("NoNewPrivileges=yes", "NoNewPrivileges=no", "NoNewPrivileges=no"),
     ("User=swirlagent", "User=root", "User=root"),
     ("CapabilityBoundingSet=", "CapabilityBoundingSet=cap_net_admin", "CapabilityBoundingSet=cap_net_admin"),
-    ("IPAddressDeny=0.0.0.0/0 ::/0", "IPAddressDeny=", "IPAddressDeny=(empty)"),
-    (f"IPAddressAllow={FW}/32 127.0.0.0/8", "IPAddressAllow=", "no IPAddressAllow")])
-def test_unit_a_sandbox_directive_or_the_allow_list_taken_away_fails(box, old, new, named):
+    ("IPAddressDeny=0.0.0.0/0 ::/0", "IPAddressDeny=", "IPAddressDeny=(empty)")])
+def test_unit_a_sandbox_directive_taken_away_fails(box, old, new, named):
     box["cmds"].answers["systemctl show"] = (0, SHOW_OK.replace(old, new))
     c = checks(box)["unit"]
     assert c.level == "fail" and named in c.detail
+
+
+def test_unit_without_a_model_may_reach_no_address(box):
+    box["cmds"].answers["systemctl show"] = (0, SHOW_OK.replace(f"IPAddressAllow={FW}/32 127.0.0.0/8", "IPAddressAllow="))
+    c = checks(box)["unit"]
+    assert c.level == "ok" and "may reach no address" in c.detail
 
 
 # --- listen ----------------------------------------------------------------------------------------------
@@ -461,8 +435,8 @@ def test_model_the_doctor_makes_no_model_request_and_no_brain_config_call(box, m
     ("localhost", "ok", "nothing leaves this box"),
     ("192.168.40.20", "ok", "stays on your network"),
     ("203.0.113.9", "warn", "outside your network: what the brain is shown goes there"),
-    ("any", "warn", "outside your network")])
-def test_model_where_it_is_comes_from_the_agents_allow_list_word_in_the_firewalls_words(box, entry, level, words):
+    ("model.example.org", "warn", "outside your network")])
+def test_model_where_it_is_comes_from_the_host_the_agent_recorded(box, entry, level, words):
     agent_saw(box["dir"], True, entry)
     c = checks(box)["model"]
     assert c.level == level and words in c.detail
@@ -472,19 +446,8 @@ def test_model_where_it_is_comes_from_the_agents_allow_list_word_in_the_firewall
 
 def test_model_a_recorded_model_ok_false_warns(box):
     agent_saw(box["dir"], False, "127.0.0.1")
-    (box["dir"] / "dropin/10-addresses.conf").write_text(f"[Service]\nIPAddressAllow={FW}\nIPAddressAllow=127.0.0.1\n")
     c = checks(box)["model"]
     assert c.level == "warn" and "did not answer the agent's last probe" in c.detail and "start the model" in c.fix
-
-
-def test_model_unreachable_because_the_allow_list_lacks_it_says_so(box):
-    """When the drop-in holds only the firewall (as after a re-pair), the doctor says the allow-list lacks the model, not that the model server is down."""
-    agent_saw(box["dir"], False, "127.0.0.1")                     # the fixture's drop-in: the firewall only
-    c = checks(box)["model"]
-    assert c.level == "warn" and "may not reach its model" in c.detail and "allow-list" in c.detail
-    assert "systemctl restart swirlagent" in c.fix and "start the model server" not in c.fix
-    (box["dir"] / "dropin/10-addresses.conf").write_text("[Service]\nIPAddressAllow=any\n")
-    assert "did not answer the agent's last probe" in checks(box)["model"].detail
 
 
 def test_model_answers_but_does_not_list_the_configured_name(box):
@@ -557,7 +520,6 @@ def test_model_and_routes_both_fail_when_the_default_route_that_wins_leaves_roun
 
 def test_model_over_a_second_interface_stays_a_warning_when_it_was_already_one_and_names_both(box):
     agent_saw(box["dir"], False, "192.168.40.20")
-    (box["dir"] / "dropin/10-addresses.conf").write_text(f"[Service]\nIPAddressAllow={FW}\nIPAddressAllow=192.168.40.20\n")
     model_goes(box, "192.168.40.20", "wlan0")
     c = checks(box)["model"]
     assert c.level == "warn" and "did not answer the agent's last probe" in c.detail and "over wlan0" in c.detail
@@ -600,14 +562,8 @@ def test_model_on_a_shared_network_names_the_interface_without_judging_it(box):
     assert c.level == "ok" and c.detail.endswith("(reached via wlan0)")
 
 
-def with_host(box, entry, host):
-    agent_saw(box["dir"], True, entry)
-    st = json.loads((box["dir"] / "state/state.json").read_text())
-    (box["dir"] / "state/state.json").write_text(json.dumps({**st, "model_host": host}))
-
-
 def test_model_by_name_is_resolved_and_the_address_judged(box, monkeypatch):
-    with_host(box, "any", "model.example.org")
+    agent_saw(box["dir"], True, "model.example.org")
     monkeypatch.setattr(doctor, "_resolve", lambda host: ["198.51.100.20", "203.0.113.20"] if host == "model.example.org" else [])
     model_goes(box, "198.51.100.20", "wlan0")
     c = checks(box)["model"]
@@ -618,15 +574,15 @@ def test_model_by_name_is_resolved_and_the_address_judged(box, monkeypatch):
 
 
 def test_model_by_name_that_resolves_to_loopback_or_not_at_all(box, monkeypatch):
-    with_host(box, "any", "model.example.org")
+    agent_saw(box["dir"], True, "model.example.org")
     monkeypatch.setattr(doctor, "_resolve", lambda host: ["127.0.0.1"])
     model_goes(box, "127.0.0.1", "wlan0")
     assert "round the firewall" not in checks(box)["model"].detail
     monkeypatch.setattr(doctor, "_resolve", lambda host: [])
     c = checks(box)["model"]
     assert c.level == "warn" and "round the firewall" not in c.detail         # `any` is outside by itself
-    with_host(box, "any", None)
-    assert checks(box)["model"].level == "warn"
+    agent_saw(box["dir"], True, None)
+    assert "not recorded" in checks(box)["model"].detail
 
 
 def test_resolve_gives_addresses_in_order_without_zone_and_nothing_for_a_bad_name(monkeypatch):
@@ -857,14 +813,13 @@ def test_an_https_swirlagent_source_names_update_https_hosts(box):
 
 
 @pytest.mark.parametrize("error,words", [
-    (channel.Unauthorized(channel.TOKEN_REFUSED), "Applying it again revives this pairing"),
-    (channel.PinMismatch(channel.PIN_MISMATCH.format(seen="ab" * 8)), "compare the console key")])
-def test_channel_a_refused_token_or_key_is_not_blamed_on_the_cable(box, monkeypatch, error, words):
+    (channel.Unauthorized(channel.TOKEN_REFUSED), "Applying it again revives this pairing")])
+def test_channel_a_refused_token_is_not_blamed_on_the_cable(box, monkeypatch, error, words):
     """`[brain]` gone from the firewall's config is not blamed on the cable or the network."""
     class Refusing:
         def call(self, tool, args=None):
             raise error
-    monkeypatch.setattr(doctor, "open_channel", lambda pairing: Refusing())
+    monkeypatch.setattr(doctor, "open_channel", lambda: Refusing())
     c = checks(box)["channel"]
     assert c.level == "fail" and words in c.fix and "cable" not in c.fix
     assert str(error) in c.detail
@@ -894,7 +849,7 @@ def test_channel_sends_no_heartbeat_while_the_agent_is_stopped(box):
     c = checks(box)
     assert c["unit"].level == "fail" and c["channel"].level == "skip" and "no heartbeat sent" in c["channel"].detail
     assert [t for t, _ in box["fw"].calls] == [] and c["clock"].level == "skip"
-    assert c["pairing"].level == "ok"                    # the key was still compared (peek sends nothing)
+    assert c["pairing"].level == "ok"
 
 
 def test_a_unit_that_cannot_be_read_still_gets_the_heartbeat(box):

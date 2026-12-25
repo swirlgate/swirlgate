@@ -60,7 +60,7 @@ def test_input_the_dhcp_only_accepts_come_before_every_dispatch(everything):
 
 def test_output_starts_with_lo(everything):
     _, out = everything
-    o = lines(out[NFT], "output")
+    o = [line for line in lines(out[NFT], "output") if 'comment "brain agent' not in line]     # those are ahead of all
     assert o[1] == 'oif "lo" accept'
     assert not any("ether" in line for line in o)       # the device-side drops live in the bridge/netdev tables
 

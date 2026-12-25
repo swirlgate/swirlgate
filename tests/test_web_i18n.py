@@ -554,19 +554,22 @@ def _brain_model_texts(client, csrf, priv, running, link):
     from swirlgate import brain_model, config
     from tests.conftest import EXAMPLE
     post = lambda path, **kw: client.post(path, data={"csrf": csrf, **kw})
-    local = {"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "local-one", "context_tokens": "16384"}
+    local = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
     hosted = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
     texts = [client.get("/brain").text]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
-    texts.append(post("/brain/model", **local).text)                 # staged, on this box, not applied
+    texts.append(post("/brain/model", **local).text)                 # staged, not applied
+    for refused in ("http://127.0.0.1:8081/v1", "http://[fe80::1]:8081/v1", "http://llm:8081/v1"):
+        texts.append(post("/brain/model", **{**local, "url": refused}).text)
     texts.append(post("/brain/model/key", key="x").text)             # not applied: no key yet
     texts.append(post("/brain/model", **{**local, "url": "http://192.168.50.20:8080/v1"}).text)   # on your network
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, with no grants
     texts.append(post("/brain/model", **hosted, key="k").text)       # the confirmation that asks for the key again
     post("/brain/grants", may_enter="defense", defense_minutes="60", g_management_health="on")
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, with a grant
-    texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network
+    texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network, by name
+    texts.append(post("/brain/model", **{**hosted, "url": "https://203.0.113.9/v1"}, confirm="on").text)   # by address
     wide = {"may_enter": "defense", "defense_minutes": "60", "g_management_health": "on", "g_monitoring_devices": "on",
             "g_monitoring_dns": "on", "g_defense_traffic": "on", "g_defense_alerts": "on", "g_defense_config": "on",
             "g_management_propose": "on"}
@@ -590,6 +593,9 @@ def _brain_model_texts(client, csrf, priv, running, link):
     post("/brain/model", **{**local, "api": "openai", "url": "http://192.168.50.20:8080/v1"})
     texts.append(client.get("/brain").text)                          # openai: the key is optional
     client.post("/changes/discard", data={"csrf": csrf})
+    for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.1:8081/v1", "http://169.254.7.7:8081/v1"):
+        running.write_text(EXAMPLE.read_text() + link + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
+        texts.append(client.get("/brain").text)                      # a running config from before the refusal
     running.write_text(EXAMPLE.read_text() + link)
     return texts
 

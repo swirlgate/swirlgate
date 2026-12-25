@@ -5,8 +5,8 @@ brain tests run with it on)."""
 import pytest
 
 from swirlgate import db
-from tests.test_brain import BRAIN_IP, LINK
-from tests.test_web_brain import peer_client
+from tests.test_brain import LINK
+from tests.test_web_brain import agent_client
 from tests.web_util import env, viewer  # noqa: F401
 
 PAGES = ("/mcp-tokens", "/brain")
@@ -55,7 +55,7 @@ def test_mcp_is_404_before_any_token_check_when_off(env, ai_addon):
 def test_a_brain_token_is_404_and_audits_nothing_when_off(env, ai_addon):
     admin, csrf, stage, priv, running = env
     running.write_text(running.read_text() + LINK)
-    bc = peer_client(admin, BRAIN_IP)
+    bc = agent_client(admin)
     assert bc.post("/mcp", json=RPC, headers={"Authorization": "Bearer swirlgate_brain_x"}).status_code == 401
     ai_addon.on = False
     conn = db.connect(running.parent.parent / "console")

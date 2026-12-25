@@ -9,7 +9,7 @@ one in two answers: the pair answer and `brain_config` (`"updates": {"port": 312
 — at `http://<firewall's link address>:<port>/` for both http and https sources. `swirlagent pair` (root) writes
 it from the pair answer. Later changes ride `brain_config`: the sandboxed agent cannot write /etc/apt, so it
 writes one word, `off` or the port, to its state directory (`apt-request`), and the root-owned
-`swirlagent-apt.path` runs `swirlagent apply-apt` — the allow.py pattern: opened without following a link, a
+`swirlagent-apt.path` runs `swirlagent apply-apt` — opened without following a link, a
 small regular file, one valid word, else nothing changes.
 
 The proxy's **address is never taken from the request** (nor from the firewall's answer): it is the firewall's
@@ -25,7 +25,8 @@ import re
 import stat
 from pathlib import Path
 
-from . import allow, paths
+from . import paths
+from .model import host_of
 
 REQUEST = "apt-request"
 MAX_REQUEST = 16
@@ -96,9 +97,18 @@ def read_request_untrusted(path: Path) -> str | None:
     return word if valid_word(word) else None
 
 
+def firewall_address(url: str) -> str | None:
+    """The address literal of the pairing URL's host, None for a name."""
+    host = host_of(url)
+    try:
+        return str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        return None
+
+
 def proxy_url(firewall_url: str, port: int) -> str | None:
     """http://<the firewall's address>:<port>/ from the pairing URL, or None when the URL holds no address."""
-    addr = allow.firewall_address(firewall_url)
+    addr = firewall_address(firewall_url)
     if addr is None or not 1 <= port <= 65535:
         return None
     host = f"[{addr}]" if ipaddress.ip_address(addr).version == 6 else addr

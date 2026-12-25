@@ -83,7 +83,7 @@ def test_the_report_and_the_notification_carry_them(state):
 
 # --- the packaging that runs it -----------------------------------------------------------------------------
 
-def test_the_doctor_runs_as_root_from_a_timer_the_agent_wants():
+def test_the_doctor_runs_as_root_from_a_timer_the_agent_does_not_start():
     service = (PKG / "swirlagent-doctor.service").read_text()
     timer = (PKG / "swirlagent-doctor.timer").read_text()
     unit = (PKG / "swirlagent.service").read_text()
@@ -91,39 +91,10 @@ def test_the_doctor_runs_as_root_from_a_timer_the_agent_wants():
     assert "SuccessExitStatus=1 2" in service and "Type=oneshot" in service
     assert re.search(r"OnUnitActiveSec=6h", timer) and "[Install]" not in timer
     assert "ConditionPathExists=/etc/swirlagent/pairing.json" in service and "ConditionPathExists" in timer
-    assert "Wants=swirlagent-doctor.timer" in unit
+    assert "swirlagent-doctor" not in unit
 
 
 def test_the_build_installs_the_doctor_units_and_prerm_stops_the_timer():
     build = (ROOT / "packaging" / "build-agent-deb.sh").read_text()
     assert "packaging/agent/swirlagent-doctor.service packaging/agent/swirlagent-doctor.timer" in build
     assert "swirlagent-doctor.timer" in (PKG / "prerm").read_text()
-
-
-def test_unpair_stops_the_timer_and_deletes_the_result(tmp_path, monkeypatch):
-    from agent_fakes import FakeSystemctl, FakeTerminal
-    from swirlagent import cli
-    for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
-        (tmp_path / name).mkdir()
-        monkeypatch.setenv(var, str(tmp_path / name))
-    (tmp_path / "etc/pairing.json").write_text(json.dumps({"url": "https://192.0.2.1:8443", "key_pin": "ab" * 32,
-                                                           "name": "brain-example"}))
-    write(tmp_path / "state/doctor.json", [("ssh", "ok", "keys only")])
-    ctl = FakeSystemctl()
-    assert cli.main(["unpair"], term=FakeTerminal(), ctl=ctl, euid=0) == 0
-    assert any(c[0] == "stop" and "swirlagent-doctor.timer" in c for c in ctl.calls)
-    assert not (tmp_path / "state/doctor.json").exists()
-
-
-def test_a_doctor_result_older_than_the_pairing_is_ignored(tmp_path, monkeypatch):
-    """A doctor run before pairing says pairing and unit FAIL; once the box is paired and running that is stale,
-    whether or not pair removed the file."""
-    monkeypatch.setenv("SWIRLAGENT_ETC", str(tmp_path))
-    pairing = tmp_path / "pairing.json"
-    pairing.write_text("{}")
-    import os
-    os.utime(pairing, (NOW, NOW))
-    old = write(tmp_path / "doctor.json", [("pairing", "fail", "not paired"), ("unit", "fail", "inactive")], at=NOW - 600)
-    assert checkup.brain_findings(old, now=NOW + 10) == []
-    fresh = write(tmp_path / "doctor.json", [("unit", "fail", "inactive")], at=NOW + 5)
-    assert [f.code for f in checkup.brain_findings(fresh, now=NOW + 10)] == ["brain.unit"]

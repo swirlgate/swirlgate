@@ -12,8 +12,7 @@ from swirlagent.model import Reply, ToolCall
 from swirlgate import brain, brain_act, brain_proposals as bp, db, notify
 from tests.proposal_fakes import (BY_RULE, CONFIG, HOSTILE, INSIDE, NOISY, POLICY, TROJAN, audit, window,
                                   write_summary)
-from tests.test_brain import BRAIN_IP
-from tests.test_web_brain import pair_token, peer_client, rpc
+from tests.test_web_brain import agent_client, pair_token, rpc
 from tests.web_util import PASSWORD, csrf_of, env  # noqa: F401
 
 WHY = "a protocol check on 2 devices <b>700 times</b>"
@@ -32,7 +31,7 @@ class Box:
         self.running.write_text(CONFIG)
         write_summary(tmp_path)
         self.conn = db.connect(self.running.parent.parent / "console")
-        self.peer = peer_client(self.client, BRAIN_IP)
+        self.peer = agent_client(self.client)
         self.token = pair_token(self.conn)
         self.beat()
 

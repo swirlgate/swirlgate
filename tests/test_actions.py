@@ -1,5 +1,4 @@
 """Swirlgate/actions.py — the ledger, the refusals, nft through a fake, load, release, the cap."""
-import ipaddress
 import json
 import subprocess
 import time
@@ -124,17 +123,6 @@ def test_block_refuses_the_boxs_own_addresses_and_prefixes_containing_them(conn,
             actions.add(conn, cfg, "block_ip", target, 5, actor="root", reason="", run=run, now=NOW)
     assert run.scripts == []
     block(conn, cfg, "192.168.40.77")                                            # a client in the same network is fine
-
-
-def test_reserved_addresses_hook_is_honoured(conn, cfg, monkeypatch):
-    monkeypatch.setattr(actions, "reserved_addresses", lambda c: [ipaddress.ip_network("203.0.113.0/28")])
-    refused(conn, cfg, "block_ip", "203.0.113.5", "reserves")
-    refused(conn, cfg, "block_ip", "203.0.113.0/24", "reserves")
-    block(conn, cfg, "203.0.113.200")
-
-
-def test_nothing_is_reserved_beyond_the_boxs_own_addresses():
-    assert actions.reserved_addresses(cfg_with()) == [] == actions.reserved_addresses(cfg_with('\n[brain]\n'))
 
 
 def test_isolate_refuses_multicast_and_the_boxs_own_ports(conn, cfg, tmp_path):

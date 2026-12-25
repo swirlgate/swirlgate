@@ -18,6 +18,9 @@ ExecStart=-/usr/bin/python3 -m swirlgate.egress attach
 # The ARP table of the canary (swirlgate/canary.py), a file of its own: the inet ruleset cannot see ARP. `-`: a
 # missing file or a refusal never undoes the ruleset that is already loaded
 ExecStart=-/usr/bin/python3 -m swirlgate.canary load
+# The addresses of the brain's model when it is given by name (swirlgate/brain_egress.py), from the last answers: loading
+# the ruleset emptied their sets. At boot there are none yet, and the name is looked up once the network is there
+ExecStart=-/usr/bin/python3 -m swirlgate.brain_egress load
 
 [Install]
 WantedBy=sysinit.target

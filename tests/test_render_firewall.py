@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate import config
+from swirlgate import brain_egress, config
 from swirlgate.modules import firewall
 from tests.golden_util import assert_same, chain_body, golden
 
@@ -364,15 +364,23 @@ def test_a_config_that_still_names_a_direct_link_renders_its_port_as_any_other_n
     assert without.brain is None and firewall.MODULE.render(without) == out
 
 
+@pytest.fixture
+def no_agent_user(monkeypatch):
+    """The rules on the agent's own user (test_brain_egress.py) follow the model; these tests are about every other rule."""
+    monkeypatch.setattr(brain_egress, "agent_uid", lambda: None)
+
+
 @pytest.mark.parametrize("model", MODELS)
-def test_brain_and_its_model_add_no_rule_and_no_dns_line(home, model):
+def test_brain_and_its_model_add_no_rule_but_the_agents_and_no_dns_line(home, model, no_agent_user):
     from swirlgate.modules import dhcp
     text = config.dumps(home) + "\n[brain]\n"
     if model:
         text += f'\n[brain.model]\napi = "openai"\nmodel = "m"\n{model}\n'
     cfg, errors = config.loads(text)
     assert errors == [] and cfg.brain is not None
-    assert firewall.MODULE.render(cfg) == firewall.MODULE.render(home)
+    base, out = firewall.MODULE.render(home), firewall.MODULE.render(cfg)
+    sets = "".join(line + "\n" for line in brain_egress.set_lines(cfg))      # a name's sets, for the agent's user
+    assert {**out, NFT: out[NFT].replace(sets, "")} == base
     assert dhcp.MODULE.render(cfg) == dhcp.MODULE.render(home)
 
 

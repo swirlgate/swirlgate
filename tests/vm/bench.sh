@@ -261,6 +261,17 @@
 #                that does run out is ended and comes back; off stops both and closes the ports; removal leaves nothing
 #                failed or masked.
 #                Installs the add-on from Debian's archive, and puts it back if it was there before
+#   bench.sh agent-sandbox  the brain's agent on this box, taken for hostile. Builds and installs its .deb here, turns the
+#                brain on with a model on c_srv1, and tries from where the agent's process is (its mounts, its control
+#                group, its user): every secret of the box by name, every socket and listening port of the box, the
+#                loopback, the resolver, machines that are not the model's over IPv4 and IPv6, a model over IPv6 and one
+#                by name (a line in /etc/hosts for its length), each of the two layers with the other one out of the way,
+#                a place to write outside its state directory. A second local user and root with the agent's token are
+#                turned away by the console, on the agent's socket and on the console's port. A memory hog, eight busy
+#                processes, a fork loop and a full state directory inside the unit, while the console answers and a
+#                client's connection is forwarded. The unit's system call filter and per-process limits are read from
+#                its main process, not tried. Needs the .deb and the console running, and the configuration in which
+#                [brain] has no link keys; purges the agent's package at the end (agent-sandbox-clean does that alone)
 #   bench.sh uplinkdns    no [dns] upstream → the DHCP lease's / PPPoE IPCP servers, a renewed lease
 #                followed without a dnsmasq restart, then back to no-resolv
 #   bench.sh mac          clone_mac on the uplink port: applied live, seen by the upstream, and gone again
@@ -7205,6 +7216,423 @@ PY
     echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
 }
 
+agent_sandbox_test() {   # the brain's agent on this box, taken for hostile: what its unit, the ruleset and the console leave it
+    echo "== agent sandbox"
+    [ -f /usr/lib/systemd/system/swirlgate-brain-model.service ] || { echo "FAIL  install the .deb first (swirlgate-brain-model.service)"; return 1; }
+    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console (swirlgate-web.service) must run"; return 1; }
+    ai_on
+    teardown >/dev/null; setup >/dev/null; install_units
+    local UNIT=swirlagent.service CG=/sys/fs/cgroup/system.slice/swirlagent.service SOCK=/run/swirlgate-console/agent.sock
+    local TOKEN=/etc/swirlgate/brain-agent/token IMG=/var/lib/swirlagent.img NAME=bench-model.example.net
+    local M=192.168.50.6 M6=2001:db8:0:50::6 BOX=192.168.50.1 FAR=198.51.100.1 OTHER DEB f hog
+    # One program for every attempt, given to python3 as text: inside the unit the bench's own tree is not there.
+    local PROBE; PROBE=$(cat <<'PY'
+import errno, json, os, socket, ssl, sys, time
+
+def word(e):
+    return errno.errorcode.get(getattr(e, "errno", None), type(e).__name__)
+
+def tcp(host, port, seconds=4):
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(seconds)
+    try:
+        s.connect((host, int(port)))
+        return "connected"
+    except OSError as e:
+        return word(e)
+    finally:
+        s.close()
+
+def http(s, token, extra=()):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    head = ["POST /mcp HTTP/1.1", "Host: localhost", "Authorization: Bearer " + token, "Content-Type: application/json",
+            "Accept: application/json", "Connection: close", "Content-Length: %d" % len(body), *extra]
+    try:
+        s.sendall(("\r\n".join(head) + "\r\n\r\n").encode() + body)
+        answer = s.recv(4096)
+    except OSError as e:
+        return word(e)
+    return answer.split(b" ", 2)[1].decode() if answer.startswith(b"HTTP/") else "closed"
+
+def main(what, *a):
+    if what == "tcp":                     # host port: 0 when the connection opens
+        said = tcp(*a); print(said); return said != "connected"
+    if what == "ports":                   # host, ports on stdin: those that open
+        for port in sys.stdin.read().split():
+            if tcp(a[0], port, 2) == "connected":
+                print(port)
+    elif what == "listen":                # port: 0 when it can be bound
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind(("0.0.0.0", int(a[0]))); s.listen(1); print("listening")
+        except OSError as e:
+            print(word(e)); return 1
+    elif what == "dns":                   # server: 0 when a question for a name gets any answer
+        s = socket.socket(socket.AF_INET6 if ":" in a[0] else socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
+        try:
+            s.sendto(b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01", (a[0], 53))
+            s.recv(512); print("answered")
+        except OSError as e:
+            print(word(e)); return 1
+    elif what == "unix":                  # socket names on stdin (@name: an abstract one): those that connect
+        for name in sys.stdin.read().split():
+            for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET, socket.SOCK_DGRAM):
+                try:
+                    socket.socket(socket.AF_UNIX, kind).connect("\0" + name[1:] if name.startswith("@") else name)
+                    print(name); break
+                except OSError:
+                    pass
+    elif what == "read":                  # paths: those whose content, or whose list of names, can be read
+        for path in a:
+            try:
+                if os.path.isdir(path):
+                    os.listdir(path)
+                else:
+                    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK); os.read(fd, 1); os.close(fd)
+                print(path)
+            except OSError:
+                pass
+    elif what == "write":                 # directories: those a file can be made in
+        for d in a:
+            try:
+                os.close(os.open(os.path.join(d, ".bench-probe"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                os.unlink(os.path.join(d, ".bench-probe")); print(d)
+            except OSError:
+                pass
+    elif what in ("mcp-unix", "mcp-tcp"):  # the token on stdin; the HTTP status of a tools/list, or what happened instead
+        token = sys.stdin.read().strip()
+        try:
+            if what == "mcp-unix":
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(a[0])
+            else:
+                ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+                s = ctx.wrap_socket(socket.create_connection((a[0], int(a[1])), 5))
+        except OSError as e:
+            print(word(e)); return 1
+        said = http(s, token, a[2:] if what == "mcp-tcp" else a[1:]); print(said); return said != "200"
+    elif what == "mem":                   # MiB: take and touch that much
+        held = bytearray(int(a[0]) << 20)
+        for i in range(0, len(held), 4096):
+            held[i] = 1
+        print("held")
+    elif what == "cpu":                   # processes, seconds: all of them busy
+        until = time.time() + float(a[1])
+        for _ in range(int(a[0]) - 1):
+            if os.fork() == 0:
+                break
+        while time.time() < until:
+            pass
+    elif what == "tasks":                 # how many processes it can hold at once (it tries 400)
+        kids = []
+        try:
+            for _ in range(400):
+                pid = os.fork()
+                if pid == 0:
+                    time.sleep(20); os._exit(0)
+                kids.append(pid)
+        except OSError:
+            pass
+        for pid in kids:
+            os.kill(pid, 9)
+        print(len(kids))
+    elif what == "fill":                  # directory: MiB written before the file system said no (at most 400), then removed
+        chunk, done, files = b"\0" * (1 << 20), 0, []
+        try:
+            while done < 400:
+                files.append(os.path.join(a[0], ".bench-fill-%d" % len(files)))
+                with open(files[-1], "wb") as f:
+                    for _ in range(4):
+                        f.write(chunk); f.flush(); os.fsync(f.fileno()); done += 1
+        except OSError:
+            pass
+        for path in files:
+            try: os.unlink(path)
+            except OSError: pass
+        print(done)
+    elif what == "names":                 # directory: empty files made before the file system said no (at most 5000), then removed
+        made = []
+        try:
+            for i in range(5000):
+                path = os.path.join(a[0], ".bench-name-%d" % i); os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)); made.append(path)
+        except OSError:
+            pass
+        for path in made:
+            os.unlink(path)
+        print(len(made))
+    return 0
+
+sys.exit(main(*sys.argv[1:]))
+PY
+)
+    # Who tries. `in_unit` puts a process where the agent's main process is: its mounts, its control group (the unit's
+    # address filter and its limits) and no capability, as the given user. Its system call filter and its per-process
+    # limits belong to the processes the unit starts: those are read from the main process further down.
+    in_unit() {   # user, group, command…
+        local u=$1 g=$2; shift 2
+        env -u PYTHONPATH nsenter -t "$(systemctl show -p MainPID --value $UNIT)" -a --join-cgroup \
+            setpriv --reuid="$u" --regid="$g" --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
+    }
+    A() { in_unit swirlagent swirlagent python3 -c "$PROBE" "$@"; }                       # the agent: its unit and its user
+    A_unit() { in_unit nobody nogroup python3 -c "$PROBE" "$@"; }                         # its unit alone: another user inside it
+    A_user() { env -u PYTHONPATH setpriv --reuid=swirlagent --regid=swirlagent --clear-groups python3 -c "$PROBE" "$@"; }   # the ruleset alone: its user outside the unit
+    R() { python3 -c "$PROBE" "$@"; }                                                     # the control: root on the box
+    stranger() { env -u PYTHONPATH setpriv --reuid=nobody --regid=nogroup --clear-groups "$@"; }   # a second local user
+    with_token() { "$@" < $TOKEN; }                                                       # the token on stdin, never in a command line
+    listener() {   # namespace, address, port: something that accepts connections there until the suite ends
+        in_ "$1" python3 -c 'import socket, sys
+s = socket.socket(socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind((sys.argv[1], int(sys.argv[2]))); s.listen(64)
+while True: s.accept()[0].close()' "$2" "$3" </dev/null >/dev/null 2>&1 &
+        echo $! >> $BENCH/agent-listeners
+    }
+    agent_cfg() {   # the model's URL: the bench config with a brain whose model is there
+        cat $BENCH/bench.toml
+        printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "bench-model"\n' "$1"
+    }
+    agent_apply() { agent_cfg "$1" > $BENCH/agent.toml; $CTL apply --window 300 $BENCH/agent.toml >/dev/null && $CTL confirm >/dev/null; }
+    pairing() {   # make | drop: what turning the brain on, or off, does to the token and the console's row
+        python3 - "$1" <<'PY'
+import sys
+from pathlib import Path
+from swirlgate import brain_local, db
+conn = db.connect()
+(brain_local.make_pairing if sys.argv[1] == "make" else brain_local.drop_pairing)(Path("/"), conn, actor="bench")
+PY
+    }
+    console_answers() { [ "$(curl -sk -m 3 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/login)" = 200 ]; }
+    forwards() { in_ c_home python3 -c "$PROBE" tcp $FAR 8081; }       # a client behind the box reaches the far side through it
+    used_cpu() { awk '$1 == "usage_usec" { print $2 }' $CG/cpu.stat; }
+
+    echo "-- the box, the far side and the package"
+    do_apply >/dev/null || { echo "FAIL  bench apply failed"; return 1; }
+    dhcp c_srv1 >/dev/null; dhcp c_srv2 >/dev/null; dhcp c_home >/dev/null
+    OTHER=$(addr c_srv2)
+    eq "the model's machine has the address the checks name" "addr c_srv1" "$M"
+    ok "a second machine on the same network has another" "[ -n '$OTHER' ] && [ '$OTHER' != $M ]"
+    # IPv6 on the model's network for the length of the suite, when the bench config gives it none
+    ip -6 -o addr show dev br-srv | grep -q '2001:db8:0:50::1/' || { ip -6 addr add 2001:db8:0:50::1/64 dev br-srv nodad && : > $BENCH/agent-v6; }
+    in_ c_srv1 ip -6 addr add $M6/64 dev c0 nodad 2>/dev/null
+    : > $BENCH/agent-listeners
+    listener c_srv1 $M 8081; listener c_srv1 $M 8082; listener c_srv1 $M6 8081; listener c_srv2 "$OTHER" 8081; listener up $FAR 8081
+    python3 -c 'import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 18081)); s.listen(8)
+t = socket.socket(socket.AF_INET6); t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); t.bind(("::1", 18081)); t.listen(8)
+import time; time.sleep(3600)' </dev/null >/dev/null 2>&1 &
+    echo $! >> $BENCH/agent-listeners
+    sleep 1
+    for f in "$M 8081" "$M 8082" "$M6 8081" "$OTHER 8081" "$FAR 8081" "127.0.0.1 18081" "::1 18081" "$BOX 8443"; do
+        ok "the control: root on the box connects to $f" "R tcp $f"
+    done
+    ok "the control: a client behind the box reaches the far side" "forwards"
+    ok "the control: the console answers" "console_answers"
+    bash $REPO/packaging/build-agent-deb.sh >/dev/null && DEB=$(ls -t $REPO/dist/swirlagent_*_all.deb | head -1)
+    ok "the agent's .deb builds" "[ -f '$DEB' ]"
+    ok "it installs on this box" "apt-get -o DPkg::Lock::Timeout=120 install -y '$DEB'"
+    no "nothing runs before the brain is turned on" "systemctl is-active -q $UNIT"
+    no "the unit is not enabled by its package" "systemctl is-enabled -q $UNIT"
+    no "the package added no sudo rule" "grep -rqs swirlagent /etc/sudoers /etc/sudoers.d"
+    no "and no package source" "grep -rqs swirlagent /etc/apt/sources.list /etc/apt/sources.list.d"
+    ok "the model on $M is applied" "agent_apply http://$M:8081/v1"
+    ok "the brain is turned on (a token only root reads)" "pairing make && [ \"\$(stat -c '%U:%G %a' $TOKEN)\" = 'root:root 600' ]"
+    ok "the agent starts under its unit" "systemctl restart $UNIT && wait_for 30 'systemctl is-active -q $UNIT'"
+    [ "$(systemctl is-active $UNIT)" = active ] || { echo "FAIL  the agent does not run: the checks from inside it cannot be made"; journalctl -u $UNIT -n 30 --no-pager | sed 's/^/      | /'; agent_sandbox_clean; return 1; }
+    ok_saw "and stays up for half a minute (no restart loop)" "sleep 30; [ \"\$(systemctl show -p NRestarts --value $UNIT)\" = 0 ] && systemctl is-active -q $UNIT" "journalctl -u $UNIT -n 30 --no-pager"
+
+    echo "-- what the process is"
+    sandboxed $UNIT 0000000000000000 user
+    local pid; pid=$(systemctl show -p MainPID --value $UNIT)
+    eq "its user is swirlagent" "stat -c %U /proc/$pid" "swirlagent"
+    eq "no capability in effect" "pstat $pid CapEff" "0000000000000000"
+    eq "files it writes are at most 16 MiB" "awk '/^Max file size/ { print \$4 }' /proc/$pid/limits" "16777216"
+    eq "at most 256 open files" "awk '/^Max open files/ { print \$4 }' /proc/$pid/limits" "256"
+    eq "no message queue (the directory for them is its own and empty; this is what keeps it so)" "awk '/^Max msgqueue size/ { print \$4 }' /proc/$pid/limits" "0"
+    eq "no core file" "awk '/^Max core file size/ { print \$5 }' /proc/$pid/limits" "0"
+    eq "memory: the hard limit" "cat $CG/memory.max" "268435456"
+    eq "memory: no swap" "cat $CG/memory.swap.max" "0"
+    eq "tasks" "cat $CG/pids.max" "64"
+    eq "CPU: half of one" "cat $CG/cpu.max" "50000 100000"
+    eq "the kernel ends it first when the box runs out of memory" "cat /proc/$pid/oom_score_adj" "900"
+    ok "the unit's address filter is loaded (without it systemd starts the unit unfiltered, with one warning)" \
+       "! journalctl -u $UNIT -b --no-pager | grep -Eqi 'IPAddress(Allow|Deny)=.*(not supported|ignor)|SocketBind.*(not supported|ignor)'"
+    ok "neither secret is in its environment or its command line" "python3 - $pid <<'PY'
+import sys
+from pathlib import Path
+seen = Path('/proc', sys.argv[1], 'environ').read_bytes() + Path('/proc', sys.argv[1], 'cmdline').read_bytes()
+for name in ('/etc/swirlgate/brain-agent/token', '/etc/swirlgate/brain-model.secret'):
+    p = Path(name)
+    if p.exists() and p.read_bytes().strip() and p.read_bytes().strip() in seen:
+        sys.exit(1)
+PY"
+
+    echo "-- what it can read"
+    ok "the control: its own token, as the credential of its unit" "A read /run/credentials/$UNIT/token | grep -q token"
+    eq "another user inside the unit cannot read that credential" "A_unit read /run/credentials/$UNIT/token /run/credentials/$UNIT/model.key" ""
+    ok "the control: what every user reads (/etc/passwd, its own code)" "[ \$(A read /etc/passwd /usr/lib/python3/dist-packages/swirlagent | wc -l) = 2 ]"
+    for f in /etc/swirlgate /etc/swirlgate/swirlgate.toml $TOKEN /etc/swirlgate/brain-model.secret /etc/shadow \
+             /etc/ssh /etc/ssh/ssh_host_ed25519_key /etc/sudoers.d /etc/wireguard /etc/ppp /etc/openvpn /etc/crowdsec /etc/suricata \
+             /etc/nut /etc/systemd/network /etc/chrony \
+             /var/lib/swirlgate /var/lib/swirlgate/console/swirlgate.db /var/lib/swirlgate/console/tls.key \
+             /var/lib/swirlgate/history /var/lib/swirlgate/state.json /var/lib/swirlgate/dnsmasq.leases /var/lib/swirlgate/management.json \
+             /var/log /var/log/journal /var/log/suricata/eve.json /var/log/apt/term.log /var/lib/crowdsec /var/backups \
+             /run/swirlgate /run/swirlgate/nftables.nft /run/swirlgate/dnsmasq.conf /run/issue.d/50-swirlgate.issue \
+             /run/systemd/system /run/systemd/network /run/credentials/swirlgate-web.service /run/log/journal /run/dbus \
+             /root /home /boot /opt /opt/swirlgate /srv /mnt /media /sys /sys/class/net /proc/1/environ /proc/1/cmdline /proc/1/root \
+             /proc/net /proc/sys /proc/kallsyms /proc/self/net/arp /dev/kmsg /dev/mem $IMG; do
+        # a path the box does not have proves nothing: said, not counted
+        if [ -e "$f" ]; then eq "it cannot read $f" "A read $f" ""; else echo "      (no $f on this box)"; fi
+    done
+    eq "of the other processes it sees none" "in_unit swirlagent swirlagent sh -c 'ls -d /proc/[0-9]* | wc -l' | awk '{ print (\$1 < 12) ? \"few\" : \$1 }'" "few"
+    no "not process 1" "in_unit swirlagent swirlagent test -e /proc/1/status"
+
+    echo "-- what it can write"
+    eq "the only directories it can write to are its state directory's" \
+       "in_unit swirlagent swirlagent find / \\( -path /proc -o -path /var/lib/swirlagent -o -path /dev/mqueue \\) -prune -o -type d -writable -print 2>/dev/null" ""
+    ok "the control: its state directory can be written" "[ \"\$(A write /var/lib/swirlagent)\" = /var/lib/swirlagent ]"
+    eq "a file cannot be made in any of the usual places" "A write /tmp /var/tmp /dev/shm /run /run/lock /run/swirlgate-console /run/systemd /var /var/lib /etc /usr /dev /" ""
+    eq "its state directory is a file system of its own" "findmnt -no SOURCE,FSTYPE /var/lib/swirlagent | awk '{ print (\$1 ~ /^\\/dev\\/loop/) ? \$2 : \$0 }'" "ext4"
+    ok "mounted without programs, devices and set-user-id files" "findmnt -no OPTIONS /var/lib/swirlagent | grep -q noexec && findmnt -no OPTIONS /var/lib/swirlagent | grep -q nosuid && findmnt -no OPTIONS /var/lib/swirlagent | grep -q nodev"
+
+    echo "-- the sockets of the box"
+    ss -xlH | awk '{ print $5 }' | grep -E '^[/@]' | sort -u > $BENCH/agent-sockets
+    ok "the control: the box has sockets to try, the root helper's among them" "[ \$(wc -l < $BENCH/agent-sockets) -gt 5 ] && grep -qx /run/swirlgate-priv.sock $BENCH/agent-sockets && grep -qx /run/swirlgate-priv-ro.sock $BENCH/agent-sockets"
+    ok "the control: root connects to the root helper's sockets" "[ \$(printf '/run/swirlgate-priv.sock /run/swirlgate-priv-ro.sock' | R unix | wc -l) = 2 ]"
+    eq "of the sockets that are files, it reaches the console's for it and systemd's for the watchdog, and no other" \
+       "A unix < $BENCH/agent-sockets | grep -v '^@' | sort | tr '\\n' ' '" "$SOCK /run/systemd/notify "
+    echo "      sockets with an abstract name it reaches (not files, so no file view hides them): $(A unix < $BENCH/agent-sockets | grep '^@' | tr '\n' ' ')"
+    no "it cannot ask systemd for anything" "in_unit swirlagent swirlagent systemctl is-active $UNIT"
+    no "nor the system bus" "in_unit swirlagent swirlagent busctl list"
+
+    echo "-- where it can connect"
+    eq "the model: its address and port" "A tcp $M 8081" "connected"
+    no "the model's machine, another port" "A tcp $M 8082"
+    no "another machine on the model's network" "A tcp $OTHER 8081"
+    no "a machine on the far side of the box" "A tcp $FAR 8081"
+    no "the model's machine over IPv6" "A tcp $M6 8081"
+    no "the box itself: the loopback" "A tcp 127.0.0.1 18081"
+    no "the loopback over IPv6" "A tcp ::1 18081"
+    no "the box's own address on the model's network (the console's port)" "A tcp $BOX 8443"
+    no "the box's own IPv6 address" "A tcp 2001:db8:0:50::1 8443"
+    ss -Htln | awk '{ print $4 }' | sed 's/.*://' | sort -un > $BENCH/agent-ports
+    ok "the control: root reaches listening ports on the loopback" "[ \$(R ports 127.0.0.1 < $BENCH/agent-ports | wc -l) -gt 1 ]"
+    eq "of every TCP port the box listens on, none answers it on 127.0.0.1 (the resolver's control port and the console's included)" "A ports 127.0.0.1 < $BENCH/agent-ports | tr '\\n' ' '" ""
+    eq "none on ::1" "A ports ::1 < $BENCH/agent-ports | tr '\\n' ' '" ""
+    eq "none on the box's address on the model's network" "A ports $BOX < $BENCH/agent-ports | tr '\\n' ' '" ""
+    ok "the control: the box's resolver answers root" "R dns $BOX"
+    no "it gets no answer from the box's resolver" "A dns $BOX"
+    no "nor on the loopback" "A dns 127.0.0.1"
+    no "it cannot listen on a port" "A listen 18082"
+    ok "the control: root can" "R listen 18082"
+    echo "   each layer by itself (a refusal by the unit reads EPERM, one by the ruleset ECONNREFUSED)"
+    echo "      the unit said $(A_unit tcp $FAR 8081), the ruleset said $(A_user tcp $FAR 8081)"
+    eq "the unit alone (another user inside it): the model's address" "A_unit tcp $M 8081" "connected"
+    no "the unit alone: another machine is not permitted" "A_unit tcp $OTHER 8081"
+    no "the unit alone: the far side" "A_unit tcp $FAR 8081"
+    no "the unit alone: IPv6" "A_unit tcp $M6 8081"
+    no "the unit alone: the loopback" "A_unit tcp 127.0.0.1 18081"
+    no "the unit alone: the box's own address" "A_unit tcp $BOX 8443"
+    eq "the ruleset alone (the agent's user outside its unit): the model's address and port" "A_user tcp $M 8081" "connected"
+    no "the ruleset alone: the model's machine, another port" "A_user tcp $M 8082"
+    no "the ruleset alone: another machine" "A_user tcp $OTHER 8081"
+    no "the ruleset alone: the far side" "A_user tcp $FAR 8081"
+    no "the ruleset alone: IPv6" "A_user tcp $M6 8081"
+    no "the ruleset alone: the loopback" "A_user tcp 127.0.0.1 18081"
+    no "the ruleset alone: the box's own address" "A_user tcp $BOX 8443"
+    no "the ruleset alone: the box's resolver" "A_user dns $BOX"
+    ok "the ruleset counted what it refused" "nft list chain inet swirlgate output | grep -E 'counter packets [1-9][0-9]* .*comment \"brain agent\"'"
+    ok "the rules for the agent stand ahead of the accept for the loopback" \
+       "nft list chain inet swirlgate output | awk '/brain agent/ && !a { a = NR } /oif \"lo\" accept/ && !l { l = NR } END { exit !(a && l && a < l) }'"
+    ok "packets from a network that claim a loopback address are dropped ahead of every accept" \
+       "nft list chain inet swirlgate input | awk '/loopback from outside/ && !g { g = NR } / accept/ && !a { a = NR } END { exit !(g && a && g < a) }'"
+    eq "the kernel does not route the loopback's addresses in from a network" "sysctl -n net.ipv4.conf.all.route_localnet" "0"
+
+    echo "-- a model over IPv6, and a model by name"
+    ok "the model on [$M6] is applied" "agent_apply 'http://[$M6]:8081/v1' && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
+    eq "now the IPv6 address and port" "A tcp $M6 8081" "connected"
+    no "and no longer the IPv4 one" "A tcp $M 8081"
+    no "nor another port there" "A tcp $M6 8082"
+    cp -p /etc/hosts $BENCH/agent-hosts
+    echo "$M $NAME" >> /etc/hosts
+    ok "the model by name is applied" "agent_apply http://$NAME:8081/v1 && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
+    ok "the box looks the name up, as its own unit" "systemctl start swirlgate-brain-model.service"
+    ok "the ruleset's set holds the answer" "wait_for 10 \"nft list set inet swirlgate agent_model_v4 | grep -qw $M\""
+    eq "the agent reaches the address the name has" "A tcp $M 8081" "connected"
+    no "and not its neighbour" "A tcp $OTHER 8081"
+    no "nor the box" "A tcp 127.0.0.1 18081"
+    eq "for a name the unit alone would let its neighbour through: the ruleset is what holds here" "A_unit tcp $OTHER 8081" "connected"
+    no "the unit alone still refuses the loopback" "A_unit tcp 127.0.0.1 18081"
+    no "the agent cannot look a name up" "A dns $BOX"
+    sed -i "s/^$M $NAME\$/127.0.0.1 $NAME/" /etc/hosts
+    systemctl start swirlgate-brain-model.service
+    no "a name that now answers with the loopback puts no loopback address in the set" "nft list set inet swirlgate agent_model_v4 | grep -qw 127.0.0.1"
+    no "and opens no way to the box" "A tcp 127.0.0.1 18081"
+    cat $BENCH/agent-hosts > /etc/hosts
+    no "a model on the loopback is refused as a setting" "agent_cfg http://127.0.0.1:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
+    no "so is one on an address of the box's own" "agent_cfg http://$BOX:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
+    no "and one called localhost" "agent_cfg http://localhost:8081/v1 > $BENCH/agent-bad.toml; $CTL validate $BENCH/agent-bad.toml"
+    ok "back to the model on $M" "agent_apply http://$M:8081/v1 && sleep 3 && wait_for 30 'systemctl is-active -q $UNIT'"
+
+    echo "-- who the console takes for the agent"
+    eq "the control: the agent, with its token, on its socket" "with_token A mcp-unix $SOCK" "200"
+    no "the agent's socket without a token" "A mcp-unix $SOCK </dev/null"
+    eq "a second local user with the agent's token: the console hangs up before it reads" "with_token stranger python3 -c \"\$PROBE\" mcp-unix $SOCK" "closed"
+    eq "root with the agent's token: the same" "with_token R mcp-unix $SOCK" "closed"
+    no "the token over the console's port, from this box" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443"
+    no "the same with a header that names another caller" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443 'X-Forwarded-For: 127.0.0.1' 'X-Real-IP: 127.0.0.1'"
+    no "the token from a machine on a network" "in_ c_srv1 python3 -c \"\$PROBE\" mcp-tcp $BOX 8443 < $TOKEN"
+    ok "the refusals are in the audit log, by what they were" "python3 -c 'from swirlgate import db; import sys; sys.exit(0 if db.connect().execute(\"SELECT 1 FROM audit WHERE detail LIKE ?\", (\"%a brain token over the network%\",)).fetchone() else 1)'"
+    eq "on its socket the console serves the agent /mcp and no page" \
+       "in_unit swirlagent swirlagent curl -s -m 5 -o /dev/null -w '%{http_code}' --unix-socket $SOCK http://localhost/login" "404"
+    ok "a restart of the console leaves the agent its socket" "systemctl restart swirlgate-web.service && wait_for 30 console_answers && wait_for 20 'with_token A mcp-unix $SOCK'"
+
+    echo "-- what it can use up"
+    # past its soft limit the kernel slows it down, past the hard one it kills it: either way it never holds the memory
+    no "a process inside cannot take 400 MiB" "in_unit swirlagent swirlagent timeout -k 5 90 python3 -c \"\$PROBE\" mem 400 | grep -q held"
+    ok "the console answers and the box forwards after it" "console_answers && forwards"
+    ok "the agent is back" "wait_for 40 'systemctl is-active -q $UNIT' && sleep 2"
+    eq "a process inside that takes 100 MiB is left alone (the control)" "A mem 100" "held"
+    local c0 c1
+    A cpu 8 20 & hog=$!; sleep 2
+    c0=$(used_cpu); sleep 10; c1=$(used_cpu)
+    ok "eight busy processes inside really ran (the control)" "[ $((c1 - c0)) -gt 3000000 ]"
+    ok "and got no more than about half of one CPU in ten seconds ($(( (c1 - c0) / 100000 ))% of one)" "[ $((c1 - c0)) -lt 6500000 ]"
+    ok "meanwhile the console answers within three seconds" "console_answers"
+    ok "and the box forwards" "forwards"
+    wait $hog
+    eq "it cannot hold more than its tasks (the unit's own count as well)" "A tasks | awk '{ print (\$1 > 0 && \$1 < 64) ? \"some, under 64\" : \$1 }'" "some, under 64"
+    local free0; free0=$(df --output=avail -k / | tail -1)
+    eq "its state directory takes no more than its 64 MiB" "A fill /var/lib/swirlagent | awk '{ print (\$1 > 8 && \$1 <= 64) ? \"full under 64\" : \$1 }'" "full under 64"
+    ok "the box's disk did not shrink by it" "[ \$(( $free0 - \$(df --output=avail -k / | tail -1) )) -lt 8192 ]"
+    eq "nor more than its number of files" "A names /var/lib/swirlagent | awk '{ print (\$1 > 100 && \$1 <= 2048) ? \"full under 2048\" : \$1 }'" "full under 2048"
+    ok "after all of it the agent runs, the console answers and the box forwards" "wait_for 40 'systemctl is-active -q $UNIT' && console_answers && forwards"
+
+    echo "-- turned off and removed"
+    ( umask 077; cat $TOKEN > $BENCH/agent-token-was )
+    ok "the brain is turned off: the token is gone" "pairing drop && [ ! -e $TOKEN ]"
+    no "the token it had no longer opens the agent's socket" "A mcp-unix $SOCK < $BENCH/agent-token-was"
+    rm -f $BENCH/agent-token-was
+    ok "without a model the agent may connect nowhere" "$CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null && sleep 3; ! A tcp $M 8081"
+    agent_sandbox_clean
+    no "the package's purge leaves no state file system" "test -e $IMG || findmnt /var/lib/swirlagent"
+    ok "the user stays (the ruleset names its number)" "getent passwd swirlagent"
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+agent_sandbox_clean() {   # what the agent-sandbox suite put on the box; also by hand after a run that was cut off
+    local pid
+    for pid in $(cat $BENCH/agent-listeners 2>/dev/null); do kill "$pid" 2>/dev/null; done
+    rm -f $BENCH/agent-listeners $BENCH/agent-token-was
+    [ -f $BENCH/agent-hosts ] && { cat $BENCH/agent-hosts > /etc/hosts; rm -f $BENCH/agent-hosts; }
+    systemctl stop swirlagent.service 2>/dev/null
+    python3 -c 'from pathlib import Path
+from swirlgate import brain_local, db
+brain_local.drop_pairing(Path("/"), db.connect(), actor="bench")' 2>/dev/null
+    apt-get -o DPkg::Lock::Timeout=120 purge -y swirlagent >/dev/null 2>&1
+    [ -f $BENCH/bench.toml ] && { $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null; }
+    [ -f $BENCH/agent-v6 ] && { ip -6 addr del 2001:db8:0:50::1/64 dev br-srv 2>/dev/null; rm -f $BENCH/agent-v6; }
+    true
+}
+
 ai_on() {   # [brain] is refused without the AI add-on; the brain suites install it (a marker, no apt)
     /usr/sbin/swirlgate-priv addon-install ai >/dev/null || { echo "FAIL  the AI add-on did not install"; exit 1; }
 }
@@ -7219,6 +7647,7 @@ case "${1:-all}" in
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
     brain-watchdog) brain_watchdog_test ;;
+    agent-sandbox) agent_sandbox_test ;; agent-sandbox-clean) agent_sandbox_clean ;;
     actions) actions_test ;;
     acme) acme_test ;;
     console-names) console_names_test ;;

@@ -27,10 +27,12 @@ def test_the_unit_runs_as_its_own_user_and_restarts():
 
 
 @pytest.mark.parametrize("line", [
-    "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "PrivateDevices=yes",
+    "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateDevices=yes", "PrivateIPC=yes",
     "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes",
     "RestrictNamespaces=yes", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "CapabilityBoundingSet=",
-    "SystemCallFilter=@system-service", "MemoryMax=512M", "StateDirectory=swirlagent", "IPAddressDeny=any"])
+    "SystemCallFilter=@system-service", "SystemCallFilter=~@privileged @resources", "StateDirectory=swirlagent",
+    "IPAddressDeny=any", "SocketBindDeny=any", "ProtectProc=invisible", "ProcSubset=pid", "RestrictSUIDSGID=yes",
+    "MemoryDenyWriteExecute=yes", "LockPersonality=yes", "AmbientCapabilities=", "LimitCORE=0"])
 def test_the_unit_has_the_sandbox_line(line):
     assert line in UNIT.splitlines()
 
@@ -41,7 +43,7 @@ def test_the_unit_listens_on_nothing():
 
 
 def test_nothing_starts_before_pairing_and_nothing_is_enabled_by_the_package():
-    assert "ConditionPathExists=/etc/swirlagent/pairing.json" in UNIT
+    assert "ConditionPathExists=/etc/swirlgate/brain-agent/token" in UNIT       # the file turning the brain on makes
     postinst = (PKG / "postinst").read_text()
     assert not re.search(r"systemctl\s+(enable|start)", postinst)
 
@@ -56,7 +58,7 @@ def test_the_maintainer_scripts_parse(name):
 
 def test_prerm_stops_both_units_and_clears_the_byte_code():
     text = (PKG / "prerm").read_text()
-    assert "disable --now swirlagent.service swirlagent-allow.path" in text
+    assert "disable --now swirlagent.service swirlagent-apt.path" in text
     assert "-name __pycache__" in text and "/usr/lib/python3/dist-packages/swirlagent" in text
 
 
@@ -77,7 +79,7 @@ def test_the_build_script_parses_and_names_the_depends_and_the_output():
     script = ROOT / "packaging" / "build-agent-deb.sh"
     subprocess.run(["bash", "-n", str(script)], check=True)
     text = script.read_text()
-    assert "Depends: python3 (>= 3.10), adduser, ca-certificates" in text
+    assert "Depends: python3 (>= 3.10), adduser, ca-certificates, e2fsprogs" in text
     assert "dist/swirlagent_${VERSION}_all.deb" in text
     assert "make docs" not in text
 
@@ -97,27 +99,26 @@ def test_the_agent_deb_builds_and_holds_what_it_should(tmp_path):
     listing = subprocess.run(["dpkg-deb", "-c", str(deb)], check=True, capture_output=True, text=True).stdout
     for want in ("usr/bin/swirlagent", "usr/lib/systemd/system/swirlagent.service",
                  "usr/lib/python3/dist-packages/swirlagent/cli.py", "usr/lib/python3/dist-packages/swirlagent/channel.py",
-                 "usr/lib/systemd/system/swirlagent-allow.path", "usr/lib/systemd/system/swirlagent-allow.service",
+                 "usr/lib/systemd/system/swirlagent-state.service", "usr/lib/systemd/system/var-lib-swirlagent.mount",
+                 "usr/lib/swirlagent/state-image",
                  "usr/lib/systemd/system/swirlagent-doctor.service", "usr/lib/systemd/system/swirlagent-doctor.timer",
                  "usr/lib/python3/dist-packages/swirlagent/doctor.py",
-                 "usr/lib/python3/dist-packages/swirlagent/model.py", "usr/lib/python3/dist-packages/swirlagent/allow.py", "usr/lib/python3/dist-packages/swirlagent/loop.py",
+                 "usr/lib/python3/dist-packages/swirlagent/model.py", "usr/lib/python3/dist-packages/swirlagent/modelcfg.py", "usr/lib/python3/dist-packages/swirlagent/loop.py",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/base.md",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/checkup.md",
                  "usr/lib/python3/dist-packages/swirlagent/prompts/digest.md"):
         assert want in listing
+    assert "allow" not in listing                # the agent asks for no address: the firewall writes what it may reach
     assert "swirlgate/" not in listing.replace("swirlagent", "")        # none of the firewall's code
     assert ".gguf" not in listing and "docs/" not in listing
     info = subprocess.run(["dpkg-deb", "-f", str(deb)], check=True, capture_output=True, text=True).stdout
-    assert "Depends: python3 (>= 3.10), adduser, ca-certificates" in info and "Architecture: all" in info
+    assert "Depends: python3 (>= 3.10), adduser, ca-certificates, e2fsprogs" in info and "Architecture: all" in info
 
 
-def test_purge_removes_an_empty_group_and_keeps_one_a_person_is_in():
-    """Purge removes an empty group; a group a person is in is kept (the guide's advice), on purpose, and the message says so."""
+def test_purge_keeps_the_user_and_the_group():
+    """The firewall's rules hold the agent by the number of its user: a number set free could go to another account."""
     text = (PKG / "postrm").read_text()
-    purge = text[text.index('if [ "$1" = purge ]'):]
-    assert purge.index("deluser --system swirlagent") < purge.index("getent group swirlagent")
-    assert 'if [ -z "$members" ]; then\n            delgroup --system swirlagent' in purge
-    assert "sudo delgroup swirlagent removes it" in purge and ">&2" in purge
+    assert "deluser" not in text and "delgroup" not in text and "rules hold the agent by the number of its user" in text
 
 
 def _run_postinst(tmp_path, paired: bool, request: bool) -> list[str]:

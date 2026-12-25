@@ -1,15 +1,15 @@
-"""Swirlgate/brain.py: the pairing, who may use its token, the heartbeat, the watch. No network, no root: a temp database and a recording `emit`."""
+"""Swirlgate/brain.py: the pairing, whose the token is, the heartbeat, the watch. No network, no root: a temp database and a recording `emit`."""
 import sqlite3
 from pathlib import Path
 import time
 
 import pytest
 
-from swirlgate import brain, config, db
-from tests.conftest import EXAMPLE
+from swirlgate import brain, brain_local, config, db
+from tests.conftest import AGENT_UID, EXAMPLE
 
 NOW = 1_800_000_000
-BRAIN_IP = "127.0.0.1"                         # the agent runs on the box and calls the console over loopback
+AGENT = brain_local.peer_name(AGENT_UID)       # the console's name for the agent on its own socket
 LINK = "\n[brain]\n"
 GRANTS = ('\n[brain.grants]\nmanagement = ["health", "config", "alerts", "notify", "maintain"]\n'
           'monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]\n'
@@ -78,10 +78,12 @@ def test_there_is_one_brain_and_its_name_is_plain(conn, cfg, sent):
     for bad in ("a b", "", "x" * 33, "a;b", None):
         with pytest.raises(brain.BrainError, match="name"):
             brain.pair(conn, actor="admin", name=bad, now=NOW, emit=sent)
+    assert sent.msgs == []
     paired(conn, cfg, sent)
-    with pytest.raises(brain.BrainError, match="already paired"):
-        brain.pair(conn, actor="admin", now=NOW, emit=sent)
-    assert brain.get(conn)["name"] == "test" and sent.msgs == []
+    brain.pair(conn, actor="admin", name="again", now=NOW + 5, emit=sent)             # the row before is replaced whole
+    row = brain.get(conn)
+    assert (row["name"], row["paired_at"], row["came_up"], row["last_seen_at"]) == ("again", NOW + 5, 0, None)
+    assert conn.execute("SELECT COUNT(*) FROM brain").fetchone()[0] == 1
 
 
 # --- a pairing with a brain on another machine ends with the upgrade ------------------------------------------------
@@ -91,23 +93,24 @@ ENDS = next(i for i, s in enumerate(db.MIGRATIONS) if "brain_ended" in s)
 
 def box_with_a_second_machine(directory, monkeypatch):
     """The console's database as the version before left it, with a paired brain; the token."""
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:ENDS])
-    old = db.connect(directory)
+    with monkeypatch.context() as m:
+        m.setattr(db, "MIGRATIONS", db.MIGRATIONS[:ENDS])
+        old = db.connect(directory)
     token = brain.PREFIX + "old-token"
     old.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, last_seen_at, mode) "
                 "VALUES (1, 'rack', ?, ?, 'admin', ?, 'defense')", (brain._hash(token), NOW, NOW))
     db.set_setting(old, "brain_pair_code", "{}")
     old.close()
-    monkeypatch.undo()
     return token
 
 
-def test_the_old_token_is_refused_from_any_address_and_the_row_is_gone(tmp_path, monkeypatch, cfg):
+def test_the_old_token_is_refused_from_anybody_and_the_row_is_gone(tmp_path, monkeypatch, cfg):
     token = box_with_a_second_machine(tmp_path, monkeypatch)
     new = db.connect(tmp_path)
     assert brain.get(new) is None and db.get_setting(new, "brain_pair_code") is None
     for peer in ("127.0.0.1", "::1", "192.168.50.7", "198.51.100.2"):
-        assert brain.client_for(new, f"Bearer {token}", peer, cfg) == (None, "unknown token")
+        assert brain.client_for(new, f"Bearer {token}", peer, cfg) == (None, "a brain token over the network")
+    assert brain.client_for(new, f"Bearer {token}", AGENT, cfg) == (None, "unknown token")
     rows = [tuple(r) for r in new.execute("SELECT actor, action, detail FROM audit")]
     assert rows == [("swirlgate", "brain.unpair",
                      "rack: the brain now runs on this box, so the pairing with another machine has ended")]
@@ -138,34 +141,32 @@ def test_a_box_that_had_no_brain_is_told_nothing(tmp_path, sent):
     c.close()
 
 
-def test_the_token_works_for_a_caller_on_this_box_only(conn, cfg, sent):
+def test_the_token_works_from_the_agents_user_on_its_socket_only(conn, cfg, sent):
     token = paired(conn, cfg, sent)
     auth = f"Bearer {token}"
-    client, why = brain.client_for(conn, auth, BRAIN_IP, cfg)
+    client, why = brain.client_for(conn, auth, AGENT, cfg)
     assert why is None and (client.id, client.name, client.kind) == (1, "test", "brain")
     assert client.allows("health") and client.allows("brain") and not client.allows("devices")
-    for peer in ("::1", "::ffff:127.0.0.1", "127.0.0.2"):                 # every form of loopback
-        assert brain.client_for(conn, auth, peer, cfg)[0] is not None, peer
-    for peer in ("192.0.2.77", "192.168.50.1", "::ffff:192.0.2.77", None, "", "bogus", "localhost"):
-        assert brain.client_for(conn, auth, peer, cfg)[0] is None
-    assert brain.client_for(conn, "Bearer swirlgate_brain_nope", BRAIN_IP, cfg)[0] is None
-    assert brain.client_for(conn, None, BRAIN_IP, cfg)[0] is None
-    assert brain.client_for(conn, "Bearer swirlgate_mcp_whatever", BRAIN_IP, cfg)[0] is None
+    for peer in ("192.0.2.77", "192.168.50.7", "::ffff:127.0.0.1", "127.0.0.1", "::1", None, "", "bogus", "uid:0", f"{AGENT}0"):
+        assert brain.client_for(conn, auth, peer, cfg) == (None, "a brain token over the network"), peer
+    assert brain.client_for(conn, "Bearer swirlgate_brain_nope", AGENT, cfg)[0] is None
+    assert brain.client_for(conn, None, AGENT, cfg)[0] is None
+    assert brain.client_for(conn, "Bearer swirlgate_mcp_whatever", AGENT, cfg)[0] is None
 
 
 def test_the_token_dies_when_brain_leaves_the_config(conn, cfg, sent):
     token = paired(conn, cfg, sent)
     plain, _ = config.loads(EXAMPLE.read_text())
-    client, why = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, plain)
+    client, why = brain.client_for(conn, f"Bearer {token}", AGENT, plain)
     assert client is None and "running configuration" in why
-    assert brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)[0] is not None   # back with [brain]
+    assert brain.client_for(conn, f"Bearer {token}", AGENT, cfg)[0] is not None   # back with [brain]
 
 
 def test_unpair_deletes_the_row_and_the_token_dies(conn, cfg, sent):
     token = paired(conn, cfg, sent)
     brain.unpair(conn, actor="admin", emit=sent)
     assert brain.get(conn) is None
-    assert brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)[0] is None
+    assert brain.client_for(conn, f"Bearer {token}", AGENT, cfg)[0] is None
     assert conn.execute("SELECT detail FROM audit WHERE action = 'brain.unpair'").fetchone()["detail"] == "test"
     assert [m[1:3] for m in sent.msgs] == [("warn", "The brain was unpaired: test")]
     with pytest.raises(brain.BrainError):
@@ -188,7 +189,7 @@ def test_the_throttle_counts_per_window():
 
 def test_heartbeat_sets_last_seen_and_answers_mode_and_time(conn, cfg, sent):
     token = paired(conn, cfg, sent)
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     out = brain.heartbeat(conn, client, {"agent_version": "0.2.0", "model_ok": None, "note": "ok"},
                           now=NOW + 30, emit=sent)
     assert out["mode"] == "management" and out["time"].endswith("Z")
@@ -202,14 +203,14 @@ def test_heartbeat_sets_last_seen_and_answers_mode_and_time(conn, cfg, sent):
                                   {"note": "n" * 121}, {"note": 3}])
 def test_heartbeat_checks_its_arguments(conn, cfg, sent, args):
     token = paired(conn, cfg, sent)
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     with pytest.raises(brain.HeartbeatError):
         brain.heartbeat(conn, client, args, now=NOW, emit=sent)
 
 
 def test_silent_and_back_each_emit_once(conn, cfg, sent):
     token = paired(conn, cfg, sent)
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     brain.heartbeat(conn, client, {}, now=NOW + 10, emit=sent)
     assert brain.watch(conn, now=NOW + 10 + 90, emit=sent) == 0            # 90 s is still alive
     assert brain.watch(conn, now=NOW + 10 + 91, emit=sent) == 1            # silent
@@ -290,10 +291,10 @@ def test_no_grants_grant_nothing_and_a_missing_mode_grants_nothing():
 
 def test_the_client_carries_the_mode_and_its_groups(conn, cfg, sent):
     token = paired(conn, cfg, sent)
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     assert client.mode == "management" and client.allows("config") and not client.allows("devices")
     conn.execute("UPDATE brain SET mode = 'monitoring'")
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     assert client.allows("devices") and not client.allows("block")
 
 
@@ -439,7 +440,7 @@ def test_the_watch_command_reads_the_config_only_for_a_running_defense(conn, cfg
 def test_a_mode_change_and_a_heartbeat_are_one_write_transaction_each(conn, cfg, sent):
     """The tools run in worker threads: the read of the row and its update must be one IMMEDIATE transaction."""
     token = paired(conn, cfg, sent)
-    client, _ = brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg)
+    client, _ = brain.client_for(conn, f"Bearer {token}", AGENT, cfg)
     seen = []
     conn.set_trace_callback(lambda sql: seen.append(sql.split()[0].upper() if sql.strip() else ""))
     brain.set_mode(conn, cfg, "monitoring", "odd scan", actor="brain:test", by_brain=True, now=NOW + 1, emit=sent)
@@ -459,25 +460,6 @@ def test_a_refused_mode_change_rolls_its_transaction_back(conn, cfg, sent):
     assert not conn.in_transaction and brain.get(conn)["mode"] == "management"
 
 
-def test_the_firewall_and_the_agent_work_out_the_same_key_pin(tmp_path):
-    """Two copies of the DER walk (the agent is a package of its own): they must agree with each other and
-    with openssl, or the fingerprint a person compares would differ."""
-    import hashlib
-    import ssl
-    import subprocess
-    from swirlagent import channel
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=x",
-                    "-keyout", str(tmp_path / "tls.key"), "-out", str(tmp_path / "tls.crt")], check=True, capture_output=True)
-    pub = subprocess.run(["openssl", "x509", "-in", str(tmp_path / "tls.crt"), "-pubkey", "-noout"],
-                         check=True, capture_output=True).stdout
-    want = hashlib.sha256(subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub, check=True,
-                                         capture_output=True).stdout).hexdigest()
-    der = ssl.PEM_cert_to_DER_cert((tmp_path / "tls.crt").read_text())
-    assert channel.key_pin_of(der) == want
-    shown = brain.console_fingerprint(tmp_path)
-    assert shown.replace(":", "").lower() == want
-
-
 def test_the_login_screen_prints_the_key_pin_beside_the_certificate_fingerprint():
     text = (Path(__file__).resolve().parent.parent / "packaging/lib/issue").read_text()
     assert 'echo "  certificate  $fp"' in text and 'echo "  console key  $kp"' in text
@@ -486,7 +468,7 @@ def test_the_login_screen_prints_the_key_pin_beside_the_certificate_fingerprint(
 # --- online and offline -------------------------------------------------------------------------
 
 def brain_client(conn, cfg, token, emit=None):
-    return brain.client_for(conn, f"Bearer {token}", BRAIN_IP, cfg, emit=emit or (lambda *a, **k: True))[0]
+    return brain.client_for(conn, f"Bearer {token}", AGENT, cfg, emit=emit or (lambda *a, **k: True))[0]
 
 
 def test_the_migration_adds_the_online_columns_and_a_new_pairing_starts_online(conn, cfg, sent):

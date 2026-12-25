@@ -126,23 +126,44 @@ it lives in the console's database and under `/var/lib/swirlgate/`.
 
 ## Trust boundaries (what a reviewer checks in every change)
 
-1. A brain token works only from `[brain] address`, only on `/mcp` and only for the tools its current
-   mode grants. `tools/list` shows nothing else.
-2. No tool applies or stages config. One group, `propose`, lets the brain file proposals, and only of Suricata rules to
-   silence, by SID (D21), when a person on the console asks. It is off until the owner ticks it, in none of the default
-   grants, and no MCP token can hold it. The firewall checks every proposed SID itself against the table it sent and
-   drops severe rules; only a person's pick on the console turns proposals into a staged change, which a person applies
-   (`../NOTES-brain-proposals.md`). Any other proposal of config is another track.
-3. An act tool's arguments are validated by the same engine code the console uses, then by the
-   brain limits (rate, lifetime ceiling). The brain's actor name is `brain:<name>` in every audit row.
-4. Device-chosen text (host names, DNS names, alert payload fields) is listed under `untrusted` in
-   results, as the read-only MCP server does; the agent wraps it before it reaches a model.
-5. Secrets: the pairing code and the brain token are shown once and stored hashed; the model's API key
-   and notification tokens are files under `/etc/swirlgate/`, readable by root and the console group,
-   outside `swirlgate.toml` and its history. The API key reaches the brain only through
-   `brain_config`, over the pinned channel.
-6. The agent runs as its own user in a systemd sandbox, with `IPAddressDeny=any` and an allow-list of
-   two addresses: the firewall and the model.
+The agent runs on the firewall as its own user. It reads text an attacker chooses and acts on a model's answer, so
+it is treated as taken over: every line below must hold against the agent's own process. The reasons and the unit's
+lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
+
+1. **Who is the brain.** A brain token is accepted only on the console's Unix socket for the agent
+   (`/run/swirlgate-console/agent.sock`), only from a connection the kernel says the user `swirlagent` opened
+   (`SO_PEERCRED`), only on `/mcp`, and only for the tools the current mode grants. `tools/list` shows nothing else.
+   On the console's TCP port a brain token is refused from every address, the loopback included. The console never
+   takes a caller's address from a header.
+2. **No tool applies or stages config.** One group, `propose`, lets the brain file proposals, and only of Suricata
+   rules to silence, by SID (D21), when a person on the console asks. It is off until the owner ticks it, in none of
+   the default grants, and no MCP token can hold it. The firewall checks every proposed SID itself against the table
+   it sent and drops severe rules; only a person's pick on the console turns proposals into a staged change, which a
+   person applies (`../NOTES-brain-proposals.md`). Any other proposal of config is another track.
+3. **The engine decides.** An act tool's arguments are validated by the same engine code the console uses, then by
+   the brain limits (rate, lifetime ceiling). The brain's actor name is `brain:<name>` in every audit row. Nothing in
+   the agent's sandbox replaces a limit of D2 or D6.
+4. **Device-chosen text** (host names, DNS names, alert payload fields) is listed under `untrusted` in results, as the
+   read-only MCP server does; the agent wraps it before it reaches a model. A model's answer is a claim of the same
+   kind (D23): it cannot widen a limit, and the machine it runs on is a device the brain may isolate like any other.
+5. **Secrets.** The pairing's token and the model's API key are files only root reads
+   (`/etc/swirlgate/brain-agent/token`, `/etc/swirlgate/brain-model.secret`); the console's database holds the
+   token's hash. Both reach the agent as systemd credentials of its unit and nowhere else: not through
+   `brain_config`, a page, a log line, argv, an audit row or a file of the agent's. Notification tokens stay the
+   firewall's: the agent asks the firewall to send, and never holds one.
+6. **Where the agent connects.** The console through the socket of 1, and the model's address and port, written by
+   the box from the running configuration at every apply in two layers the agent cannot change: the unit
+   (`IPAddressDeny=any` and a drop-in) and the first rules of the ruleset's `output` chain on the agent's user. No
+   loopback, no address of the box's own, no DNS. A model on the box itself is refused by validation. A model by
+   name is resolved by the box, never by the agent; the ruleset holds the agent to the answers.
+7. **What the agent sees and uses.** A file view without the firewall's configuration, state, sockets and logs; its
+   own processes in `/proc`; no netlink; memory, CPU, tasks, files and a state file system of fixed size, with the
+   agent the first to be ended when memory runs out.
+8. **Root never reads what the agent writes.** No unit, timer or helper verb opens a file under the agent's state
+   directory or takes a request from it. A new need of that kind is a finding, not a helper.
+9. **The package.** `swirlagent` is installed by the root helper under a name fixed in the add-on's manifest, at
+   exactly the firewall's version, from the source `swirlgate` comes from. Its maintainer scripts add no package
+   source, key or sudo rule and enable nothing.
 
 ## Milestones
 

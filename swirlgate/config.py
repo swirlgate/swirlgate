@@ -630,7 +630,7 @@ def brain_window(window) -> tuple[int, int] | None:
     return start, end
 MODEL_NAME_RE = re.compile(r"^[!-~]{1,128}\Z")
 _PRIVATE_NETS = tuple(ipaddress.ip_network(n) for n in
-                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10",
+                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
                        "198.18.0.0/15"))       # the benchmarking range: the internet does not route it
 _MODEL_URL_RE = re.compile(r"^(?P<scheme>https?)://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::(?P<port>\d{1,5}))?"
                            r"(?P<path>/[A-Za-z0-9._~%/+-]*)?$")
@@ -638,8 +638,9 @@ _MODEL_URL_RE = re.compile(r"^(?P<scheme>https?)://(?P<host>[A-Za-z0-9.-]+|\[[0-
 
 @dataclass
 class BrainModel:
-    """The owner's model (`[brain.model]`). `url` is the base URL the agent calls. The API key is not
-    here: /etc/swirlgate/brain-model.secret (`swirlgate-priv brain-model-key`). An endpoint outside the
+    """The owner's model (`[brain.model]`). `url` is the base URL the agent on this box calls. The API key is not
+    here: /etc/swirlgate/brain-model.secret (`swirlgate-priv brain-model-key`). The model never runs on
+    this box (model_refusal). An endpoint outside the
     owner's network (`external`) needs `allow_external`, which the console stages only after showing what
     would leave the network."""
     api: str
@@ -662,21 +663,92 @@ def model_endpoint(url) -> tuple[str, int, str] | None:
     return host, int(m["port"] or (443 if m["scheme"] == "https" else 80)), m["scheme"]
 
 
+MODEL_URL_SHAPE = ("an http(s):// base URL: a host (or an address) with an optional port and path, "
+                   "e.g. http://192.0.2.20:8081/v1")
+MODEL_ON_BOX = ("localhost, the loopback addresses and the unspecified address are the firewall's own services, and the "
+                "model runs on another machine: write that machine's address")
+MODEL_NOT_UNICAST = ("a multicast or link-local address cannot be a model's: write the address the machine has on your "
+                     "network")
+MODEL_HOST_NAME = "the host is neither a plain address nor a full host name like api.example.net"
+_THIS_HOST = ipaddress.ip_network("0.0.0.0/8")          # Linux connects to the box itself for these
+
+
+def model_address(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The address a model URL's host is, None for a name. An IPv4-mapped IPv6 address is its IPv4 address: that is
+    where the kernel sends the packets, as IPv4."""
+    a = _ip(host, BOTH)
+    return (a.ipv4_mapped or a) if a is not None and a.version == 6 else a
+
+
+def _model_host_problem(host: str) -> str | None:
+    """Why this host can never be the model's, from the URL alone."""
+    a = model_address(host)
+    if a is None:
+        # RFC 6761: every name under localhost is the loopback
+        if host == "localhost" or host.endswith((".localhost", "localhost.localdomain")):
+            return MODEL_ON_BOX
+        # The C library also reads `127.1`, `2130706433` and `0x7f.1` as addresses; none of them is a full host name,
+        # whose last label starts with a letter
+        return None if len(host) <= 253 and FQDN_RE.fullmatch(host) else MODEL_HOST_NAME
+    if a.is_loopback or a.is_unspecified or (a.version == 4 and a in _THIS_HOST):
+        return MODEL_ON_BOX
+    return MODEL_NOT_UNICAST if a.is_multicast or a.is_link_local else None
+
+
+def _own_static_addresses(cfg: Config):
+    """(address, the network or tunnel, its key) for every address the configuration gives this box. One that is no
+    address is left out: its own key names it."""
+    for kind, items in (("network", cfg.networks), ("wireguard", cfg.wireguard)):
+        for i, n in enumerate(items):
+            for key in ("address", "address6"):
+                try:
+                    yield ipaddress.ip_interface(getattr(n, key)).ip, n.name, f"{kind}[{i}].{key}"
+                except (ValueError, TypeError):
+                    continue
+
+
+def model_refusal(cfg: Config, url) -> str | None:
+    """Why `url` cannot be the model's in this configuration, None when it can. A new config is refused with this sentence
+    (model_refusal_errors), and what renders the agent's way out renders none for such a URL."""
+    ep = model_endpoint(url)
+    if ep is None:
+        return MODEL_URL_SHAPE
+    problem = _model_host_problem(ep[0])
+    if problem is not None:
+        return problem
+    a = model_address(ep[0])
+    for own, name, key in _own_static_addresses(cfg) if a is not None else ():
+        if own == a:
+            return (f"{a} is this box's own address on '{name}' ({key}): the box's addresses are the firewall's own "
+                    "services, and the model runs on another machine")
+    return None
+
+
+def model_refusal_errors(cfg: Config) -> list["ConfigError"]:
+    """`[brain.model] url` that can never be the model's (model_refusal). Asked for a new config only
+    (swirlgate/addons/ai.py `config_errors`): one that is in effect may hold such a URL and must keep booting, rolling back
+    and reactivating; the agent then has no way out. A URL without the shape has an error of its own (`validate`)."""
+    m = cfg.brain.model if cfg.brain is not None else None
+    if m is None or model_endpoint(m.url) is None:
+        return []
+    why = model_refusal(cfg, m.url)
+    return [ConfigError("brain.model.url", why)] if why is not None else []
+
+
 def model_location(url) -> str | None:
-    """Where the endpoint is, decided from the URL's host only (a name can resolve anywhere, so every name
-    but `localhost` is `external`): `on-box` (loopback or localhost: this box itself), `private` (a literal
-    RFC 1918 / ULA / link-local address, or one of the benchmarking range), `external` (anything else). None: no valid URL."""
+    """Where the endpoint is, decided from the URL's host only (a name can resolve anywhere, so every full host name
+    is `external`): `on-box` (localhost, a loopback address, 0.0.0.0/8), `private` (a literal RFC 1918 / ULA address, or
+    one of the benchmarking range), `external` (anything else). None: no URL a model can have. A new config with an
+    `on-box` endpoint is refused (model_refusal_errors)."""
     ep = model_endpoint(url)
     if ep is None:
         return None
-    host = ep[0]
-    if host == "localhost":
-        return "on-box"
-    a = _ip(host, BOTH)
+    problem = _model_host_problem(ep[0])
+    if problem is not None:
+        return "on-box" if problem == MODEL_ON_BOX else None
+    a = model_address(ep[0])
     if a is None:
         return "external"
-    if a.is_loopback:
-        return "on-box"
     if any(a in n for n in _PRIVATE_NETS if n.version == a.version):
         return "private"
     return "external"
@@ -2890,9 +2962,10 @@ def _validate_brain_thresholds(t: BrainThresholds, err) -> None:
 
 
 def _validate_brain_model(m: BrainModel, err, retired_address=None) -> None:
-    """[brain.model]. The three-way class comes from the URL's host (model_location). `retired_address`: an endpoint
-    at the address a config in effect still names as the brain's was never asked for `allow_external`, and that config
-    must keep loading; once the key is gone the endpoint is judged like any other."""
+    """[brain.model]. The class comes from the URL's host (model_location); a host that can never be the model's is
+    refused in a new config only (model_refusal_errors). `retired_address`: an endpoint at the address a config in
+    effect still names as the brain's was never asked for `allow_external`, and that config must keep loading; once
+    the key is gone the endpoint is judged like any other."""
     if m.api not in BRAIN_APIS:
         err("brain.model.api", f"one of {', '.join(BRAIN_APIS)}")
     if not isinstance(m.model, str) or not MODEL_NAME_RE.match(m.model):
@@ -2909,8 +2982,7 @@ def _validate_brain_model(m: BrainModel, err, retired_address=None) -> None:
         return
     ep = model_endpoint(m.url)
     if ep is None:
-        err("brain.model.url", "an http(s):// base URL: a host (or an address) with an optional port and path, "
-                               "e.g. http://192.0.2.20:8081/v1")
+        err("brain.model.url", MODEL_URL_SHAPE)
         return
     where = model_location(m.url)
     if where == "external" and ep[0] != retired_address:

@@ -1,12 +1,12 @@
-"""The brain's client on /mcp (+ the heartbeat tool). The peer address is faked
+"""The brain's client on /mcp (+ the heartbeat tool). The caller is faked
 with TestClient's `client=`; every notification goes to a recording stand-in for notify.emit."""
 import time
 
 import pytest
 
-from swirlgate import brain, db, notify
-from tests.conftest import EXAMPLE
-from tests.test_brain import BRAIN_IP, GRANTS, LINK, Sent
+from swirlgate import brain, brain_local, db, notify
+from tests.conftest import AGENT_UID, EXAMPLE
+from tests.test_brain import GRANTS, LINK, Sent
 from tests.web_util import env, viewer  # noqa: F401
 
 HEALTH = {"status", "doctor", "ipv6", "updates", "backup", "snapshots", "storage", "services", "uplink"}
@@ -27,12 +27,12 @@ def sent(monkeypatch):
 
 @pytest.fixture
 def brain_env(env, sent):
-    """(admin client, a client whose peer address is the brain's, the console's database, the notification
+    """(admin client, a client that is the agent on its socket, the console's database, the notification
     stand-in) with [brain] in the running config."""
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS)
     conn = db.connect(running.parent.parent / "console")
-    yield admin, peer_client(admin, BRAIN_IP), conn, sent
+    yield admin, agent_client(admin), conn, sent
     conn.close()
 
 
@@ -47,10 +47,18 @@ def pair_token(conn, name="test"):
     return token
 
 
-def rpc(client, token, method, params=None, ip=None):
+def agent_client(client):
+    """The same console, as the agent reaches it: over its own socket, where the console names it by its user."""
+    return peer_client(client, brain_local.peer_name(AGENT_UID))
+
+
+def rpc(client, token, method, params=None):
+    """A client's call. One with a brain's token goes over the agent's socket, whichever client is given."""
     msg = {"jsonrpc": "2.0", "id": 1, "method": method}
     if params is not None:
         msg["params"] = params
+    if token.startswith(brain.PREFIX):
+        client = agent_client(client)
     return client.post("/mcp", json=msg, headers={"Authorization": f"Bearer {token}"})
 
 
@@ -108,10 +116,10 @@ def test_the_token_from_another_machine_is_a_401_and_audited_once_a_minute(brain
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     stranger = peer_client(admin, "192.0.2.77")
-    for _ in range(3):
-        r = rpc(stranger, token, "tools/list")
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    for t in (token, token, token, "swirlgate_brain_nope"):
+        r = stranger.post("/mcp", json=ping, headers={"Authorization": f"Bearer {t}"})
         assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Bearer")
-    assert rpc(stranger, "swirlgate_brain_nope", "ping").status_code == 401
     refused = [a for a in audit_actions(conn) if a[1] == "brain.refused"]
     assert len(refused) == 1
     assert token not in str([tuple(r) for r in conn.execute("SELECT * FROM audit")])

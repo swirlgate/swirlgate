@@ -45,6 +45,11 @@ Shape (OpenWrt fw4, simplified):
   act_block_v4/v6, act_isolate  timed actions (swirlgate/actions.py), always declared while zones
                              exist. Elements carry a timeout, so the kernel drops them; refilled from the
                              ledger after each nft -f. Matched next to block_* and quarantine
+  brain agent                first in output, on the user id of the brain's agent on this box: TCP to the model's address
+                             and port (a literal address, or the sets `agent_model_v4`/`_v6` that the box fills with
+                             what the model's name answers), everything else rejected, the loopback included
+                             (swirlgate/brain_egress.py). Rendered on every box that has the user, brain or none
+  loopback from outside      right after `lo` in input: a packet from the network with a loopback address is dropped
   counters                   while zones exist: one named counter per network (`net_<name>_in` /
                              `net_<name>_out`) and a dynamic set `device_bytes` keyed by MAC with a
                              counter per element. The counting rules sit first in forward, before
@@ -73,7 +78,7 @@ import ipaddress
 import json
 from pathlib import Path
 
-from swirlgate import netparse
+from swirlgate import brain_egress, netparse
 from swirlgate import config as _config
 from swirlgate.config import Config, ConfigError, Rule, Zone
 from swirlgate.modules import upnp as _upnp
@@ -389,6 +394,7 @@ class Firewall:
         from swirlgate import canary
         if canary.needs_inet(cfg):
             L += canary.set_lines(cfg)
+        L += brain_egress.set_lines(cfg)
         quarantine_in, quarantine_fwd = [], []
         for q_set in (["@quarantine"] if cfg.quarantine else []) + (["@quarantine_feed"] if mac_feed else []):
             quarantine_in += [f"ether saddr {q_set} udp dport 67 accept comment \"quarantine: DHCP only\"",
@@ -486,7 +492,7 @@ class Firewall:
                         'comment "upnp"']
         # [metrics] (modules/metrics.py): the exporters' two ports, open from the listed networks (or `allow`) and
         # closed on those addresses for every other source, whatever a zone's input says.
-        chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo, *dns_rate,
+        chain("input", ['iif "lo" accept', *brain_egress.input_guard(), *quarantine_in, *block_in, *geo, *dns_rate,
                         "ct state established,related accept", "ct state invalid drop",
                         *console_cap, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in, *_metrics.input_rules(cfg),
                         *dispatch("input", "iifname")],
@@ -495,7 +501,7 @@ class Firewall:
                           *canary.forward_rules(cfg), "ct state established,related accept",
                           "ct state invalid drop", *v6_fwd, *upnp_fwd, *dispatch("forward", "iifname")],
               "type filter hook forward priority filter; policy drop;")
-        chain("output", ['oif "lo" accept', *geo_out, "ct state established,related accept",
+        chain("output", [*brain_egress.output_rules(cfg), 'oif "lo" accept', *geo_out, "ct state established,related accept",
                          *dispatch("output", "oifname")],
               "type filter hook output priority filter; policy accept;")
         chain("reject_any", ["meta l4proto tcp reject with tcp reset",

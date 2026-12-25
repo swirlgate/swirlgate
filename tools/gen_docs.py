@@ -246,8 +246,8 @@ def cli_page() -> str:
            "`sudo`; the others run as any user. Every command prints `--help`.", ""]
     out += cli_sections(cli.build_parser())
     out += ["# The agent's command line", "",
-            "`swirlagent` is the program on the [brain](../guides/brain.md) box (a separate package, "
-            "`swirlagent_<version>_all.deb`). `pair`, `unpair`, `checkup` and `doctor` need `sudo`; `status` runs as any user in "
+            "`swirlagent` is the [brain](../guides/brain.md)'s agent (a separate package, "
+            "`swirlagent_<version>_all.deb`). `checkup` and `doctor` need `sudo`; `status` runs as any user in "
             "the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.", ""]
     out += cli_sections(agent_cli.build_parser(), "swirlagent ")
     return "\n".join(out).rstrip() + "\n"

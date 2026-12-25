@@ -1,10 +1,10 @@
 """The model the owner chose, as the agent holds it: fetched from the firewall, kept in memory.
 
 `brain_config` is called at start, every 10 minutes and at the next poll after an apply (the
-heartbeat's `config` stamp changed); its `model.key` lives in the `Model` object and
-nowhere else (no file, no log line, no state.json). A `poll` every minute (a daemon job) refreshes the
-config when it is old, tells the root helper which address the unit's egress must allow (allow.py), and
-probes the endpoint: `model_ok` in the heartbeat is the last probe (true/false), or null while there is no
+heartbeat's `config` stamp changed). The model's API key is not in it: it is the unit's credential
+`model.key`, and lives in the `Model` object and nowhere else (no file, no log line, no state.json). A `poll` every
+minute (a daemon job) refreshes the config when it is old, or when a model by name answered at none of the addresses
+the firewall resolved it to (the next poll then asks for the newest), and probes the endpoint: `model_ok` in the heartbeat is the last probe (true/false), or null while there is no
 model or the adapter has no probe (Anthropic: a request costs money). The probe is true only with a model behind
 the endpoint (model.Model.probe)."""
 from __future__ import annotations
@@ -12,9 +12,9 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from . import allow, aptproxy, calibration, log, signals
+from . import aptproxy, calibration, log, paths, signals
 from .channel import ChannelDown, ToolRefused
-from .model import Model, ModelError
+from .model import Model, ModelError, host_of
 
 REFRESH = 600
 
@@ -36,7 +36,6 @@ class ModelState:
         self._temperature_refused: tuple | None = None
         self.poll_cfg: dict = {}               # brain_config's `poll` as sent (monitor.interval validates the poll_* keys)
         self._fetched: float | None = None
-        self._entry: str | None = None
 
     def __repr__(self) -> str:
         return f"ModelState({self.model!r})"
@@ -70,7 +69,7 @@ class ModelState:
             self.model = None
             return
         try:
-            model = Model.from_config(raw)
+            model = Model.from_config(raw, paths.credential("model.key"))
         except ModelError as e:
             log.event("model_config_unusable", error=str(e))
             self.model = None
@@ -81,6 +80,7 @@ class ModelState:
         elif model.temperature is not None:
             model.temperature = None
         model.on_temperature_refused = lambda: setattr(self, "_temperature_refused", key)
+        model.on_unreachable = self.stale
         self.model = model
 
     def sync_apt(self, updates) -> None:
@@ -93,31 +93,9 @@ class ModelState:
         except OSError as e:
             log.event("apt_request_not_written", error=type(e).__name__)
 
-    def sync_allow(self) -> None:
-        """Ask the root helper for the egress the model's address needs (only when it changed)."""
-        entry = allow.model_entry(self.model.url) if self.model else None
-        if entry is None or entry == self._entry:
-            return
-        first = self._entry is None
-        try:
-            changed = allow.write_request(entry)
-            if not changed and first and allow.dropin_allows(entry) is False:
-                # The request says it, the drop-in does not (a re-pair wrote a fresh one): ask
-                # again once per start, so the root helper writes it and restarts the agent
-                changed = allow.write_request(entry, force=True)
-                log.event("model_allow_reasserted", entry=entry)
-        except OSError as e:
-            log.event("allow_request_not_written", error=type(e).__name__)
-            return
-        self._entry = entry
-        if entry == "any":
-            log.event("model_allow_any", warning="the model is reached by name: the unit allows any address "
-                                                  "and the firewall's egress rule for the brain is what holds")
-        elif changed:
-            log.event("model_allow_changed", entry=entry)
-
     def stale(self) -> None:
-        """The firewall's configuration changed (the heartbeat's stamp): the next poll fetches."""
+        """The firewall's configuration changed (the heartbeat's stamp), or the model's addresses are out of date: the
+        next poll fetches."""
         self._fetched = None
 
     def new_period(self) -> None:
@@ -128,7 +106,6 @@ class ModelState:
     def poll(self, channel) -> None:
         if self._fetched is None or self.clock() - self._fetched >= REFRESH:
             self.fetch(channel)
-        self.sync_allow()
         self._probe()
 
     def _probe(self) -> None:
@@ -137,7 +114,7 @@ class ModelState:
                                and getattr(self.model, "unlisted", False) else None)
 
     def ensure(self, channel) -> None:
-        """For a one-shot command (`swirlagent checkup`): the config and a probe, once, no request for the egress.
+        """For a one-shot command (`swirlagent checkup`): the config and a probe, once.
         The daemon's `poll` has fetched by then, so this does nothing there."""
         if self._fetched is None and self.model is None:
             self.fetch(channel)
@@ -147,4 +124,4 @@ class ModelState:
         """The heartbeat's arguments; `model_unlisted` and `model_host` are the daemon's (state.json, for the doctor)
         and are not sent."""
         return {"model_ok": self.model_ok, "model_unlisted": self.model_unlisted,
-                "model_host": allow.host_of(self.model.url) if self.model else None}
+                "model_host": host_of(self.model.url) if self.model else None}

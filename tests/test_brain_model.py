@@ -12,13 +12,13 @@ import pytest
 from swirlgate import apply, backup, brain_model, config, db, priv, privsock, verbs
 from swirlgate.apply import Paths
 from tests.conftest import EXAMPLE
-from tests.test_brain import BRAIN_IP, GRANTS, LINK
-from tests.test_web_brain import call, pair_token, peer_client, rpc, sent, tool_names  # noqa: F401
+from tests.test_brain import GRANTS, LINK
+from tests.test_web_brain import agent_client, call, pair_token, peer_client, rpc, sent, tool_names  # noqa: F401
 from tests.web_util import env  # noqa: F401
 
 POLL = {"digest_hour": 7, "poll_management": 30, "poll_monitoring": 30, "poll_defense": 10}
 LIMITS = {"max_action_minutes": 240, "actions_per_hour": 20}
-NO_LISTS = {"protected": [], "testers": [], "brain": []}
+NO_LISTS = {"protected": [], "testers": []}
 KEY = "test-key-NOT-a-real-secret-0123"
 MODEL = '\n[brain.model]\napi = "anthropic"\nurl = "https://api.example.net/v1"\nmodel = "big-one"\nallow_external = true\n'
 LAN_BRAIN = EXAMPLE.read_text() + LINK
@@ -49,12 +49,12 @@ def key_file(box):
     return box.root / "etc/swirlgate/brain-model.secret"
 
 
-def test_the_key_is_written_0640_one_line_owner_set(box):
+def test_the_key_is_written_0600_one_line_owner_set(box):
     owned = []
     out = brain_model.set_key(box.root, config.loads(box.running.read_text())[0], KEY, chown=owned.append)
     assert out == {"set": True}
     f = key_file(box)
-    assert f.read_text() == KEY + "\n" and f.stat().st_mode & 0o777 == 0o640
+    assert f.read_text() == KEY + "\n" and f.stat().st_mode & 0o777 == 0o600
     assert owned == [f] and brain_model.is_set(box.root) and brain_model.read(box.root) == KEY
     assert not list(f.parent.glob(".*.tmp"))
 
@@ -180,7 +180,7 @@ def test_backup_carries_and_restores_the_key(tmp_path):
     out = backup.make(root, tmp_path / "out" / "b.tar.gz")
     with tarfile.open(out) as tar:
         m = tar.getmember("etc/swirlgate/brain-model.secret")
-        assert m.mode & 0o777 == 0o640 and m.uid == os.getuid()
+        assert m.mode & 0o777 == 0o600 and m.uid == os.getuid()
         tar.extract(m, tmp_path / "restored", filter="data")
     assert (tmp_path / "restored/etc/swirlgate/brain-model.secret").read_text() == KEY + "\n"
 
@@ -200,7 +200,7 @@ def mbox(env, sent):                                              # noqa: F811
     running.write_text(LAN_BRAIN + GRANTS + MODEL)
     brain_model.write(running.parent.parent, KEY, chown=lambda p: None)
     conn = db.connect(running.parent.parent / "console")
-    yield admin, peer_client(admin, BRAIN_IP), conn, sent, running
+    yield admin, agent_client(admin), conn, sent, running
     conn.close()
 
 
@@ -211,14 +211,14 @@ def paired(mbox):
     return token
 
 
-def test_brain_config_hands_the_paired_brain_its_model_and_key(mbox):
+def test_brain_config_hands_the_paired_brain_its_model_without_the_key(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
     assert "brain_config" in tool_names(bc, token)
     r = call(bc, token, "brain_config")["result"]
     assert r["isError"] is False
     assert r["structuredContent"] == {"model": {"api": "anthropic", "url": "https://api.example.net/v1", "model": "big-one",
-                                                "context_tokens": 32768, "key": KEY},
+                                                "context_tokens": 32768},
                                       "fallback": "act", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL}
 
 
@@ -238,11 +238,29 @@ def test_brain_config_carries_the_digest_hour_in_poll(mbox):
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["poll"] == {**POLL, "digest_hour": 21}
 
 
-def test_brain_config_without_a_key_or_a_model(mbox):
+def test_brain_config_carries_what_the_box_resolved_the_models_name_to(mbox):
+    import time
+
+    from swirlgate import brain_egress
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
-    brain_model.path(running.parent.parent).unlink()
-    assert call(bc, token, "brain_config")["result"]["structuredContent"]["model"]["key"] is None
+    f = running.parent.parent / str(brain_egress.ANSWERS).lstrip("/")
+    f.parent.mkdir(parents=True, exist_ok=True)
+
+    def told(host, port=443):
+        now = time.time()
+        f.write_text(json.dumps({"host": host, "port": port, "addresses": {
+            "203.0.113.1": now - 1800, "203.0.113.2": now - 60, "203.0.113.3": now - 3601}}))
+        return call(bc, token, "brain_config")["result"]["structuredContent"]["model"].get("addresses")
+    assert told("api.example.net") == ["203.0.113.2", "203.0.113.1"]       # the newest first, none older than an hour
+    assert told("other.example.net") is None and told("api.example.net", 8443) is None
+    running.write_text(running.read_text().replace("https://api.example.net/v1", "https://203.0.113.9/v1"))
+    assert told("203.0.113.9") is None                                     # an address needs none
+
+
+def test_brain_config_without_a_model(mbox):
+    admin, bc, conn, sent_, running = mbox
+    token = paired(mbox)
     running.write_text(LAN_BRAIN.replace('[brain]\n', '[brain]\nfallback = "notify"\n') + GRANTS)
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
     assert out == {"model": None, "fallback": "notify", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL}
@@ -255,8 +273,7 @@ def test_brain_config_carries_the_protected_list_and_the_testers(mbox):
     running.write_text(running.read_text() + '\n[actions]\nprotected = ["192.0.2.10", "02:00:00:00:00:01"]\n'
                                               'testers = ["192.0.2.50", "198.51.100.0/24"]\n')
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["actions"] == {
-        "protected": ["192.0.2.10", "02:00:00:00:00:01"], "testers": ["192.0.2.50", "198.51.100.0/24"],
-        "brain": []}
+        "protected": ["192.0.2.10", "02:00:00:00:00:01"], "testers": ["192.0.2.50", "198.51.100.0/24"]}
 
 
 def test_the_audit_row_says_brain_config_and_nothing_else(mbox):
@@ -284,11 +301,12 @@ def test_a_plain_token_does_not_see_or_call_brain_config(mbox):
 def test_brain_config_from_another_address_is_refused(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
-    r = rpc(peer_client(admin, "192.0.2.77"), token, "tools/call", {"name": "brain_config"})
+    call_ = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "brain_config", "arguments": {}}}
+    r = peer_client(admin, "192.0.2.77").post("/mcp", json=call_, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401 and KEY not in r.text
 
 
-def test_the_key_is_in_exactly_one_tools_result_and_on_no_page(mbox):
+def test_the_key_is_in_no_tools_result_and_on_no_page(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
     assert call(bc, token, "mode_set", {"mode": "defense", "reason": "look at everything"})["result"]["isError"] is False
@@ -296,7 +314,8 @@ def test_the_key_is_in_exactly_one_tools_result_and_on_no_page(mbox):
     for name in tool_names(bc, token):
         args = {"mode": "defense", "reason": "again"} if name == "mode_set" else {}
         seen[name] = json.dumps(rpc(bc, token, "tools/call", {"name": name, "arguments": args}).json())
-    assert [n for n, text in seen.items() if KEY in text] == ["brain_config"]
+    assert [n for n, text in seen.items() if KEY in text] == []
+    assert "brain_config" in seen
     assert {"status", "config", "leases", "dns_queries"} <= set(seen)
     pages = sorted({r.path for r in admin.app.routes if "GET" in getattr(r, "methods", ())
                     and "{" not in r.path and r.path not in ("/docs", "/openapi.json", "/redoc")})

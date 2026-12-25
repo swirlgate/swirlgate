@@ -1,5 +1,6 @@
 """A connection to the console has to make progress: a request that never arrives or never ends is closed."""
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -10,6 +11,7 @@ pytest.importorskip("uvicorn")
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
 
+from swirlgate import brain_local  # noqa: E402
 from swirlgate.web import serve  # noqa: E402
 
 UNIT = Path(__file__).resolve().parent.parent / "packaging/systemd/swirlgate-web.service"
@@ -217,10 +219,13 @@ def test_the_unit_starts_the_console_through_this_module(monkeypatch):
     argv = line.removeprefix("ExecStart=").split()
     assert argv[:3] == ["/usr/bin/python3", "-m", "swirlgate.web.serve"]
     seen = {}
+    monkeypatch.setattr(sys.modules["uvicorn.main"], "Server", uvicorn.Server)       # main() puts its own there
     monkeypatch.setattr(serve.uvicorn_main, "main", lambda args, prog_name: seen.update(args=args))
     monkeypatch.setitem(serve.uvicorn_config.HTTP_PROTOCOLS, serve.NAME, "untouched")
     serve.main(argv[3:])
-    assert seen["args"][-2:] == ["--http", serve.NAME] and seen["args"][:-2] == argv[3:]
+    ours = argv.index("--agent-socket")
+    assert argv[ours + 1] == str(brain_local.SOCKET)
+    assert seen["args"] == [*argv[3:ours], *argv[ours + 2:], "--no-proxy-headers", "--http", serve.NAME]
     assert uvicorn.Config(FastAPI(), http=serve.NAME).http == serve.NAME
     from uvicorn.importer import import_from_string
     assert import_from_string(serve.uvicorn_config.HTTP_PROTOCOLS[serve.NAME]) is serve.Protocol

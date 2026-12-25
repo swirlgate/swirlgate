@@ -31,7 +31,7 @@ TABLES = (
     "swirlagent.incidents._MAGNITUDE", "swirlagent.incidents._DISTINCT",
     "swirlagent.signals.DEFAULT_THRESHOLDS",
     "swirlagent.checkup.RANK", "swirlagent.checkup.PREFIX", "swirlagent.checkup.LABEL", "swirlagent.checkup.DOCTOR_LEVEL",
-    "swirlagent.cli.COMMANDS", "swirlagent.cli.ROOT_ONLY",
+    "swirlagent.cli.COMMANDS", "swirlagent.cli.ROOT_ONLY", "swirlagent.cli.AS_AGENT",
     "swirlagent.defense.ARG_OF", "swirlagent.defense.VERB", "swirlagent.defense.DEFAULTS",
     "swirlagent.defense.CAUSE_WORDS", "swirlagent.defense.SPARED_WHY",
     "swirlagent.doctor.EXIT", "swirlagent.doctor.SSHD_WANT", "swirlagent.doctor.UNIT_WANT",

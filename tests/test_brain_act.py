@@ -17,7 +17,6 @@ from swirlgate.apply import Paths
 from swirlgate.mcp_tokens import SCOPE_GROUPS, Client
 from tests.conftest import EXAMPLE
 
-BRAIN_IP = "127.0.0.1"
 LINK = "\n[brain]\n"
 GRANTS = ('\n[brain.grants]\nmanagement = ["health", "config", "alerts", "notify", "maintain"]\n'
           'monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]\n'

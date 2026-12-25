@@ -3766,15 +3766,6 @@ msgstr "Beyin, bu kutuda çalışan bir ajandır. Firewall'u kendi kimlik bilgis
 msgid "No brain is paired."
 msgstr "Eşleştirilmiş beyin yok."
 
-msgid "The brain thinks with a model you choose: one on a machine of your own network (what the brain sees stays there), or a hosted one. Swirlgate brings no model of its own. Anything the brain is shown goes to the model, so where it is matters."
-msgstr "Beyin, seçtiğiniz bir modelle çalışır: kendi ağınızdaki bir makinede çalışan bir model (beynin gördükleri orada kalır) ya da dışarıda barındırılan bir model. Swirlgate kendi modeliyle gelmez. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
-
-msgid "on this box"
-msgstr "bu kutuda"
-
-msgid "What the brain sees stays on this box."
-msgstr "Beynin gördükleri bu kutuda kalır."
-
 msgid "The key stays on this box, in a file only the console can read. It is given to the paired brain and shown nowhere else."
 msgstr "Anahtar bu kutuda, yalnızca konsolun okuyabildiği bir dosyada saklanır. Eşleşmiş beyne verilir; başka hiçbir yerde gösterilmez."
 
@@ -4084,6 +4075,9 @@ msgstr "Anladım: bu izinleri hazırla"
 msgid "Model"
 msgstr "Model"
 
+msgid "The brain thinks with a model you choose: one on another machine of your own network, or a hosted one. It never runs on this box. Anything the brain is shown goes to the model, so where it is matters."
+msgstr "Beyin, seçtiğiniz bir modelle çalışır: kendi ağınızdaki başka bir makinede duran bir model ya da dışarıda barındırılan bir model. Model hiçbir zaman bu kutuda çalışmaz. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
+
 msgid "%(n)s tokens of context"
 msgstr "%(n)s belirteç bağlam"
 
@@ -4096,11 +4090,39 @@ msgstr "ağınızın dışında"
 msgid "on your network"
 msgstr "ağınızda"
 
+msgid "on this box, which is not allowed"
+msgstr "bu kutuda; buna izin verilmez"
+
+msgid "The model runs on another machine: write that machine's address."
+msgstr "Model başka bir makinede çalışır: o makinenin adresini yazın."
+
 msgid "What the brain sees stays on your network."
 msgstr "Beynin gördüğü şey ağınızda kalır."
 
 msgid "What the brain sees goes to that provider."
 msgstr "Beynin gördüğü şey o sağlayıcıya gider."
+
+msgid "The firewall lets the brain reach no model at this address."
+msgstr "Firewall, beynin bu adresteki bir modele erişmesine izin vermez."
+
+# config.py, the refusals of [brain.model] url
+msgid "brain.model.url: localhost, the loopback addresses and the unspecified address are the firewall's own services, and the model runs on another machine: write that machine's address"
+msgstr "brain.model.url: localhost, loopback adresleri ve belirsiz (unspecified) adres firewall'un kendi servisleridir; model ise başka bir makinede çalışır: o makinenin adresini yazın"
+
+msgid "brain.model.url: a multicast or link-local address cannot be a model's: write the address the machine has on your network"
+msgstr "brain.model.url: çoklu yayın (multicast) ya da link-local bir adres modelin adresi olamaz: makinenin ağınızdaki adresini yazın"
+
+msgid "brain.model.url: the host is neither a plain address nor a full host name like api.example.net"
+msgstr "brain.model.url: sunucu ne düz bir adres ne de api.example.net gibi tam bir sunucu adı"
+
+msgid "The firewall lets the brain reach this address and port and nothing else."
+msgstr "Firewall beynin yalnızca bu adrese ve porta erişmesine izin verir, başka hiçbir yere değil."
+
+msgid "The firewall lets the brain reach this address and port and nothing else. It holds the brain to the address, not to your account there."
+msgstr "Firewall beynin yalnızca bu adrese ve porta erişmesine izin verir, başka hiçbir yere değil. Beyni adrese bağlar, oradaki hesabınıza değil."
+
+msgid "This box looks the name up, and the brain reaches the addresses the name answers with, on this port, and nothing else. Whoever answers for the name decides where that is."
+msgstr "Adı bu kutu çözer; beyin yalnızca adın verdiği adreslere, bu porttan erişir, başka hiçbir yere erişemez. Adın nereyi göstereceğine, o ada yanıt veren karar verir."
 
 msgid "API key"
 msgstr "API anahtarı"

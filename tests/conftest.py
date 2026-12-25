@@ -10,6 +10,16 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "tests" / "fixtures" / "reference.toml"
 
 
+AGENT_UID = 64990                # the brain's agent in the tests: this machine has no such user
+
+
+@pytest.fixture(autouse=True)
+def _agent_user(monkeypatch):
+    """The box has the agent's user; the tests of who may use the agent's socket say otherwise."""
+    from swirlgate import brain_local
+    monkeypatch.setattr(brain_local, "agent_uid", lambda: AGENT_UID)
+
+
 @pytest.fixture
 def home() -> config.Config:
     cfg, errors = config.load(EXAMPLE)
@@ -59,6 +69,14 @@ def addon_files(monkeypatch):
     monkeypatch.setattr(needs, "installed", lambda name, root=Path("/"): name not in ADDON_FILES.missing)
     yield ADDON_FILES
     ADDON_FILES.missing = set()
+
+
+@pytest.fixture(autouse=True)
+def agent_user(monkeypatch):
+    """The brain agent's user has the same number on every machine the tests run on; a test of a box without the user
+    sets it to None."""
+    from swirlgate import brain_egress
+    monkeypatch.setattr(brain_egress, "agent_uid", lambda: 990)
 
 
 def pytest_configure(config):

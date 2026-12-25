@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(not (shutil.which("dpkg-deb") and shutil.which("rsync")),
                                 reason="needs dpkg-deb and rsync")
-EXEC = {"./usr/bin/swirlagent", "./postinst", "./prerm", "./postrm"}           # the control tar has no DEBIAN/
+EXEC = {"./usr/bin/swirlagent", "./usr/lib/swirlagent/state-image", "./postinst", "./prerm", "./postrm"}           # the control tar has no DEBIAN/
 
 
 def test_the_agent_package_modes_do_not_follow_the_checkout(tmp_path):

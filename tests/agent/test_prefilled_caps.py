@@ -181,7 +181,7 @@ def test_with_the_brains_20_spent_the_owner_still_hears_that_the_brain_is_framed
     """The notice "the brain's own address is the source: impersonated or framed? a person should
     look", naming the MAC behind that address, goes out under the `about isolate` class: the ordinary 20, spent
     by decoy verdicts, do not swallow it, and the firewall accepts that MAC (not the brain's) as its subject."""
-    from tests.test_brain import BRAIN_IP
+    BRAIN_IP = "192.168.50.7"
     wire, conn, net, send = box
     now = time.time()
     impostor, brain_mac = "02:5a:b3:00:00:66", "02:5a:b3:00:00:07"

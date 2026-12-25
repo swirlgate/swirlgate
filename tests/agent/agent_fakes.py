@@ -1,55 +1,31 @@
-"""Fakes for the agent's tests: a firewall's HTTPS endpoint on 127.0.0.1 (a port the OS picks), a
-throwaway certificate, a terminal, a systemctl. Nothing here reaches any other address."""
+"""Fakes for the agent's tests: the console's Unix socket, a terminal, a systemctl. Nothing here reaches any address."""
 import http.server
 import json
+import os
 import shutil
-import ssl
-import subprocess
+import socketserver
+import tempfile
 import threading
+from pathlib import Path
 
 import pytest
 
 # Not a real token: the fixtures that look like secrets are made of obviously fake text.
 FAKE_TOKEN = "swirlgate_brain_FAKE-TOKEN-FOR-TESTS"
-FAKE_CODE = "ABCD-EFGH-JKLM"
-
-
-def make_cert(directory):
-    """(cert path, key path, key pin, certificate hash) of a new self-signed certificate; skip without openssl."""
-    if shutil.which("openssl") is None:
-        pytest.skip("openssl is not installed: no throwaway certificate")
-    crt, key = directory / "tls.crt", directory / "tls.key"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-                    "-days", "2", "-subj", "/CN=fake-firewall", "-keyout", str(key), "-out", str(crt)],
-                   check=True, capture_output=True)
-    import hashlib
-    der = ssl.PEM_cert_to_DER_cert(crt.read_text())
-    return crt, key, key_pin_with_openssl(crt), hashlib.sha256(der).hexdigest()
-
-
-def key_pin_with_openssl(crt):
-    """SHA-256 hex of the certificate's SubjectPublicKeyInfo, by openssl (independent of swirlagent's parser)."""
-    import hashlib
-    pub = subprocess.run(["openssl", "x509", "-in", str(crt), "-pubkey", "-noout"], check=True, capture_output=True).stdout
-    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub, check=True, capture_output=True).stdout
-    return hashlib.sha256(der).hexdigest()
 
 
 class FakeFirewall:
-    """Answers /mcp and /brain/pair the way swirlgate does, with knobs a test turns."""
+    """Answers /mcp on a Unix socket the way swirlgate does, with knobs a test turns."""
 
     def __init__(self, directory):
-        self.crt, self.key, self.fingerprint, self.cert_hash = make_cert(directory)   # fingerprint = the key pin
+        self.path = Path(directory) / "agent.sock"
         self.token = FAKE_TOKEN
-        self.code = FAKE_CODE
         self.requests = []                 # (path, headers dict, body dict)
         self.status = None                 # force this HTTP status with `status_body` (empty by default)
         self.status_body = b""
         self.delay = 0.0                   # sleep this long before answering
         self.tool_results = {}             # tool name -> result dict (the whole MCP result)
         self.rpc_errors = {}               # tool name -> JSON-RPC error message
-        self.pair_status = 200
-        self.pair_extra = {}               # more keys in the pair answer (`updates`); none, like an older firewall
         self.release = threading.Event()
         fw = self
 
@@ -78,13 +54,6 @@ class FakeFirewall:
                     self.send_header("Content-Length", str(len(fw.status_body)))
                     self.end_headers()
                     return self.wfile.write(fw.status_body)
-                if self.path == "/brain/pair":
-                    if fw.pair_status != 200:
-                        return self.answer(fw.pair_status, {"error": "refused"})
-                    if body.get("code") != fw.code:
-                        return self.answer(403, {"error": "refused"})
-                    return self.answer(200, {"token": fw.token, "hostname": "fake-firewall", "version": "0.0.0",
-                                             **fw.pair_extra})
                 if self.path != "/mcp":
                     return self.answer(404)
                 if self.headers.get("Authorization") != "Bearer " + fw.token:
@@ -104,32 +73,15 @@ class FakeFirewall:
                               "time": "2026-11-26T10:00:00Z"}, "isError": False}
                 return self.answer(200, {"jsonrpc": "2.0", "id": id_, "result": result})
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request, client_address):      # a client that hangs up (a pin check) is no news
+        class Quiet(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+            daemon_threads = True
+
+            def handle_error(self, request, client_address):      # a client that hangs up (a timeout) is no news
                 pass
 
-        self.server = Quiet(("127.0.0.1", 0), Handler)
-        ctx = self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(self.crt), str(self.key))
-        self.server.socket = ctx.wrap_socket(self.server.socket, server_side=True)
-        self.server.daemon_threads = True
-        self.port = self.server.server_address[1]
-        self.url = f"https://127.0.0.1:{self.port}"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.server = Quiet(str(self.path), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True)
         self.thread.start()
-
-    def renew(self, directory, same_key=True):
-        """Present a new certificate from now on: the same key (a renewal) or a new one (a replacement).
-        Returns the certificate's own hash."""
-        crt = directory / ("renewed.crt" if same_key else "replaced.crt")
-        key = self.key if same_key else directory / "replaced.key"
-        cmd = ["openssl", "req", "-x509", "-days", "2", "-subj", "/CN=fake-firewall", "-out", str(crt)]
-        cmd += ["-key", str(key)] if same_key else ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-                                                    "-keyout", str(key)]
-        subprocess.run(cmd, check=True, capture_output=True)
-        self.ctx.load_cert_chain(str(crt), str(key))
-        import hashlib
-        return hashlib.sha256(ssl.PEM_cert_to_DER_cert(crt.read_text())).hexdigest(), key_pin_with_openssl(crt)
 
     def stop(self):
         self.release.set()
@@ -138,33 +90,40 @@ class FakeFirewall:
 
 
 @pytest.fixture
-def firewall(tmp_path):
-    fw = FakeFirewall(tmp_path)
+def firewall(monkeypatch):
+    """The console's socket, in a directory only its owner can write. The channel is told that the agent is somebody
+    else, as it is on a box. Not under `tmp_path`: a Unix socket's path has room for about a hundred characters."""
+    from swirlagent import channel
+    directory = tempfile.mkdtemp(prefix="swfw-")
+    fw = FakeFirewall(directory)
+    monkeypatch.setenv("SWIRLAGENT_CONSOLE_SOCKET", str(fw.path))
+    monkeypatch.setattr(channel, "_own_uid", lambda: os.geteuid() + 1)
     yield fw
     fw.stop()
+    shutil.rmtree(directory)
+
+
+@pytest.fixture
+def unit_token(tmp_path, monkeypatch):
+    """The unit's credentials directory with the pairing's token in it."""
+    d = tmp_path / "credentials"
+    d.mkdir()
+    (d / "token").write_text(FAKE_TOKEN + "\n")
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(d))
+    return d / "token"
 
 
 class FakeTerminal:
-    """Stands in for the operator's terminal: records what is said and asked, answers from a script."""
+    """Stands in for the operator's terminal: records what is said."""
 
-    def __init__(self, answers=(), code=FAKE_CODE):
-        self.events = []                   # ("say"|"ask"|"secret", text) in order
-        self.answers = list(answers)
-        self.code = code
+    def __init__(self):
+        self.lines = []
 
     def say(self, text):
-        self.events.append(("say", text))
-
-    def ask(self, prompt):
-        self.events.append(("ask", prompt))
-        return self.answers.pop(0) if self.answers else ""
-
-    def secret(self, prompt):
-        self.events.append(("secret", prompt))
-        return self.code
+        self.lines.append(text)
 
     def said(self):
-        return "\n".join(t for k, t in self.events if k == "say")
+        return "\n".join(self.lines)
 
 
 class FakeSystemctl:

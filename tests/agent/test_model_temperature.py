@@ -15,7 +15,7 @@ def api(request):
 
 def make(fake, api, **extra):
     return Model.from_config({"api": api, "url": fake.url + ("/v1" if api == "openai" else ""), "model": "m",
-                              "key": FAKE_KEY, **extra})
+                              **extra}, FAKE_KEY)
 
 
 def ask(fake, api, **extra):
@@ -95,7 +95,7 @@ def state(tmp_path, monkeypatch):
 
 
 def cfg(fake, **over):
-    return {"api": "openai", "url": fake.url + "/v1", "model": "m", "key": None, **over}
+    return {"api": "openai", "url": fake.url + "/v1", "model": "m", **over}
 
 
 def refused_once(fake, state, **over):
@@ -124,7 +124,7 @@ def test_a_changed_url_tries_the_temperature_again(fake_model, state):
     fake_model.queue = [(200, fixture("openai_text.json"))]
     state.fetch(Chan(cfg(fake_model, url=fake_model.url + "/v1/")))        # the same endpoint: Model strips the slash
     assert state.model.temperature is None
-    other = cfg(fake_model, url=fake_model.url.replace("127.0.0.1", "localhost") + "/v1")
+    other = cfg(fake_model, url="http://198.51.100.7:8081/v1")
     state.fetch(Chan(other))
     assert state.model.temperature == 0.2
 
