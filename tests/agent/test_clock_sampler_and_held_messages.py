@@ -44,7 +44,7 @@ def test_the_pipeline_never_raises_on_non_finite_heartbeat_measures():
     assert p.fwclock.offset == 0 and all(math.isfinite(s) for s in p.fwclock._samples)
 
 
-# --- a lone slow measure; a repeated stale one ----------------------------------------------------------------
+# --- a lone slow measure ----------------------------------------------------------------
 
 def _pipe(beats):
     from test_decision_table import NOW, WARN, ByHost, Fw
@@ -76,15 +76,6 @@ def test_a_first_heartbeat_that_took_35_s_then_normal_ones_is_no_offset_no_step_
         rnd(p, ch, D + 30 * k)
     assert p.fwclock.offset == 0 and p.book.steps == [] and incidents.BANDS == []
     assert [n for n, _ in quiet if n == "firewall_clock_step"] == []
-
-
-def test_a_repeated_stale_measure_is_added_once():
-    from test_decision_table import D
-    from test_decision_and_clock_cases import rnd
-    ch, p = _pipe([0.3] * 5)
-    for k in range(5):
-        rnd(p, ch, D + 30 * k)
-    assert p.fwclock._samples.count(0.3) == 1
 
 
 @pytest.mark.parametrize("step", [60.0, -900.0])

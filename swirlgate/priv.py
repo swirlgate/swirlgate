@@ -381,7 +381,9 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         # After the console discarded its staged copy (and after a staged record was deleted): the secrets stored
         # for a record that is now in no configuration go. One audit row each, none for a secret that stays.
         from swirlgate import pending_secrets
-        print(json.dumps({"removed": pending_secrets.sweep(paths, _secret_audit, staged)}))
+        removed = pending_secrets.sweep(paths, _secret_audit, staged)
+        apply._restart_brain_without_key(removed, run)
+        print(json.dumps({"removed": removed}))
         return 0
     if verb == "doctor":
         # read-only: what `swirlgate doctor` prints, as data. A failing check is data too (exit 0).

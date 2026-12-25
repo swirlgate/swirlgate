@@ -280,6 +280,59 @@ def test_a_key_that_leaves_with_its_model_restarts_the_agent():
     assert RESTART in box.calls
 
 
+class Renders:
+    name = "fake"
+
+    def validate(self, cfg):
+        return []
+
+    def render(self, cfg):
+        return {}
+
+    def reload(self, changed):
+        return []
+
+
+def waiting_key(root):                                  # noqa: F811
+    """A model's key that was stored with a form, for a model no configuration has (any more)."""
+    from swirlgate import brain_model, pending_secrets
+    file = brain_model.path(root)
+    file.write_text("test-key-NOT-a-real-secret\n")
+    pending_secrets.note(root, pending_secrets.MODEL_KEY, "", config.loads(CONFIG)[0])
+    return file
+
+
+@pytest.mark.parametrize("path", ["discard", "rollback", "confirm", "reactivate"])
+def test_a_key_that_was_never_applied_leaves_the_running_agent_too(helper, box_root, path):
+    from swirlgate import apply
+    paths = apply.Paths(box_root)
+    box = Active()
+    if path != "discard":
+        other = CONFIG.replace("defense", "monitoring")
+        if path == "reactivate":
+            apply.record_confirmed(paths, CONFIG)
+        else:
+            apply.apply(other, paths, box, modules=[Renders()])
+    file = waiting_key(box_root)
+    box.calls.clear()
+    if path == "discard":
+        assert helper("secrets-sweep", run=box)[1]["removed"]
+    elif path == "rollback":
+        apply.rollback(paths, box, [Renders()])
+    elif path == "confirm":
+        apply.confirm(paths, box)
+    else:
+        apply.reactivate(paths, box, [Renders()])
+    assert not file.exists() and box.calls.count(RESTART) == 1
+
+
+def test_a_sweep_that_removes_another_secret_restarts_nothing(helper, box_root):
+    from swirlgate import pending_secrets
+    pending_secrets.note(box_root, pending_secrets.NOTIFY, "phone", config.loads(CONFIG)[0])
+    box = Active()
+    assert helper("secrets-sweep", run=box)[1]["removed"] and RESTART not in box.calls
+
+
 # --- the backup
 
 def test_a_backup_holds_the_models_key_and_not_the_pairing(box_root, tmp_path):

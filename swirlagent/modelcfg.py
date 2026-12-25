@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from . import calibration, log, paths, signals
+from . import boxclock, calibration, log, paths, signals
 from .channel import ChannelDown, ToolRefused
 from .model import Model, ModelError
 
@@ -25,7 +25,7 @@ class ModelState:
         self.model: Model | None = None
         self.fallback: str | None = None
         self.owner = calibration.NOBODY         # brain_config's `actions`: protected hosts, declared testers
-        self.owner_since: float | None = None     # when `owner` was fetched as it is now (wall clock)
+        self.owner_since: float | None = None     # when `owner` was fetched as it is now (boxclock)
         self.ceiling: int | None = None         # brain_config's `limits.max_action_minutes` (None: not sent)
         self.model_ok: bool | None = None
         self.model_unlisted: str | None = None    # the endpoint answers but its list does not name this model
@@ -51,8 +51,8 @@ class ModelState:
         self.fallback = cfg.get("fallback") if isinstance(cfg.get("fallback"), str) else None
         owner = calibration.Owner.from_config(cfg.get("actions"))
         if owner != self.owner:
-            # When the agent learnt the new lists (wall clock), for dating a host's removal by it
-            self.owner, self.owner_since = owner, time.time()
+            # When the agent learnt the new lists (boxclock), for dating a host's removal by it
+            self.owner, self.owner_since = owner, boxclock.CLOCK.now()
         limits = cfg.get("limits") if isinstance(cfg.get("limits"), dict) else {}
         top = limits.get("max_action_minutes")
         self.ceiling = top if isinstance(top, int) and not isinstance(top, bool) and top >= 1 else None

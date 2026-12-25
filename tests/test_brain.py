@@ -181,6 +181,49 @@ def test_refused_is_audited_at_most_once_a_minute(conn):
     assert conn.execute("SELECT COUNT(*) FROM audit WHERE action = 'brain.refused'").fetchone()[0] == 2
 
 
+def refusal_rows(conn):
+    return [r["detail"] for r in conn.execute("SELECT detail FROM audit WHERE action = 'brain.refused' ORDER BY id")]
+
+
+def test_a_refusal_of_one_kind_or_from_one_caller_does_not_silence_another(conn):
+    t = brain.Throttle()
+    leaked = "a brain token over the network"
+    brain.audit_refused(conn, t, AGENT, "no brain token on the agent's socket", now=NOW)
+    brain.audit_offline(conn, t, "test", "status", now=NOW + 1)
+    brain.audit_refused(conn, t, "192.0.2.9", "an unknown brain token over the network", now=NOW + 2)
+    brain.audit_refused(conn, t, "192.0.2.77", leaked, now=NOW + 3)
+    brain.audit_refused(conn, t, "192.0.2.78", leaked, now=NOW + 4)
+    brain.audit_refused(conn, t, "192.0.2.77", leaked, now=NOW + 5)
+    assert refusal_rows(conn) == [f"no brain token on the agent's socket (from {AGENT})", "status: the brain is offline",
+                                  "an unknown brain token over the network (from 192.0.2.9)",
+                                  f"{leaked} (from 192.0.2.77)", f"{leaked} (from 192.0.2.78)"]
+
+
+def test_source_addresses_cannot_fill_the_audit_log_or_the_throttle(conn):
+    t = brain.Throttle()
+    for i in range(500):
+        brain.audit_refused(conn, t, f"198.51.100.{i % 250}", "an unknown brain token over the network", now=NOW + i / 10)
+        brain.audit_refused(conn, t, f"2001:db8:0:{i:x}::1", "a brain token over the network", now=NOW + i / 10)
+    assert len(refusal_rows(conn)) == 2 * brain.REFUSED_CALLERS
+    assert sum(len(m) for m in t._members.values()) == 2 * brain.REFUSED_CALLERS
+    brain.audit_refused(conn, t, "192.0.2.77", "a brain token over the network", now=NOW + 61)
+    assert refusal_rows(conn)[-1] == "a brain token over the network (from 192.0.2.77)"
+
+
+def test_an_ipv6_host_that_changes_its_address_is_one_caller(conn):
+    t = brain.Throttle()
+    for i in range(1, 9):
+        brain.audit_refused(conn, t, f"2001:db8::{i}", "a brain token over the network", now=NOW + i)
+    assert refusal_rows(conn) == ["a brain token over the network (from 2001:db8::1)"]
+
+
+def test_a_made_up_token_over_the_network_is_told_from_the_paired_one(conn, cfg, sent):
+    token = paired(conn, cfg, sent)
+    ask = lambda t: brain.client_for(conn, f"Bearer {t}", "192.0.2.77", cfg)      # noqa: E731
+    assert ask(token) == (None, "a brain token over the network")
+    assert ask("swirlgate_brain_nope") == (None, "an unknown brain token over the network")
+
+
 def test_the_throttle_counts_per_window():
     t = brain.Throttle()
     assert [t.allow("k", 3, NOW) for _ in range(4)] == [True, True, True, False]

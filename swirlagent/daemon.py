@@ -114,7 +114,6 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
             Job("digest", 60, lambda ch: digest.run(ch, model, away=away), after_beat=True, background=True, start=True),
             monitor.monitor_job(model, mode or (lambda: None),
                                 seq=(lambda: (period() or {}).get("incident_seq")) if period is not None else None,
-                                fw_offset=(lambda: (period() or {}).get("fw_offset")) if period is not None else None,
                                 own_refused=own_refused,
                                 # A kept "not granted" refusal is forgotten with a new online period or apply
                                 stamp=(lambda: tuple((period() or {}).get(k) for k in ("online", "online_since", "config")))
@@ -124,15 +123,6 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
 
 
 _NO_PERIOD = object()             # before the first online heartbeat of this start
-
-
-def _parse_time(value) -> float | None:
-    """The heartbeat's `time` (ISO 8601 UTC, whole seconds) as epoch seconds, or None."""
-    from .digest import parse_iso
-    try:
-        return parse_iso(value) if isinstance(value, str) else None
-    except Exception:                                   # noqa: BLE001 — a time the agent cannot read is no time
-        return None
 
 
 class Terminated(BaseException):
@@ -235,15 +225,8 @@ class Daemon:
             mode = out.get("mode")
             seq = out.get("incident_seq")                      # the firewall's incident counters (a dict)
             self._config_stamp(out.get("config"))
-            # The firewall's clock against this one: its `clock` (with the
-            # fraction; an older firewall: `time`, whole seconds, taken as its middle) against the middle of this call
-            from . import fwclock
-            clock = out.get("clock")
-            whole = not (isinstance(clock, (int, float)) and not isinstance(clock, bool))
-            fw = _parse_time(out.get("time")) if whole else float(clock)
             self.state.update(last_ok=int(now), mode=mode if isinstance(mode, str) else None, last_error=None,
-                              incident_seq=seq if isinstance(seq, dict) else None,
-                              fw_offset=fwclock.sample(fw, now, self.wall(), whole))
+                              incident_seq=seq if isinstance(seq, dict) else None)
             wanted = out.get("silence_request")                # a person waits for the brain's proposals (silence.py)
             wanted = wanted if isinstance(wanted, str) and len(wanted) <= 64 else None
             if wanted is not None and wanted != self.state.get("silence_request"):

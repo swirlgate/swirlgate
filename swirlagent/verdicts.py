@@ -15,7 +15,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import defense, log, notices, reports
+from . import boxclock, defense, log, notices, reports
 from .loop import quoted, shorten
 from .channel import ToolRefused
 
@@ -173,7 +173,7 @@ def tell_rest(channel, incident, refusal: str | None, undone: list, tail=()) -> 
     when = f"{m.group(4)} min left" if m.group(4) else f"until {m.group(3)}"
     line = f"{m.group(1)} is already isolated (the firewall's {m.group(2)}, {when})" + defense.HELD_TAIL
     if not any(e.get("what") == line for e in incident.log):     # once per hold
-        incident.note(time.time(), line)
+        incident.note(boxclock.CLOCK.now(), line)
     gone = {defense.norm_target(m.group(1)), defense.norm_target((_isolate_about(undone) or {}).get("isolate"))}
     if defense.norm_target(incident.host) in gone:
         gone |= defense.device_names_of(incident)           # the host held: under every name the brain knows it

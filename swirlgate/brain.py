@@ -51,6 +51,7 @@ from pathlib import Path
 
 from swirlgate import actions, audit, brain_local, brain_reports, brain_unit, config, fsio, mcp_tokens, notify
 from swirlgate.mcp_tokens import Client
+from swirlgate.web import signin_wait
 
 PREFIX = "swirlgate_brain_"
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}\Z")
@@ -58,7 +59,8 @@ VERSION_RE = re.compile(r"^[ -~]{0,32}\Z")
 ENDED_KEY = "brain_ended"        # settings: the name of a brain on another machine whose pairing has ended (db.py writes it)
 ENDED_TOLD_KEY = "brain_ended_told"
 SILENT_AFTER = 90                # seconds without a heartbeat
-REFUSED_EVERY = 60               # one brain.refused audit row per minute at most
+REFUSED_EVERY = 60               # one brain.refused audit row a minute for each reason and caller (audit_refused)
+REFUSED_CALLERS = 4              # and for so many callers a minute under one reason
 START_MINUTES = 15               # the default of [brain] start_minutes: how long the model may take to answer
 MODEL_SEEN_KEY = "brain_model_seen"      # settings: what the heartbeats of this online period said of the model
 MODEL_WAIT_KEY = "brain_model_wait"      # settings: since when the watch waits for the model, and whether it told
@@ -80,6 +82,7 @@ class Throttle:
 
     def __init__(self) -> None:
         self._at: dict[str, list[float]] = {}
+        self._members: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
 
     def allow(self, key: str, limit: int, now: float, window: float = 60.0) -> bool:
@@ -91,6 +94,17 @@ class Throttle:
             if ok:
                 hits.append(now)
             self._at[key] = hits
+            return ok
+
+    def allow_member(self, group: str, member: str, limit: int, now: float, window: float = 60.0) -> bool:
+        """Once per window for each member of `group`, and for at most `limit` members in a window. A refused member
+        is not remembered, so a caller who makes up members fills neither the group nor the memory past `limit`."""
+        with self._lock:
+            seen = {m: min(t, now) for m, t in self._members.get(group, {}).items() if now - t < window}
+            ok = member not in seen and len(seen) < limit
+            if ok:
+                seen[member] = now
+            self._members[group] = seen
             return ok
 
 
@@ -183,12 +197,15 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
     after `[brain]` left the config, is a refusal."""
     if not is_brain_token(authorization):
         return None, "not a brain token"
-    if not brain_local.is_agent_peer(peer):
-        return None, "a brain token over the network"          # audit_refused adds from where
     token = authorization[len("Bearer "):].strip()
     row = get(conn)
-    h = token_hash(token)
-    if row is None or not hmac.compare_digest(row["token_hash"], h):
+    known = row is not None and hmac.compare_digest(row["token_hash"], token_hash(token))
+    if not brain_local.is_agent_peer(peer):                    # audit_refused adds from where
+        # The paired token in other hands has leaked. A made-up one is told apart, so that whoever sends made-up ones
+        # cannot use up the audit rows that would say so.
+        return None, ("a brain token over the network" if known or row is None
+                      else "an unknown brain token over the network")
+    if not known:
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
         return None, "[brain] is not in the running configuration"
@@ -211,15 +228,22 @@ def groups_for(cfg: config.Config, mode: str) -> frozenset[str]:
 
 def audit_refused(conn: sqlite3.Connection, throttle: Throttle, peer: str | None, why: str,
                   now: float | None = None) -> None:
+    """One row a minute for each reason and caller. `why` is one of client_for's few sentences (or the console's own),
+    never the caller's text. A network caller counts as an IPv4 address or an IPv6 /64, and only REFUSED_CALLERS of
+    them get a row a minute under one reason: varying the source address cannot fill the audit log. A caller on the
+    agent's socket has slots of its own, so that nobody there can keep a refusal on the network out of the log, nor the
+    other way round."""
     now = time.time() if now is None else now
-    if throttle.allow("brain.refused", 1, now, REFUSED_EVERY):
+    where = "socket" if brain_local.is_socket_peer(peer) else "network"
+    if throttle.allow_member(f"brain.refused:{where}:{why}", signin_wait.source_of(str(peer)), REFUSED_CALLERS, now,
+                             REFUSED_EVERY):
         audit.record(conn, "brain", "brain.refused", f"{why} (from {str(peer)[:45]})"[:200])
 
 
 def audit_offline(conn: sqlite3.Connection, throttle: Throttle, name: str, tool: str, now: float | None = None) -> None:
-    """A call from a brain switched offline, under the same once-a-minute throttle as any refusal."""
+    """A call from a brain switched offline: one row a minute whatever the tool, in a slot of its own."""
     now = time.time() if now is None else now
-    if throttle.allow("brain.refused", 1, now, REFUSED_EVERY):
+    if throttle.allow("brain.refused:offline", 1, now, REFUSED_EVERY):
         audit.record(conn, f"brain:{name}", "brain.refused", f"{str(tool)[:64]}: the brain is offline")
 
 

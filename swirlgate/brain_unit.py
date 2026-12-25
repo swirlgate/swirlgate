@@ -75,13 +75,13 @@ def explain(props: dict[str, str], monotonic: float | None = None) -> str:
             return f"Its service ({UNIT}) is not on this box. Install the agent again under Add-ons."
         case "masked":
             return (f"Its service ({UNIT}) is not running: it is masked, so nothing can start it. "
-                    f"Run systemctl unmask {UNIT}, then systemctl start {UNIT}.")
+                    f"Run sudo systemctl unmask {UNIT}, then sudo systemctl start {UNIT}.")
         case "failed":
             return (f"Its service ({UNIT}) is not running: it failed and systemd has given up starting it{ended}. "
-                    f"Read why with {JOURNAL}, then run systemctl restart {UNIT}.")
+                    f"Read why with {JOURNAL}, then run sudo systemctl restart {UNIT}.")
         case "stopped":
             return (f"Its service ({UNIT}) is not running: it was stopped or has nothing to start with. "
-                    f"Look with {STATUS}, then run systemctl start {UNIT}.")
+                    f"Look with {STATUS}, then run sudo systemctl start {UNIT}.")
         case "restarting":
             return (f"Its service ({UNIT}) is started again and again ({_number(props, 'NRestarts')} times){ended}. "
                     f"Read why with {JOURNAL}.")

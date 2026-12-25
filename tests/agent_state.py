@@ -56,7 +56,13 @@ def _forget_hold():
     verdicts._HOLD.__dict__.clear()
 
 
+def _forget_clock():
+    from swirlagent import boxclock
+    boxclock.CLOCK.resume(0)
+
+
 OTHER = {
+    "swirlagent.boxclock.CLOCK": _forget_clock,
     "swirlagent.notices.LAST_REFUSAL": _forget_refusal,
     "swirlagent.reports._S": _forget_reports,
     "swirlagent.verdicts._HOLD": _forget_hold,

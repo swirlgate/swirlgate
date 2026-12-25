@@ -30,6 +30,8 @@ Audit = Callable[[str, str], object]
 
 NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME = "notify", "ipsec", "brain-model", "pppoe", "acme"
 KINDS = (NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME)
+REMOVED = "secret.pending.removed"
+MODEL_KEY_GONE = f"{REMOVED} {MODEL_KEY} "        # how `sweep`'s line for the model's key begins
 
 
 def records(cfg: config.Config | None) -> set[tuple[str, str]]:
@@ -179,9 +181,9 @@ def _sweep(paths, audit: Audit | None, staged: Path | None) -> list[str]:
             left.append((kind, name))
             continue
         label = f"{kind} {name}".strip()
-        gone.append(f"secret.pending.removed {label} (its record never reached the running configuration)")
+        gone.append(f"{REMOVED} {label} (its record never reached the running configuration)")
         if audit is not None:
-            audit("secret.pending.removed", f"{label} (its record never reached the running configuration)")
+            audit(REMOVED, f"{label} (its record never reached the running configuration)")
     if left != entries:
         try:
             _write(paths.root, left)

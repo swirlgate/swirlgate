@@ -29,7 +29,7 @@ import json
 import time
 from collections.abc import Callable
 
-from . import log, loop, notices, paths, reports
+from . import boxclock, log, loop, notices, paths, reports
 from .channel import ChannelDown, ToolRefused
 from .defense import by_brain
 
@@ -250,7 +250,7 @@ def told_incidents(now: float, book=None) -> list[dict]:
     """The incidents of the last day the owner has already heard of (a verdict that was told, the
     no-verdict notice, a rule's message, an action), newest first: {incident, host}."""
     from . import incidents
-    book = incidents.Book.load() if book is None else book
+    book, now = incidents.Book.load() if book is None else book, boxclock.CLOCK.from_wall(now)
     out = []
     for inc in sorted(book.incidents.values(), key=lambda i: -i.last_at):
         if now - inc.last_at > TOLD_WITHIN_S:
@@ -279,7 +279,7 @@ def tester_lines(now: float, book=None) -> list[dict]:
     """The owner: the declared testers' incidents of the last day ({host, incidents}), for the digest's one
     line about them (a tester's incident sends no message of its own)."""
     from . import incidents
-    book = incidents.Book.load() if book is None else book
+    book, now = incidents.Book.load() if book is None else book, boxclock.CLOCK.from_wall(now)
     count: dict[str, int] = {}
     for inc in book.incidents.values():
         if getattr(inc, "tester", False) and now - inc.last_at <= TOLD_WITHIN_S:
@@ -291,11 +291,11 @@ def repeat_lines(now: float, book=None) -> list[dict]:
     """The incidents of the last day whose evidence came again after they closed ({incident, host, verdict, repeats,
     last_seen}, local time), newest first: the verdict stood and the model was not asked again."""
     from . import incidents
-    book = incidents.Book.load() if book is None else book
+    book, now = incidents.Book.load() if book is None else book, boxclock.CLOCK.from_wall(now)
     rows = [i for i in book.incidents.values() if i.repeats and i.repeat_at is not None
             and 0 <= now - i.repeat_at <= TOLD_WITHIN_S]
     return [{"incident": i.id, "host": i.host, "verdict": (i.verdict or {}).get("verdict"), "repeats": i.repeats,
-             "last_seen": _local(i.repeat_at)} for i in sorted(rows, key=lambda i: -i.repeat_at)][:TOLD_MAX]
+             "last_seen": _local(boxclock.CLOCK.to_wall(i.repeat_at))} for i in sorted(rows, key=lambda i: -i.repeat_at)][:TOLD_MAX]
 
 
 def _scan_over(r: dict, th=None) -> bool:
