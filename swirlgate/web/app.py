@@ -518,7 +518,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                               status_code=status_code)
 
     def priv_state() -> dict:
-        # state.json is world-readable and every page reads it for the banner: read it here instead of
+        # the console's group may read state.json and every page needs it for the banner: read it here instead of
         # starting a root unit per page load. The helper is the fallback where the file is not readable.
         try:
             data = json.loads((sys_root / "var/lib/swirlgate/state.json").read_text())
@@ -936,7 +936,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     # An apply that starts Suricata or Zeek takes tens of seconds. The helper runs in a thread; the POST
     # waits APPLY_WAIT for it and otherwise sends the browser to
     # /changes/applying, which refreshes itself and shows the step apply writes (apply-progress.json,
-    # world-readable like state.json). One apply at a time: the helper refuses a second one anyway.
+    # world-readable). One apply at a time: the helper refuses a second one anyway.
     class ApplyJob:
         def __init__(self, username: str, action: str, wizard: bool):
             self.code: int | None = None

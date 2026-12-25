@@ -102,7 +102,7 @@ if [ -n "$kmarg" ] && ! in-target swirlgate validate /etc/swirlgate/swirlgate.to
     in-target sh -c "swirlgate factory-config --mgmt '$iface' > /etc/swirlgate/swirlgate.toml.new"
 fi
 mv /target/etc/swirlgate/swirlgate.toml.new /target/etc/swirlgate/swirlgate.toml
-chmod 644 /target/etc/swirlgate/swirlgate.toml
+in-target python3 -I -m swirlgate.private_files        # root and the console's user read it, nobody else
 in-target swirlgate validate
 
 # Render once now: this writes the port-naming .link files to /etc/systemd/network, and the

@@ -151,6 +151,14 @@ Each running service that reads what the network sends (PPPoE, DNS and DHCP, the
 
 **Usual fix:** `systemctl cat <unit>` shows the drop-ins: one under `/etc/systemd/system/<unit>.d/` that widens swirlgate's unit is the usual cause. Remove it, then `sudo systemctl daemon-reload` and `sudo systemctl restart <unit>`. After an upgrade a PPPoE session shows here until it is restarted or the box reboots: the upgrade does not restart it, because that drops the internet connection for a few seconds.
 
+## `private-files`
+
+The configuration (`/etc/swirlgate/swirlgate.toml`), its history, `state.json`, the records and caches that hold a feed's address, and the login screen's text are not readable by every user of the box.
+
+**Why it matters:** An address in the configuration may carry a token (a block list, a DNS feed, a webhook), and the login screen's text holds the setup code until the first account exists. A service that was broken into could read them and go on from there.
+
+**Usual fix:** `sudo python3 -I -m swirlgate.private_files` gives each its owner and mode. A boot, an upgrade and `swirlgate backup --after-restore` do the same; a file that was made anew by hand (a copy, some editors) is the usual cause.
+
 ## `user-names`
 
 No console user has a name the firewall writes for itself: `swirlgate` (its own clocks, such as the end of defense), `brain`, `root`, `cli`, `console` and `sshd` (in the audit trail). Such a name cannot be created; a user made by an older version keeps signing in, and this check warns.
