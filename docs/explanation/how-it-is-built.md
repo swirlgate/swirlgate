@@ -18,7 +18,8 @@ network.
 - **Models write most of the code, the tests and the documentation** from those requirements. Hosted and local
   models are both used.
 - **The maintainer checks behaviour**, on test machines, on real hardware and on the router of his own
-  network, and runs every check in the table below before a release.
+  network, and runs the checks in the table below. Its last column says when each one runs; not all of them run
+  before every release.
 
 That is a different way of working from a project where each line passes a second human reviewer, and it
 would be wrong to present it as the same thing. The checks below are what it relies on.
@@ -27,14 +28,14 @@ would be wrong to present it as the same thing. The checks below are what it rel
 
 | Check | What it is | Where it runs |
 |---|---|---|
-| Unit tests | About 8,100 test functions in 534 test files; the test code is larger than the product code. Required for every change. | on every pull request (`test` workflow) and locally |
+| Unit tests | More than 8,000 test functions in more than 500 test files; the test code is larger than the product code. Required for every change. | on every pull request (`test` workflow) and locally |
 | Linter | Ruff reads all Python code for mistakes such as undefined names, unused imports and code that does not parse. It has to report nothing. | on every pull request (`test` workflow) and locally (`make lint`) |
-| Static analysis | CodeQL reads the Python, the console's JavaScript and the workflows for known classes of defect; its findings are in the repository's code scanning. | on every pull request and weekly (`codeql` workflow) |
+| Static analysis | CodeQL reads the Python, the console's JavaScript and the workflows for known classes of defect. The list of its alerts is open to the repository's maintainers only. Anybody can see the workflow's runs on the *Actions* tab, and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/swirlgate/swirlgate) says whether changes are analysed. | on every pull request, on `main` and weekly (`codeql` workflow) |
 | Strict documentation build | The pages are built with every link and anchor checked, and the reference pages are generated from the code, so the two cannot drift apart silently. | locally; a broken link fails the build |
 | VM suite | A firewall in a virtual machine with real interfaces: apply and rollback with the console killed in between, the root helper's refusals, SSH keys, snapshots, the console end to end (`tests/vm/bench.sh`). | on a hypervisor, before a release; not in CI |
 | Real hardware | The installer ISO and each release candidate on x86 boxes; upgrades from one candidate to the next, interrupted ones included. | by hand, before a release |
 | Brain scenarios | A firewall and a brain on real hardware, with scripted attacks from a third device: scans, attacks on protected devices, forged addresses, a brain that is silenced. | by hand, per release candidate |
-| Attack from the LAN | A release candidate of 0.0.60 attacked from inside for two hours by three language models, and a development build of 0.0.61 for three hours by five language-model endpoints; the WAN side scanned on every TCP port. | two rounds so far: [Testing](hardening.md#testing) |
+| Attack from the LAN | A build attacked from inside its LAN for hours by several language models under one planner. The WAN side was scanned on every TCP port once, for 0.0.60. | by hand, for some releases and not for all; every round and its findings: [Testing](hardening.md#testing) |
 | Reads by other models | Changes to safety mechanisms are read again by models that did not write them, with no knowledge of the author's reasoning. Findings are checked against the code before anything is changed. | before a release |
 | Daily use | The maintainer's own network has run on swirlgate since November 2026. | one household |
 

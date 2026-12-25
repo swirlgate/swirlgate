@@ -43,6 +43,7 @@ Said plainly, because it matters for a firewall:
 | What | Held by | If it is lost |
 |---|---|---|
 | The apt repository's signing key | the maintainer | A new key has to be announced, and every box has to be given it by hand. |
+| The release signing key | the maintainer | Boxes keep updating: apt does not use this key. A new key has to be published in [`SECURITY.md`](SECURITY.md), and the lists and tags of new releases are signed with that one. |
 | The domain, the site and the package host | the maintainer | Boxes keep running and keep getting Debian's security updates. New swirlgate versions stop arriving. |
 | Release decisions and security reports | the maintainer | See above. |
 

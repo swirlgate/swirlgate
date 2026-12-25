@@ -201,6 +201,7 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 *Security* tab → *Report a vulnerability*), or the e-mail address in [`SECURITY.md`](SECURITY.md),
 which also says what to include and what to expect.
 
-Before release, a candidate build was attacked from inside its LAN for two hours by three language models in
-parallel, with automatic blocking switched off. Three findings came out;
-[the hardening page](docs/explanation/hardening.md#testing) lists them and what was done about each.
+The maintainer has builds of swirlgate attacked from inside their LAN by language models, for hours at a time and
+with nothing blocking the attacker. This is the project's own testing, not an independent audit.
+[The hardening page](docs/explanation/hardening.md#testing) lists every round, with its findings and what was done
+about each.
