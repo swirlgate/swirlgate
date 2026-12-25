@@ -151,7 +151,7 @@ tools/apt-repo.sh verify http && tools/apt-repo.sh verify https
 ```
 and `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version 0.0.60` (stable is the default suite).
 Attach both `.deb`s, the ISO and its `.sha256` to the GitHub release `v0.0.60` with the key fingerprint in
-the notes.
+the notes, and the signed list of them (`SHA256SUMS`, `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
 
 **O6. Re-sign at least every 14 days** (a calendar reminder; CI fails at 10 days left):
 ```
