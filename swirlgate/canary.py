@@ -345,8 +345,6 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
                 for w in cfg.wireguard:
                     if w.address and _ip(w.address.split("/")[0]) == a:
                         out.append(("canary.address", f"is the address of WireGuard interface '{w.name}'"))
-                if cfg.brain is not None and cfg.brain.address and _ip(cfg.brain.address) == a:
-                    out.append(("canary.address", "is the brain's address"))
                 for h in cfg.hosts:
                     if _ip(h.ip) == a:
                         out.append(("canary.address", f"is the static lease of '{h.name}'"))
@@ -386,8 +384,6 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
         elif not _inside(n):
             out.append(("canary.networks", f"network '{name}' is an uplink or has no static address: the decoy "
                                            "ports are for the networks with devices behind them"))
-        elif cfg.brain is not None and cfg.brain.link == "direct" and cfg.brain.network == name:
-            out.append(("canary.networks", f"network '{name}' is the brain's own link"))
         elif not bad_ports:
             for proto, spec in ports.items():
                 for lo, hi in _spec_ranges(spec):

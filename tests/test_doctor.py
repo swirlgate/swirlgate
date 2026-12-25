@@ -1034,7 +1034,7 @@ def test_notify_a_fresh_error_is_still_ok(tmp_path):
     assert _notify_check(tmp_path).level == "ok"
 # --- brain-link ------------------------------------------------------------------------
 
-BRAIN_LAN = '\n[brain]\nlink = "lan"\nnetwork = "home"\naddress = "192.168.40.9"\n'
+BRAIN_LAN = '\n[brain]\n'
 BRAIN_DIRECT = """
 [[port]]
 name = "bp"
@@ -1339,7 +1339,7 @@ def test_actions_sync_fails_on_an_existing_device_without_its_egress_chain(tmp_p
 
 def test_brain_limits_warns_when_the_ceiling_is_below_the_rules_30_minutes(tmp_path):
     from tests.conftest import EXAMPLE
-    link = '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\nmax_action_minutes = 10\n'
+    link = '\n[brain]\nmax_action_minutes = 10\n'
     grants = '\n[brain.grants]\ndefense = ["health", "isolate"]\n'
     put(tmp_path, "etc/swirlgate/swirlgate.toml", EXAMPLE.read_text() + link + grants)
     c = doctor.check_brain_limits(tmp_path)
@@ -1377,7 +1377,7 @@ def test_actions_sync_fails_on_a_chain_bound_to_an_earlier_device_of_the_name(tm
 def test_a_lan_brain_with_the_direct_links_ntp_serve_left_behind_warns(tmp_path):
     """Moving direct → lan by hand, `[ntp] serve = ["brain"]` is easy to keep (with the direct link's
     [[network]] still there, validate has nothing to say): the brain then gets no time from the box."""
-    left = BRAIN_DIRECT.replace('[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.51.100.2"\n', "")
+    left = BRAIN_DIRECT.replace('[brain]\n', "")
     text = MINIMAL + left + BRAIN_LAN + CONSOLE_RULE + '\n[ntp]\nserve = ["brain"]\n'
     c = brain_check(tmp_path, text)
     assert c.level == "warn" and "[ntp] serve still names 'brain'" in c.detail and "not 'home'" in c.detail

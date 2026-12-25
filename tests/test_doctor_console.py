@@ -215,7 +215,7 @@ def _brain_tree(root, last_seen, silent, key_changed_at=1_000_000):
     (root / doctor.CONFIG_FILE).write_text(
         '[[port]]\nname = "lan1"\nmac = "02:00:00:00:00:01"\n[[zone]]\nname = "brain"\n'
         '[[network]]\nname = "brain"\nports = ["lan1"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-        '[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
+        '[brain]\n')
     db = root / "var/lib/swirlgate/console/swirlgate.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     from swirlgate import db as dbmod

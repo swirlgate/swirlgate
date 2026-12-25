@@ -347,292 +347,47 @@ def test_nft_accepts_force_dns_and_quarantine(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
-# --- the brain's link ------------------------------------------------------------------
+# --- [brain] ------------------------------------------------------------------------
 
 BRAIN_CONFIG = Path(__file__).resolve().parent / "golden" / "brain" / "swirlgate.toml"
+MODELS = ("", 'url = "http://192.168.40.20:8080/v1"', 'url = "https://api.example.net/v1"\nallow_external = true',
+          'url = "https://203.0.113.9/v1"\nallow_external = true')
 
 
-def brain_cfg():
+def test_a_config_that_still_names_a_direct_link_renders_its_port_as_any_other_network():
+    """The golden config is one an earlier release accepted: a port, a /30, a zone and `[brain]` with the retired keys."""
     cfg, errors = config.load(BRAIN_CONFIG)
-    assert errors == [], errors
-    return cfg
+    assert errors == [] and cfg.retired["brain.link"] == "direct"
+    out = firewall.MODULE.render(cfg)
+    assert_same(out, golden("brain", "/run/swirlgate/nftables"))
+    without, _ = config.loads(BRAIN_CONFIG.read_text().split("[brain]\n")[0])
+    assert without.brain is None and firewall.MODULE.render(without) == out
 
 
-def test_brain_direct_link_matches_golden():
-    assert_same(firewall.MODULE.render(brain_cfg()), golden("brain", "/run/swirlgate/nftables"))
-
-
-def test_brain_rules_precede_the_zone_dispatch_and_follow_established():
-    text = firewall.MODULE.render(brain_cfg())[NFT]
-    body = chain_body(text, "input").splitlines()
-    brain = [i for i, line in enumerate(body) if '"brain' in line]
-    assert len(brain) == 5
-    assert brain == list(range(brain[0], brain[0] + 5))
-    assert 'tcp dport 8443 accept comment "brain"' in body[brain[0]]
-    assert "ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 8443" in body[brain[0]]
-    assert "ip saddr 198.51.100.2 ip daddr 198.51.100.1 icmp" in body[brain[1]]
-    assert f"ip saddr 198.51.100.2" in body[brain[0]] and "icmp type echo-request" in body[brain[1]]
-    assert body[brain[2]].strip() == ('iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 3128 '
-                                      'accept comment "brain updates"')
-    assert body[brain[3]].strip() == 'iifname "lan6" drop comment "brain link"'
-    assert body[brain[4]].strip() == 'ip daddr 198.51.100.1 drop comment "brain link address"'
-    established = next(i for i, line in enumerate(body) if "ct state established,related accept" in line)
-    first_jump = next(i for i, line in enumerate(body) if " jump input_" in line)
-    assert established < brain[0] and brain[-1] < first_jump
-
-
-def test_brain_forward_drops_both_ways_before_established():
-    body = chain_body(firewall.MODULE.render(brain_cfg())[NFT], "forward").splitlines()
-    drops = [i for i, line in enumerate(body) if 'comment "brain link"' in line]
-    assert [body[i].strip() for i in drops] == ['iifname "lan6" drop comment "brain link"',
-                                                'oifname "lan6" drop comment "brain link"']
-    assert drops[-1] < next(i for i, line in enumerate(body) if "ct state established" in line)
-
-
-def test_brain_lan_link_and_no_brain_add_no_rule(home):
-    base = firewall.MODULE.render(home)[NFT]
-    assert "brain" not in base
-    cfg, errors = config.loads(config.dumps(home) + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
-    assert errors == [], errors
-    assert firewall.MODULE.render(cfg)[NFT] == base
-
-
-def test_existing_goldens_do_not_mention_the_brain():
-    for f in (Path(__file__).parent / "golden").rglob("*.nft"):
-        if "/golden/brain" not in str(f):
-            assert "brain" not in f.read_text(), f
-
-
-def brain_served_cfg(serve: str):
-    cfg, errors = config.loads(BRAIN_CONFIG.read_text() + f"\n[ntp]\nserve = [{serve}]\n")
-    assert errors == [], errors
-    return cfg
-
-
-def test_brain_ntp_when_served_is_one_rule_between_ping_and_the_links_drop():
-    """`[ntp] serve` naming the direct link's network opens udp/123 from the brain's address
-    to the link's own address, before the drop that keeps the zone chain out of reach. Nothing else changes."""
-    plain = firewall.MODULE.render(brain_cfg())[NFT]
-    text = firewall.MODULE.render(brain_served_cfg('"brain"'))[NFT]
-    body = [line.strip() for line in chain_body(text, "input").splitlines()]
-    brain = [line for line in body if '"brain' in line]
-    assert brain == [
-        'iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 8443 accept comment "brain"',
-        'iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 icmp type echo-request accept comment "brain"',
-        'iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 udp dport 123 accept comment "brain ntp"',
-        'iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 3128 accept comment "brain updates"',
-        'iifname "lan6" drop comment "brain link"',
-        'ip daddr 198.51.100.1 drop comment "brain link address"']
-    assert body.index(brain[-1]) < next(i for i, line in enumerate(body) if " jump input_" in line)
-    # forward is untouched: nothing reaches through the link
-    assert chain_body(text, "forward") == chain_body(plain, "forward")
-    # the only difference from the plain render: that one line, and the zone chain's own (unreachable) ntp rule
-    added = sorted(set(text.splitlines()) - set(plain.splitlines()))
-    assert added == ['\t\tiifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 udp dport 123 accept comment "brain ntp"',
-                     '\t\tiifname "lan6" udp dport 123 accept comment "ntp"']
-    assert set(plain.splitlines()) <= set(text.splitlines())
-
-
-def test_brain_ntp_not_served_adds_nothing_on_the_link():
-    text = firewall.MODULE.render(brain_served_cfg('"home"'))[NFT]
-    assert "brain ntp" not in text
-    assert 'iifname "lan3" udp dport 123 accept comment "ntp"' in text
-    assert "brain ntp" not in firewall.MODULE.render(brain_cfg())[NFT]
-
-
-# --- the link's address answers only on the link ---------------------------------
-
-LINK_DROP = 'ip daddr 198.51.100.1 drop comment "brain link address"'
-
-
-def _link_variants():
-    """Every way the brain-link block is rendered: NTP served or not, updates on or off, and the model on the brain,
-    on a LAN host (private) or outside by name (its DNS rule) and by address."""
-    base = BRAIN_CONFIG.read_text()
-    off = base.replace('address = "198.51.100.2"\n', 'address = "198.51.100.2"\nupdates = false\n')
-    ext = (Path(__file__).resolve().parent / "golden" / "brain-external" / "swirlgate.toml").read_text()
-    models = {"none": "", "on-brain": '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n',
-              "private": '\n[brain.model]\napi = "openai"\nurl = "http://192.168.40.20:8080/v1"\nmodel = "m"\n'}
-    out = {}
-    for ntp in (False, True):
-        tail = '\n[ntp]\nserve = ["brain"]\n' if ntp else ""
-        for upd, text in (("updates", base), ("no-updates", off)):
-            for m, model in models.items():
-                out[f"{upd}/{m}/ntp={ntp}"] = text + model + tail
-        out[f"external-by-name/ntp={ntp}"] = ext + tail
-        out[f"external-by-address/ntp={ntp}"] = ext.replace("https://api.example.net/v1", "https://203.0.113.9:8443/v1") + tail
-    # a quarantined device: its DHCP-only accept also comes before the brain block
-    out["updates/quarantine"] = base + '\n[[quarantine]]\nmac = "02:00:00:00:99:01"\nname = "camera"\n'
-    return out
-
-
-@pytest.mark.parametrize("name", sorted(_link_variants()))
-def test_the_links_address_is_dropped_from_everywhere_else_in_every_rendering(name):
-    text = _link_variants()[name]
+@pytest.mark.parametrize("model", MODELS)
+def test_brain_and_its_model_add_no_rule_and_no_dns_line(home, model):
+    from swirlgate.modules import dhcp
+    text = config.dumps(home) + "\n[brain]\n"
+    if model:
+        text += f'\n[brain.model]\napi = "openai"\nmodel = "m"\n{model}\n'
     cfg, errors = config.loads(text)
-    assert errors == [], (name, errors)
-    body = [line.strip() for line in chain_body(firewall.MODULE.render(cfg)[NFT], "input").splitlines()]
-    at = body.index(LINK_DROP)
-    # the link's own drop is right before it, and every brain rule before that is on the link, to the link address
-    assert body[at - 1] == 'iifname "lan6" drop comment "brain link"'
-    brain = [line for line in body[:at] if '"brain' in line]
-    assert brain and all(line.startswith('iifname "lan6" ') for line in brain), brain
-    assert all("ip daddr 198.51.100.1" in line for line in brain[:-1])
-    # before it: nothing that accepts but lo, established, the link's own rules, and a quarantined or isolated
-    # device's DHCP (udp 67 only; the link has no DHCP server, so nothing answers it there) — the doctor's own test
-    from swirlgate import doctor
-    for line in body[:at]:
-        if line.endswith("accept") or " accept " in line:
-            assert line in doctor.LINK_INPUT_OK or doctor.DHCP_ONLY_RE.fullmatch(line) \
-                or line.startswith('iifname "lan6" '), (name, line)
-    if "quarantine" in name:
-        assert any("@quarantine udp dport 67 accept" in line for line in body[:at])
-    # after it: every zone dispatch and every other accept of input
-    assert at < next(i for i, line in enumerate(body) if " jump input_" in line)
-    assert body.count(LINK_DROP) == 1
+    assert errors == [] and cfg.brain is not None
+    assert firewall.MODULE.render(cfg) == firewall.MODULE.render(home)
+    assert dhcp.MODULE.render(cfg) == dhcp.MODULE.render(home)
 
 
-def test_the_link_address_drop_is_the_only_line_the_direct_link_adds():
-    """Without a direct link nothing is added; with one, exactly that line (the lan6 drop's next line)."""
-    text = firewall.MODULE.render(brain_cfg())[NFT]
-    assert text.count("brain link address") == 1
-    assert LINK_DROP not in "".join(chain_body(text, c) for c in ("forward", "output"))
-
-
-def test_a_lan_link_gets_no_address_drop(home):
-    cfg, errors = config.loads(config.dumps(home) + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
+def test_ntp_served_to_the_network_of_an_old_link_is_the_zones_own_rule():
+    cfg, errors = config.loads(BRAIN_CONFIG.read_text() + '\n[ntp]\nserve = ["brain"]\n')
     assert errors == []
-    assert "brain link address" not in firewall.MODULE.render(cfg)[NFT]
-
-
-# --- the brain's update proxy ---------------------------------------------------------------
-
-UPDATES = 'iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 3128 accept comment "brain updates"'
-
-
-def test_brain_without_updates_matches_the_golden_ruleset():
-    cfg, errors = config.load(Path(__file__).resolve().parent / "golden" / "brain-noupdates" / "swirlgate.toml")
-    assert errors == [] and cfg.brain.updates is False
-    assert_same(firewall.MODULE.render(cfg), golden("brain-noupdates", "/run/swirlgate/nftables"))
-    assert "brain updates" not in firewall.MODULE.render(cfg)[NFT]
-
-
-def test_brain_updates_is_the_one_line_the_proxy_adds_after_ntp_and_before_the_drop():
-    off, errors = config.loads(BRAIN_CONFIG.read_text().replace('address = "198.51.100.2"\n',
-                                                                 'address = "198.51.100.2"\nupdates = false\n')
-                               + '\n[ntp]\nserve = ["brain"]\n')
-    assert errors == [], errors
-    on = brain_served_cfg('"brain"')
-    text, plain = firewall.MODULE.render(on)[NFT], firewall.MODULE.render(off)[NFT]
-    from swirlgate.modules import brain_proxy
-    backstop, local = brain_proxy.backstop(on), brain_proxy.backstop_local(on)
-    assert sorted(set(text.splitlines()) - set(plain.splitlines())) == sorted(["\t\t" + UPDATES, "\t\t" + backstop,
-                                                                             "\t\t" + local])
-    assert len(text.splitlines()) == len(plain.splitlines()) + 3
-    assert [x.strip() for x in chain_body(text, "output").splitlines()[1:3]] == [local, backstop]   # first
-    body = [line.strip() for line in chain_body(text, "input").splitlines()]
-    at = body.index(UPDATES)
-    assert body[at - 1].endswith('comment "brain ntp"') and body[at + 1] == 'iifname "lan6" drop comment "brain link"'
-    assert chain_body(text, "forward") == chain_body(plain, "forward")
-    assert text.count("3128") == 1                     # nothing in forward or NAT: the proxy's connections are output
-
-
-def test_the_proxys_inside_backstop_goes_with_an_opt_in():
-    """The kernel cannot tell names apart, so an opted-in name means squid's ACL alone holds for
-    inside addresses; the local one stays (no opt-in lifts to_box)."""
-    from swirlgate.modules import brain_proxy
-    text = BRAIN_CONFIG.read_text().replace('address = "198.51.100.2"\n', 'address = "198.51.100.2"\n'
-                                            'update_https_hosts = ["reg.example.org"]\n'
-                                            'update_inside_hosts = ["reg.example.org"]\n')
-    cfg, errors = config.loads(text)
-    assert errors == [], errors
-    out = firewall.MODULE.render(cfg)[NFT]
-    assert "brain updates inside" not in out and "brain updates local" in out
-    assert [x.strip() for x in chain_body(out, "output").splitlines()[1:3]] == [brain_proxy.backstop_local(cfg),
-                                                                            'oif "lo" accept']
-
-
-def test_brain_updates_comes_only_from_brain_proxy_enabled(monkeypatch):
-    from swirlgate.modules import brain_proxy
-    monkeypatch.setattr(brain_proxy, "enabled", lambda cfg: False)
-    assert "brain updates" not in firewall.MODULE.render(brain_cfg())[NFT]
-
-
-# --- the brain's one way out ------------------------------------------------------------------
-
-def brain_model_cfg(case: str):
-    cfg, errors = config.load(Path(__file__).resolve().parent / "golden" / case / "swirlgate.toml")
-    assert errors == [], errors
-    return cfg
-
-
-def test_brain_private_model_matches_golden():
-    assert_same(firewall.MODULE.render(brain_model_cfg("brain-private")), golden("brain-private", "/run/swirlgate/nftables"))
-
-
-def test_brain_external_model_matches_golden():
-    assert_same(firewall.MODULE.render(brain_model_cfg("brain-external")), golden("brain-external", "/run/swirlgate/nftables"))
-
-
-def test_brain_private_model_is_one_forward_rule_and_a_masquerade_for_that_flow():
-    text = firewall.MODULE.render(brain_model_cfg("brain-private"))[NFT]
-    fwd = chain_body(text, "forward").splitlines()
-    rules = [line.strip() for line in fwd if 'comment "brain model"' in line]
-    assert rules[0] == ('iifname "lan6" ip saddr 198.51.100.2 ip daddr 192.168.40.20 tcp dport 8080 accept '
-                        'comment "brain model"')
-    assert len(rules) == 2 and rules[1].startswith('oifname "lan6" ip daddr 198.51.100.2 ct state established')
-    # before the drops of that wire, and so before everything that follows
-    assert max(i for i, line in enumerate(fwd) if "brain model" in line) < min(i for i, line in enumerate(fwd) if "brain link" in line)
-    assert chain_body(text, "srcnat").splitlines()[1].strip() == (
-        'iifname "lan6" ip saddr 198.51.100.2 ip daddr 192.168.40.20 tcp dport 8080 masquerade comment "brain model"')
-    assert "brain_model_v4" not in text and 'dport 53 accept comment "brain dns"' not in text
-
-
-def test_brain_external_model_goes_through_a_set_and_dns_from_the_brain_only():
-    text = firewall.MODULE.render(brain_model_cfg("brain-external"))[NFT]
-    assert "\tset brain_model_v4 {\n\t\ttype ipv4_addr\n\t\tflags timeout\n\t}" in text
-    assert "ip daddr @brain_model_v4 tcp dport 443 accept" in chain_body(text, "forward")
-    assert "ip6" not in "".join(line for line in chain_body(text, "forward").splitlines() if "brain model" in line)
-    dns = [line for line in chain_body(text, "input").splitlines() if "brain dns" in line]
-    assert len(dns) == 1 and "iifname \"lan6\" ip saddr 198.51.100.2 ip daddr 198.51.100.1" in dns[0]
-    assert "srcnat" not in text                        # the uplink masquerades as for any inside host
-
-
-def test_brain_external_literal_address_needs_no_set_and_no_dns():
-    text = (Path(__file__).resolve().parent / "golden" / "brain-external" / "swirlgate.toml").read_text()
-    cfg, errors = config.loads(text.replace("https://api.example.net/v1", "https://203.0.113.9:8443/v1"))
-    assert errors == [], errors
     text = firewall.MODULE.render(cfg)[NFT]
-    assert "brain_model_v4" not in text and "brain dns" not in text
-    assert 'ip saddr 198.51.100.2 ip daddr 203.0.113.9 tcp dport 8443 accept comment "brain model"' in text
-    assert 'ct state established,related accept comment "brain model"' in text
+    assert 'iifname { "lan6" } udp dport 123 accept comment "ntp"' in chain_body(text, "input_brain") \
+        or 'iifname "lan6" udp dport 123 accept comment "ntp"' in chain_body(text, "input_brain")
 
 
-def test_a_model_on_the_brain_renders_nothing():
-    base = firewall.MODULE.render(brain_cfg())[NFT]
-    for url in ("http://127.0.0.1:8081/v1", "http://localhost:8081/v1", "http://198.51.100.2:8081/v1"):
-        cfg, errors = config.loads(BRAIN_CONFIG.read_text() + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        assert errors == [], errors
-        assert firewall.MODULE.render(cfg)[NFT] == base, url
-
-
-def test_a_lan_link_renders_nothing_for_any_model(home):
-    base = firewall.MODULE.render(home)[NFT]
-    link = config.dumps(home) + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
-    plain, errors = config.loads(link)
-    assert errors == []
-    assert firewall.MODULE.render(plain)[NFT] == base
-    for model in ('url = "http://192.168.40.20:8080/v1"', 'url = "https://api.example.net/v1"\nallow_external = true',
-                  'url = "https://203.0.113.9/v1"\nallow_external = true'):
-        cfg, errors = config.loads(link + f'\n[brain.model]\napi = "openai"\nmodel = "m"\n{model}\n')
-        assert errors == [], errors
-        assert firewall.MODULE.render(cfg)[NFT] == base, model
-        from swirlgate.modules import dhcp
-        assert dhcp.MODULE.render(cfg) == dhcp.MODULE.render(plain)
-
-
-def test_a_direct_link_without_a_model_has_no_model_rule():
-    assert "brain model" not in firewall.MODULE.render(brain_cfg())[NFT]
+def test_the_goldens_hold_no_rule_for_a_brain():
+    for f in (Path(__file__).parent / "golden").rglob("*.nft"):
+        text = f.read_text()
+        assert not any(w in text for w in ("brain link", "brain model", "brain updates", '"brain"')), f
 
 
 # --- isolate and quarantine between the box's own bridged ports ---------------------------------------

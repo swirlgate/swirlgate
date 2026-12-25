@@ -225,7 +225,7 @@ def test_brain_config_hands_the_paired_brain_its_model_and_key(mbox):
 def test_brain_config_carries_the_poll_intervals_and_their_settings(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
-    running.write_text(running.read_text().replace('address = "192.168.50.7"', 'address = "192.168.50.7"\npoll_management = 600\npoll_monitoring = 5\npoll_defense = 3600', 1))
+    running.write_text(running.read_text().replace('[brain]\n', '[brain]\npoll_management = 600\npoll_monitoring = 5\npoll_defense = 3600\n', 1))
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["poll"] == {
         "digest_hour": 7, "poll_management": 600, "poll_monitoring": 5, "poll_defense": 3600}
 
@@ -234,7 +234,7 @@ def test_brain_config_carries_the_digest_hour_in_poll(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["poll"] == POLL
-    running.write_text(running.read_text().replace('address = "192.168.50.7"', 'address = "192.168.50.7"\ndigest_hour = 21', 1))
+    running.write_text(running.read_text().replace('[brain]\n', '[brain]\ndigest_hour = 21\n', 1))
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["poll"] == {**POLL, "digest_hour": 21}
 
 
@@ -243,7 +243,7 @@ def test_brain_config_without_a_key_or_a_model(mbox):
     token = paired(mbox)
     brain_model.path(running.parent.parent).unlink()
     assert call(bc, token, "brain_config")["result"]["structuredContent"]["model"]["key"] is None
-    running.write_text(LAN_BRAIN.replace('address = "192.168.50.7"', 'address = "192.168.50.7"\nfallback = "notify"') + GRANTS)
+    running.write_text(LAN_BRAIN.replace('[brain]\n', '[brain]\nfallback = "notify"\n') + GRANTS)
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
     assert out == {"model": None, "fallback": "notify", "actions": NO_LISTS, "limits": LIMITS, "poll": POLL, "updates": None}
 

@@ -129,7 +129,7 @@ def test_the_marker_is_readable_by_the_console(tmp_path):
     other = tmp_path / "upgraded"
     p = other / "etc/swirlgate/swirlgate.toml"
     p.parent.mkdir(parents=True)
-    p.write_text('[brain]\nlink = "lan"\n')
+    p.write_text('[brain]\n')
     ai.upgrade(other)
     m = marker("ai", other)
     assert (m.parent.stat().st_mode & 0o777, m.stat().st_mode & 0o777) == (0o755, 0o644)

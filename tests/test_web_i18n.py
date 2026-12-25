@@ -515,7 +515,7 @@ def _brain_pages(client, csrf, stage, priv, running):
     messages its routes hand over, plus the Overview's Brain card."""
     from unittest import mock
     from swirlgate import notify
-    link = '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
+    link = '\n[brain]\n'
     spare = '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
     bare = ('\n[[port]]\nname = "up"\nmac = "02:00:00:00:00:01"\n\n[[zone]]\nname = "wan"\ninput = "drop"\n'
             'forward = "drop"\nmasquerade = true\n\n[[network]]\nname = "wan"\nports = ["up"]\n'
@@ -577,7 +577,7 @@ def _brain_model_texts(client, csrf, priv, running, link):
     direct = (EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
               '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
               '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-              '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
+              '\n[brain]\n')
     for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.20:8080/v1"):
         running.write_text(direct + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
         texts.append(client.get("/brain").text)                      # no way out / one endpoint and nothing else
@@ -615,7 +615,7 @@ def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
     texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # no link in the running config
     running.write_text(EXAMPLE.read_text() + spare + '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
                        '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-                       '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
+                       '\n[brain]\n')
     texts.append(client.get("/brain").text)                         # the direct link
     running.write_text(EXAMPLE.read_text() + link)
     priv.doctor["checks"].append({"name": "brain-link", "level": "warn", "detail": "the brain shares srv",

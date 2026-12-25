@@ -217,8 +217,6 @@ class Metrics:
                                                          "too: the exporters answer inside networks only"))
             elif n.proto != "static" or not n.address:
                 e.append(ConfigError("metrics.networks", f"network '{name}' has no static address to answer on"))
-            elif cfg.brain is not None and cfg.brain.link == "direct" and cfg.brain.network == name:
-                e.append(ConfigError("metrics.networks", f"network '{name}' is the brain's own link ([brain] network)"))
         allow = s.get("allow")
         if allow is not None:
             e += self._allow(cfg, allow, names)

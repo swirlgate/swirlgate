@@ -135,12 +135,12 @@ def test_reserved_addresses_hook_is_honoured(conn, cfg, monkeypatch):
 
 def test_the_brains_address_is_reserved():
     assert actions.reserved_addresses(cfg_with()) == []
-    cfg = cfg_with('\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
+    cfg = cfg_with('\n[brain]\n')
     assert actions.reserved_addresses(cfg) == [ipaddress.ip_network("192.168.50.7/32")]
 
 
 def test_nobody_can_block_the_brain_with_a_timed_action(conn):
-    cfg = cfg_with('\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
+    cfg = cfg_with('\n[brain]\n')
     run = Nft()
     for target in ("192.168.50.7", "192.168.50.4/30"):
         with pytest.raises(actions.ActionError, match="reserves"):

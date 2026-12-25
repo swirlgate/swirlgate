@@ -114,14 +114,6 @@ def test_two_uplinks_are_refused():
     assert any(e.startswith("upnp: needs exactly one uplink") for e in errors_of(ON, BASE + two))
 
 
-def test_the_brains_network_cannot_ask():
-    brain = ('[[network]]\nname = "bn"\nports = ["a4"]\naddress = "192.0.2.1/30"\nzone = "iot"\n'
-             '[brain]\nlink = "direct"\nnetwork = "bn"\naddress = "192.0.2.2"\n')
-    base = BASE.replace('[[network]]\nname = "z"\nports = ["a4"]\naddress = "192.168.12.1/24"\nzone = "iot"\n', "")
-    found = errors_of('[upnp]\nnetworks = ["bn"]\n', base + brain)
-    assert any("upnp.networks:" in e and "brain" in e for e in found), found
-
-
 def test_a_pppoe_uplink_is_the_external_interface():
     base = BASE.replace('proto = "dhcp"', 'proto = "pppoe"\nusername = "user@example.org"')
     assert "ext_ifname=ppp-wan" in lines_of(load(base=base))

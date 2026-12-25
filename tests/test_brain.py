@@ -487,7 +487,7 @@ def test_unpairing_resets_the_mode_for_the_next_brain(conn, cfg, sent):
 def test_the_watch_command_reads_the_config_only_for_a_running_defense(conn, cfg, sent, tmp_path, monkeypatch):
     monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
     path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text() + LINK.replace("address", "defense_minutes = 10\naddress") + GRANTS)
+    path.write_text(EXAMPLE.read_text() + LINK + "defense_minutes = 10\n" + GRANTS)
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(brain.notify, "emit", sent)
     from swirlgate import db as dbm
@@ -962,7 +962,7 @@ def test_the_watch_command_reads_the_window_from_the_config(conn, cfg, sent, tmp
     lt = time.localtime()
     start = (lt.tm_hour * 60 + lt.tm_min + 120) % 1440
     window = f"{start // 60:02d}:{start % 60:02d}-{(start + 30) % 1440 // 60:02d}:{(start + 30) % 60:02d}"
-    path.write_text(EXAMPLE.read_text() + LINK.replace("address", f'window = "{window}"\naddress') + GRANTS)
+    path.write_text(EXAMPLE.read_text() + LINK + f'window = "{window}"\n' + GRANTS)
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(brain.notify, "emit", sent)
     c = db.connect()
@@ -982,7 +982,7 @@ def cli_box(tmp_path, monkeypatch):
     from swirlgate import cli
     monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(tmp_path / "state"))
     path = tmp_path / "swirlgate.toml"
-    path.write_text(EXAMPLE.read_text() + LINK.replace("address", 'wake_mac = "02:00:00:00:00:42"\naddress') + GRANTS)
+    path.write_text(EXAMPLE.read_text() + LINK + 'wake_mac = "02:00:00:00:00:42"\n' + GRANTS)
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
     c = db.connect(tmp_path / "state")

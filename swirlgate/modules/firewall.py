@@ -45,25 +45,6 @@ Shape (OpenWrt fw4, simplified):
   act_block_v4/v6, act_isolate  timed actions (swirlgate/actions.py), always declared while zones
                              exist. Elements carry a timeout, so the kernel drops them; refilled from the
                              ledger after each nft -f. Matched next to block_* and quarantine
-  brain link                 with [brain] link = "direct", right after established/invalid in input, before
-                             any zone dispatch: the brain's address may reach the console's port (and ping,
-                             NTP when [ntp] serve names the link's network, and the update proxy's port
-                             with [brain] updates), to the link's own address; everything else arriving on
-                             that port is dropped, and the link's address is dropped from everywhere else; in
-                             forward the port is dropped both ways. The zone's own policy never gets a say
-                             on that wire
-  brain updates              local/inside first in output, while the brain's update proxy runs: squid's own
-                             connections (uid 13) on 80/443 to any local address of the box are reset, and,
-                             while no name is in [brain] update_inside_hosts, to any inside address: the
-                             kernel's copy of squid's own `to_box` and `inside` refusals
-  brain model egress         on a direct link, the brain reaches the model's endpoint and nothing else.
-                             `private`: one forward rule to that address and port, and masquerade for that
-                             flow. `external`: the same against a literal address, or against the set
-                             `brain_model_v4` (timeout) that the main dnsmasq fills when the brain resolves
-                             the model's host name (that DNS query is the one thing the brain may send to
-                             port 53 of its link address). A model on the brain itself needs nothing; a
-                             `lan` link gets nothing (the firewall cannot hold a host on a shared network to
-                             one destination)
   counters                   while zones exist: one named counter per network (`net_<name>_in` /
                              `net_<name>_out`) and a dynamic set `device_bytes` keyed by MAC with a
                              counter per element. The counting rules sit first in forward, before
@@ -92,7 +73,7 @@ import ipaddress
 import json
 from pathlib import Path
 
-from swirlgate import brain_model, netparse
+from swirlgate import netparse
 from swirlgate import config as _config
 from swirlgate.config import Config, ConfigError, Rule, Zone
 from swirlgate.modules import upnp as _upnp
@@ -376,7 +357,7 @@ class Firewall:
         # element with the last one.
         L += ["\tset console_conn_v4 {", "\t\ttype ipv4_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", "",
               "\tset console_conn_v6 {", "\t\ttype ipv6_addr", "\t\tsize 65535", "\t\tflags dynamic", "\t}", ""]
-        # Before every accept in input, so it holds for a zone, a rule and the brain's link alike. Only a new
+        # Before every accept in input, so it holds for a zone and a rule alike. Only a new
         # connection is refused: the ones already open keep working.
         cap = _config.CONSOLE_CONNECTIONS_PER_ADDRESS
         console_cap = [f"tcp dport {_config.CONSOLE_PORT} ct state new add @console_conn_v{v} "
@@ -408,9 +389,6 @@ class Firewall:
         from swirlgate import canary
         if canary.needs_inet(cfg):
             L += canary.set_lines(cfg)
-        eg = brain_model.egress(cfg)
-        if eg is not None and eg.by_name:
-            L += [f"\tset {brain_model.SET_V4} {{", "\t\ttype ipv4_addr", "\t\tflags timeout", "\t}", ""]
         quarantine_in, quarantine_fwd = [], []
         for q_set in (["@quarantine"] if cfg.quarantine else []) + (["@quarantine_feed"] if mac_feed else []):
             quarantine_in += [f"ether saddr {q_set} udp dport 67 accept comment \"quarantine: DHCP only\"",
@@ -466,50 +444,6 @@ class Firewall:
             ipsec_in.append(f'{where}{peer}udp dport {{ 500, 4500 }} accept comment "ipsec ike"')
             ipsec_in.append(f'{where}{peer}meta l4proto esp accept comment "ipsec esp"')
 
-        # The brain's reserved port (validated: one port, a zone of its own). `lan` adds nothing.
-        brain_in, brain_fwd, brain_nat, brain_out = [], [], [], []
-        b = cfg.brain
-        bnet = cfg.network(b.network) if b is not None and b.link == "direct" else None
-        if bnet is not None:
-            dev = f'iifname "{bnet.device}"'
-            # only through the link's own address: never another address of the box
-            to = f"ip saddr {b.address} ip daddr {bnet.interface.ip}"
-            brain_in = [f'{dev} {to} tcp dport {_config.CONSOLE_PORT} accept comment "brain"',
-                        f'{dev} {to} icmp type echo-request accept comment "brain"',
-                        f'{dev} drop comment "brain link"']
-            # The time from this box, only when [ntp] serve names the link's network
-            from swirlgate.modules.ntp import served as _served
-            if any(n.name == bnet.name for n in _served(cfg)):
-                brain_in.insert(-1, f'{dev} {to} udp dport 123 accept comment "brain ntp"')
-            # The brain's apt reaches its update proxy on the link's own address (modules/brain_proxy.py);
-            # nothing in forward changes: the proxy's own connections are this box's output
-            from swirlgate.modules.brain_proxy import backstop as _backstop, backstop_local as _local, enabled as _proxy_on
-            if _proxy_on(cfg):
-                brain_in.insert(-1, f'{dev} {to} tcp dport {_config.BRAIN_PROXY_PORT} accept comment "brain updates"')
-            # The proxy's own connections to inside addresses, reset in output (first, before
-            # lo: a name resolving to this box leaves through lo), unless a name is opted in (brain_proxy.backstop)
-            brain_out = [r for r in [_local(cfg), _backstop(cfg)] if r]
-            brain_fwd = [f'{dev} drop comment "brain link"', f'oifname "{bnet.device}" drop comment "brain link"']
-            if eg is not None:
-                # The one way out. The first rule is the whole permission; the others only let its
-                # replies back (and, for a set that empties as the DNS answer expires, the open connection finish).
-                dest = f"@{brain_model.SET_V4}" if eg.by_name else eg.host
-                flow = f"{dev} ip saddr {b.address} ip daddr {dest} tcp dport {eg.port}"
-                brain_fwd = [f'{flow} accept comment "brain model"',
-                             *([f'{dev} ip saddr {b.address} ct state established,related accept comment "brain model"']
-                               if eg.by_name else []),
-                             f'oifname "{bnet.device}" ip daddr {b.address} ct state established,related '
-                             'accept comment "brain model"', *brain_fwd]
-                if eg.by_name:
-                    brain_in.insert(-1, f'{dev} {to} meta l4proto {{ tcp, udp }} th dport 53 accept comment "brain dns"')
-                if eg.where == "private":      # the model's host needs no route back to the link
-                    brain_nat = [f'{flow} masquerade comment "brain model"']
-            # The link's address exists only on the link. Everything arriving on the link has
-            # had its verdict above (one of the brain's accepts, or the link's drop), so this sees only traffic to that
-            # address from elsewhere: a zone whose input accepts could otherwise reach the proxy, the console's port,
-            # NTP and ping there. The box's own connections to it come through lo, accepted first.
-            brain_in.append(f'ip daddr {bnet.interface.ip} drop comment "brain link address"')
-
         def dispatch(kind: str, key: str) -> list[str]:
             return [f"{key} {_ifset([d])} jump {kind}_{z.name}" for z in live for d in devs[z.name]]
 
@@ -554,14 +488,14 @@ class Firewall:
         # closed on those addresses for every other source, whatever a zone's input says.
         chain("input", ['iif "lo" accept', *quarantine_in, *block_in, *geo, *dns_rate,
                         "ct state established,related accept", "ct state invalid drop",
-                        *console_cap, *brain_in, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in, *_metrics.input_rules(cfg),
+                        *console_cap, *v6_in, *ipsec_in, *upnp_in, *policy_in, *ovpn_in, *_metrics.input_rules(cfg),
                         *dispatch("input", "iifname")],
               "type filter hook input priority filter; policy drop;")
-        chain("forward", [*quarantine_fwd, *block_fwd, *geo, *geo_out, *brain_fwd, *count_rules,
+        chain("forward", [*quarantine_fwd, *block_fwd, *geo, *geo_out, *count_rules,
                           *canary.forward_rules(cfg), "ct state established,related accept",
                           "ct state invalid drop", *v6_fwd, *upnp_fwd, *dispatch("forward", "iifname")],
               "type filter hook forward priority filter; policy drop;")
-        chain("output", [*brain_out, 'oif "lo" accept', *geo_out, "ct state established,related accept",
+        chain("output", ['oif "lo" accept', *geo_out, "ct state established,related accept",
                          *dispatch("output", "oifname")],
               "type filter hook output priority filter; policy accept;")
         chain("reject_any", ["meta l4proto tcp reject with tcp reset",
@@ -682,9 +616,9 @@ class Firewall:
         masq = [d for z in cfg.zones if z.masquerade for d in devs[z.name]]
         upnp_snat = ([f'meta nfproto ipv4 oifname {_ifset(upnp_up)} jump {_upnp.SNAT_CHAIN} comment "upnp"']
                      if upnp_nets and upnp_up else [])
-        if masq or brain_nat or upnp_snat:
+        if masq or upnp_snat:
             # meta nfproto ipv4: masquerade on IPv6 would be NAT66, which swirlgate does not do.
-            chain("srcnat", [*brain_nat, *upnp_snat,
+            chain("srcnat", [*upnp_snat,
                              *([f"meta nfproto ipv4 oifname {_ifset(masq)} masquerade"] if masq else [])],
                   "type nat hook postrouting priority srcnat; policy accept;")
         ppp = [n.device for n in cfg.networks if n.proto == "pppoe"]

@@ -73,8 +73,9 @@ def test_the_magic_packet_is_six_ff_and_sixteen_macs():
 
 def test_the_destination_is_the_directed_broadcast_of_the_models_network():
     assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + MODEL)) == "192.168.50.255"
-    small = EXAMPLE.read_text().replace('address = "192.168.50.1/24"', 'address = "192.168.50.6/31"')
-    assert brain.wake_destination(cfg_of(small + model_at("192.168.50.7"))) == "192.168.50.7"   # a /31 has no broadcast
+    cfg = cfg_of(EXAMPLE.read_text() + model_at("192.168.50.7"))
+    cfg.network("srv").address = "192.168.50.6/31"
+    assert brain.wake_destination(cfg) == "192.168.50.7"                                         # a /31 has no broadcast
 
 
 def test_there_is_no_destination_for_a_model_on_no_network_of_the_box():

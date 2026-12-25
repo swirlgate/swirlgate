@@ -17,8 +17,8 @@ from swirlgate.apply import Paths
 from swirlgate.mcp_tokens import SCOPE_GROUPS, Client
 from tests.conftest import EXAMPLE
 
-BRAIN_IP = "192.168.50.7"                      # inside the example's `srv` network
-LINK = f'\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "{BRAIN_IP}"\n'
+BRAIN_IP = "127.0.0.1"
+LINK = "\n[brain]\n"
 GRANTS = ('\n[brain.grants]\nmanagement = ["health", "config", "alerts", "notify", "maintain"]\n'
           'monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]\n'
           'defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic", "block", "isolate"]\n')
@@ -317,7 +317,7 @@ def sent(monkeypatch):
 
 
 def limited(conn, per_hour=3):
-    cfg = config.loads(EXAMPLE.read_text() + LINK.replace("address", f"actions_per_hour = {per_hour}\naddress")
+    cfg = config.loads(EXAMPLE.read_text() + LINK + f"actions_per_hour = {per_hour}\n"
                        + PROTECTED + GRANTS)[0]
     clock = Clock()
     engine = EnginePriv(conn, cfg, clock)
@@ -1093,7 +1093,7 @@ def test_the_brains_own_host_is_protected_before_the_tester_list_and_the_limit(c
     … a person should isolate it"."""
     from tests.test_brain_host import pair_row
     paired, wake = "02:00:5e:00:53:07", "02:00:5e:00:53:08"
-    link = LINK.replace("address", f'actions_per_hour = 1\nwake_mac = "{wake}"\naddress')
+    link = LINK + f'actions_per_hour = 1\nwake_mac = "{wake}"\n'
     cfg, errors = config.loads(EXAMPLE.read_text() + link + GRANTS
                                + f'\n[actions]\ntesters = ["{BRAIN_IP}", "{paired}", "{wake}"]\n')
     assert errors == [], errors

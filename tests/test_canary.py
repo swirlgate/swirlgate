@@ -111,12 +111,6 @@ def test_a_decoy_address_that_is_in_use_or_not_an_inside_address_is_refused(extr
     assert text in refused(extra)
 
 
-def test_the_brain_address_cannot_be_the_decoy():
-    brain = ('[brain]\nname = "b"\nlink = "lan"\naddress = "192.0.2.77"\nnetwork = "x"\n'
-             '[canary]\naddress = "192.0.2.77"\n')
-    assert "is the brain's address" in refused(brain)
-
-
 @pytest.mark.parametrize("extra, text", [
     ('[canary]\ntcp_ports = "23"\n', "needed with ports"),
     ('[canary]\naddress = "192.0.2.250"\nnetworks = ["x"]\n', "is for the decoy ports"),
