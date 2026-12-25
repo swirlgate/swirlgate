@@ -92,7 +92,7 @@ def test_the_running_config_itself_is_judged_in_full(addon_files):
 SECTIONS = {"suricata": SURICATA, "zeek": ZEEK, "crowdsec": CROWDSEC, "openvpn": OPENVPN, "ups": UPS,
             "unbound": UNBOUND, "metrics": METRICS, "nfs-client": NFS}
 # add-ons whose refusal is not this table's: the AI add-on's marker (ai.config_errors) and strongSwan (its module)
-OWN_CHECK = {"ai", "ipsec"}
+OWN_CHECK = {"ai", "brain", "ipsec"}
 
 
 def test_every_registered_addon_is_asked_for_or_has_its_own_check():

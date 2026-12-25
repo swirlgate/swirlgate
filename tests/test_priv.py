@@ -133,7 +133,7 @@ def test_addons_lists_the_registry(tmp_path, capsys):
     assert priv.main(["addons"], Paths(tmp_path), AddonRunner(installed=False)) == 0
     out = json.loads(capsys.readouterr().out)
     assert [a["name"] for a in out["addons"]] == ["ipsec", "suricata", "zeek", "crowdsec", "openvpn", "ups", "unbound",
-                                                  "metrics", "nfs-client", "ai"] \
+                                                  "metrics", "nfs-client", "ai", "brain"] \
         and out["addons"][0]["installed"] is False
     assert out["addons"][1]["page"] == "/suricata"
 
@@ -146,8 +146,8 @@ def test_the_ai_addon_goes_through_the_same_verbs_without_apt(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out) == {"name": "ai", "installed": True, "versions": {}}
     assert (tmp_path / "var/lib/swirlgate/addons/ai").is_file()
     assert priv.main(["addons"], Paths(tmp_path), run) == 0
-    ai = json.loads(capsys.readouterr().out)["addons"][-1]
-    assert ai["name"] == "ai" and ai["installed"] is True and ai["title"] == "AI" and ai["page"] == "/brain"
+    ai = json.loads(capsys.readouterr().out)["addons"][-2]
+    assert ai["name"] == "ai" and ai["installed"] is True and ai["title"] == "AI" and ai["page"] == "/mcp-tokens"
     running = tmp_path / "etc/swirlgate/swirlgate.toml"
     running.parent.mkdir(parents=True)
     running.write_text('[brain]\nlink = "lan"\n')

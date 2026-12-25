@@ -5096,8 +5096,11 @@ msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu ma
 msgid "Lets the nightly backup go to an NFS share (System → Backup)."
 msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
 
-msgid "MCP access for AI clients and the brain (a second box with a local model that watches and, within limits, acts)."
-msgstr "AI istemcileri ve beyin için MCP erişimi (yerel bir modelle izleyen ve sınırlar içinde işlem yapan ikinci bir kutu)."
+msgid "MCP access for AI clients, and what the brain needs from the firewall."
+msgstr "AI istemcileri için MCP erişimi ve beynin güvenlik duvarından ihtiyaç duydukları."
+
+msgid "An agent on this box that watches with the model you choose and, within limits, acts."
+msgstr "Bu kutuda çalışan, seçtiğiniz modelle izleyen ve sınırlar içinde işlem yapan bir ajan."
 
 msgid "The update proxy lets the brain reach these names inside your network ([brain] update_inside_hosts): %(names)s. Never list a name behind a reverse proxy shared with other services: the brain could then reach every site on that proxy, coming from this box's address."
 msgstr "Güncelleme vekili, beynin ağınızdaki şu adlara ulaşmasına izin verir ([brain] update_inside_hosts): %(names)s. Başka hizmetlerle paylaşılan bir ters vekilin arkasındaki adı listeye yazmayın: beyin o vekildeki bütün sitelere bu kutunun adresinden ulaşabilir."

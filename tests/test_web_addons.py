@@ -106,11 +106,11 @@ def test_ai_is_listed_and_installs_like_the_others(env, ai_addon):
     client, csrf, stage, priv, _ = env
     ai_addon.on = False
     page = client.get("/addons").text
-    assert "MCP access for AI clients and the brain" in page and 'action="/addons/ai/install"' in page
+    assert "MCP access for AI clients" in page and 'action="/addons/ai/install"' in page
     r = client.post("/addons/ai/install", data={"csrf": csrf}, follow_redirects=False)
     assert r.status_code == 303 and ("addon-install", "ai") in priv.calls
     page = client.get("/addons").text
-    assert ai_addon.on and '<a href="/brain">AI</a>' in page and 'action="/addons/ai/remove"' in page
+    assert ai_addon.on and '<a href="/mcp-tokens">AI</a>' in page and 'action="/addons/ai/remove"' in page
     audit = client.get("/audit").text
     assert "addon.install" in audit and ">ai<" in audit
 

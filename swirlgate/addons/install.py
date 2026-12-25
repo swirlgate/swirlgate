@@ -278,8 +278,100 @@ def _remove_builtin(a: Addon, run: Run, root: Path) -> dict:
     return status(a.name, run, root)
 
 
+def _missing_needs(a: Addon, run: Run, root: Path) -> str | None:
+    """Why the add-on cannot be installed yet: another one it needs is not there. Both are named."""
+    missing = [REGISTRY[n].title for n in a.needs if not status(n, run, root)["installed"]]
+    if not missing:
+        return None
+    return (f"the {a.title} add-on needs the {', '.join(missing)} add-on, which is not installed: install "
+            f"{', '.join(missing)} on the Add-ons page first")
+
+
+def _needed_by(a: Addon, run: Run, root: Path) -> str | None:
+    """Why the add-on cannot be removed yet: an installed one needs it. Both are named."""
+    users = [b.title for b in REGISTRY.values() if a.name in b.needs and status(b.name, run, root)["installed"]]
+    if not users:
+        return None
+    return f"the {a.title} add-on is needed by the {', '.join(users)} add-on: remove {', '.join(users)} first"
+
+
+FIREWALL = "swirlgate"
+WHERE_FROM = ("it comes from the package source this box takes swirlgate from, http://apt.swirlgate.org unless you use "
+              "another (docs: OS updates)")
+
+
+def firewall_version(run: Run) -> str:
+    """The installed version of the swirlgate package, as dpkg has it."""
+    r = run(["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", FIREWALL])
+    state, _, version = (r.stdout or "").strip().partition(" ")
+    if r.returncode != 0 or state != "installed" or not version:
+        raise AddonError("the swirlgate package is not installed on this box as a finished package, so the version "
+                         "its add-ons must have is not known")
+    return version
+
+
+def _offers(run: Run, package: str) -> list[tuple[str, str]]:
+    """(version, source) for every package source that offers `package`, from `apt-cache madison`. A version that is
+    only installed (from a file) is in no source, so it is not listed."""
+    r = run(["env", "LC_ALL=C", "apt-cache", "madison", package])
+    if r.returncode != 0:
+        raise _failed(run, r, "apt-cache madison", False)
+    out = []
+    for line in (r.stdout or "").splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) == 3 and cells[0] == package and not cells[2].endswith(" Sources"):
+            out.append((cells[1], cells[2]))
+    return out
+
+
+def _own_version(a: Addon, run: Run) -> str:
+    """The version to install of a package of swirlgate's own: the firewall's, and only when a source that offers
+    swirlgate itself offers it. apt could fetch a version that two sources offer from either, so one that a foreign
+    source offers too is refused: a package of the same name must not come from anywhere else."""
+    version = firewall_version(run)
+    trusted = {source for _, source in _offers(run, FIREWALL)}
+    for pkg in a.packages:
+        found = _offers(run, pkg)
+        own = [v for v, source in found if source in trusted]
+        if not own:
+            raise AddonError(f"this box takes swirlgate from no package source that offers {pkg}, so the {a.title} "
+                             f"add-on cannot be installed: {WHERE_FROM}. A box installed from a .deb file has no such source until you add it")
+        if version not in own:
+            raise AddonError(f"{pkg} {version} is not on offer, and it must have swirlgate's own version ({version}); the "
+                             f"package source has {', '.join(dict.fromkeys(own))}. Bring swirlgate to a version the "
+                             "source has (System → Updates), then try again")
+        foreign = sorted({source for v, source in found if v == version and source not in trusted})
+        if foreign:
+            raise AddonError(f"{pkg} {version} is also offered by a source that does not offer swirlgate "
+                             f"({', '.join(foreign)}): take that source out first, {WHERE_FROM}")
+    return version
+
+
+def _install_own(a: Addon, run: Run) -> str | None:
+    """apt for a package of swirlgate's own. Returns a warning (another source failed to refresh) or None."""
+    from swirlgate.updates import update_outcome
+    warning = None
+    r = _update(run)
+    if r.returncode != 0:
+        usable, failed = update_outcome(r)
+        if not usable:
+            raise _failed(run, r, "apt-get update", False)
+        warning = f"apt-get update: a package source failed (the others were fetched): {failed[-400:]}"
+    version = _own_version(a, run)
+    # Downgrades are allowed because the version is named: an agent newer than the firewall goes back to its version.
+    _must(run, APT + ["install", "--no-install-recommends", "--allow-downgrades", *(f"{p}={version}" for p in a.packages)],
+          "apt-get install")
+    return warning
+
+
 def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[str], bytes] = fetch) -> dict:
     a = get(name)
+    lacks = _missing_needs(a, run, root)
+    if lacks:
+        raise AddonError(lacks)
+    if a.own:
+        warning = _install_own(a, run)
+        return status(name, run, root) | ({"warning": warning} if warning else {})
     if a.builtin:
         return _install_builtin(a, run, root)
     why = REFUSE_INSTALL[name](run) if name in REFUSE_INSTALL else None
@@ -410,7 +502,10 @@ def data_paths_present(a: Addon, root: Path = Path("/")) -> list[str]:
 def _named_in(name: str, data: dict) -> bool:
     """Does this configuration (the parsed TOML, no validation) still ask for the add-on? The same rules as
     `needs.wanted`: Suricata, Zeek, the UPS, Unbound and the metrics exporters when switched on, CrowdSec and OpenVPN when
-    the section is there, IPsec with a tunnel, the NFS client with a backup to an NFS share."""
+    the section is there, IPsec with a tunnel, the NFS client with a backup to an NFS share. Never the brain: nothing
+    is rendered from its data, and [brain] is valid without its agent."""
+    if name == "brain":
+        return False
     if name == "nfs-client":
         backup = data.get("backup")
         return isinstance(backup, dict) and backup.get("target") == "nfs"
@@ -570,7 +665,7 @@ def remove(name: str, run: Run, root: Path = Path("/"), delete: bool = False) ->
     a = get(name)
     if a.builtin and delete:
         raise AddonError(f"the {a.title} add-on has no data of its own to delete")
-    why = REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None
+    why = _needed_by(a, run, root) or (REFUSE_REMOVE[name](root) if name in REFUSE_REMOVE else None)
     if why:
         raise AddonError(why)
     if a.builtin:

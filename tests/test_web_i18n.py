@@ -4401,7 +4401,7 @@ def test_the_addons_page_wraps_its_own_words(env, pseudo_tr):
     words = (BOX_WORDS + " suricata zeek crowdsec openvpn unbound ipsec charon systemd"
              " IPsec OpenVPN site to lts core crowdsec netcat add on addons install remove installed not registry named"
              " apt log config staged rollback system right away minutes fetches packages"
-             " AI nfs common nut server prometheus node exporter")       # the registry's own titles, and the packages' names
+             " AI nfs common nut server prometheus node exporter swirlagent")       # the registry's own titles, and the packages' names
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
     pages = _addons_pages(client, csrf, stage, priv)
     for part in pages:

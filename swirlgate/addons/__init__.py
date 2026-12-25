@@ -1,5 +1,5 @@
 """Add-ons: applications swirlgate can install and drive (Suricata, Zeek, CrowdSec, OpenVPN, IPsec, UPS, Unbound, Prometheus
-metrics, the NFS client, AI).
+metrics, the NFS client, AI, the brain).
 
 An add-on is a manifest (what to install, from where, which services the distribution package would
 start on its own) plus a swirlgate module that renders its config. Installing is a root-helper verb that
@@ -8,6 +8,9 @@ console, so a stolen console session cannot install arbitrary packages.
 
 A built-in add-on (`ai`) has no packages: its code ships in swirlgate itself, and installed means
 a marker file the root helper writes under /var/lib/swirlgate/addons. No apt, no source, no unit.
+
+An add-on with `own` set (`brain`) is a package built from swirlgate's own tree: it comes from the source the box
+takes `swirlgate` from, at exactly swirlgate's version (swirlgate/addons/install.py).
 
 Sources, in order of trust:
   debian   the distribution's own archive
@@ -63,6 +66,10 @@ class Addon:
     keeps: tuple[str, ...] = ()
     # It has a config section of its own name. False: another section asks for it (swirlgate/addons/needs.py).
     section: bool = True
+    # The package is one of swirlgate's own: from the source that offers `swirlgate` here, at swirlgate's version.
+    own: bool = False
+    # Add-ons that must be installed first, and cannot be removed while this one is.
+    needs: tuple[str, ...] = ()
 
 
 REGISTRY: dict[str, Addon] = {
@@ -214,11 +221,23 @@ REGISTRY: dict[str, Addon] = {
     "ai": Addon(
         name="ai",
         title="AI",
-        summary="MCP access for AI clients and the brain (a second box with a local model that watches and, "
-                "within limits, acts).",
+        summary="MCP access for AI clients, and what the brain needs from the firewall.",
         packages=(),
         builtin=True,
+        page="/mcp-tokens",
+    ),
+    "brain": Addon(
+        name="brain",
+        title="Brain",
+        summary="An agent on this box that watches with the model you choose and, within limits, acts.",
+        packages=("swirlagent",),
+        package_units=("swirlagent.service", "swirlagent-allow.path", "swirlagent-allow.service"),
         page="/brain",
+        keeps=("/var/lib/swirlagent",),
+        # [brain] is a section of the core's schema: it is valid, and renders nothing, without the agent
+        section=False,
+        own=True,
+        needs=("ai",),
     ),
 }
 

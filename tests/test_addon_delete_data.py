@@ -299,7 +299,8 @@ def test_the_builtin_add_on_has_no_data_to_delete(tmp_path):
 
 # --- a later install is a first install
 
-@pytest.mark.parametrize("name", DATA_ADDONS)
+# (the brain is switched on with a pairing: tests/test_brain_local.py)
+@pytest.mark.parametrize("name", [n for n in DATA_ADDONS if n != "brain"])
 def test_installing_again_after_the_deletion_does_what_a_first_install_does(name, tmp_path):
     populate(tmp_path, name)
     deleted_with_data(name, tmp_path)
