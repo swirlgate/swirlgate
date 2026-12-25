@@ -134,7 +134,7 @@
 {% if me.is_admin %}
 <h2>{% trans %}Settings{% endtrans %}</h2>
 {% if uplinks | length < 2 %}
-<p class="muted">{% trans %}This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the Networks page first.{% endtrans %}</p>
+<p class="muted">{% trans %}This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the <a href="/networks">Networks</a> page and tick “Use it together with …” there, which switches Multi-WAN on in the same change.{% endtrans %}</p>
 {% else %}
 <form method="post" action="/multiwan" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -1605,6 +1605,11 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
     """The Multi-WAN page with one uplink, with two (off, then on), every state the table shows, and the UPnP page that
     asks which uplink the ports are opened on."""
     pages = client.get("/multiwan").text
+    second = {"csrf": csrf, "name": "wan2", "zone": "wan", "port": "lan6", "proto": "pppoe", "username": "u", "password": "x"}
+    pages += client.post("/networks/add", data=second).text                  # a second uplink, the tick left out
+    pages += client.post("/networks/add", data={**second, "proto": "none", "password": "", "together": "on"}).text
+    client.post("/networks/add", data={**second, "together": "on"})
+    pages += client.post("/networks/wan2/delete", data={"csrf": csrf}).text
     stage.staged_path.unlink(missing_ok=True)                                # the pages show the staged config, if any
     running.write_text(running.read_text() + '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n')
     pages += client.get("/multiwan").text                                    # off, the helper says so

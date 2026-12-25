@@ -225,7 +225,8 @@ A second line (a second provider, or the same one twice) is a second `[[network]
 `[multiwan]` section and swirlgate uses them together: new connections are shared by weight, or the second line stands by
 for the first, and a line that stops answering is left out until it answers again. Without the section a box with two
 default routes keeps the first one and nothing watches the other. See
-[Several uplinks](multiwan.md). The wizard sets up one uplink; add the second on the Networks page.
+[Several uplinks](multiwan.md). The wizard sets up one uplink; add the second on the **Networks** page and tick
+**Use it together with …** in its form, which adds the `[multiwan]` section in the same change.
 
 ## Check it
 

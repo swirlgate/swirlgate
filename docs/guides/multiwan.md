@@ -81,6 +81,13 @@ sudo swirlgate pppoe-password --network wan1
 sudo swirlgate pppoe-password --network wan2
 ```
 
+**On the console** the same takes one form. Name the second port on the **Ports** page, then on **Network → Networks** open
+**Add a network**, pick the zone of the first uplink and how the line gets its address, and tick **Use it together with
+wan (Multi-WAN)** (the form shows your first uplink's name). That stages the network and an empty `[multiwan]` section in one
+change; the PPPoE password goes in the same form. Without the tick a second PPPoE line or a second gateway is refused, and
+the page says why. Set the mode, the weights and the rest on **Network → Multi-WAN** before or after you apply it. To go back
+to one line, tick **Switch Multi-WAN off with it** beside the uplink on the same page and delete it: the rules, weights and pins go too.
+
 With one PPPoE uplink the command needs no `--network`. A line that already runs keeps its password when the second one
 is added: the Apply gives it to the line's new session, a rollback puts everything back as it was, and after
 **Confirm** the file nothing reads any more is removed. Going back to one PPPoE uplink works the same way, and so does
@@ -364,5 +371,5 @@ doctor` warns when only some lines are shaped, because a speed test over both is
 
 IPv4 only (a pin, a rule or a restricted uplink does not cover IPv6). At most eight uplinks. Pinned networks stay on their uplink only for new connections. A WireGuard or IPsec tunnel
 the box dials out moves with the box's own route; after a failover it may need its next handshake. The first-login wizard
-sets up one uplink: add the second one on the Networks page. A 4G or 5G modem as an uplink, a time-limited stickiness and
+sets up one uplink: add the second one on the Networks page, with **Use it together with …** ticked. A 4G or 5G modem as an uplink, a time-limited stickiness and
 per-tunnel uplinks are not built.

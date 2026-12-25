@@ -1412,6 +1412,27 @@ msgstr "Henüz ağ yok. Aşağıdan bir tane ekleyin."
 msgid "Add a network"
 msgstr "Ağ ekle"
 
+msgid "Nothing was staged: a second uplink works only with Multi-WAN, which uses the lines together. Tick “Use it together with %(uplinks)s (Multi-WAN)” in the form and send it again."
+msgstr "Hiçbir değişiklik hazırlanmadı: ikinci bir uplink yalnızca iki hattı birlikte kullanan Multi-WAN ile çalışır. Formdaki “Şununla birlikte kullan: %(uplinks)s (Multi-WAN)” kutusunu işaretleyip yeniden gönderin."
+
+msgid "The password was not kept: type it again."
+msgstr "Şifre saklanmadı: yeniden yazın."
+
+msgid "Nothing was staged: Multi-WAN needs two uplinks, and this would leave one. Tick “Switch Multi-WAN off with it” next to the button and try again; its rules, weights and pins go with it."
+msgstr "Hiçbir değişiklik hazırlanmadı: Multi-WAN iki uplink ister, bu değişiklik ise geriye bir tane bırakır. Düğmenin yanındaki “Multi-WAN'ı da kapat” kutusunu işaretleyip yeniden deneyin; kuralları, ağırlıkları ve sabitlemeleri de onunla birlikte kalkar."
+
+msgid "Switch Multi-WAN off with it"
+msgstr "Multi-WAN'ı da kapat"
+
+msgid "Use it together with %(uplinks)s (Multi-WAN)"
+msgstr "Şununla birlikte kullan: %(uplinks)s (Multi-WAN)"
+
+msgid "For a second line to the internet: this switches <a href=\"/multiwan\">Multi-WAN</a> on in the same change, and new connections are shared between the lines. Leave it off for a network of your own devices."
+msgstr "İnternete çıkan ikinci bir hat için: aynı değişiklikle <a href=\"/multiwan\">Multi-WAN</a> açılır ve yeni bağlantılar hatlar arasında paylaşılır. Kendi cihazlarınızın ağı için işaretlemeyin."
+
+msgid "the box for Multi-WAN is ticked, but this network is no uplink: that takes the proto dhcp or pppoe, or a gateway"
+msgstr "Multi-WAN kutusu işaretli ama bu ağ bir uplink değil: bunun için proto dhcp ya da pppoe olmalı ya da bir ağ geçidi girilmeli"
+
 msgid "Every port is already in a network? Assign a free one on the <a href=\"/ports\">Ports</a> page first."
 msgstr "Port-ağ atamasını <a href=\"/ports\">Portlar</a> sayfasından yapmanız gerekir."
 
@@ -4665,10 +4686,10 @@ msgid "This machine has no wired network card."
 msgstr "Bu makinede kablolu ağ kartı yok."
 
 msgid "No PPPoE password is stored for these networks. After Apply their sessions do not dial until one is stored, on the <a href=\"/networks\">Networks</a> page or with the command shown:"
-msgstr "Şu ağlar için kayıtlı bir PPPoE parolası yok. Uygula dedikten sonra, <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir parola kaydedilene kadar oturumları kurulmaz:"
+msgstr "Şu ağlar için kayıtlı bir PPPoE şifresi yok. Değişiklik uygulandıktan sonra, <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir şifre kaydedilene kadar oturumları kurulmaz:"
 
 msgid "When this change was applied, no PPPoE password was stored for these networks. Their sessions do not dial until one is stored, on the <a href=\"/networks\">Networks</a> page or with the command shown:"
-msgstr "Bu değişiklik uygulandığında şu ağlar için kayıtlı bir PPPoE parolası yoktu. <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir parola kaydedilene kadar oturumları kurulmaz:"
+msgstr "Bu değişiklik uygulandığında şu ağlar için kayıtlı bir PPPoE şifresi yoktu. <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir şifre kaydedilene kadar oturumları kurulmaz:"
 
 msgid "These ports of the configuration match no network card of this machine, so they do nothing until that card is fitted:"
 msgstr "Yapılandırmanın şu portları bu makinenin hiçbir ağ kartıyla eşleşmiyor, bu yüzden o kart takılana kadar bir işe yaramazlar:"
@@ -5276,8 +5297,8 @@ msgstr "yanıt yok"
 msgid "Connections and traffic are counted since the service started. This is what runs now, not what is staged below."
 msgstr "Bağlantılar ve trafik, servis başladığından beri sayılır. Burada çalışan ayar görünür; aşağıda hazırlanan değişiklikler değil."
 
-msgid "This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the Networks page first."
-msgstr "Bunun için en az iki uplink gerekir: DHCP ya da PPPoE kullanan veya ağ geçidi olan ağlar. Önce Ağlar sayfasında ikincisini ekleyin."
+msgid "This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the <a href=\"/networks\">Networks</a> page and tick “Use it together with …” there, which switches Multi-WAN on in the same change."
+msgstr "Bunun için en az iki uplink gerekir: DHCP ya da PPPoE kullanan veya ağ geçidi olan ağlar. İkincisini <a href=\"/networks\">Ağlar</a> sayfasından ekleyin ve orada “Şununla birlikte kullan: …” kutusunu işaretleyin; Multi-WAN aynı değişiklikle açılır."
 
 msgid "Use the uplinks together"
 msgstr "Uplink'leri birlikte kullan"
