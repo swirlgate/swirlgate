@@ -66,7 +66,7 @@ A paired brain always has: `heartbeat`, `mode_get`, `mode_set` (bounded by `may_
 | Group | Kind | Tools | Data |
 |---|---|---|---|
 | `health` | read | status, doctor, ipv6, updates, backup, snapshots, storage | the box |
-| `config` | read | config, history | the config (no secrets in it) |
+| `config` | read | config, history | the config (no password or key in it; an address may carry a token) |
 | `alerts` | read | alerts, events, actions | detections, the audit trail |
 | `devices` | read | leases | **activity data** |
 | `dns` | read | dns_queries | **activity data** |
@@ -153,14 +153,15 @@ lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
    (`IPAddressDeny=any` and a drop-in) and the first rules of the ruleset's `output` chain on the agent's user. No
    loopback, no address of the box's own, no DNS. A model on the box itself is refused by validation. A model by
    name is resolved by the box, never by the agent; the ruleset holds the agent to the answers.
-7. **What the agent sees and uses.** A file view without the firewall's configuration, state, sockets and logs; its
-   own processes in `/proc`; no netlink; memory, CPU, tasks, files and a state file system of fixed size, with the
+7. **What the agent sees and uses.** A file view without the firewall's configuration, state, sockets and logs, and
+   without `/proc`; no netlink; memory, CPU, tasks, files and a state file system of fixed size, with the
    agent the first to be ended when memory runs out.
 8. **Root never reads what the agent writes.** No unit, timer or helper verb opens a file under the agent's state
    directory or takes a request from it. A new need of that kind is a finding, not a helper.
 9. **The package.** `swirlagent` is installed by the root helper under a name fixed in the add-on's manifest, from
-   the source `swirlgate` comes from and no other, at the version that source offers. Its maintainer scripts add no package
-   source, key or sudo rule and enable nothing.
+   the source `swirlgate` comes from and no other, at the version that source offers. It and `swirlgate` are upgraded
+   separately and may have different versions, so no limit may count on the agent's. Its maintainer scripts add no
+   package source, key or sudo rule and enable nothing.
 
 ## Milestones
 
@@ -172,7 +173,9 @@ lines are in `docs/explanation/hardening.md`, "In place: the agent on the box".
 | M4 | monitoring: signals, incidents, triage | replayed alerts → one incident, one verdict, mode raised | **done** |
 | M5 | act tools; defense; the drill | the drill: an inside host scans, the brain isolates it within the target time, nothing protected is touched, everything expires | **done** (`brain-drill`) |
 
-The agent runs on the bench host itself; the model is a scripted fake on the bench's spare client machine.
+The suites `brain-addon`, `brain-watchdog` and `agent-sandbox` run the agent on the bench host itself. `brain`,
+`brain-caps`, `brain-agent` and `brain-drill` still pair a brain over the network, which the firewall refuses: they cannot
+pass until they are rewritten for one box.
 
 ## Later (not specified)
 
