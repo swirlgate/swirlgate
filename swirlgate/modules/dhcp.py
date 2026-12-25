@@ -16,6 +16,7 @@ Shape:
                  upstream only with doh_fallback = "plain"), and the canary names that make other DoH
                  clients step aside; with [unbound] on, one server line for it on 127.0.0.1:5335
   # local records  [[dns_record]]: host-record=<name>,<ip>, or address=/<name>/<ip> with subdomains
+  # the box's own name  host-record=<[system] hostname>,<address> for each network with DHCP
   # DHCP         dhcp-authoritative + the lease file, then the names no client is given (RESERVED_NAMES and
                  [system] hostname): dhcp-name-match + dhcp-ignore-names
   per network    one block per network that has [dhcp.<name>], in cfg.networks order:
@@ -67,7 +68,8 @@ DHCP_BLOCK = [
 # dnsmasq answers a lease's host name to every device that asks, and the newest lease to say a name gets it. A device
 # that calls itself `wpad` would be asked by browsers for their proxy settings, one that calls itself `localhost` or
 # takes the box's own name would receive what was meant for them. A client that asks for one of these keeps its lease
-# and gets no name. A [[dns_record]] or a [[host]] of the same name is the administrator's own and still answers.
+# and gets no name. A [[dns_record]] or a [[host]] of the same name is the administrator's own and still answers, and
+# the box's own name is answered by the box (_own_name).
 RESERVED_NAMES = ("wpad", "localhost")
 RESERVED_TAG = "reserved-name"
 
@@ -83,6 +85,19 @@ def _reserved_names(cfg: Config) -> list[str]:
     for n in names:
         L += [f"dhcp-name-match=set:{RESERVED_TAG},{n}", f"dhcp-name-match=set:{RESERVED_TAG},{n}.*"]
     return L + [f"dhcp-ignore-names=tag:{RESERVED_TAG}"]
+
+
+def _own_name(cfg: Config) -> list[str]:
+    """The box answers its own host name, with its address on each network it gives leases on: the name the
+    console's certificate carries then leads to the console, and no lease can hold it (dnsmasq gives a name that is
+    in its configuration to no lease, an earlier one included). Left out when the configuration already says what
+    that name is: a [[dns_record]], a [[host]] or a [dns] nxdomain entry of the same name is the administrator's."""
+    name = cfg.system.hostname
+    if (not name or name in cfg.dns.nxdomain or any(r.name == name for r in cfg.dns_records)
+            or any(h.name == name for h in cfg.hosts)):
+        return []
+    return [f"host-record={name},{n.interface.ip}" for n in cfg.networks
+            if n.name in cfg.dhcp and n.interface is not None]
 
 
 def _dns_block(cfg: Config, port: int = 53) -> list[str]:
@@ -160,6 +175,9 @@ def _dns_lines(cfg: Config) -> list[str]:
         L += ["", "# local records"]
         L += [f"address=/{r.name}/{r.ip}" if r.subdomains else f"host-record={r.name},{r.ip}"
               for r in cfg.dns_records]
+    own = _own_name(cfg)
+    if own:
+        L += ["", "# the box's own name", *own]
     return L
 
 

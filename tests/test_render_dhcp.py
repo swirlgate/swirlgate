@@ -180,3 +180,35 @@ def test_a_dns_only_instance_has_no_dhcp_names():
     out = _render('[dhcp.lan]\nstart = 10\nlimit = 20\n[[dns.policy]]\nname = "kids"\nnetworks = ["lan"]\n')
     other = [t for p, t in out.items() if p != CONF]
     assert other and all("dhcp-name-match" not in t for t in other)
+
+
+OWN = '[system]\nhostname = "gate"\n[dhcp.lan]\nstart = 10\nlimit = 20\n'
+
+
+def test_the_box_answers_its_own_name_with_its_address_on_each_network_with_dhcp():
+    text = _render(OWN)[CONF]
+    assert "host-record=gate,172.16.5.1\n" in text
+    second = ('[[port]]\nname = "eth2"\nmac = "02:00:00:00:00:03"\n[[network]]\nname = "guest"\nports = ["eth2"]\n'
+              'address = "198.51.100.1/24"\nzone = "lan"\n')
+    # a network without DHCP has no clients that ask this resolver by lease
+    assert _render(OWN + second)[CONF].count("host-record=gate,") == 1
+    text = _render(OWN + second + '[dhcp.guest]\nstart = 10\nlimit = 20\n')[CONF]
+    assert "host-record=gate,172.16.5.1\n" in text and "host-record=gate,198.51.100.1\n" in text
+
+
+def test_no_own_name_without_a_host_name_in_the_config():
+    assert "host-record=" not in _render('[dhcp.lan]\nstart = 10\nlimit = 20\n')[CONF]
+
+
+def test_the_administrators_entry_for_the_boxes_name_stands_alone():
+    rec = _render(OWN + '[[dns_record]]\nname = "gate"\nip = "192.0.2.7"\n')[CONF]
+    assert rec.count("host-record=gate,") == 1 and "host-record=gate,192.0.2.7\n" in rec
+    host = _render(OWN + '[[host]]\nname = "gate"\nmac = "02:00:00:00:00:44"\nip = "172.16.5.9"\n')[CONF]
+    assert "host-record=gate," not in host
+    gone = _render(OWN + '[dns]\nnxdomain = ["gate"]\n')[CONF]
+    assert "host-record=gate," not in gone and "local=/gate/\n" in gone
+
+
+def test_a_dns_only_instance_answers_the_boxes_name_too():
+    out = _render(OWN + '[[dns.policy]]\nname = "kids"\nnetworks = ["lan"]\n')
+    assert all("host-record=gate,172.16.5.1\n" in t for t in out.values()) and len(out) == 2

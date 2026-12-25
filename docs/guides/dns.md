@@ -32,6 +32,11 @@ address and no name. A `[[host]]` or a `[[dns_record]]` of that name is yours an
 be taken by another device on a network the box serves; give a device whose name matters a `[[host]]` entry, which
 no lease takes over.
 
+The box answers its own host name itself, with its address on each network that has DHCP, so `https://swirlgate:8443`
+(or the name you gave it) opens the console from a device that uses the box's DNS, and the console's own certificate
+carries that name. If the config already says what the name is (a `[[dns_record]]`, a `[[host]]` or a `[dns] nxdomain`
+entry of the same name), that entry holds and the box adds nothing.
+
 When you confirm a change, the leases of a network that is no longer configured (removed, or renumbered so
 that its old addresses lie in no network of the box) are dropped, so the resolver stops answering their names and
 addresses. DHCP and DNS restart for that moment, and only when there is such a lease. A change that is rolled
