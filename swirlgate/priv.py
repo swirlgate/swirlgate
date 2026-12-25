@@ -927,15 +927,6 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             print(json.dumps({"error": str(e)}))
             return 2
         return 0
-    if verb == "brain-proxy-install":
-        from swirlgate.addons import install
-        try:
-            out = install.install_brain_proxy(run, paths.root)
-        except install.AddonError as e:
-            print(json.dumps({"error": str(e)}))
-            return 2
-        print(json.dumps(out))
-        return 0
     if verb in ("addons", "addon-install", "addon-remove", "addon-data", "addon-remove-data"):
         from swirlgate.addons import REGISTRY, install
         try:

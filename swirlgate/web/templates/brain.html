@@ -42,18 +42,6 @@
 {% set p = v.paired %}{% set r = p.row %}
 <p class="muted">{% trans %}A brain is paired: a second box whose agent reads this firewall from one address with its own credential, and reports back. The firewall works the same without it.{% endtrans %}</p>
 {% if not v.link %}<p class="error">{% trans %}Paired, but the link is gone from the config: the brain's credential is refused until a [brain] section is applied again. You can unpair it.{% endtrans %}</p>{% endif %}
-{% if v.proxy.inside %}
-<p class="warn">{% trans names=v.proxy.inside | join(", ") %}The update proxy lets the brain reach these names inside your network ([brain] update_inside_hosts): {{ names }}. Never list a name behind a reverse proxy shared with other services: the brain could then reach every site on that proxy, coming from this box's address.{% endtrans %}</p>
-{% endif %}
-{% if v.proxy.needed %}
-<p class="error">{% trans %}The direct link needs the update proxy, and squid is not installed: the brain gets no OS security updates and no new swirlagent until it is. Install it here (or sudo swirlgate brain proxy-install), or set [brain] updates = false to go without.{% endtrans %}</p>
-{% if me.is_admin %}
-<form method="post" action="/brain/proxy-install" class="row">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="small">{% trans %}Install the update proxy{% endtrans %}</button>
-</form>
-{% endif %}
-{% endif %}
 <div class="table-wrap"><table>
   <tbody>
   <tr><th>{% trans %}State{% endtrans %}</th>
@@ -101,18 +89,6 @@
 <p>{% if l.link == "direct" %}{% trans network=l.network, address=l.address %}Direct: network <code>{{ network }}</code>, a port of its own; the brain is <code>{{ address }}</code>.{% endtrans %}
    {% else %}{% trans network=l.network, address=l.address %}On the LAN: network <code>{{ network }}</code>; the brain is <code>{{ address }}</code>.{% endtrans %}{% endif %}</p>
 {% if v.doctor %}<p class="{% if v.doctor.level == "ok" %}ok{% elif v.doctor.level == "warn" %}warn{% else %}error{% endif %}">brain-link: {{ v.doctor.level }} — {{ v.doctor.detail }}{% if v.doctor.fix %}<br><span class="muted">{{ v.doctor.fix }}</span>{% endif %}</p>{% endif %}
-{% if v.proxy.inside %}
-<p class="warn">{% trans names=v.proxy.inside | join(", ") %}The update proxy lets the brain reach these names inside your network ([brain] update_inside_hosts): {{ names }}. Never list a name behind a reverse proxy shared with other services: the brain could then reach every site on that proxy, coming from this box's address.{% endtrans %}</p>
-{% endif %}
-{% if v.proxy.needed %}
-<p class="error">{% trans %}The direct link needs the update proxy, and squid is not installed: the brain gets no OS security updates and no new swirlagent until it is. Install it here (or sudo swirlgate brain proxy-install), or set [brain] updates = false to go without.{% endtrans %}</p>
-{% if me.is_admin %}
-<form method="post" action="/brain/proxy-install" class="row">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="small">{% trans %}Install the update proxy{% endtrans %}</button>
-</form>
-{% endif %}
-{% endif %}
 {% if v.address %}<p>{% trans %}The agent connects to:{% endtrans %} <code>{{ v.address }}</code></p>{% endif %}
 {% if v.fingerprint %}<p>{% trans %}Console key (SHA-256 of its public key) — the agent shows this when it pairs; compare them:{% endtrans %}<br><code>{{ v.fingerprint }}</code></p>{% endif %}
 {% if me.is_admin %}
@@ -126,15 +102,6 @@
 {% elif v.staged_only %}
 <p class="muted">{% trans %}A brain link is staged but not applied yet. Review it under Changes and apply it; then this page offers the pairing code.{% endtrans %}</p>
 <p><a href="/changes">{% trans %}Changes{% endtrans %}</a></p>
-{% if v.proxy.needed %}
-<p class="error">{% trans %}The direct link needs the update proxy, and squid is not installed: the brain gets no OS security updates and no new swirlagent until it is. Install it here (or sudo swirlgate brain proxy-install), or set [brain] updates = false to go without.{% endtrans %}</p>
-{% if me.is_admin %}
-<form method="post" action="/brain/proxy-install" class="row">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="small">{% trans %}Install the update proxy{% endtrans %}</button>
-</form>
-{% endif %}
-{% endif %}
 
 {% else %}
 <p class="muted">{% trans %}A brain is a second box that runs swirlgate's agent. It reads this firewall with its own credential, made here, bound to one address and revocable with one click, and tells you what it sees. It is optional: the firewall does not need it.{% endtrans %}</p>
@@ -150,9 +117,6 @@
     <label>{% trans %}Port{% endtrans %} <select name="port">{% for p in form.ports %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select></label>
     <label>{% trans %}This box's address on the link{% endtrans %} <input name="box_address" value="{{ form.box }}" size="18"></label>
     <label>{% trans %}The brain's address{% endtrans %} <input name="brain_address" value="{{ form.ip }}" size="16"></label>
-    {% if not v.proxy.installed %}
-    <label><input type="checkbox" name="install_proxy" value="on" checked> {% trans %}Install the update proxy (Debian's squid) first: the brain gets its OS security updates and new swirlagent versions through this box, from the distributions' mirrors and nothing else. A direct link with updates on cannot be staged without it.{% endtrans %}</label>
-    {% endif %}
     <button class="small">{% trans %}Stage the direct link{% endtrans %}</button>
   {% else %}
     <p class="muted">{% trans %}No free port: every port of the config belongs to a network. Add the adapter under Ports first, or use the LAN link below.{% endtrans %}</p>

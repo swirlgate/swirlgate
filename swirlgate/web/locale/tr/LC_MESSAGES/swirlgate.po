@@ -3478,8 +3478,6 @@ msgstr "Kurallara göre uyarılar, son 24 saat"
 msgid "Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does. Turn off the ones you have looked at and do not need. Once applied on the <a href=\"/changes\">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below."
 msgstr "Uyarıların çoğu saldırıyla ilgisi olmayan birkaç kuraldan gelir: protokol denetimleri ve yalnızca bir cihazın ne yaptığını bildiren INFO ve HUNTING kuralları. İnceleyip gerek duymadığınız kuralları kapatabilirsiniz. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulandığında Suricata yeniden başlamadan kurallar yenilenir. Kapatılan kurallar aşağıdan geri açılabilir."
 
-
-
 msgid "Alerts"
 msgstr "Uyarı"
 
@@ -4796,7 +4794,6 @@ msgstr "Şifre"
 msgid "Add user"
 msgstr "Kullanıcı ekle"
 
-
 # Ports
 msgid "A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page. A renamed or re-pinned port takes effect after a reboot."
 msgstr "Port, MAC adresiyle sabitlenmiş fiziksel ağ kartıdır. İki portu aynı ağa atamak onları köprüler. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca yaptığınız ayarlar aktif olur. Yeniden adlandırılan ya da yeniden sabitlenen port, yeniden başlatmadan sonra devreye girer."
@@ -4851,7 +4848,6 @@ msgstr "Port ekle"
 
 msgid "MAC address"
 msgstr "MAC adresi"
-
 
 # CrowdSec
 msgid "CrowdSec · swirlgate"
@@ -5067,7 +5063,6 @@ msgstr "Hiçbir bouncer bu kutuyla konuşmadı."
 msgid "CrowdSec is installed but switched off: no log is read and nothing is banned. Tick <em>Ban attackers</em> above to turn it on."
 msgstr "CrowdSec kurulu ama kapalı: hiçbir log okunmaz ve kimse yasaklanmaz. Açmak için yukarıdan <em>Saldırganları yasakla</em> kutusunu işaretleyin."
 
-
 # Add-ons and Brain
 msgid "strongSwan IKEv2 tunnels as routed interfaces in a zone (route-based, PSK)."
 msgstr "Bir zone'da yönlendirmeli arayüzler olarak strongSwan IKEv2 tünelleri (yol tabanlı, PSK)."
@@ -5098,19 +5093,6 @@ msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem �
 
 msgid "MCP access for AI clients and the brain (a second box with a local model that watches and, within limits, acts)."
 msgstr "AI istemcileri ve beyin için MCP erişimi (yerel bir modelle izleyen ve sınırlar içinde işlem yapan ikinci bir kutu)."
-
-msgid "The update proxy lets the brain reach these names inside your network ([brain] update_inside_hosts): %(names)s. Never list a name behind a reverse proxy shared with other services: the brain could then reach every site on that proxy, coming from this box's address."
-msgstr "Güncelleme vekili, beynin ağınızdaki şu adlara ulaşmasına izin verir ([brain] update_inside_hosts): %(names)s. Başka hizmetlerle paylaşılan bir ters vekilin arkasındaki adı listeye yazmayın: beyin o vekildeki bütün sitelere bu kutunun adresinden ulaşabilir."
-
-msgid "The direct link needs the update proxy, and squid is not installed: the brain gets no OS security updates and no new swirlagent until it is. Install it here (or sudo swirlgate brain proxy-install), or set [brain] updates = false to go without."
-msgstr "Doğrudan bağlantı güncelleme vekili gerektirir ve squid kurulu değil: kurulana kadar beyin işletim sistemi güvenlik güncellemelerini ve yeni swirlagent sürümlerini alamaz. Buradan kurun (ya da sudo swirlgate brain proxy-install) ya da güncellemesiz devam etmek için [brain] updates = false yazın."
-
-msgid "Install the update proxy"
-msgstr "Güncelleme vekilini kur"
-
-msgid "Install the update proxy (Debian's squid) first: the brain gets its OS security updates and new swirlagent versions through this box, from the distributions' mirrors and nothing else. A direct link with updates on cannot be staged without it."
-msgstr "Önce güncelleme vekilini (Debian'ın squid paketi) kurun: beyin işletim sistemi güvenlik güncellemelerini ve yeni swirlagent sürümlerini bu kutu üzerinden, yalnızca dağıtımların yansılarından alır. Güncellemeleri açık bir doğrudan bağlantı vekil olmadan eklenemez."
-
 
 # Refusal and form messages (shown through gettext on their pages)
 msgid "the VLAN id is a number, 1-4094"
@@ -5172,7 +5154,6 @@ msgstr "başka bir süreç dpkg kilidini tutuyor"
 
 msgid "%(unit)s is running"
 msgstr "%(unit)s çalışıyor"
-
 
 # ddns.html, Network → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
 # updater or the provider say (the last error) are the box's own words and stay.

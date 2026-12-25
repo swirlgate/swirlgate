@@ -30,9 +30,6 @@ def installed(root: Path | str = Path("/")) -> bool:
 
 NEEDS_ADDON = ("needs the AI add-on, which is not installed: install it on the Add-ons page, "
                "or run sudo swirlgate priv addon-install ai")
-NEEDS_PROXY = ("a direct link with updates = true needs the update proxy, and squid is not installed: install the "
-               "update proxy: Add-ons → Brain → Install the update proxy, or `sudo swirlgate brain proxy-install` "
-               "(or set updates = false)")
 
 
 def config_errors(cfg, root: Path | str = Path("/"), running=None) -> list:
@@ -43,10 +40,8 @@ def config_errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     Asked where a NEW config is accepted (the console's edit, `swirlgate validate`, apply) and not in
     config.validate: that one also runs at boot, before /var/lib/swirlgate (and so the marker) is
     mounted, and on rollback and reactivate, which put back a config that was accepted already. `running`
-    is the config in effect, which apply, `swirlgate validate` and the console's edit pass in: a box
-    upgraded with a direct link already applied has the proxy on by default and no squid yet, and it must
-    still boot (the doctor's brain-updates says so); refusing every later apply until squid is installed
-    would hold unrelated changes hostage, so only a config that turns the proxy on newly is refused there."""
+    is the config in effect, which apply, `swirlgate validate` and the console's edit pass in: what it already
+    asks for and lacks does not hold an unrelated change hostage (each rule says what it lets through)."""
     from swirlgate.addons import needs
     from swirlgate.config import (argument_name_errors, duplicate_errors, fetch_url_errors, new_mac_errors,
                                   retired_key_errors)

@@ -130,7 +130,7 @@ def test_decoy_ports_that_are_malformed_or_on_the_wrong_network_are_refused(extr
 @pytest.mark.parametrize("port, what", [
     ("tcp_ports = \"8443\"", "the console"), ("tcp_ports = \"20-30\"", "SSH"), ("udp_ports = \"53\"", "DNS"),
     ("udp_ports = \"60-70\"", "DHCP"), ("udp_ports = \"123\"", "NTP"), ("udp_ports = \"5353\"", "mDNS"),
-    ("tcp_ports = \"3128\"", "update proxy"), ("tcp_ports = \"8080\"", "CrowdSec"),
+    ("tcp_ports = \"8080\"", "CrowdSec"),
 ])
 def test_a_port_the_box_really_serves_cannot_be_a_decoy(port, what):
     msg = refused(f'[canary]\n{port}\nnetworks = ["x"]\n')

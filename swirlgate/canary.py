@@ -280,7 +280,6 @@ def _served(cfg: Config, zone: str) -> list[tuple[str, int, int, str]]:
     out = [("tcp", config.CONSOLE_PORT, config.CONSOLE_PORT, "the console"), ("tcp", 22, 22, "SSH"),
            ("tcp", 53, 53, "DNS"), ("udp", 53, 53, "DNS"), ("udp", 67, 68, "DHCP"), ("udp", 123, 123, "NTP"),
            ("udp", 5353, 5353, "mDNS"), ("tcp", 8080, 8080, "the CrowdSec local API"),
-           ("tcp", config.BRAIN_PROXY_PORT, config.BRAIN_PROXY_PORT, "the brain's update proxy"),
            ("udp", 500, 500, "IPsec"), ("udp", 4500, 4500, "IPsec")]
     for i, _ in enumerate(cfg.dns.policy):
         port = dhcp.policy_port(i)

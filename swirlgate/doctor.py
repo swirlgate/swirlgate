@@ -66,7 +66,6 @@ EXPECTED_LISTEN = {
     ("tcp", 5000): {"miniupnpd"},              # its description and control port,
     ("udp", 5351): {"miniupnpd"},              # and NAT-PMP / PCP
     ("tcp", 8080): {"crowdsec"},               # CrowdSec's local API (loopback unless [crowdsec] remote)
-    ("tcp", config.BRAIN_PROXY_PORT): {"squid", "squid-gnutls"},   # the brain's update proxy (its address: brain-updates)
     ("tcp", 6060): {"crowdsec"},               # its Prometheus metrics, loopback
     # one dnsmasq per [[dns.policy]], on 5301 + its index (at most 8)
     **{(proto, port): {"dnsmasq"} for proto in ("tcp", "udp") for port in range(5301, 5309)},
@@ -789,8 +788,6 @@ def check_listen(run: Run, is_root: bool, root: Path = Path("/")) -> Check:
             continue                                # a query dnsmasq forwarded and still waits on (`ss -l` lists only unconnected sockets)
         if proto == "udp" and proc == "miniupnpd" and port >= first_ephemeral:
             continue                                # the socket the engine's discovery announcements leave from (a random port per listed network)
-        if proto == "udp" and proc in SQUID_PROCS:
-            continue                                # the update proxy's own DNS client socket (a random port)
         if proto == "tcp" and (port, proc) in METRICS_LISTEN and addr in exporters["addresses"]:
             continue                                # [metrics]: on the listed networks' addresses, nowhere else
         if proc in EXPECTED_LOOPBACK.get((proto, port), ()) and _loopback(addr):
@@ -2432,7 +2429,7 @@ def check_notify(root: Path, now: float | None = None) -> Check:
     return Check("notify", "ok", f"{len(cfg.notify)} channel(s)")
 
 def check_brain_model(root: Path) -> Check:
-    """Where the brain's model is, and whether it can work. On the brain or on your network, what the
+    """Where the brain's model is, and whether it can work. On this box or on your network, what the
     brain is shown stays on your network; outside it, it goes to that provider (warn, and louder when a mode
     grants activity data); an anthropic endpoint with no key cannot answer at all (fail)."""
     from swirlgate import brain_model
@@ -2463,10 +2460,8 @@ def check_brain_model(root: Path) -> Check:
     detail = f"the model is at {ep[0]}, outside your network: what the brain is shown goes there"
     if activity:
         detail += f"; activity data leaves with it ({', '.join(activity)} granted)"
-    if b.link == "lan":
-        detail += "; on a shared network the firewall cannot limit where this brain connects"
     return Check("brain-model", "warn", detail,
-                 "run the model on the brain or on your network, or take devices, dns and traffic out of the "
+                 "run the model on your network, or take devices, dns and traffic out of the "
                  "modes' groups on Add-ons → Brain")
 
 
@@ -2490,97 +2485,18 @@ def check_brain_limits(root: Path) -> Check:
                                        f"{b.max_action_minutes} minutes")
 
 
-SQUID_PROCS = ("squid", "squid-gnutls")       # ss's comm for the proxy: the alternative's name or the binary's
-
-
-def check_brain_updates(root: Path, run: Run, is_root: bool) -> Check:
-    """A direct-link brain's update proxy. Skipped without [brain] and on a `lan` link; a warning with
-    updates = false (the brain then gets no updates at all; brain_proxy.enabled is the same answer the
-    renderer and the firewall rule use). Fails when squid is missing, the unit is down, anything listens
-    on the proxy's port but the link's address (or the proxy on any other TCP port), or the rendered file
-    is not a fresh render of the running config."""
-    from swirlgate.modules import brain_proxy
-    cfg_file = root / CONFIG_FILE
-    if not cfg_file.exists():
-        return Check("brain-updates", "skip", "no config on this box")
-    try:
-        cfg, _ = config.load(cfg_file)
-    except (OSError, ValueError):
-        return Check("brain-updates", "skip", "the config does not parse (apply refuses it)")
-    b = cfg.brain
-    if b is None:
-        return Check("brain-updates", "skip", "no [brain] configured")
-    if b.link != "direct":
-        return Check("brain-updates", "skip", "the brain is on a lan link: it has its own way out")
-    if b.updates is not True:
-        # A choice, but one that costs: on a direct link this box is the brain's only way out
-        return Check("brain-updates", "warn", "[brain] updates = false: the brain gets no OS security updates and no new "
-                                              "swirlagent through this box",
-                     "set [brain] updates = true (and install the update proxy), or keep the brain current by hand "
-                     "(ssh -J through this box)")
-    if not brain_proxy.squid_installed(root):
-        return Check("brain-updates", "fail", "the brain's update proxy needs squid, which is not installed: the brain gets no "
-                                   "OS security updates and no new swirlagent",
-                     "install the update proxy: Add-ons → Brain → Install the update proxy, or "
-                     "`sudo swirlgate brain proxy-install`")
-    want = brain_proxy.conf(cfg)
-    have = _read(root / str(brain_proxy.PATH).lstrip("/"))
-    if want is None or have != want:
-        return Check("brain-updates", "fail", f"{brain_proxy.PATH} is not what the running config renders"
-                                   + (" (it is missing)" if have is None else ""),
-                     "apply the configuration again: `sudo swirlgate apply /etc/swirlgate/swirlgate.toml`")
-    state = (_run(run, ["systemctl", "is-active", brain_proxy.UNIT]) or
-             subprocess.CompletedProcess([], 1, "", "")).stdout.strip()
-    if state != "active":
-        return Check("brain-updates", "fail", f"{brain_proxy.UNIT} is {state or 'unknown'}: the brain gets no updates",
-                     f"systemctl status {brain_proxy.UNIT}; it binds the link's own address, so the brain's port "
-                     "must be up (its cable in)")
-    out = _run(run, ["ss", "-H", "-lntup"])
-    if out is None or out.returncode != 0:
-        return Check("brain-updates", "warn", "ss failed: who listens on the proxy's port is unknown", "")
-    link = brain_proxy.link_address(cfg)
-    odd = []
-    for proto, addr, port, proc in parse_ss(out.stdout):
-        if proto != "tcp":
-            continue
-        on_port, ours = port == config.BRAIN_PROXY_PORT, proc in SQUID_PROCS
-        if on_port and addr != link:
-            odd.append(f"{addr}:{port} {proc or '?'}")
-        elif ours and not on_port:
-            odd.append(f"{addr}:{port} {proc}")
-    if odd:
-        return Check("brain-updates", "fail", "the update proxy's port is open on more than the link's address: " + ", ".join(sorted(set(odd))),
-                     f"only {link}:{config.BRAIN_PROXY_PORT} may listen; stop what else listens there "
-                     f"(the rendered file has one http_port)")
-    if is_root and not any(p == config.BRAIN_PROXY_PORT and a == link for pr, a, p, _ in parse_ss(out.stdout) if pr == "tcp"):
-        return Check("brain-updates", "fail", f"nothing listens on {link}:{config.BRAIN_PROXY_PORT}",
-                     f"systemctl restart {brain_proxy.UNIT}; journalctl -u {brain_proxy.UNIT}")
-    # The proxy refuses a destination inside your networks unless its name is in update_inside_hosts;
-    # say which listed names resolve inside now (as this box resolves them, as squid does)
-    refused, opted = brain_proxy.inside_answers(
-        cfg, brain_proxy.resolve_all([*b.update_hosts, *b.update_https_hosts], timeout=5.0))
-    if refused:
-        def why(h, a):
-            if h in b.update_inside_hosts:      # opted in, but this box, loopback or link-local: never
-                return f"{h} resolves to this box, loopback or link-local ({', '.join(a)}): refused even opted in"
-            return f"{h} resolves inside your network ({', '.join(a)}) and is not in [brain] update_inside_hosts"
-        return Check("brain-updates", "warn", "refused by the proxy: " + "; ".join(why(h, a) for h, a in refused.items()),
-                     "a package registry of your own on your network: add its name to [brain] update_inside_hosts if "
-                     "you mean it — not one behind a reverse proxy shared with other services: the brain could ask "
-                     "that proxy for any of its sites, arriving from this box's address, inside any allow-list for "
-                     "your LAN. A distribution's mirror resolving inside: check this box's DNS. An address of this "
-                     "box, loopback or link-local is refused even when opted in")
-    n, k = len(b.update_hosts), len(b.update_https_hosts)
-    tunnels = f"{k} by HTTPS (a tunnel the proxy cannot look into)" if k else "no HTTPS tunnel"
-    detail = (f"the brain reaches {n} update host{'s' if n != 1 else ''} by plain HTTP and {tunnels} through this box, "
-              "nothing else")
-    if opted:
-        detail += "; inside your network by your choice: " + "; ".join(
-            f"{h} ({', '.join(a)}, {'plain HTTP' if h in b.update_hosts else ''}"
-            f"{' and ' if h in b.update_hosts and h in b.update_https_hosts else ''}"
-            f"{'HTTPS' if h in b.update_https_hosts else ''})" for h, a in opted.items()) + \
-            ": the brain can reach that host by that name"
-    return Check("brain-updates", "ok", detail)
+def check_squid(root: Path) -> Check:
+    """Debian's squid with its own service masked is what an earlier version installed as the update proxy of a brain
+    on another machine. Nothing in swirlgate uses it any more, and only the administrator takes a package away. A
+    squid whose service is not masked is the administrator's own and is not mentioned."""
+    unit = root / "etc/systemd/system/squid.service"
+    masked = unit.is_symlink() and os.readlink(unit) == "/dev/null"
+    if not (masked and (root / "usr/sbin/squid").exists()):
+        return Check("squid", "skip", "no squid left behind by an earlier version")
+    return Check("squid", "warn", "squid is installed with its service masked: an earlier version of swirlgate used it as "
+                                  "the update proxy of a brain on another machine, and nothing uses it now",
+                 "sudo apt purge squid squid-common, then sudo systemctl unmask squid.service; to keep squid for "
+                 "a use of your own, unmask it only (it then starts with the configuration in /etc/squid)")
 
 
 def _console_config(root: Path, name: str):
@@ -2981,7 +2897,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),
-            check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
+            check_brain_model(root), check_brain_limits(root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),

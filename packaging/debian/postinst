@@ -181,9 +181,10 @@ if [ "$1" = configure ]; then
     # Several uplinks ([multiwan], swirlgate/multiwan.py): the probe and routing service, and the starter of the PPPoE
     # sessions of a box with more than one. Both are idle by their conditions until the section or the sessions exist.
     systemctl enable swirlgate-multiwan.service swirlgate-pppoe-sessions.service >/dev/null 2>&1 || true
-    # A direct-link brain's update proxy. Inert by its two conditions (the rendered file and squid's program):
-    # squid is not a dependency, `swirlgate brain proxy-install` installs it with Debian's squid.service masked first.
-    systemctl enable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    # A unit an earlier version shipped and enabled: an update proxy that may still be running and listening, though its
+    # file is gone. Squid itself is left as it is (doctor `squid`).
+    systemctl stop swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-brain-proxy.service
     # addon-units:begin
     # The units of the add-ons whose packages are installed. The add-on's install enables them, but a downgrade to a
     # version that has no such units disables them (prerm), and without this the way back up would leave the services
@@ -350,9 +351,6 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         echo "swirlgate: systemd-networkd is not enabled. Enable it before applying a config with networks:"
         echo "       systemctl enable --now systemd-networkd  (and move the management port off ifupdown/NetworkManager)"
     fi
-    # A direct-link brain's update proxy that the running config wants and cannot have yet
-    # (squid is not a dependency), and names it refuses. One line each; never fails the upgrade.
-    timeout 30 python3 -I -m swirlgate.modules.brain_proxy --notices 2>/dev/null || true
     runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1 && \
         echo "swirlgate: console setup code: $(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code)" || true
 fi

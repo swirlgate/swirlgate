@@ -383,13 +383,13 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 **Usual fix:** Set `[brain] max_action_minutes` to 30 or more (the default is 240), or accept the shorter isolations knowingly.
 
-## `brain-updates`
+## `squid`
 
-With `[brain] link = "direct"` and `updates = true`: the update proxy the brain's apt goes through is up — squid installed, `swirlgate-brain-proxy.service` active, listening on the link's own address and nowhere else, and `/run/swirlgate/brain-proxy.conf` exactly what the running configuration renders. OK says how many update hosts the brain reaches, and names each opted-in name that resolves inside your network (`[brain] update_inside_hosts`). A warning names a listed host that resolves inside your network without the opt-in, or to this box, loopback or link-local even with it: the proxy refuses it. Skipped without `[brain]` and on a `lan` link (the brain has its own way out); a warning with `updates = false` on a direct link (the brain then gets no OS security updates and no new swirlagent at all).
+Whether Debian's squid is still on the box with its own service masked: an earlier version of swirlgate installed it that way, as the update proxy of a brain on another machine. Skipped when there is none, or when its service is not masked (a squid of your own).
 
-**Why it matters:** On a direct link the brain's only route is this box: without the proxy it gets no OS security fixes and no new swirlagent, and the box that holds the brain's credential falls behind. A proxy listening anywhere else would offer the brain's allow-list to other networks.
+**Why it matters:** Nothing in swirlgate uses it any more. An upgrade does not remove a package on its own, and a program nobody runs is still one more thing to keep updated.
 
-**Usual fix:** squid missing: Add-ons → Brain → *Install the update proxy*, or `sudo swirlgate brain proxy-install`. The unit down: `systemctl status swirlgate-brain-proxy` (it binds the link's address, so the brain's port must be up). A file that differs: apply the configuration again. Something else on port 3128: stop it. A listed host resolving inside: your own registry on your LAN goes into `[brain] update_inside_hosts` (not one behind a reverse proxy shared with other services); a distribution's mirror resolving inside means this box's DNS answers wrongly.
+**Usual fix:** `sudo apt purge squid squid-common`, then `sudo systemctl unmask squid.service`. To keep squid for a use of your own, unmask it only.
 
 ## `console-cert`
 

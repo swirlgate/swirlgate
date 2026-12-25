@@ -67,7 +67,7 @@ NATPMP_PORT = 5351                       # NAT-PMP and PCP (UDP)
 INTERNAL_PORTS = f"{config.UPNP_FIRST_PORT}-65535"
 
 # Ports the box listens on or the rendered config uses, whatever the zones say: never offered as external ports.
-BOX_PORTS = (config.CONSOLE_PORT, config.BRAIN_PROXY_PORT, 5053, *range(5301, 5309), 5353, 8080,
+BOX_PORTS = (config.CONSOLE_PORT, 5053, *range(5301, 5309), 5353, 8080,
              HTTP_PORT, SSDP_PORT, NATPMP_PORT, 4500)
 UUID_NAMESPACE = uuid.UUID("6f1c6c0a-3b0e-4f4b-9c55-0d1b2f7e9a11")
 

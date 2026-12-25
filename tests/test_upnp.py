@@ -186,7 +186,7 @@ def test_the_range_bounds_the_allow_lines():
 
 def test_the_boxs_own_ports_are_denied_ahead_of_the_range():
     perms = lines_of(load())
-    for port in ("deny 8443 ", "deny 5000 ", "deny 1900 ", "deny 5351 ", "deny 5353 ", "deny 3128 "):
+    for port in ("deny 8443 ", "deny 5000 ", "deny 1900 ", "deny 5351 ", "deny 5353 "):
         assert any(ln.startswith(port) for ln in perms), port
     assert any(ln.startswith("deny 5301-5308 ") for ln in perms)
 

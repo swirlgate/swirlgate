@@ -66,7 +66,6 @@ def test_purge_runs_to_its_end_on_a_mount_point(tmp_path):
     calls = purge(b)
     assert any(c.startswith("dpkg-divert --package swirlgate --remove") for c in calls)
     assert any(c.startswith("systemctl unmask pmacctd") for c in calls)
-    assert "systemctl disable swirlgate-brain-proxy.service" in calls
     assert any("daemon-reload" in c for c in calls)
 
 

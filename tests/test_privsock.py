@@ -136,7 +136,6 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "doctor-accept", "doctor-withdraw",       # an accepted warning: one JSON object as input, the audit row is the helper's
         "secrets-sweep",                          # settles the secrets stored for records that never became real; no argument, no input
         "brain-model-key",                        # the model's API key, as input only
-        "brain-proxy-install",                    # squid for a direct link's update proxy, no argument (admin, audited)
         "actions-status", "action-add", "action-release",   # timed actions (the helper validates again)
         "wg-status", "ntp-status", "doh-status", "unbound-status", "netflow-status", "journal-status",
         "multiwan-status",                         # the uplinks used together: each one's state (read-only)

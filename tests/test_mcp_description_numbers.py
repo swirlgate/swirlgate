@@ -5,7 +5,7 @@ import ast
 import re
 from pathlib import Path
 
-from swirlgate import actions, addon_summary, brain_act, brain_reports, config, mcp
+from swirlgate import actions, addon_summary, brain_act, brain_reports, mcp
 
 SOURCE = Path(mcp.__file__).read_text()
 
@@ -36,7 +36,6 @@ CONSTANTS = {
     "actions.MIN_PREFIX_V4": actions.MIN_PREFIX_V4,
     "actions.MIN_PREFIX_V6": actions.MIN_PREFIX_V6,
     "brain_act.COOLDOWN // 60": brain_act.COOLDOWN // 60,
-    "config.BRAIN_PROXY_PORT": config.BRAIN_PROXY_PORT,
 }
 
 

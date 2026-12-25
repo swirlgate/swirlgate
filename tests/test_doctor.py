@@ -84,7 +84,7 @@ def test_a_hardened_box_is_all_ok(tmp_path):
     assert {c.name: c.level for c in checks} == {
         "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
         "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "sandbox": "skip", "suricata-ips": "skip",
-        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-updates": "skip",
+        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "brain-link": "skip", "brain-host": "skip", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "squid": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
         "suricata-drops": "skip",
         "suricata-sources": "skip",
@@ -1123,8 +1123,8 @@ def test_brain_model_skips_without_a_model(tmp_path):
     assert c.level == "skip" and "no [brain.model]" in c.detail
 
 
-def test_a_model_on_the_brain_or_your_network_stays_on_your_network(tmp_path):
-    for url, where in (("http://127.0.0.1:8081/v1", "on the brain"), ("http://192.168.40.20:8080/v1", "on your network")):
+def test_a_model_on_this_box_or_your_network_stays_on_your_network(tmp_path):
+    for url, where in (("http://127.0.0.1:8081/v1", "on this box"), ("http://192.168.40.20:8080/v1", "on your network")):
         c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(url))
         assert c.level == "ok" and where in c.detail and "stays on your network" in c.detail, c
 
@@ -1132,7 +1132,7 @@ def test_a_model_on_the_brain_or_your_network_stays_on_your_network(tmp_path):
 def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
     c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text("https://api.example.net/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "api.example.net" in c.detail and "outside your network" in c.detail
-    assert "activity data" not in c.detail and "shared network" not in c.detail      # no grants, a direct link
+    assert "activity data" not in c.detail      # no grants
     assert "Add-ons → Brain" in c.fix
 
 
@@ -1145,12 +1145,6 @@ def test_a_hosted_model_with_activity_groups_says_activity_data_leaves(tmp_path)
     c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + read_only +
                     model_text("https://api.example.net/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "activity data" not in c.detail
-
-
-def test_a_hosted_model_on_a_lan_link_adds_the_shared_network_warning(tmp_path):
-    c = model_check(tmp_path, MINIMAL + BRAIN_LAN + CONSOLE_RULE +
-                    model_text("https://api.example.net/v1", extra="allow_external = true\n"))
-    assert c.level == "warn" and "the firewall cannot limit where this brain connects" in c.detail
 
 
 def test_anthropic_without_a_key_fails_and_with_one_follows_the_place(tmp_path):
@@ -1592,3 +1586,29 @@ def test_suricata_ips_down_names_the_preparation_unit_when_that_failed(tmp_path)
 
     quiet = doctor.check_suricata_ips(tmp_path, lambda a: subprocess.CompletedProcess(a, 3, "inactive\n", ""))
     assert "prep" not in quiet.fix
+
+
+# --- squid left behind ------------------------------------------------------------------------------------------
+
+def squid_box(root, masked=True):
+    (root / "usr/sbin").mkdir(parents=True)
+    (root / "usr/sbin/squid").write_text("")
+    (root / "etc/systemd/system").mkdir(parents=True, exist_ok=True)
+    if masked:
+        (root / "etc/systemd/system/squid.service").symlink_to("/dev/null")
+
+
+def test_squid_with_its_service_masked_is_named_with_the_way_to_remove_it(tmp_path):
+    squid_box(tmp_path)
+    c = doctor.check_squid(tmp_path)
+    assert c.level == "warn" and "nothing uses it now" in c.detail
+    assert "apt purge squid" in c.fix and "systemctl unmask squid.service" in c.fix
+
+
+def test_a_squid_of_the_administrators_own_and_a_mask_alone_are_not_mentioned(tmp_path):
+    assert doctor.check_squid(tmp_path).level == "skip"
+    squid_box(tmp_path, masked=False)
+    assert doctor.check_squid(tmp_path).level == "skip"
+    (tmp_path / "usr/sbin/squid").unlink()
+    (tmp_path / "etc/systemd/system/squid.service").symlink_to("/dev/null")
+    assert doctor.check_squid(tmp_path).level == "skip"

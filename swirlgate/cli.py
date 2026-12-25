@@ -32,7 +32,6 @@
   swirlgate brain online|offline|status   (root) switch the paired brain online or offline, or print its state
   swirlgate brain unpair      (root) delete the pairing, as the console's Unpair button does
   swirlgate brain reports [--limit N] [--kind K] | report ID   (root) the brain's stored reports, one line each; one in full
-  swirlgate brain proxy-install   (root) install the update proxy (Debian's squid) a direct-link brain's apt goes through
   swirlgate backup [--out FILE] | --scheduled | --after-restore FILE   (root) the box's state in one tar.gz (docs/guides/backup.md)
   swirlgate updates           (root) what is pending, what the nightly run did, is a reboot needed
   swirlgate upgrade           (root) the whole system, in a unit, and wait for it
@@ -641,14 +640,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap_brain = sub.add_parser("brain", help="(root) the brain: pair-code prints a one-time pairing code (the console's "
                                             "Add-ons > Brain makes the same one; needs the AI add-on); online and offline switch the "
                                             "paired brain as the page's switch does; status prints its state; unpair deletes the pairing")
-    ap_brain.add_argument("verb", choices=["pair-code", "online", "offline", "status", "unpair", "proxy-install",
-                                           "reports", "report"],
+    ap_brain.add_argument("verb", choices=["pair-code", "online", "offline", "status", "unpair", "reports", "report"],
                           help="one of: pair-code (a pairing code, valid 10 minutes, once); online, offline (switch the paired "
                                "brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac "
                                "is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the "
                                "last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the "
-                               "page's Unpair button does; refused when nothing is paired); proxy-install (squid for a direct link's update proxy, Debian's own "
-                               "squid.service masked first); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, "
+                               "page's Unpair button does; refused when nothing is paired); "
+                               "reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, "
                                "title; --limit and --kind narrow it); report ID (one report in full)")
     ap_brain.add_argument("id", nargs="?", type=int, help="report: the id `reports` printed in its first column")
     ap_brain.add_argument("--limit", type=int, default=20, help="reports: how many, newest first (1-200, default 20)")
@@ -771,8 +769,7 @@ def _main(argv: list[str] | None = None) -> int:
             if not cfg:
                 return 2
             from swirlgate.addons import ai
-            # Judged against the running config, as apply judges it, so a box upgraded with a direct
-            # link already applied validates its own config (the missing squid is the doctor's to say there).
+            # Judged against the running config, as apply judges it.
             try:
                 running = apply._running_config(apply.Paths())
             except apply.ApplyError:
@@ -1245,20 +1242,6 @@ def _main(argv: list[str] | None = None) -> int:
             if not ai.installed():
                 print(ai.NOT_INSTALLED + " (install it on the console's Add-ons page)", file=sys.stderr)
                 return 2
-        if args.cmd == "brain" and args.verb == "proxy-install":
-            # What Add-ons → Brain's button does, as root at a shell: the same install path, no console DB.
-            if not _need_root("brain proxy-install"):
-                return 2
-            from swirlgate.addons import install
-            try:
-                out = install.install_brain_proxy(apply.system_run)
-            except install.AddonError as e:
-                print(e, file=sys.stderr)
-                return 2
-            print("squid " + (out["versions"].get("squid") or "?") + " installed; Debian's squid.service is masked")
-            if out.get("warning"):
-                print(out["warning"], file=sys.stderr)
-            return 0
         if args.cmd == "brain" and not _is_console_user() and not _need_root(f"brain {args.verb}"):
             return 2
         if args.cmd in ("setup-code", "users", "reset-password", "signin-wait", "brain"):

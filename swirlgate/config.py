@@ -577,7 +577,6 @@ GROUPS_SAY = ("notify",)
 GROUPS_DRAFT = ("propose",)      # prepares something a person may apply; changes nothing itself
 GROUPS_ACT = ("maintain", "block", "isolate")
 GRANTABLE = GROUPS_READ + GROUPS_SAY + GROUPS_DRAFT + GROUPS_ACT
-BRAIN_PROXY_PORT = 3128
 CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirlgate-web.service)
 # How many connections one address may hold open to the console at once. A browser keeps about six, an MCP client
 # and the brain one or two each; without a cap a single device can hold every connection the console has and lock
@@ -748,8 +747,6 @@ class Brain:
     link = "lan"
     network = None
     address = "127.0.0.1"
-    updates = False
-    update_hosts = update_https_hosts = update_inside_hosts = ()
     may_enter: str = "defense"        # the highest mode the brain may set itself
     defense_minutes: int = 60         # defense falls back to monitoring after this unless renewed
     grants: BrainGrants | None = None # absent: no mode grants anything

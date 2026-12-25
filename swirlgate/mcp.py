@@ -36,7 +36,6 @@ from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
 from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
 from swirlgate.mcp_tokens import Client
-from swirlgate.modules import brain_proxy
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
@@ -1603,8 +1602,7 @@ def _brain_config(ctx: Context, args: dict) -> dict:
     limits = {"max_action_minutes": b.max_action_minutes, "actions_per_hour": b.actions_per_hour}
     out = {"model": model, "fallback": b.fallback, "actions": owner, "limits": limits,
            "poll": {"digest_hour": b.digest_hour, "poll_management": b.poll_management,
-                    "poll_monitoring": b.poll_monitoring, "poll_defense": b.poll_defense},
-           "updates": brain_proxy.answer(ctx.running())}
+                    "poll_monitoring": b.poll_monitoring, "poll_defense": b.poll_defense}}
     # The counts behind the scan and failed-sign-in signals, all of them, only when one is not its default: a brain
     # that is sent none uses the defaults it knows
     if b.thresholds is not None and b.thresholds != config.BrainThresholds():
@@ -1896,8 +1894,7 @@ TOOLS = (
          writes=True, required=("request",)),
     Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and the API key or "
          "null), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
-         f"testers and the brain's own host ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default), and 'updates': {{\"port\": {config.BRAIN_PROXY_PORT}}} when this firewall runs the update "
-         "proxy for a direct-link brain's apt, else null (the address is the firewall's, from pairing). Keep the key "
+         f"testers and the brain's own host ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default). Keep the key "
          "in memory only: never write it to a file or a log.", _brain_config),
     Tool("brain_host", "brain", "Who answers for the brain's own address now: `answers_from`, the MAC the firewall's "
          "neighbour table holds for `[brain] address` on the brain's network (null: none), and `own`: true when that "

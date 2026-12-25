@@ -25,7 +25,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate.addons import BRAIN_PROXY, REGISTRY
+from swirlgate.addons import REGISTRY
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
 PROC = Path("/proc")
@@ -36,7 +36,7 @@ def addon_units() -> list[str]:
     """Every service an add-on's install enables or its package ships, once, in registry order. Timers are not
     services that hold a program in memory."""
     out: list[str] = []
-    for a in [*REGISTRY.values(), BRAIN_PROXY]:
+    for a in REGISTRY.values():
         for u in (*a.units, *a.package_units):
             if u.endswith(".service") and u not in out:
                 out.append(u)

@@ -808,23 +808,12 @@ def _tr_coverage_pages(client, csrf, stage, priv, running):
     post("/brain/model/key", key="k")
     post("/certificate/settings", tls="self-signed", name="", token="abc")
     texts.append(client.get("/history/nosuchversion").text)
-    # Brain: a direct link whose update proxy waits for squid, one with a name opted in to resolve inside,
-    # and a box with a free port that has no link yet
-    from tests.ai_switch import SQUID
-    golden = (ROOT / "tests" / "golden" / "brain" / "swirlgate.toml").read_text().replace(
-        'address = "198.51.100.2"\n', 'address = "198.51.100.2"\nupdates = true\n')
-    running_was, squid_was = running.read_text(), SQUID.on
-    SQUID.on = False
-    stage.write_text(golden)
-    texts.append(client.get("/brain").text)
-    running.write_text(golden.replace('updates = true\n', 'updates = true\nupdate_hosts = ["apt.example.org"]\n'
-                                      'update_inside_hosts = ["apt.example.org"]\n'))
-    texts.append(client.get("/brain").text)
+    # Brain: a box with no [brain] section yet
+    running_was = running.read_text()
     from tests.conftest import EXAMPLE
-    running.write_text(EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n')
+    running.write_text(EXAMPLE.read_text())
     stage.write_text(running.read_text())
-    texts.append(client.get("/brain").text)           # no link yet, a free port, squid not on the box
-    SQUID.on = squid_was
+    texts.append(client.get("/brain").text)
     running.write_text(running_was)
     stage.write_text(saved)
     return texts

@@ -57,7 +57,7 @@ def test_the_services_are_the_add_ons_own_and_the_packages_never_a_timer():
     got = units.addon_units()
     assert "swirlgate-zeek.service" in got and "swirlgate-suricata.service" in got
     assert "crowdsec.service" in got and "crowdsec-firewall-bouncer.service" in got
-    assert "swirlgate-openvpn.service" in got and "swirlgate-brain-proxy.service" in got
+    assert "swirlgate-openvpn.service" in got
     assert not [u for u in got if not u.endswith(".service")] and len(got) == len(set(got))
     assert all(u in got for a in REGISTRY.values() for u in a.units)
 

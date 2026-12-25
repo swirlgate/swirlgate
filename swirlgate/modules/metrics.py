@@ -283,7 +283,6 @@ class Metrics:
 def sources(cfg: Config) -> dict:
     """What there is to count, by names the configuration gives: no address, no MAC, no host."""
     from swirlgate.addons import needs
-    from swirlgate.modules import brain_proxy
     pools = []
     for n in cfg.networks:
         d = cfg.dhcp.get(n.name)
@@ -300,8 +299,6 @@ def sources(cfg: Config) -> dict:
     addons = [name for name, _ in needs.wanted(cfg)]
     if cfg.ipsec:
         addons.append("ipsec")
-    if brain_proxy.enabled(cfg):
-        addons.append("brain-proxy")
     return {"uplinks": [{"name": n.name, "device": n.device, "proto": n.proto} for n in config.wan_uplinks(cfg)],
             "cake": shaped, "pools": pools, "addons": addons}
 

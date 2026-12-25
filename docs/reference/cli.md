@@ -82,10 +82,10 @@ swirlgate rollback [-h] [--cancel] [--yes] [number]
 (root) The brain: pair-code prints a one-time pairing code (the console's Add-ons > Brain makes the same one; needs the AI add-on); online and offline switch the paired brain as the page's switch does; status prints its state; unpair deletes the pairing
 
 ```
-swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {pair-code,online,offline,status,unpair,proxy-install,reports,report} [id]
+swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {pair-code,online,offline,status,unpair,reports,report} [id]
 ```
 
-- `verb`: One of: pair-code (a pairing code, valid 10 minutes, once); online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the page's Unpair button does; refused when nothing is paired); proxy-install (squid for a direct link's update proxy, Debian's own squid.service masked first); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
+- `verb`: One of: pair-code (a pairing code, valid 10 minutes, once); online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the page's Unpair button does; refused when nothing is paired); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
 - `id`: Report: the id `reports` printed in its first column
 - `--limit`: Reports: how many, newest first (1-200, default 20)
 - `--kind`: Reports: only this kind

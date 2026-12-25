@@ -4,11 +4,7 @@
                        link), [brain] and nobody paired (the link, the certificate's fingerprint, the
                        address the agent uses, *Pair a brain*), paired (state, Unpair). Admins only for
                        the POSTs; a viewer sees the state and never a code.
-  POST /brain/link     stage `[[network]]` + `[[zone]]` + `[brain]` (direct) or `[brain]` (lan) together; for a
-                       direct link with `install_proxy` ticked and squid missing, `swirlgate-priv
-                       brain-proxy-install` runs first (audited `brain.proxy.install`): a direct link with
-                       updates on is refused until squid is there
-  POST /brain/proxy-install  install the update proxy (squid) for a direct link
+  POST /brain/link     stage `[[network]]` + `[[zone]]` + `[brain]` (direct) or `[brain]` (lan) together
   POST /brain/mode     set the mode (management, monitoring, defense) with a reason; no limit (not while offline)
   POST /brain/online   switch the brain online or offline: runtime state like the mode, not staged
   GET  /brain also shows the detection thresholds in force (read-only: they are `[brain.thresholds]` in the file)
@@ -24,7 +20,7 @@
   POST /brain/pair     no session; JSON {"code", "name", "agent_version"}, body ≤ 4 KiB. The brain's side of
                        pairing: 403 with no detail unless the peer is `[brain] address` and the code is right
                        (a wrong code counts a try); at most 10 requests a minute overall (429). The answer is
-                       {"token", "hostname", "version", "updates"}, once (`updates`: {"port": 3128} or null).
+                       {"token", "hostname", "version"}, once.
 """
 from __future__ import annotations
 
@@ -41,7 +37,6 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from swirlgate import __version__, audit, brain, brain_act, brain_model, brain_reports, config, users
 from swirlgate.config import (BRAIN_APIS, BRAIN_MODES, GRANTABLE, Brain, BrainGrants, BrainModel, Config, Network,
                               Zone)
-from swirlgate.modules import brain_proxy
 from swirlgate.web.pages import FormError, SecretStep, editor
 
 MAX_BODY = 4 * 1024
@@ -220,14 +215,6 @@ def register(app: FastAPI) -> None:
             form = {"box": box, "ip": ip, "ports": free_ports(staged), "networks": lan_networks(staged)}
         view["model"] = model_view(staged, running, app.state.sys_root)
         view["thresholds"] = thresholds_view(staged, running)
-        # The install button while a direct link with updates (staged or running) waits for squid
-        squid = brain_proxy.squid_installed(app.state.sys_root)
-        view["proxy"] = {"installed": squid,
-                         "needed": not squid and (brain_proxy.enabled(staged)
-                                                  or (running is not None and brain_proxy.enabled(running))),
-                         # The names opted in to resolve inside, as the running config has them
-                         "inside": list(link.update_inside_hosts) if link is not None and running is not None
-                         and brain_proxy.enabled(running) else []}
         return page(request, "brain.html", session, status_code, v=view, form=form, error=error, new_code=code,
                     confirm=confirm, notice=notice, reports=brain_reports.newest(conn))
 
@@ -236,38 +223,10 @@ def register(app: FastAPI) -> None:
                    conn: sqlite3.Connection = Depends(get_conn)):
         return brain_page(request, session, conn)
 
-    def install_proxy(conn: sqlite3.Connection, session: users.Session) -> str | None:
-        """Squid through the root helper; the error to show, or None. Audited whatever the outcome."""
-        code, out = stage.priv("brain-proxy-install")
-        audit.record(conn, session.user.username, "brain.proxy.install", "ok" if code == 0 else "failed")
-        if code or not isinstance(out, dict):
-            return "installing the update proxy failed: " + ((out or {}).get("error") or "the root helper did not answer")
-        return None
-
-    @app.post("/brain/proxy-install", dependencies=[Depends(check_origin)])
-    def brain_proxy_install(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
-                            conn: sqlite3.Connection = Depends(get_conn)):
-        h["check_csrf"](session, csrf)
-        err = install_proxy(conn, session)
-        if err:
-            return brain_page(request, session, conn, 400, err)
-        return h["back"]("/brain")
-
     @app.post("/brain/link", dependencies=[Depends(check_origin)])
     def brain_link(request: Request, csrf: str = Form(""), link: str = Form(""), port: str = Form(""),
                    box_address: str = Form(""), brain_address: str = Form(""), network: str = Form(""),
-                   install_proxy_too: str = Form("", alias="install_proxy"),
                    session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
-        # The update proxy in the same step. Installed first: a direct link with updates on is refused
-        # while squid is missing, so staging before the install could never succeed.
-        if link == "direct" and install_proxy_too and not brain_proxy.squid_installed(app.state.sys_root):
-            h["check_csrf"](session, csrf)
-            if stage.load()[0].brain is not None:
-                return brain_page(request, session, conn, 400, "a [brain] link is already in the staged configuration")
-            err = install_proxy(conn, session)
-            if err:
-                return brain_page(request, session, conn, 400, err + " (nothing was staged)")
-
         def fn(cfg: Config):
             if cfg.brain is not None:
                 raise FormError("a [brain] link is already in the staged configuration")
@@ -488,4 +447,4 @@ def register(app: FastAPI) -> None:
         except Exception:                               # noqa: BLE001 — the pairing stands; doctor brain-host says so
             pass
         return JSONResponse({"token": token, "hostname": cfg.system.hostname or socket.gethostname(),
-                             "version": __version__, "updates": brain_proxy.answer(cfg)}, headers=NO_STORE)
+                             "version": __version__}, headers=NO_STORE)

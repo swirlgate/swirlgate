@@ -132,10 +132,9 @@ def running(root: Path, unit: str) -> bool:
 
 
 def addons(root: Path, names: list[str]) -> list[Sample]:
-    from swirlgate.addons import BRAIN_PROXY, REGISTRY
-    known = {**REGISTRY, BRAIN_PROXY.name: BRAIN_PROXY}
+    from swirlgate.addons import REGISTRY
     return [("swirlgate_addon_unit_up", {"addon": name, "unit": unit}, int(running(root, unit)))
-            for name in names if name in known for unit in known[name].units]
+            for name in names if name in REGISTRY for unit in REGISTRY[name].units]
 
 
 def doctor(root: Path, now: float) -> list[Sample]:
