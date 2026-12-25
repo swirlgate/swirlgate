@@ -24,6 +24,32 @@ EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D
 Its signing subkey is `1F89 2C55 98A7 9207 16C6  E916 4520 E914 4B7F 3AD8`. The key file is `packaging/apt/swirlgate.gpg` in the repository and
 `https://apt.swirlgate.org/swirlgate.gpg` on the host; `gpg --show-keys <file>` must print the fingerprint above.
 
+## The release signing key
+
+A signed release page carries `SHA256SUMS`, a list of the files built for it (the installer ISO, its source
+archive, both `.deb`s), and `SHA256SUMS.asc`, a signature over that list; its tag is signed too. A release page
+without those two files is an older one, made before releases were signed. The key is
+*Swirlgate release signing key <release@swirlgate.org>*:
+
+```
+9E01 ACE1 A977 62BE 54F0  2998 A5CC 44B3 71E6 501E
+```
+
+Its signing subkey is `FA4F EA3A 763C 5162 5BB0  1F4E A07F 8AE6 E0A2 1B84`. The key file is `packaging/release/swirlgate-release.gpg` in the repository. It is
+a different key from the apt repository's: it signs release lists and tags, and nothing else.
+
+```
+curl -fsSLO https://raw.githubusercontent.com/swirlgate/swirlgate/main/packaging/release/swirlgate-release.gpg
+gpg --show-keys swirlgate-release.gpg
+gpgv --keyring ./swirlgate-release.gpg SHA256SUMS.asc SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+`gpg --show-keys` must print the fingerprint above, `gpgv` must say `Good signature`, and `sha256sum` prints `OK`
+after each file that is in the folder. Take the key file from the repository when you check, not from an older
+download: `gpgv` does not look at a key's expiry or revocation, so a key that is no longer to be trusted is
+taken out of that file. For a tag: `gpg --import swirlgate-release.gpg`, then `git verify-tag v<version>`.
+
 ## Dependencies and their version numbers
 
 swirlgate installs no Python library of its own on a box. The package depends on Debian's packages

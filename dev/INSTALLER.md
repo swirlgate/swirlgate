@@ -254,7 +254,8 @@ An ISO is not put on a release page until every line here is done:
 2. The ISO is built with `packaging/apt/swirlgate.gpg` in the tree (else the installed box has no swirlgate apt
    source) and from the release commit.
 3. One install each on UEFI with Secure Boot, on BIOS (done with 0.0.60, see Tested), and on real hardware.
-4. The ISO's `.sha256`, and both in the release notes with the archive key's fingerprint.
+4. The ISO's `.sha256`, and both in the release notes with the archive key's and the release key's fingerprints.
+5. The ISO and the source archive are in the release's signed `SHA256SUMS` (`RELEASE-SIGNING.md`).
 
 ## Open
 

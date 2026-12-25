@@ -63,8 +63,9 @@ place you would put the box, that is a reasonable conclusion. Trying it
   and [Hardening](hardening.md) says where each one is set.
 - **What the model can do.** The [threat model](threat-model.md) lists every limit and who enforces it, and
   one test compares the brain's full list of tools with a fixed list.
-- **Where the packages come from.** The apt repository's key and its fingerprint are in `SECURITY.md`; the ISO
-  has a `.sha256` next to it on the release page, and the source of every Debian package on it is published
+- **Where the packages come from.** The apt repository's key and its fingerprint are in `SECURITY.md`; a
+  release page has a signed list of its files (`SHA256SUMS`, `SHA256SUMS.asc`; the release key's fingerprint is
+  in `SECURITY.md` too), and the source of every Debian package on it is published
   with it ([third-party licences](third-party.md)).
 - **How the repository is kept.** [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/swirlgate/swirlgate)'s
   checks run in the repository's own workflow, on every change to `main` and every week, and OpenSSF publishes

@@ -8,7 +8,8 @@ are untouched, so it boots with **Secure Boot on**. It also installs and boots o
 (tested in a virtual machine, not on real hardware), but there is no Secure Boot there. Where the machine
 offers both, use UEFI with Secure Boot.
 
-Download the ISO and its `.sha256` from the [latest release](https://github.com/swirlgate/swirlgate/releases/latest) (both are attached to each release), or build it
+Download the ISO from the [latest release](https://github.com/swirlgate/swirlgate/releases/latest) and check it
+against the release's signed `SHA256SUMS` ([how](install-quick.md#what-you-need)), or build it
 yourself (any architecture, needs `xorriso`): `installer/build-iso.sh [swirlgate.deb]` →
 `dist/swirlgate-installer-<version>-amd64.iso` and its `.sha256`. Write it to a USB stick.
 
@@ -80,7 +81,8 @@ itself); without it, the default answer to each is fine.
 
 Without the repository, install the `.deb` from the
 [release page](https://github.com/swirlgate/swirlgate/releases/latest)
-(`sudo DEBIAN_FRONTEND=noninteractive apt install ./swirlgate_<version>_all.deb`); that box then gets no new swirlgate
+(`sudo DEBIAN_FRONTEND=noninteractive apt install ./swirlgate_<version>_all.deb`; the release's signed
+`SHA256SUMS` lists the `.deb`, [how to check](install-quick.md#what-you-need)); that box then gets no new swirlgate
 until the source is added.
 
 `systemd-networkd` must be enabled first; the package says so when it is not. On a cloud image, where cloud-init
