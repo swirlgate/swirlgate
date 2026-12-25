@@ -33,8 +33,8 @@ Tab) and press Enter to go on. Then:
    every other port down ([First setup](first-setup.md) has the table) — and `[system] keymap` set to
    the layout you chose, so the box's own screen uses the same keyboard the password was typed on.
 5. **First boot:** the screen shows the console address (`https://192.168.2.1:8443`, from the LAN), the
-   certificate's fingerprint, the console key and the setup code. The *console key* is the pin of the
-   console certificate's public key, which a [brain](guides/brain.md) shows when it pairs; it is not an SSH
+   certificate's fingerprint, the console key and the setup code. The *console key* is the fingerprint of the
+   console certificate's public key, which stays the same when the certificate is renewed with the same key; it is not an SSH
    key.
 
     The setup code creates the first **web console** account — a separate account, with its own

@@ -3,7 +3,7 @@
 <div class="admonition abstract" markdown>
 <p class="admonition-title"><strong>In short</strong></p>
 
-The brain is an **optional second box** that watches this firewall with a model you choose. It tells you
+The brain is an **optional agent on this box** that watches the firewall with a model you choose. It tells you
 what it sees and, only if you allow it, blocks an address or isolates a device for a limited time.
 **Every limit is enforced by the firewall, not by the brain.** The firewall is complete without it.
 
@@ -11,20 +11,18 @@ what it sees and, only if you allow it, blocks an address or isolates a device f
 
 This page is the short version. The [full guide](brain.md) is a set of pages with every detail; it opens with a map.
 
-![Add-ons → Brain](../images/console/brain.png#gh-light-mode-only)
-![Add-ons → Brain](../images/console/brain-dark.png#gh-dark-mode-only)
-
 ## What it is
 
-- **A second box** running swirlgate's agent, `swirlagent`: one package for Debian, Ubuntu and Raspberry Pi OS,
-  on x86-64 or ARM; a Raspberry Pi 4 is enough ([where the agent runs](brain-install.md#where-the-agent-runs)). It ships no
-  model; you bring one, on that machine, on an inference server on your network, or hosted.
+- **An agent on the firewall itself**, `swirlagent`: a small package that is on the box only while the brain is switched on.
+  It ships no model; you bring one, on another machine of your network or hosted. The model never runs on the firewall.
 - **It reads the firewall's own evidence** through the firewall's MCP endpoint, with a credential of its own:
   health and doctor checks, Suricata, Zeek and CrowdSec alerts, the audit trail and, if you grant them, DHCP
   leases, DNS lookups and traffic counters.
 - **It writes to the Brain page:** a checkup every 6 hours, a daily digest, and a report for every incident.
 - **It is an untrusted client.** The firewall decides which tools it has, what arguments they take and which
   devices it may never touch. Nothing depends on what the model is told or says.
+- **It is shut in.** It cannot read the firewall's configuration, secrets or logs, and it can connect to the console and
+  your model and to nothing else ([Hardening](../explanation/hardening.md#in-place-the-agent-on-the-box)).
 - **It sees and cuts only what passes through the firewall.** Two devices behind the same switch or access
   point talk to each other without the box.
 
@@ -54,7 +52,7 @@ tools of its current mode.
 | `defense` | An attack | also block and isolate |
 
 The brain may raise its own mode only up to the ceiling you set (`may_enter`). Defense falls back to
-monitoring by itself unless it is renewed. A new brain starts in `management`.
+monitoring by itself unless it is renewed. A brain that was just switched on starts in `management`.
 [Modes and permissions](brain-permissions.md#modes-and-permissions) has the details.
 
 ## What happens in an attack
@@ -91,31 +89,26 @@ privacy. The firewall decides by the model URL's host:
 
 | The model runs | What leaves your network |
 |---|---|
-| on the brain box (`localhost`) | Nothing. The strongest choice. |
-| on your network (a private address) | Nothing; it stays on your network. |
+| on another machine of your network (a private address) | Nothing; it stays on your network. |
 | anywhere else, **every host name included** | What the brain sends goes to that provider. The console first shows you what would be sent. |
 
-We recommend a model on your own network: defending the network should not depend on the internet being up.
+The firewall's own addresses, `localhost` included, are refused. We recommend a model on your own network: defending the network should not depend on the internet being up.
 See [Choosing a model](brain-model.md#choosing-a-model).
 
 ## Setting it up
 
 1. **Install the AI add-on** on **Add-ons**. Until then there is no Brain page.
-2. **Connect the brain box.** Start on a `lan` link (the brain is a host on one of your networks) while you
-   try models; move to a `direct` link (a port of the firewall for the brain alone) once you have settled on
-   one. On a `lan` link any device on that network can silence or impersonate the brain.
-   [Two ways to connect](brain-link.md#two-ways-to-connect).
-3. **Install the agent** on the brain box: `sudo apt install ./swirlagent_<version>_all.deb`.
-   [Installing the agent](brain-install.md#installing-the-agent).
-4. **Pair it:** **Add-ons → Brain → Pair a brain** shows a code; run `sudo swirlagent pair` on the brain
-   box, compare the fingerprint, give it the code. [Pair](brain-install.md#pair).
-5. **Set the model and tick the permissions**, then **Changes → Apply**. The first checkup comes right
-   after pairing, urgent things first. [The first checkup](brain-running.md#the-first-checkup).
-6. **Give the model's key, if it wants one.** The key is not part of the configuration; the model's form takes it
+2. **Tick the permissions and set the model** on **Add-ons → Brain**, then **Changes → Apply** and **Confirm**. The model can wait: without
+   one the brain checks and reports, and does not explain. [Choosing a model](brain-model.md#choosing-a-model).
+3. **Switch the brain on**, on the same page. That installs the agent, pairs it with the console and starts it; there is
+   no code to type. [Switching it on](brain-install.md#switching-it-on).
+4. **Read the first checkup.** It comes right after the switch, urgent things first.
+   [The first checkup](brain-running.md#the-first-checkup).
+5. **Give the model's key, if it wants one.** The key is not part of the configuration; the model's form takes it
    and stores it on the box as soon as you press the button, the model itself waits for the Apply. A model server
    that asks for a key answers nothing until then, and the brain says *the model did not answer* (it still checks and reports, without words).
-   The agent picks a new key up within a few minutes. [The API key](brain-model.md#the-api-key).
-7. **Add a notification channel** on **System → Notifications**, or the brain's messages stay in the console.
+   Storing a key restarts the agent, which then has it. [The API key](brain-model.md#the-api-key).
+6. **Add a notification channel** on **System → Notifications**, or the brain's messages stay in the console.
    The channel's secret goes in the same form: [Add a channel](notifications.md#add-a-channel).
 
 ## Known limits
@@ -127,7 +120,6 @@ See [Choosing a model](brain-model.md#choosing-a-model).
   protected devices do not wait: the rule acts in about 40 seconds.
 - **Isolation cuts only what passes the box.** Split devices into separate networks or VLANs, or use the box's
   own ports, if you want the box between them.
-- **A `lan` link can be silenced or impersonated** by any device on that network. Use the `direct` link.
 - **Notifications go out once a minute**, so an urgent message can wait up to about a minute.
 - **`management` reacts later** than the other modes; nothing acts until the mode is raised.
 - **Failed logins alone in `management` are not isolated:** the message asks a person to isolate the device.
@@ -145,8 +137,8 @@ See [Choosing a model](brain-model.md#choosing-a-model).
   device. Only 4 entries into defense an hour are told; later ones are in the audit trail only.
 - **Without a model, the fallback rule acts only on a severe alert together with a spreading pattern or a scan,** not on
   a later scan alone.
-- **A step of the firewall's clock of more than about 2.5 seconds is not followed:** keep NTP on the firewall.
-- **Upgrade the firewall together with the brain:** with an older firewall the brain falls back to weaker checks.
+- **The brain orders events by the box's clock:** keep NTP on.
+- **The model's machine is a device like any other.** The brain can isolate it, and then goes on by its rules without a model.
 
 The [full guide](brain-troubleshooting.md#known-limits) lists every limit of this version.
 

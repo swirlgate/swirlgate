@@ -31,15 +31,14 @@ last one, not after the 300 it was waiting for.
 
 **`poll_management` is 30 seconds by default.** A first signal in `management` is noticed in about 30 to 60
 seconds. The cost is small: a round is a handful of
-reads of the firewall (no model call: the model is asked only once fixed rules made an incident), so with 30 seconds the brain's box
-and the firewall do ten times the reading of 300 in `management` (the console's brain call counts on the Audit page grow
+reads of the firewall (no model call: the model is asked only once fixed rules made an incident), so with 30 seconds the box
+does ten times the reading of 300 in `management` (the console's brain call counts on the Audit page grow
 with it), and each round's `alerts` window is one minute instead of five (rounds overlap; the rules compare two
 rounds, so nothing falls between them).
 
 Set `poll_management` to
 `300` for a slower pace. A value that equals the default is not written to the file, so a box whose file has no
-`poll_management` line polls every 30 seconds. The agent asks the firewall for these settings;
-with an older firewall it gets that firewall's 300.
+`poll_management` line polls every 30 seconds.
 
 **How quickly it reacts depends on the mode it is in when an attack starts.** In `management` the brain reads
 the firewall only every `poll_management` seconds, and it acts only after a verdict or a rule has raised the
@@ -129,8 +128,7 @@ its range ([`[brain.thresholds]`](../reference/configuration.md#brain-thresholds
 and a value equal to its default is not written to the file.
 
 The brain gets the values from the firewall like the rest of its configuration: at its next heartbeat after the
-apply, with no restart and nothing stored on the brain. A brain talking to a firewall that sends none uses the
-defaults. The Brain page shows the values in force.
+apply, with no restart. The Brain page shows the values in force.
 
 A change applies to what the brain already holds, and nothing is counted against the old number:
 the failed logins and refusals it has read stay in the window as rows, the alerts of the last 10 minutes stay as they were read, and a scan is read afresh from the firewall at every
@@ -179,7 +177,7 @@ window raise `login.failures`. So five logins for names that do not exist and th
 for such a name raise it within a minute, while five mistypes of your own password followed by five refused tries
 with your own name raise nothing. The facts say `count` (the real failed logins), `unknown_user` (the marked
 tries) and `rate_limited` (the refused tries held, whoever they were for). The signal is the same signal, with the
-same weight (3). A firewall that does not send the marks or the rows (an older one) leaves the signal as it was.
+same weight (3).
 
 **SSH from inside.** CrowdSec never bans an inside address, so a compromised device that tries the box's SSH again
 and again showed up nowhere. When the brain reads `events`, the firewall first reads sshd's journal from where it
@@ -215,10 +213,9 @@ long as their window holds the evidence: a scan that stopped is still in Zeek's 
 
 Such a round
 counts as a **new signal** for an incident only when the evidence grew: `zeek.scan` when the host's newest minute
-with a connection moved on (or, with an older firewall that does not say it, its connection, responder or port
-counts grew), `ids.severe` when a source's count of an alert grew or its newest **severe** alert is newer than any the
+with a connection moved on, `ids.severe` when a source's count of an alert grew or its newest **severe** alert is newer than any the
 brain read before (the firewall's `severe_last_at`: a steady rate of alerts keeps the window's count, and the
-device's ordinary low-severity alerts never count; with an older firewall only the count's growth), `ids.many` and `ids.spread` when the
+device's ordinary low-severity alerts never count), `ids.many` and `ids.spread` when the
 newest round has alerts from that host. Old evidence opens no incident and
 does not move an incident's *last signal*, which is what renewing defense and "quiet" count from (see
 [Defense](brain-defense.md#defense)).
@@ -237,8 +234,7 @@ Detected*, or when the rule set's own name for it is `ET INFO` or `ET POLICY` an
 shellcode, executable code, malware, command and control, scan, successful) is never weak, whatever the rule is
 called, and a rule whose class the brain does not know counts as before. The weight stays 5. A weak rule still counts
 as one of the rules `ids.many` counts (five different ones from one host still make it), and the firewall's own
-severity counts in its alert statistics are unchanged. The brain reads the class from the `alerts` answer, so this
-works with a firewall of 0.0.60 as well. One thing the firewall's per-source time (`severe_last_at`) cannot tell is
+severity counts in its alert statistics are unchanged. The brain reads the class from the `alerts` answer. One thing the firewall's per-source time (`severe_last_at`) cannot tell is
 whether the newest priority-1 alert of a host was a weak one: a weak alert of a host that also sent an attack-class rule
 can make that rule's repeated count look new once.
 
@@ -501,8 +497,8 @@ with the reason. In defense, a `real` and `urgent` verdict's actions are carried
   in defense, 60 in monitoring) are unchanged. The reason the firewall records is the incident id and the summary.
 
 - The firewall's own limit stays: the brain cannot enter a mode above `may_enter`. It does not ask (it reads the
-  limit in `mode_get`; an older firewall refuses it), and you get a report and a notification saying *wanted
-  defense, not raised: [brain] may_enter is …* (from an older firewall: *not permitted*).
+  limit in `mode_get`), and you get a report and a notification saying *wanted
+  defense, not raised: [brain] may_enter is …*.
 - When the model does not answer (none set, the endpoint is down, the task failed), the incident is reported
   and notified with its signals and *no model verdict* (and the protected hosts it was aimed at, if any); with
   a score of 5 or more the mode is raised to `monitoring` (not for a tester's incident, or one whose evidence a

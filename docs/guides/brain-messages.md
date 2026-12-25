@@ -99,9 +99,6 @@ host they name, and have a budget of their own (see [What it says back](#what-it
 
 ## What you receive
 
-![Add-ons → Brain: the reports](../images/console/brain-reports.png#gh-light-mode-only)
-![Add-ons → Brain: the reports](../images/console/brain-reports-dark.png#gh-dark-mode-only)
-
 - **On the box**, the stored reports can be read without the console, as root (read only):
 
   ```
@@ -115,15 +112,9 @@ host they name, and have a budget of their own (see [What it says back](#what-it
   characters removed.
 - A **report** of kind *incident* for every triaged incident, always, with the signals, the verdict, the
   reasons and what was proposed; incident reports share the incident's id. An id is the day and a
-  counter, `20251128-007` (the day is the calendar day on the brain box's own clock, below); a brain whose store is new (its state directory cleared, a reinstall) continues
+  counter, `20251128-007` (the day is the calendar day in the box's local time); an agent whose records are new (its data deleted) continues
   from the highest id the firewall has seen from it that day: its reports, stored or refused by the hourly limit,
   and the reasons of its actions and mode changes, so two incidents never share one.
-
-  **The date in an incident's id** is the calendar day on the brain box's own clock: an incident opened at 02:29 on
-  the 5th of a month carries the 5th in its id, not the 4th (the UTC date it carried before). An id already stored keeps its date; a new
-  date starts again at 001. The firewall accepts the next day's date too, for a brain east of UTC late in the evening
-  (a firewall of 0.0.60 does not note that day's counter, which matters only when a brain's incident book is
-  cleared: ids then go on from what the firewall's reports hold).
 - A **notification** at the verdict's severity when the verdict is `real` or `unclear` and `warn` or worse.
   A `false_alarm` is reported, not notified. An incident without a model verdict is reported and notified
   as a warning, notified once per incident: a retry that gets no verdict either adds a report, not a
@@ -177,9 +168,7 @@ no summary and no reason the model wrote: those are only in the reports you can 
     what it did goes as an ordinary one instead of being dropped;
   - a message about a host **a person should isolate** (once an hour per host): 10 more an hour, a budget of
     their own (`brain.notify.act`, detail `isolate <host> | …`), so the rules' messages about what they did
-    cannot use up the room for what was *not* done (the brain's *impersonated or framed?* message that names
-    the MAC behind its address goes here too, see
-    [Testers and attacks on protected hosts](brain-defense.md#testers-and-attacks-on-protected-hosts)). The brain cannot move a
+    cannot use up the room for what was *not* done. The brain cannot move a
     message into either budget by saying so: the firewall checks the action, or limits the host to once an hour;
   - *the brain is being kept busy* (`class = "busy"`): once an hour, outside the 20 (`brain.notify.busy`);
   - when the brain reaches one of these budgets, the firewall itself tells you, once an hour per budget, on
@@ -240,7 +229,7 @@ Incident reports of severity warn or urgent are tried
 again after 5 minutes, then 10, then every 20 (not every poll round: each try is an audit row); checkups, digests
 and info reports wait an hour and then go out (a newer checkup replaces a waiting one). The signals-only reports
 of a busy hour (past the hourly triage limit) are folded into one report, *Triage limit reached: N incidents with
-signals only*, at most one an hour. A refusal is logged on the brain box once a minute at most (`report_refused`). Reports
+signals only*, at most one an hour. A refusal is in the agent's journal once a minute at most (`report_refused`). Reports
 waiting there are kept in memory only: restarting the agent drops them.
 
 The audit trail keeps one row per tool per hour for a brain's reading (`×N` calls); a `report` or `notify` that

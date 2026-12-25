@@ -66,7 +66,7 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | `neighbours` | `address` (optional): the firewall's IPv4 (ARP) and IPv6 (NDP) entries on the inside networks, each with its address, MAC, network and state (`reachable`, `stale`, `delay`, `probe`, `permanent`, `noarp`); uplink entries are left out; at most 200. A device with a static address has no lease, and its MAC is here. An inside address given in `address` that the table does not hold is probed once (one ARP or NDP request; at most one per address a minute and ten a minute in all), and the answer says `probed`. With `address` also: `isolated` (`action`, `mac`, `since`, `until`) when a running isolation's start removed that address's entry (the isolated device had it then) |
 | `counters` | bytes per network and the 20 busiest devices, as totals since the counters were created, with the sample time: read twice and subtract |
 | `report` | a report on the Brain page: `kind`, `severity`, `title` (120), `body` (8000 characters of plain text), `incident`; 30 an hour, and 10 more for incidents whose action ran or was refused (none for an incident that already had 3 reports in the hour) |
-| `brain_config` | the owner's model settings (api, url, model, context_tokens) and `fallback`. The API key is not in it: the agent gets it from its systemd unit |
+| `brain_config` | the brain's settings: the model (api, url, model, context_tokens; for a model given by name, the addresses this box resolved it to), `fallback`, the protected hosts and testers, the limits, the poll intervals. The API key is not in it: the console cannot read it, and the agent's service gets it from systemd |
 | `notify` | a message through your notification channels: `severity`, `title` (120), `text` (1000), `class` (`incident`, `routine`), `about` (`{"action": id}` or `{"isolate": target}`), `device` (a MAC or address a person should act on: the firewall adds that device's MAC, address and lease name from its own tables to the delivered message, never to the answer); the delivered title starts with `[brain]`; 20 an hour (routine at most 8 of them), and 10 more an hour `about` an action the brain started in the last 15 minutes (once each) or a host a person should isolate (once an hour each) |
 | `silence_request` | the open request of a person on the console for Suricata rules to silence, or `request: null`: per rule its SID, name, class, kind, severity, count and share, how many inside devices, whether a severe alert came from one of them, and `may_propose` |
 | `propose_silence` | `request`, and `proposals` (each a `sid` and a `reason` of 1-200 characters) or `cannot` (`incident`, `busy`, `no_model`, `model_failed`): the answer. It changes no configuration; a rule that was not in the request or is severe is dropped ([Ask the brain](suricata.md#ask-the-brain-for-rules-to-silence)) |
@@ -97,8 +97,8 @@ not answer, an hourly cap) answers a result with `isError` instead, which carrie
 
 `devices`, `dns` and `traffic` show what the people and devices on your network do: give a scope that has them only to models you run yourself.
 
-A paired [brain](brain.md) is not a token made here: it has a credential of its own kind, bound to
-one address, made by pairing.
+A paired [brain](brain.md) is not a token made here: it has a credential of its own kind, made when the brain is
+switched on, which works only for the agent on this box and never over the network.
 
 ## Local first
 

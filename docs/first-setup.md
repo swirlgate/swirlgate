@@ -26,8 +26,8 @@ swirlgate <version>
 ```
 
 The certificate line is the console certificate's SHA-256 fingerprint. The console key line is the SHA-256
-pin of the certificate's public key: it stays the same when the certificate is renewed with the same key, and
-it is what a [brain](guides/brain.md) is paired with. Neither is an SSH key. The setup code line goes
+fingerprint of the certificate's public key: it stays the same when the certificate is renewed with the same key.
+Neither is an SSH key. The setup code line goes
 away once the first console account exists.
 
 ## 1. The first console account

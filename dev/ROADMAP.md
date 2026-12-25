@@ -34,9 +34,10 @@ a console page. "Add-on" is an optional Debian package installed from the consol
 Suricata or Zeek. "Testing" is work on how the project is checked and changes nothing on a box. Every item
 comes in its narrowest form first.
 
-0.0.65 is for hardening and optimisation of what is there, with one change of shape: the brain's agent moves
-onto the firewall box, so that there is one box to run and one box to defend. The feature list is held where it
-is for now: the rows marked "later" wait, and have no release yet.
+0.0.65 is for hardening and optimisation of what is there. It carries one change of shape, for the same reason: the
+brain's agent runs on the firewall box as an add-on, and the second machine it needed is gone
+([release note](../docs/releases/0.0.65.md)). Its rows below are what is still open. The feature list is held where
+it is for now: the rows marked "later" wait, and have no release yet.
 
 | Release | Item | Kind | Narrowest form |
 |---|---|---|---|
@@ -147,7 +148,7 @@ Measure first, then calculate: a calculator is only as good as the measurements 
 - **A calculator on the site.** A static page that reads the coefficients JSON. Inputs: line speed and
   type, users and devices, segments and VLANs, add-ons and the networks they watch, ruleset, VPN share,
   log retention, multi-WAN. Output: a tier with example hardware, bottleneck warnings ("1 Gbit PPPoE plus
-  cake takes one core of this box to 90 %"), 30 to 50 % headroom, and the optional brain box.
+  cake takes one core of this box to 90 %") and 30 to 50 % headroom.
 - **A sizing check on the box.** `swirlgate doctor` and the status page compare the real per-core load
   with the plan ("the PPPoE core peaks at 85 %; one more Suricata segment crosses the limit").
 
