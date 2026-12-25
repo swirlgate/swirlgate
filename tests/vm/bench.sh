@@ -203,6 +203,12 @@
 #                time, no silent; the isolated srv1 cannot reach srv2 on the other port of br-srv; a checkup, then a catch-up digest naming the drill's isolate);
 #                a lenient verdict (real / warn / stay) on severe + spread still gets the fallback rule's isolate,
 #                and with the model stopped severe alerts at the protected address get the protected-host rule's. About 50 minutes.
+#   bench.sh brain-watchdog   the agent installed, switched on and sending heartbeats on this box (the brain-addon suite
+#                calls this function when it is): systemd feeds the hardware watchdog of a VM that has one (60 s, 240 s
+#                for a reboot), a drop-in that turns it off makes the doctor warn; the boot record says orderly only for
+#                a stop during a shutdown; the agent's process stopped with SIGSTOP is killed and started again by its
+#                watchdog, and the console hears it again; the unit masked: one urgent message at the suite's webhook
+#                (python3 on 192.168.40.1:18085) that says so, and "back" once it runs. About fifteen minutes.
 #   bench.sh brain-caps   one VM, c_spare plays the brain on lan6 (no agent): `validate` and doctor `brain-limits`
 #                warn about max_action_minutes = 10; then the webhook channel's 30, the brain's 20 notifications and
 #                its 30 reports are filled first, and still: a 30-minute block refused (lifetime), the 10-minute one
@@ -7358,6 +7364,98 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+brain_watchdog_test() {   # the watchdogs: the box's own, and systemd's over the agent on this box
+    echo "== watchdogs (the box's hardware watchdog, the boot record, the agent under systemd's)"
+    local DEV=/sys/class/watchdog/watchdog0 OFF=/run/systemd/system.conf.d/90-bench-off.conf REC=/var/lib/swirlgate/boot.json
+    level() { $CTL doctor --json | python3 -c 'import json,sys; print(next(c["level"] for c in json.load(sys.stdin) if c["name"] == "watchdog"))'; }
+    rec() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' $REC "$1"; }
+    eq "systemd is told to feed a watchdog every 60 s at most" "systemctl show -p RuntimeWatchdogUSec --value" "1min"
+    eq "and gives the end of a reboot 240 s" "systemctl show -p RebootWatchdogUSec --value" "4min"
+    if [ -e $DEV ]; then
+        eq "the kernel says the watchdog is armed" "cat $DEV/state" active
+        eq "the doctor says it is fed" level ok
+        install -d /run/systemd/system.conf.d
+        printf '[Manager]\nRuntimeWatchdogSec=0\n' > $OFF
+        systemctl daemon-reload
+        eq "turned off by a drop-in: the kernel says inactive" "cat $DEV/state" inactive
+        eq "and the doctor warns" level warn
+        rm -f $OFF; systemctl daemon-reload
+        eq "the drop-in gone: armed again" "cat $DEV/state" active
+    else
+        eq "no watchdog device: the doctor skips" level skip
+        skip "no /sys/class/watchdog/watchdog0 on this VM (give it an i6300esb watchdog): feeding it is not checked"
+    fi
+
+    echo "-- the boot record"
+    eq "it is about this boot" "rec boot" "$(cat /proc/sys/kernel/random/boot_id)"
+    systemctl stop swirlgate-boot-mark.service
+    eq "the unit stopped by hand is no orderly shutdown" "rec ended" False
+    ok "and it starts again" "systemctl start swirlgate-boot-mark.service"
+
+    echo "-- the agent"
+    systemctl is-active -q swirlagent.service || { echo "FAIL  swirlagent.service must run (the brain switched on)"; FAILS=$((FAILS+1)); return 1; }
+    local PORT=18085 LOG=$BENCH/brain-watchdog.jsonl WAS=$BENCH/brain-watchdog.was.toml OLD NEW AT
+    seen() { python3 - <<'PY'
+import sqlite3
+c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
+print(c.execute("SELECT last_seen_at FROM brain").fetchone()[0] or 0)
+PY
+    }
+    cp /etc/swirlgate/swirlgate.toml "$WAS"
+    { cat "$WAS"; printf '\n[[notify]]\nname = "watchdog-bench"\nkind = "webhook"\nurl = "http://192.168.40.1:%s/hook"\nmin_severity = "info"\nevents = ["brain"]\nenabled = true\n' $PORT; } > $BENCH/brain-watchdog.toml
+    $CTL apply --window 300 $BENCH/brain-watchdog.toml >/dev/null && $CTL confirm >/dev/null \
+        || { echo "FAIL  apply refused"; FAILS=$((FAILS+1)); $CTL validate $BENCH/brain-watchdog.toml; return 1; }
+    cat > $BENCH/brain-watchdog-hook.py <<'PY'
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Hook(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
+        with open(sys.argv[3], "a") as f:
+            f.write(json.dumps({"body": body}) + "\n")
+        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+    def log_message(self, *a):
+        pass
+
+HTTPServer((sys.argv[1], int(sys.argv[2])), Hook).serve_forever()
+PY
+    : > "$LOG"; python3 $BENCH/brain-watchdog-hook.py 192.168.40.1 $PORT "$LOG" >/dev/null 2>&1 &
+    local HOOK=$!
+    ok "the suite's webhook listens" "wait_for 10 'ss -ltn | grep -q 192.168.40.1:$PORT'"
+    eq "systemd watches the agent" "systemctl show -p WatchdogUSec --value swirlagent.service" "3min"
+    ok "the agent has said it is alive" "systemctl show -p WatchdogTimestampMonotonic --value swirlagent.service | grep -q '^[1-9]'"
+
+    echo "-- the agent hangs (SIGSTOP)"
+    OLD=$(systemctl show -p MainPID --value swirlagent.service); AT=$(date +%s)
+    kill -STOP "$OLD"
+    # 180 s without a word, up to 90 s until systemd's SIGABRT is followed by SIGKILL, RestartSec
+    ok "systemd starts another process within five minutes" \
+       "wait_for 300 'P=\$(systemctl show -p MainPID --value swirlagent.service); [ \"\$P\" != 0 ] && [ \"\$P\" != $OLD ]'"
+    ok "for the watchdog's reason" "journalctl -u swirlagent.service --since @$AT --no-pager | grep -qi 'watchdog timeout'"
+    no "the hung process is gone" "kill -0 $OLD"
+    NEW=$(date +%s)
+    ok "the console hears heartbeats again" "wait_for 90 '[ \$(seen) -ge $NEW ]'"
+    ok "the silence was told, as a service that runs and does not reach the console" \
+       "wait_for 150 \"grep 'The brain is silent since' $LOG | grep -q 'runs but does not reach the console'\""
+    ok "and its end" "wait_for 150 \"grep -q 'The brain is back' $LOG\""
+
+    echo "-- the unit masked"
+    : > "$LOG"
+    systemctl mask --runtime --now swirlagent.service >/dev/null 2>&1
+    ok "the urgent message says that the service is masked" \
+       "wait_for 330 \"grep 'The brain is silent since' $LOG | grep -q 'it is masked, so nothing can start it'\""
+    eq "once, not once a minute" "sleep 130; grep -c 'The brain is silent since' $LOG" 1
+    systemctl unmask --runtime swirlagent.service >/dev/null 2>&1; systemctl start swirlagent.service
+    ok "'The brain is back' reaches the webhook" "wait_for 240 \"grep -q 'The brain is back' $LOG\""
+
+    echo "-- as it was"
+    kill $HOOK 2>/dev/null
+    $CTL apply --window 300 "$WAS" >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  the config could not be put back"; FAILS=$((FAILS+1)); }
+    rm -f "$LOG" "$WAS" $BENCH/brain-watchdog.toml $BENCH/brain-watchdog-hook.py
+    echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
+}
+
 ai_on() {   # [brain] is refused without the AI add-on; the brain suites install it (a marker, no apt)
     /usr/sbin/swirlgate-priv addon-install ai >/dev/null || { echo "FAIL  the AI add-on did not install"; exit 1; }
 }
@@ -7372,6 +7470,7 @@ case "${1:-all}" in
     brain-agent) brain_agent_test ;;
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
+    brain-watchdog) brain_watchdog_test ;;
     actions) actions_test ;;
     acme) acme_test ;;
     console-names) console_names_test ;;
