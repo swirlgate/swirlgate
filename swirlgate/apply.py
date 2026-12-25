@@ -60,7 +60,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, suricata_prep
+from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, private_files, suricata_prep
 from swirlgate.config import Config, ConfigError
 from swirlgate.modules import Module, all_modules, backup, crowdsec, ipsec, metrics, suricata, unbound, wireguard_keys
 
@@ -152,7 +152,8 @@ class Paths:
 
     @property
     def progress(self) -> Path:
-        """What a running apply is doing now, for the console (world-readable, like state.json)."""
+        """What a running apply is doing now, for the console. World-readable: the name of a step, no value of a
+        configuration."""
         return self.state_dir / "apply-progress.json"
 
     @property
@@ -811,7 +812,7 @@ def _write_state(paths: Paths, **state) -> None:
     for key in KEPT_KEYS:
         if key not in state and (kept := read_state(paths).get(key)):
             state[key] = kept
-    fsio.atomic_write(paths.state_file, json.dumps({k: v for k, v in state.items() if v is not None}))
+    private_files.write(paths.state_file, json.dumps({k: v for k, v in state.items() if v is not None}))
 
 
 def _etc_config(paths: Paths) -> Config:
@@ -981,7 +982,7 @@ def _basis(paths: Paths, trial: bytes | None = None, trial_unreadable: bool = Fa
 def record_confirmed(paths: Paths, text: str) -> None:
     """Make `text` the last confirmed config. Called under the lock, after /etc holds `text` (see `_confirm_locked`
     for the order)."""
-    fsio.atomic_write(paths.confirmed, text, mode=0o600)
+    private_files.write_root(paths.confirmed, text)
 
 
 def _keep_in_history(paths: Paths, text: str) -> None:
@@ -1123,7 +1124,7 @@ def _put_etc_back(paths: Paths, confirmed: str | None) -> dict:
     if etc.raw == confirmed.encode():
         return {}
     kept = set_aside(paths, etc.raw) if etc.raw else None
-    fsio.atomic_write(paths.running, confirmed)
+    private_files.write(paths.running, confirmed)
     return {"set_aside": str(kept)} if kept else {}
 
 
@@ -1487,10 +1488,10 @@ def _write_confirmed(paths: Paths, text: str) -> None:
     etc, copy = _probe(paths.running, "the file in /etc"), _probe(paths.confirmed, "the confirmed copy")
     undo: list[Callable[[], None]] = []
     try:
-        fsio.atomic_write(paths.running, text)
-        undo.append(lambda: _put_back(paths.running, etc.raw))
+        private_files.write(paths.running, text)
+        undo.append(lambda: _put_back(paths.running, etc.raw, private_files.write))
         record_confirmed(paths, text)
-        undo.append(lambda: _put_back(paths.confirmed, copy.raw, 0o600))
+        undo.append(lambda: _put_back(paths.confirmed, copy.raw, private_files.write_root))
         write_history(paths, text)
     except Exception:
         for step in reversed(undo):
@@ -1505,11 +1506,11 @@ def _write_confirmed(paths: Paths, text: str) -> None:
         raise
 
 
-def _put_back(path: Path, raw: bytes | None, mode: int = 0o644) -> None:
+def _put_back(path: Path, raw: bytes | None, write: Callable[[Path, bytes], None]) -> None:
     if raw is None:
         path.unlink(missing_ok=True)
     else:
-        fsio.atomic_write(path, raw, mode=mode)
+        write(path, raw)
 
 
 NOT_CONFIRMABLE = ("This change was on trial when the box restarted, and a restart does not confirm it: this boot never "
@@ -1629,8 +1630,8 @@ def write_history(paths: Paths, text: str) -> str:
             break
         at += 1
     index["seq"][name] = index["next"]
-    fsio.atomic_write(paths.history / HISTORY_INDEX, json.dumps({"next": index["next"] + 1, "seq": index["seq"]}))
-    fsio.atomic_write(paths.history / name, text)
+    private_files.write(paths.history / HISTORY_INDEX, json.dumps({"next": index["next"] + 1, "seq": index["seq"]}))
+    private_files.write(paths.history / name, text)
     return name
 
 
@@ -1658,7 +1659,7 @@ def prune_history(paths: Paths, keep: int = 50) -> list[Path]:
         try:
             index = _history_index(paths)
             gone = {p.name for p in deleted}
-            fsio.atomic_write(paths.history / HISTORY_INDEX, json.dumps(
+            private_files.write(paths.history / HISTORY_INDEX, json.dumps(
                 {"next": index["next"], "seq": {k: v for k, v in index["seq"].items() if k not in gone}}))
             fsio.fsync_dir(paths.history)
         except OSError:
@@ -2340,6 +2341,7 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
                 _write_state(paths, state="idle", booted=booted, boot_fallback=rec, unsettled=None)
             except OSError as e:
                 failures.append(f"state.json could not be written: {e}")
+        failures += [f"the mode could not be set: {p}" for p in private_files.settle(paths.root)[1]]
         if paths.boot_failed.exists():
             try:                          # a boot that fell back confirms nothing, and forgets the trial
                 paths.pending.unlink(missing_ok=True)

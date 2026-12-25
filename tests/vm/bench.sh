@@ -3325,6 +3325,31 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     ok "every read-only verb answers as it does unsandboxed" "cd $REPO && python3 tests/vm/priv_ro_compare.py"
     cd $REPO && python3 tests/vm/priv_ro_compare.py | sed 's/^/      /'
     ok "and left nothing behind" "! systemctl list-units --all --no-legend 'swirlgate-priv-ro@*' | grep -q ."
+    echo "-- the login screen's text (it holds the setup code until the first account exists)"
+    local SCREEN=/run/issue.d/50-swirlgate.issue
+    chmod 644 $SCREEN; systemctl start swirlgate-issue.service
+    eq "root's alone, also when it was wider before" "stat -c '%U %a' $SCREEN" "root 600"
+    no "another user cannot read it" "setpriv --reuid=nobody --regid=nogroup --clear-groups cat $SCREEN"
+    ok "the login prompt still shows it" "agetty --show-issue | grep -q 'console  '"
+    echo "-- the configuration and its history are not for every user"
+    local F DNSST=/var/lib/swirlgate/dns-block/state.json
+    { cat $BENCH/bench.toml; printf '\n[[notify]]\nname = "modes"\nkind = "webhook"\nurl = "https://hooks.example.com/x?token=BenchUrlToken"\nenabled = false\n'; } > $BENCH/modes.toml
+    $CTL apply --window 300 $BENCH/modes.toml >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  apply refused"; FAILS=$((FAILS+1)); }
+    F=$(grep -l BenchUrlToken /var/lib/swirlgate/history/*.toml | tail -1)
+    ok "the control: the confirmed text with the token is in the history" "[ -n '$F' ]"
+    eq "the config, its history entry and state.json are root:swirlgate 640" \
+       "stat -c '%U:%G %a' /etc/swirlgate/swirlgate.toml '$F' /var/lib/swirlgate/state.json | sort -u" "root:swirlgate 640"
+    ok "the console's user reads all three" "sudo -u swirlgate cat /etc/swirlgate/swirlgate.toml '$F' /var/lib/swirlgate/state.json"
+    eq "no other user finds the token in /etc, /run or /var/lib" \
+       "setpriv --reuid=nobody --regid=nogroup --clear-groups grep -rls BenchUrlToken /etc /run/swirlgate /run/issue.d /run/systemd/network /run/systemd/system /var/lib" ""
+    [ ! -f $DNSST ] || eq "the DNS feeds' record too" "stat -c '%U:%G %a' $DNSST" "root:swirlgate 640"
+    chmod 644 /etc/swirlgate/swirlgate.toml "$F"
+    ok "doctor names a file that went wide" "swirlgate doctor | grep -q '^WARN  private-files.*/etc/swirlgate/swirlgate.toml'"
+    systemctl restart swirlgate-boot-state.service
+    ok "what a boot runs closes it again" "swirlgate doctor | grep -q '^OK    private-files'"
+    ok "the notification sender still runs" "systemctl start swirlgate-notify.service"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    rm -f "$F" $BENCH/modes.toml
     echo "-- no sudo"
     no "the old sudoers file is gone" "test -e /etc/sudoers.d/swirlgate"
     no "the console user cannot sudo" "sudo -u swirlgate sudo -n true"

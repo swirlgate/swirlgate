@@ -22,7 +22,7 @@ import time
 import tomllib
 from dataclasses import dataclass
 
-from swirlgate import apply, config, fsio
+from swirlgate import apply, config, fsio, private_files
 
 STATE_KEY = "config_refused"
 MAX_PROBLEMS = 20
@@ -165,11 +165,11 @@ def heal(paths: apply.Paths, text: str, cfg: config.Config, confirmed: bool = Tr
     plain = config.dumps(cfg, keep_retired=True)     # nobody asked for a key to go
     if not confirmed:
         kept = apply.set_aside(paths, text.encode())
-        fsio.atomic_write(paths.running, plain)
+        private_files.write(paths.running, plain)
         return str(kept)
     old = apply.write_history(paths, text)
     apply.write_history(paths, plain)
-    fsio.atomic_write(paths.running, plain)
+    private_files.write(paths.running, plain)
     apply.record_confirmed(paths, plain)
     return old
 

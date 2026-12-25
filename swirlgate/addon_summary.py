@@ -3,7 +3,7 @@
 The Status page reloads every 10 s and its reads must be cheap, while Suricata's and Zeek's logs grow
 all day (eve.json, conn.log). So a minute timer (swirlgate-addon-summary.timer, root) reads only what
 was appended since its last run (a cursor per file: inode and offset) and writes a few counters to
-SUMMARY, world-readable like state.json; the page reads that file and nothing else.
+SUMMARY, world-readable; the page reads that file and nothing else.
 
 What it keeps, and nothing more (no addresses: the card is a glance, the add-on's own page has the
 detail):

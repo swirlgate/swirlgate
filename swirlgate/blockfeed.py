@@ -25,7 +25,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import config, fsio, netparse
+from swirlgate import config, fsio, netparse, private_files
 
 STATE_DIR = Path("/var/lib/swirlgate/block-feed")
 CACHE_DIR = STATE_DIR / "cache"
@@ -250,7 +250,7 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
         except Exception as e:                    # noqa: BLE001 — any failure keeps the cache
             rec["error"] = str(e)[:200]
     st = {k: v for k, v in st.items() if k in {f.name for f in cfg.block_feeds}}
-    _write(state, json.dumps(st))
+    private_files.write_root(state, json.dumps(st))     # the feeds' addresses; the console asks the root helper
     return st
 
 

@@ -262,7 +262,8 @@ def _load(path: str | None) -> config.Config | None:
         print(config.syntax_error(e, str(where)), file=sys.stderr)
         return None
     except OSError as e:
-        print(f"cannot read {where}: {e.strerror or e}", file=sys.stderr)
+        print(f"cannot read {where}: {e.strerror or e}"
+              + (" (run it with sudo)" if isinstance(e, PermissionError) else ""), file=sys.stderr)
         return None
     for e in errors:
         print(e, file=sys.stderr)
@@ -783,7 +784,8 @@ def _main(argv: list[str] | None = None) -> int:
                 pass
             except (OSError, tomllib.TOMLDecodeError) as e:
                 print(f"note: {config.DEFAULT_PATH} could not be read ({getattr(e, 'strerror', None) or e}); "
-                      "showing the NICs only", file=sys.stderr)
+                      + ("showing the NICs only, sudo shows its ports too" if isinstance(e, PermissionError)
+                         else "showing the NICs only"), file=sys.stderr)
             from swirlgate import factory
             rows = status.nic_rows(Path("/"), cfg, factory.wired(Path("/")))
             named = [r for r in rows if r["port"] or not r["present"]]

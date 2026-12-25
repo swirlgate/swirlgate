@@ -138,6 +138,11 @@ what = "At least 15 % of the btrfs device is free."
 why = "A full disk cannot take the next snapshot, and an upgrade needs room for the new system as well."
 fix = "Delete old snapshots on the Snapshots page, or free space."
 
+[private-files]
+what = "The configuration (`/etc/swirlgate/swirlgate.toml`), its history, `state.json`, the records and caches that hold a feed's address, and the login screen's text are not readable by every user of the box."
+why = "An address in the configuration may carry a token (a block list, a DNS feed, a webhook), and the login screen's text holds the setup code until the first account exists. A service that was broken into could read them and go on from there."
+fix = "`sudo python3 -I -m swirlgate.private_files` gives each its owner and mode. A boot, an upgrade and `swirlgate backup --after-restore` do the same; a file that was made anew by hand (a copy, some editors) is the usual cause."
+
 [user-names]
 what = "No console user has a name the firewall writes for itself: `swirlgate` (its own clocks, such as the end of defense), `brain`, `root`, `cli`, `console` and `sshd` (in the audit trail). Such a name cannot be created; a user made by an older version keeps signing in, and this check warns."
 why = "The brain reads a mode set by `swirlgate` as the firewall's own change, not a person's decision, so a model's verdict may lower a mode that user set by hand. In the audit trail that user's rows look like the firewall's."

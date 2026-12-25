@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import addon_summary, config, mounts, safefs, snapshots, updates
+from swirlgate import addon_summary, config, mounts, private_files, safefs, snapshots, updates
 from swirlgate.modules import suricata
 
 SYSCTL_FILE = "usr/lib/sysctl.d/90-swirlgate.conf"
@@ -999,6 +999,17 @@ def check_sandbox(root: Path, run: Run, pause: Callable[[float], object] = time.
         return Check("sandbox", "skip", "none of the sandboxed services is running")
     return Check("sandbox", "ok", f"{seen} running service(s) and {jobs} background job(s) hold no more than swirlgate "
                                   "gives them")
+
+
+def check_private_files(root: Path) -> Check:
+    """The files that hold the configuration, its history or an address that may carry a token, open to every user of the
+    box: an editor or a copy that made the file anew, or a restored archive."""
+    wide = private_files.wide(root)
+    if wide:
+        shown = ", ".join(wide[:3]) + (f" and {len(wide) - 3} more" if len(wide) > 3 else "")
+        return Check("private-files", "warn", f"readable by every user of the box: {shown}",
+                     "sudo python3 -I -m swirlgate.private_files sets their owner and mode", key="wide:" + ",".join(wide))
+    return Check("private-files", "ok", "the configuration and its history are not for every user of the box")
 
 
 def check_user_names(root: Path) -> Check:
@@ -2723,7 +2734,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
-            check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_user_names(root),
+            check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_private_files(root), check_user_names(root),
             check_brain_model(root, run, is_root), check_brain_limits(root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),

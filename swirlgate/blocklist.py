@@ -22,7 +22,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import config, fsio
+from swirlgate import config, fsio, private_files
 
 OUT_DIR = Path("/var/lib/swirlgate/dns-block.d")
 OUT = OUT_DIR / "blocklist.conf"
@@ -138,7 +138,7 @@ def _read_cache(path: Path) -> set[str]:
 
 
 def _write_cache(path: Path, names: set[str], url: str) -> None:
-    fsio.atomic_write(path, f"# {url}\n" + "\n".join(sorted(names)) + ("\n" if names else ""), mode=0o644)
+    private_files.write_root(path, f"# {url}\n" + "\n".join(sorted(names)) + ("\n" if names else ""))
 
 
 def _cache_url(path: Path) -> str | None:
@@ -160,7 +160,7 @@ def _plausible(parsed: set[str], cached: set[str], cache_url: str | None, url: s
 
 
 def _write_state(state: Path, data: dict) -> None:
-    fsio.atomic_write(state, json.dumps(data), mode=0o644)     # world-readable: the console shows it without root
+    private_files.write(state, json.dumps(data))     # the console shows it without the root helper
 
 
 def read_state(root: Path = Path("/")) -> dict:

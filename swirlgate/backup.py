@@ -34,7 +34,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import fsio, notify, safefs, textclean
+from swirlgate import fsio, notify, private_files, safefs, textclean
 
 PATH = Path("/run/swirlgate/backup.json")          # rendered by modules/backup.py when [backup] is set
 STATE_PATH = Path("/var/lib/swirlgate/backup/state.json")
@@ -104,7 +104,10 @@ def after_restore(root: Path, members: list[str]) -> bool:
     """The step after extracting an archive over a box: a restore is the owner's choice of config, so what a rollback
     returns to must be the restored file. An archive made by a version that kept no confirmed copy brings none, and the
     box's own copy (of the config it ran before the restore) would stay next to the restored /etc; it is removed, and the
-    rule for a box with no copy (swirlgate/apply.py `_basis`) takes the restored file. Returns whether it was removed."""
+    rule for a box with no copy (swirlgate/apply.py `_basis`) takes the restored file. Returns whether it was removed.
+    The configuration and its history came with the modes and the group number of the box the archive was made on: they
+    are given this one's, or the console could not read them."""
+    private_files.settle(root)
     if "var/lib/swirlgate/confirmed.toml" in members or "./var/lib/swirlgate/confirmed.toml" in members:
         return False
     copy = root / "var/lib/swirlgate/confirmed.toml"

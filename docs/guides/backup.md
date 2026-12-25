@@ -165,7 +165,9 @@ sudo swirlgate validate /etc/swirlgate/swirlgate.toml
 
 `--after-restore` matters for an archive made by a version that kept no confirmed copy: the box's own copy (of the config it
 ran before the restore) is removed, so that a rollback returns to the restored file, not to what the box ran before. An
-archive that has its own copy needs nothing, and the command says so.
+archive that has its own copy needs nothing there, and the command says so. For every archive it gives the configuration and
+its history the owner and mode they need on this box: the archive carries the group number of the box it was made on,
+and the console could not read them.
 
 A configuration that uses add-ons does not validate until they are installed on the new box. `validate` lists every
 one that is missing, in one run, each with the command that installs it (for example

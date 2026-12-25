@@ -75,8 +75,10 @@ if [ "$1" = configure ]; then
     # paired brain or [brain] in its running config keeps it; any other box (a fresh install too) comes up with AI off.
     # Before the re-render below, which renders that config.
     /usr/sbin/swirlgate-priv ai-upgrade >/dev/null 2>&1 || echo "swirlgate: deciding the AI add-on failed; see: sudo swirlgate-priv ai-upgrade" >&2
-    # The running config must be readable by the console (it shows it and diffs against it).
-    [ -f /etc/swirlgate/swirlgate.toml ] && chmod 644 /etc/swirlgate/swirlgate.toml
+    # The configuration, its history and what holds a feed's address: the console must read some of them (it shows the
+    # config and diffs against it), root the rest, and no other user any (an address may carry a token). An earlier
+    # version left them readable by everyone; the login screen's text, which holds the setup code, too.
+    /usr/bin/python3 -I -m swirlgate.private_files || echo "swirlgate: could not set the modes of the configuration's files; see: sudo swirlgate doctor" >&2
     C=/var/lib/swirlgate/console
     if [ ! -f $C/tls.crt ]; then
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
