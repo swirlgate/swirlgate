@@ -22,7 +22,7 @@ import time
 import tomllib
 from dataclasses import dataclass
 
-from swirlgate import apply, config, fsio, private_files
+from swirlgate import apply, config, fsio, private_files, urltext
 
 STATE_KEY = "config_refused"
 MAX_PROBLEMS = 20
@@ -33,7 +33,7 @@ class Problem:
     path: str                  # the key as the config names it: `ssh_key[0].key`
     message: str
     line: int | None = None    # in the file, when the key can be found
-    value: str | None = None   # what the file holds there, shortened
+    value: str | None = None   # what the file holds there, shortened, a URL cut to its scheme and host
 
     def text(self) -> str:
         where = f"line {self.line}: " if self.line else ""
@@ -101,10 +101,11 @@ def value_at(data, path: str):
     return node
 
 
-def _shown(value) -> str | None:
+def _shown(value, path: str) -> str | None:
+    """The value for a message: apt's log and a notification hold it, so a URL in it is not shown whole."""
     if value is None:
         return None
-    text = repr(value)
+    text = repr(urltext.value(value, next((str(s) for s in reversed(_split_path(path)) if isinstance(s, str)), "")))
     return text if len(text) <= 80 else text[:77] + "…"
 
 
@@ -122,12 +123,12 @@ def examine(text: str) -> tuple[config.Config | None, list[Problem], list[str]]:
         for e in errors[:MAX_PROBLEMS]:
             p = e.path or ""
             found.append(Problem(p, e.message, locate(text, p) if p else None,
-                                 _shown(value_at(data, p)) if p else None))
+                                 _shown(value_at(data, p), p) if p else None))
         return None, found, cfg.normalised
     try:
         apply.render(cfg)
     except Exception as e:                    # noqa: BLE001 — what the boot would meet: a module's refusal or bug
-        return None, [Problem("", " ".join(str(e).split())[:300] or type(e).__name__)], cfg.normalised
+        return None, [Problem("", " ".join(urltext.scrub(str(e)).split())[:300] or type(e).__name__)], cfg.normalised
     return cfg, [], cfg.normalised
 
 
