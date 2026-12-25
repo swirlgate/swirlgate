@@ -126,7 +126,7 @@ On an existing Debian 13: add the project's apt repository, `apt.swirlgate.org`,
 `sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`. The console then listens on every address until a config is applied
 (`sudo systemctl stop swirlgate-web.service` holds it back). `swirlgate ports` lists the machine's wired NICs with
 their MACs, before any config exists; `swirlgate factory-config --mgmt <NIC>` prints a starting config for them
-(`<NIC>` is a current name, a MAC or `nic0`); check it with `swirlgate validate`, apply it, confirm, and reboot
+(`<NIC>` is a current name, a MAC or `nic0`); check it with `sudo swirlgate validate`, apply it, confirm, and reboot
 once so the NICs take their names: [the steps](docs/install.md#on-an-existing-debian-13), one by one. To write the
 config by hand, start from [`examples/example.toml`](examples/example.toml) (on the box:
 `/usr/share/doc/swirlgate/example.toml`).
