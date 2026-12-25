@@ -28,6 +28,7 @@ would be wrong to present it as the same thing. The checks below are what it rel
 | Check | What it is | Where it runs |
 |---|---|---|
 | Unit tests | About 8,100 test functions in 534 test files; the test code is larger than the product code. Required for every change. | on every pull request (`test` workflow) and locally |
+| Static analysis | CodeQL reads the Python, the console's JavaScript and the workflows for known classes of defect; its findings are in the repository's code scanning. | on every pull request and weekly (`codeql` workflow) |
 | Strict documentation build | The pages are built with every link and anchor checked, and the reference pages are generated from the code, so the two cannot drift apart silently. | locally; a broken link fails the build |
 | VM suite | A firewall in a virtual machine with real interfaces: apply and rollback with the console killed in between, the root helper's refusals, SSH keys, snapshots, the console end to end (`tests/vm/bench.sh`). | on a hypervisor, before a release; not in CI |
 | Real hardware | The installer ISO and each release candidate on x86 boxes; upgrades from one candidate to the next, interrupted ones included. | by hand, before a release |

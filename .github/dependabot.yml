@@ -1,0 +1,11 @@
+# Only the workflows' actions. They are pinned to a commit, and this is what proposes the next one.
+# The Python versions in pyproject.toml are not watched here: they follow what Debian stable ships, and
+# Debian fixes those packages without changing the version number (SECURITY.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
