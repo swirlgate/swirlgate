@@ -52,21 +52,23 @@ from __future__ import annotations
 
 import os
 import re
-import time
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
 from . import calibration, incidents, log, notices, triage, verdicts
-# the tie and hold readers live in `device` and `hold`; this module keeps their names for its callers
 from . import device as ties
 from . import incidents as incidents_mod
-from .device import (NO_MAC_THEN, NO_MAC_WHY, NOTED_FRESH_S, UNANSWERED_S, address_mac, host_tie,
-                     listed_to_act, neighbour_macs, norm_addr, norm_mac, norm_target, sees_now)
-from .evidence import (EVIDENCE_MARGIN_S, OTHER_DEVICE_WHY, VERDICT_CODES, claim_of, evidence_of, other_device,
-                       other_entry, other_record, other_why, split_record)
-from .hold import (HELD_TAIL, REFUSED_HELD, forget_held_no_mac, held_isolate, held_line, isolating, lease_mac_usable,
-                   note_hold, released_by_person, running_targets, still_running, untell_if_held)
+from .device import NO_MAC_WHY, address_mac, host_tie, listed_to_act, neighbour_macs, norm_addr, norm_mac, norm_target
+from .evidence import (EVIDENCE_MARGIN_S, OTHER_DEVICE_WHY, VERDICT_CODES, other_device, other_entry, other_record,
+                       other_why, split_record)
+from .hold import (held_isolate, lease_mac_usable, note_hold, released_by_person, running_targets, still_running,
+                   untell_if_held)
+# The tie, evidence and hold readers live in `device`, `evidence` and `hold`; this module keeps their names for its
+# callers. These are the ones it does not use itself.
+from .device import NO_MAC_THEN, NOTED_FRESH_S, UNANSWERED_S, sees_now  # noqa: F401  (kept for the callers)
+from .evidence import claim_of, evidence_of  # noqa: F401  (kept for the callers)
+from .hold import HELD_TAIL, REFUSED_HELD, forget_held_no_mac, held_line, isolating  # noqa: F401  (kept for the callers)
 from .loop import shorten, when_text
 from .channel import ChannelDown, ToolRefused
 

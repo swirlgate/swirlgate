@@ -2,7 +2,6 @@
 test_decision_table.py holds the same cases among its dimensions). Addresses and MACs are invented."""
 from __future__ import annotations
 
-import json
 import time as _time
 
 import pytest

@@ -117,9 +117,9 @@ def test_only_the_brains_read_imports(tmp_path):
 
 
 def test_a_user_name_cannot_put_another_address_in_front():
-    lines = [f"Invalid user x from 192.168.40.9 port 1 from 203.0.113.7 port 22",
-             f"Failed password for invalid user y from 192.168.40.9 port 2 from 203.0.113.7 port 23 ssh2",
-             f"Connection closed by invalid user z 192.168.40.9 port 3 203.0.113.7 port 24 [preauth]",
+    lines = ["Invalid user x from 192.168.40.9 port 1 from 203.0.113.7 port 22",
+             "Failed password for invalid user y from 192.168.40.9 port 2 from 203.0.113.7 port 23 ssh2",
+             "Connection closed by invalid user z 192.168.40.9 port 3 203.0.113.7 port 24 [preauth]",
              f"Disconnected from authenticating user root {DEV} port 25 [preauth]"]
     assert ssh_failures.parse(lines, INSIDE)["sources"] == [{"address": DEV, "attempts": 1}]
 

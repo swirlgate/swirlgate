@@ -17,7 +17,7 @@ from pipeline_fakes import Scripted  # noqa: E402
 from test_decision_table import D, ISOLATE, MAC, NOW, SRC  # noqa: E402
 from test_decision_and_clock_cases import owner_ms, rnd, severe  # noqa: E402
 
-from swirlagent import incidents, reports  # noqa: E402
+from swirlagent import incidents  # noqa: E402
 from swirlagent.pipeline import Pipeline  # noqa: E402
 from swirlagent.signals import Signal  # noqa: E402
 from swirlgate import actions, mcp  # noqa: E402

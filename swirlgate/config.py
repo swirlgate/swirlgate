@@ -1949,9 +1949,9 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
                     elif gw not in iface.network or gw == iface.ip:
                         err(f"{p}.gateway", f"must be another address inside {iface.network}")
         elif n.address is not None:
-            err(f"{p}.address", f"only for proto = \"static\"")
+            err(f"{p}.address", "only for proto = \"static\"")
         if n.proto != "static" and n.gateway is not None:
-            err(f"{p}.gateway", f"only for proto = \"static\"")
+            err(f"{p}.gateway", "only for proto = \"static\"")
         if n.proto == "pppoe":
             if isinstance(n.ports, list) and len(n.ports) != 1:
                 err(f"{p}.ports", "a PPPoE network runs on exactly one port (or VLAN)")

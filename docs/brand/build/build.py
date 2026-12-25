@@ -1,5 +1,5 @@
 """Build Swirlgate logo SVGs (text outlined to paths) and a PNG preview sheet."""
-import sys, pathlib
+import pathlib
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -67,7 +67,7 @@ def stacked(bg, first):
 
 def horizontal(bg, first):
     size = 72; W, H = 760, 190
-    w1 = width("Swirl", 700, size); w2 = width("Gate", 700, size)
+    w1 = width("Swirl", 700, size)
     x0 = 170; base = 112
     d1, _ = text_path("Swirl", 700, size, x0, base)
     d2, _ = text_path("Gate", 700, size, x0 + w1, base)

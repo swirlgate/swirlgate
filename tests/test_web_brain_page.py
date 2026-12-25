@@ -1,6 +1,5 @@
 """Add-ons → Brain in its states, its forms, the Overview card, and "nothing else mentions a
 brain". Fixtures and helpers come from test_web_brain.py."""
-import hashlib
 import re
 
 import pytest

@@ -10,7 +10,7 @@ from tests.web_util import env  # noqa: F401
 from tests.test_apply import GOOD, FakeModule, Runner
 
 K1, K2, K3, K4 = ("A" * 42 + "E=", "B" * 42 + "E=", "C" * 42 + "E=", "D" * 42 + "E=")
-WG = f'''
+WG = '''
 [[wireguard]]
 name = "wg0"
 zone = "lan"

@@ -10,7 +10,7 @@ import pytest
 
 from swirlgate import canary, config, doctor
 from swirlgate import crowdsec_sync as cs
-from swirlgate.modules import crowdsec, firewall, upnp
+from swirlgate.modules import crowdsec, upnp
 from tests.golden_util import chain_body
 from tests.test_canary import BASE, NFT, T0, Sink, Journal, load, put, refused, render, runner
 from tests.test_crowdsec_sync import Fake, setup

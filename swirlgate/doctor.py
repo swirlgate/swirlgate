@@ -527,8 +527,8 @@ def check_boot_config(root: Path, run: Run | None = None) -> Check:
             ran = ""
         return Check("boot-config", "fail",
                      f"the config in /etc/swirlgate/swirlgate.toml is refused by this version: {shown}{ran}",
-                     f"correct the value (sudoedit /etc/swirlgate/swirlgate.toml, at the line named above), then run "
-                     f"sudo swirlgate config repair; or install the swirlgate version that wrote the file")
+                     "correct the value (sudoedit /etc/swirlgate/swirlgate.toml, at the line named above), then run "
+                     "sudo swirlgate config repair; or install the swirlgate version that wrote the file")
     stuck = state.get("no_timer") if on_trial else None
     if (stuck or isinstance(unsettled, dict)) and not isinstance(fb, dict):
         from swirlgate import apply

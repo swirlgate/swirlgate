@@ -292,7 +292,7 @@ def test_a_report_reaches_the_brain_page_as_escaped_text(brain_env):
 
 def test_the_brain_page_lists_the_newest_20_reports_newest_first(brain_env):
     admin, bc, conn, sent = brain_env
-    token = paired_token(brain_env)
+    paired_token(brain_env)
     for i in range(25):
         conn.execute("INSERT INTO brain_reports (at, actor, kind, severity, title, body) VALUES (?, 'brain:test', "
                      "'note', 'info', ?, 'b')", (1_700_000_000 + i, f"report number {i:02d}"))

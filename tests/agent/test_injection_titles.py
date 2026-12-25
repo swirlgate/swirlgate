@@ -58,7 +58,7 @@ def test_device_text_through_the_model_is_in_no_title_and_no_reason(payload, sev
     rnd(p, ch, D)
     rnd(p, ch, D + 30)
     titles, reasons, bodies = _texts(ch)
-    assert titles and any(f"Incident " in t for t in titles)
+    assert titles and any("Incident " in t for t in titles)
     for marker in MARKERS:
         assert not any(marker in t for t in titles), (marker, titles)
         assert not any(marker in r for r in reasons), (marker, reasons)
