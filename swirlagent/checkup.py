@@ -4,8 +4,6 @@
 storage, services, uplink, actions, mode_get) and turns what it finds into `Finding`s by fixed rules, urgent
 first. A tool the current mode does not grant, or that errors, is a finding of its own (info) and the rest goes
 on; a channel that is *down* stops the run (`ChannelDown` propagates), because nothing it said would be true.
-The brain's own doctor (`swirlagent doctor`, run as root by its timer) joins as findings `brain.<check>`,
-read from the `doctor.json` it leaves (`brain_findings`).
 
 `cycle(channel)` is the whole job: run, compare with the last run (`checkup.json` in the state directory),
 `report` the result (always) and `notify` what is new (when granted), then remember the set. The daemon runs it
@@ -52,7 +50,6 @@ class Finding:
     title: str                # the agent's own words; nothing a device chose
     detail: str = ""
     fix: str = ""
-    as_of: float | None = None  # a result read from an earlier run (the brain's own doctor): when
     model_detail: str | None = None  # the detail as the MODEL reads it (fenced); `detail` is the owner's
     accepted: dict | None = None  # a warning the owner accepted: {"by", "at", "reason"}; never acted on or notified
     key: str = ""             # what the firewall says the finding is (a doctor check's own key), whatever its wording
@@ -98,21 +95,14 @@ class Checkup:
         """0 nothing or info only, 1 a warning, 2 something urgent."""
         return {"info": 0, "warn": 1, "urgent": 2}[self.worst] if self.findings else 0
 
-    @property
-    def current(self) -> list[Finding]:
-        """The findings of this run (not an earlier run's result read again)."""
-        return [f for f in self.findings if f.as_of is None]
-
     def as_packet(self) -> dict:
-        """The compact dict a model is handed: only this run's findings, so an earlier run's result (fixed since,
-        perhaps) is never the model's "Do this first"; the report lists it with its time."""
-        now = self.current
-        return {"worst": max((f.severity for f in now), key=RANK.__getitem__) if now else "none",
+        """The compact dict a model is handed."""
+        return {"worst": self.worst if self.findings else "none",
                 "report_title_counts": _summary(self.findings) or "nothing found",
-                "counts": {s: sum(1 for f in now if f.severity == s) for s in reversed(SEVERITIES)},
+                "counts": {s: self.count(s) for s in reversed(SEVERITIES)},
                 "findings": [{k: (f.model_detail if k == "detail" and f.model_detail is not None else v)
-                              for k, v in asdict(f).items() if k not in ("as_of", "model_detail", "accepted", "key")}
-                             for f in now]}
+                              for k, v in asdict(f).items() if k not in ("model_detail", "accepted", "key")}
+                             for f in self.findings]}
 
 
 def _sorted(findings: list[Finding]) -> list[Finding]:
@@ -324,50 +314,8 @@ LABEL = {"doctor": "the doctor's checks", "status": "the status", "updates": "up
          "actions": "timed actions", "mode_get": "the mode"}
 
 
-DOCTOR_STALE_S = 24 * 3600            # the doctor's timer runs every 6 hours: a day without it is worth a note
-DOCTOR_FRESH_S = 15 * 60              # an older result is said with its time, never "do this first"
-DOCTOR_LEVEL = {"fail": "urgent", "warn": "warn"}
-
-
-def brain_findings(path: Path | None = None, now: float | None = None) -> list[Finding]:
-    """The brain's own doctor (`swirlagent doctor`, run as root by swirlagent-doctor.timer, which this sandbox
-    cannot do) as findings `brain.<check>`: fail → urgent, warn → warning, ok and skip → nothing. `channel` is left
-    out: the checkup that reads this has just used the channel. No file yet is nothing; a file
-    older than a day is one note that the doctor stopped running."""
-    try:
-        data = json.loads((path or paths.doctor_file()).read_text())
-        at, checks = data["at"], data["checks"]
-        if not isinstance(at, (int, float)) or not isinstance(checks, list):
-            raise ValueError
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError, KeyError, TypeError):
-        return [Finding("info", "brain.doctor", "The brain's own doctor left an unreadable result",
-                        "", "sudo swirlagent doctor")]
-    out = []
-    age = (time.time() if now is None else now) - at
-    # The brain's own checks run as root on their timer (this sandbox cannot run them before a
-    # checkup): a result older than DOCTOR_FRESH_S says when it is from ("as of HH:MM", UTC) and is no first step
-    as_of = float(at) if age > DOCTOR_FRESH_S else None
-    when = f" (as of {time.strftime('%H:%M', time.gmtime(at))} UTC)" if as_of is not None else ""
-    for c in checks:
-        if not isinstance(c, dict) or c.get("level") not in DOCTOR_LEVEL:
-            continue
-        name = c.get("name")
-        if not isinstance(name, str) or not re.fullmatch(r"[a-z]{1,16}", name) or name == "channel":
-            continue
-        out.append(Finding(DOCTOR_LEVEL[c["level"]], f"brain.{name}",
-                           f"Brain check '{name}' {'fails' if c['level'] == 'fail' else 'warns'}{when}",
-                           str(c.get("detail") or "")[:300], str(c.get("fix") or "")[:300], as_of))
-    if age > DOCTOR_STALE_S:
-        out.append(Finding("info", "brain.doctor", f"The brain's own doctor last ran {int(age // 3600)} hours ago",
-                           "", "systemctl status swirlagent-doctor.timer; sudo swirlagent doctor"))
-    return out
-
-
-def run(channel, doctor_path: Path | None = None) -> Checkup:
-    """Read everything, apply the rules, add the brain's own doctor (brain_findings). Raises ChannelDown (and its
-    kinds) when the firewall cannot be reached."""
+def run(channel) -> Checkup:
+    """Read everything, apply the rules. Raises ChannelDown (and its kinds) when the firewall cannot be reached."""
     findings: list[Finding] = []
     unread: dict[str, str] = {}
     for tool, rule in RULES:
@@ -384,7 +332,6 @@ def run(channel, doctor_path: Path | None = None) -> Checkup:
             findings.append(Finding("info", f"read.{tool}", f"Could not read {LABEL[tool]}",
                                     "the answer had an unexpected shape"))
             unread[tool] = "the answer had an unexpected shape"
-    findings.extend(brain_findings(doctor_path))
     accepted = [f for f in findings if f.accepted]
     return Checkup(_sorted([f for f in findings if not f.accepted]), unread, accepted)
 
@@ -415,7 +362,7 @@ def known_age(path: Path | None = None, now: float | None = None) -> float | Non
 
 
 def source_of(code: str) -> str | None:
-    """The read tool a finding's code comes from (None: the brain's own doctor, or a read.* note)."""
+    """The read tool a finding's code comes from (None: a read.* note)."""
     return next((tool for tool, prefix in PREFIX.items() if code.startswith(prefix)), None)
 
 
@@ -436,7 +383,7 @@ def findings_key(checkup: Checkup) -> str:
     same code: the firewall's own key for it where it sends one, else a digest of its detail): the same set gives the
     same key, and a doctor check that warns about something else is another finding."""
     rows = sorted(f"{f.code}|{f.severity}|{f.key or hashlib.sha256(f.detail.encode()).hexdigest()[:12]}"
-                  for f in checkup.current)
+                  for f in checkup.findings)
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:32]
 
 

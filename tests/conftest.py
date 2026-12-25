@@ -53,13 +53,6 @@ def ai_addon(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _agent_apt_dir(tmp_path, monkeypatch):
-    """The agent's apt fragments (80swirlagent-proxy, 52swirlagent-unattended-upgrades) never land in this
-    machine's /etc/apt, whatever a test forgets to set."""
-    monkeypatch.setenv("SWIRLAGENT_APT_CONF", str(tmp_path / "apt.conf.d"))
-
-
-@pytest.fixture(autouse=True)
 def addon_files(monkeypatch):
     """Suricata, Zeek, CrowdSec, OpenVPN and Unbound are on the box in every test; the tests of the refusal name what is
     missing (`addon_files.missing = {"zeek"}`)."""

@@ -171,6 +171,9 @@ uploader for such a registry.
 
 ## What the suites hold
 
+- **Both packages of a release**: `swirlgate` and `swirlagent` are built from one tree and published in one `add`.
+  Switching the brain on installs the `swirlagent` the suite has, so a suite without it cannot switch a brain on.
+  A box updates the two like any other packages; neither waits for the other.
 - One pool for both suites; a pool file is never replaced (same name with other bytes is refused: bump the
   version) and never deleted, on the signing machine or in the bucket.
 - `stable`: the 3 newest releases of each package. Only releases; only a file `testing` already lists.
@@ -226,7 +229,8 @@ not touch `/dists/` or `/pool/`.
 8. `SWIRLGATE_APT_LIVE=true` set; the `apt-repo` workflow run by hand once, green.
 9. The release page `v0.0.60` public, with both `.deb`s, the ISO and its `.sha256` (and, for a release that is
    signed, `SHA256SUMS` and `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
-10. `swirlgate.org/docs`: the brain and updates guides show `apt.swirlgate.org` and the fingerprint.
+10. A box on `stable`: switching the brain on installs the `swirlagent` that `stable` offers.
+11. `swirlgate.org/docs`: the brain and updates guides show `apt.swirlgate.org` and the fingerprint.
 
 ## Rollback
 
@@ -247,30 +251,26 @@ not touch `/dists/` or `/pool/`.
 
 ## How a box gets the key, and rotating it
 
-**Delivery.** `packaging/apt/swirlgate.gpg` is in both packages: `swirlgate` carries it as
-`/usr/share/swirlgate/keyring/swirlgate.gpg`, `swirlagent` as `/usr/share/swirlagent/keyring/swirlgate.gpg` (two
-paths, because dpkg refuses one file owned by two packages and both can be on one machine; a build from a tree
-without the file says so and carries none). On `configure` the postinst of each copies its file to
+**Delivery.** `swirlgate` carries `packaging/apt/swirlgate.gpg` as `/usr/share/swirlgate/keyring/swirlgate.gpg` (a
+build from a tree without the file says so and carries none). On `configure` its postinst copies the file to
 `/usr/share/keyrings/swirlgate.gpg` when that is missing or differs, by a temporary file and a rename, mode 0644,
 never failing the installation (an unreadable or unwritable case prints one line and leaves the file as it was).
-Both postinsts hold the same function (`tests/test_archive_key.py` keeps them equal). Decisions:
+`swirlagent` carries no key: it is installed beside `swirlgate` and from the same source. Decisions:
 
 - **Only the key, never `/etc/apt/sources.list.d/swirlgate.sources`.** A box installed from a local `.deb` or
   with another source must not silently gain a repository; the installer (`installer/apt-source.sh`) writes the
   source because installing from the ISO is the owner's choice of that repository, and a package install is not.
   A key next to no source does nothing.
 - **Replaced when it differs.** `/usr/share/keyrings/swirlgate.gpg` is the project's file; a box that pinned another
-  key there loses it at the next upgrade of either package. A key of one's own belongs in a file of its own.
-- **Left after remove and purge**, of either package: an apt source may still name it and the other package may
-  still be there. It is not a dpkg-owned file, so nothing deletes it.
+  key there loses it at the next upgrade of `swirlgate`. A key of one's own belongs in a file of its own.
+- **Left after remove and purge**: an apt source may still name it. It is not a dpkg-owned file, so nothing deletes it.
 - A box that never had the key (a `.deb` install with no source) gets the file too, harmlessly.
 - **An older package puts an older key back.** "When different" has no sense of which key is newer: after a
   rotation, `apt install ./old.deb`, `apt install swirlgate=<old>`, or a `dpkg-reconfigure` of a package that was
   downgraded, installs that package's key over the new one, and `apt update` then says `Missing key` / `NO_PUBKEY`
-  for the repository signed with the new subkey. Two packages of different releases on one box can take turns
-  with the file in the same way. No merge is built, on purpose (a merge would have to decide which key to trust).
+  for the repository signed with the new subkey. No merge is built, on purpose (a merge would have to decide which key to trust).
   Symptom: `Missing key` right after a package was installed. Cause: the file now holds the older key. Fix:
-  install the newest `swirlgate` and `swirlagent` (both carry the newest key), or fetch the key by hand
+  install the newest `swirlgate`, which carries the newest key, or fetch the key by hand
   (`docs/guides/updates.md`, Troubleshooting).
 - **A package built without the key file carries none**, so it neither installs nor replaces one.
 
@@ -283,11 +283,10 @@ signature, so extending an expiry also changes the file. Steps, in this order:
    <subkey fingerprint>`), then `gpg --export "$FPR" > swirlgate.gpg` and `gpg --show-keys swirlgate.gpg` (old and
    new subkey both listed, one `pub`). The primary goes back offline.
 2. Commit it as `packaging/apt/swirlgate.gpg`, build a release (a new version: never re-used), and publish it
-   (**operational rule: `swirlgate` and `swirlagent` are built from the same tree in the same release, so both carry
-   the same keyring; never publish one of the two with a newer key than the other**) with `SWIRLGATE_APT_KEY=<the old subkey fingerprint>`: the release is signed by the key every box already
+   with `SWIRLGATE_APT_KEY=<the old subkey fingerprint>`: the release is signed by the key every box already
    trusts, and carries the new file. `tools/apt-repo.sh` accepts this file (one `pub`, the signing key is among
    its subkeys).
-3. Boxes get the file with their next upgrade of `swirlgate` or `swirlagent` (System → Updates, or `swirlgate
+3. Boxes get the file with their next upgrade of `swirlgate` (System → Updates, or `swirlgate
    upgrade`); the nightly run does not install swirlgate, so the owner of a box decides when. Keep signing with
    the old subkey until shortly before it expires; only then switch `SWIRLGATE_APT_KEY` to the new one.
 4. A box that did not upgrade in time refuses the repository (`Missing key`). What cannot be solved by a package:
@@ -298,7 +297,7 @@ signature, so extending an expiry also changes the file. Steps, in this order:
    `apt install ./old.deb`, `apt install swirlgate=<old>` or `apt install --reinstall` of an older version rewrites
    `/usr/share/keyrings/swirlgate.gpg` with the key that package carries (see "An older package puts an older key back"
    above), and `apt update` then says `Missing key` / `NO_PUBKEY` for the source signed with the new subkey. What to do:
-   install the current `swirlgate` (and `swirlagent`) again, which carries the current key, or fetch the key by
+   install the current `swirlgate` again, which carries the current key, or fetch the key by
    hand as in step 4. Nothing in the package prevents this; it is documented, not fixed (no merge of keys, on purpose).
 
 **Dates to put in the calendar** (the keys of 2026-12-06: signing subkey expires **2028-12-05**, primary
@@ -342,6 +341,6 @@ first needs the script to accept two primaries during the transition, with its t
   subkeys of that day; a signature by a subkey added later does not verify against it (`gpgv`: "No public
   key", apt then refuses the source). So: keep signing with the old subkey
   (`SWIRLGATE_APT_KEY=<old subkey fingerprint>`; the script passes it to gpg exactly), publish the new
-  `swirlgate.gpg` (served at the root and carried by both packages, see the next section), wait until the boxes
+  `swirlgate.gpg` (served at the root and carried by the `swirlgate` package, see "How a box gets the key"), wait until the boxes
   have it, then switch `SWIRLGATE_APT_KEY` to the new subkey and let the old one expire or revoke it. The primary
   and the published fingerprint stay the same.

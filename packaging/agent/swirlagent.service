@@ -24,8 +24,8 @@ After=var-lib-swirlagent.mount
 
 [Service]
 # The agent says it is alive after each pass of its loop (swirlagent/sdnotify.py). The longest honest silence is a
-# back-off of 60 s and then one heartbeat at its slowest: 10 s to connect, 10 s for TLS, 30 s to send, 30 s to be
-# answered, 140 s in all. An agent that says nothing for 180 s hangs: systemd kills it and Restart= starts it again.
+# back-off of 60 s and then one heartbeat at its slowest: 10 s to connect, 30 s to send, 30 s to be
+# answered, 130 s in all. An agent that says nothing for 180 s hangs: systemd kills it and Restart= starts it again.
 Type=notify
 NotifyAccess=main
 WatchdogSec=180

@@ -91,13 +91,14 @@ def test_only_a_secret_verb_can_clear():
     assert [n for n, v in verbs.VERBS.items() if v.clears and v.stdin != verbs.STDIN_SECRET] == []
 
 
-BY_VARIABLE = {"_rollback": priv.ROLLBACK_VERBS, "_accept": ("doctor-accept", "doctor-withdraw")}
+BY_VARIABLE = {"_rollback": priv.ROLLBACK_VERBS, "_accept": ("doctor-accept", "doctor-withdraw"),
+               "_pairing_actor": ("addon-install", "addon-remove")}
 
 
 def test_the_helper_reads_stdin_in_one_place_and_only_for_the_marked_verbs():
     """Every `sys.stdin` in priv.py is inside `_stdin`, and the verbs named at its call sites are the table's
     marked ones: a verb added with a read the table does not know of fails here, and at run time in `_stdin`.
-    Two functions serve several verbs and pass the verb on as a variable; BY_VARIABLE names theirs."""
+    Three functions serve several verbs and pass the verb on as a variable; BY_VARIABLE names theirs."""
     tree_ = ast.parse(Path(priv.__file__).read_text())
     outside, named = [], set()
     stdin_fn = next(n for n in ast.walk(tree_) if isinstance(n, ast.FunctionDef) and n.name == "_stdin")

@@ -2,9 +2,6 @@
 monitor.py calls with (channel, prev, cur). It keeps one `SignalState` and one incident `Book` for the
 daemon's life and saves the book after every round that changed it.
 
-An incident on the brain's own host that holds an attack signal goes to verdicts.framed first: no model, no rule,
-no action.
-
 Per incident the order is: triage, the stored verdict, defense / actions / the fallback rule, the rule for attacks
 on protected hosts (backstop.py), the notifications, and the report last. Reports go through reports.send, which
 never raises; the round ends with reports.round_end, which retries the kept ones.
@@ -747,7 +744,7 @@ class Pipeline:
         out = []
         for inc in self.book.incidents.values():
             if (not inc.is_open(now) or inc.triaged_score is None or inc.protected_rule or inc.fallback
-                    or inc.rule_pending is not None or defense.rule_took(inc) or self._framed_host(inc)
+                    or inc.rule_pending is not None or defense.rule_took(inc) or inc.host == "box"
                     or inc.needs_triage(now)):          # (due anyway: its look runs the rules as a first look)
                 continue
             view, seen = self._rule_view(inc), inc.rule_seen
@@ -1681,21 +1678,6 @@ class Pipeline:
                     return other
         return None
 
-    def _framed(self, channel, inc, now: float) -> bool:
-        """An incident whose host is the brain's own (its address, or a MAC the firewall holds for it) and that
-        holds an attack signal: no model, no rule, no action — the report of an impersonated or framed brain."""
-        owner = calibration.owner_of(self.model_state)
-        if inc.host == "box" or not owner.is_brain(inc.host, inc.host) or not calibration.framing(inc):
-            return False
-        self.book.mark_triaged(inc.id, None, now, retry=False)
-        inc.defense_score = inc.score               # entering defense does not take it up again
-        log.event("brain_framed", incident=inc.id)
-        if inc.framed_told:                         # once per incident: a framer must not flood the reports
-            return True
-        inc.framed_told = True                      # its own flag; `told` is the no-verdict notice's
-        verdicts.framed(channel, inc, behind=defense.framer_mac(channel, owner, inc.host))
-        return True
-
     def _refused(self, channel, inc, now: float) -> bool:
         """The brain's own `brain.refused` signal is not the model's to judge (the model is what may be steered, and
         it could call the refusals a false alarm). A fixed-text warning by rule, once per incident; an incident with
@@ -1829,10 +1811,6 @@ class Pipeline:
         return False
 
     def _look(self, channel, inc, mode: str, now: float) -> str:
-        # The brain's own address first (the `_refused:` box). Its urgent is never the message wrapper's to hold back: a
-        # person's decision about other evidence does not silence a framed brain.
-        if self._framed(getattr(channel, "_channel", channel), inc, now):
-            return mode
         self.defense.undone = []                        # what this incident's verdict or rule did not do
         self._judge(channel, inc)
         if self._refused(channel, inc, now):
@@ -2469,7 +2447,7 @@ class Pipeline:
             return None
         owner = calibration.owner_of(self.model_state)
         for inc in due:
-            if self._framed_host(inc) or (inc.host == "box" and "brain.refused" in inc.codes):
+            if inc.host == "box":
                 continue
             self.defense.undone = []
             permit = self._judge(channel, inc)          # a tester known by MAC before the rule acts
@@ -2488,7 +2466,7 @@ class Pipeline:
         what the rule did. Returns the mode afterwards."""
         if (inc.protected_rule or inc.fallback or defense.rule_took(inc)
                 or not owner.protected or defense.norm_target(inc.host) is None
-                or not any(c in inc.codes for c in calibration.ATTACK_CODES) or self._framed_host(inc)):
+                or not any(c in inc.codes for c in calibration.ATTACK_CODES) or inc.host == "box"):
             return mode
         if "isolate_device" in defense.listed_to_act(channel) and not inc.rearmed:
             # The model's verdict can act here: it gets RULE_WAIT_S. Not for a device a person released that attacks again: the
@@ -2653,7 +2631,7 @@ class Pipeline:
         permits = {inc.id: self._judge(channel, inc) for inc in due}     # before any rule may act for it
         todo = [inc for inc in due
                 if not (inc is current and own is not None and own < RULE_WAIT_S and not inc.rearmed)
-                and self._rule_may_act(inc, permits[inc.id]) and not self._framed_host(inc)]
+                and self._rule_may_act(inc, permits[inc.id]) and inc.host != "box"]
         if todo:
             self._round_mode = self._mode_now(channel, self._round_mode or cur.mode)
             self._left_outside(channel, self._round_mode, cur.at)
@@ -2696,10 +2674,6 @@ class Pipeline:
             log.event("defense_left_during_model_call", mode=after)
             self._round_mode = after
             self.dirty = True
-
-    def _framed_host(self, inc) -> bool:
-        owner = calibration.owner_of(self.model_state)
-        return inc.host == "box" or owner.is_brain(inc.host, inc.host)
 
     def _insurance(self, channel, inc, answer: dict, mode: str, now: float, owner, lines: list[str]):
         """The fallback rule on top of a model verdict that does nothing. When the incident holds ids.severe and

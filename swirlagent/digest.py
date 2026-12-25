@@ -1,4 +1,4 @@
-"""The daily digest: once a day, in the hour the owner chose (`[brain] digest_hour`, on the brain box's local
+"""The daily digest: once a day, in the hour the owner chose (`[brain] digest_hour`, on the box's local
 clock), when a model is configured and not known to be down.
 
 The model reads through the firewall's tools of the brain's current mode (loop.run, task `digest`) and answers
@@ -248,7 +248,7 @@ TOLD_WITHIN_S = 24 * 3600
 
 def told_incidents(now: float, book=None) -> list[dict]:
     """The incidents of the last day the owner has already heard of (a verdict that was told, the
-    no-verdict notice, a rule's message, an action, the framed message), newest first: {incident, host}."""
+    no-verdict notice, a rule's message, an action), newest first: {incident, host}."""
     from . import incidents
     book = incidents.Book.load() if book is None else book
     out = []
@@ -257,7 +257,7 @@ def told_incidents(now: float, book=None) -> list[dict]:
             continue
         v = inc.verdict if isinstance(inc.verdict, dict) else {}
         heard = (v.get("verdict") in ("real", "unclear") and v.get("severity") in ("warn", "urgent")) \
-            or inc.told or inc.framed_told or bool(inc.acted) or inc.protected_rule or inc.fallback
+            or inc.told or bool(inc.acted) or inc.protected_rule or inc.fallback
         from .defense import HELD_TAIL           # the one definition (verdicts writes it too)
         said = [e["what"] for e in inc.log if str(e.get("what", "")).endswith(HELD_TAIL)]
         # An incident whose device a running isolation held may have had no message at all: it still gets its row

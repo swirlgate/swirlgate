@@ -175,38 +175,3 @@ def test_with_every_cap_pre_filled_the_owner_still_hears_what_matters(box):
     # the rule's incident report got in through the reserve, though the 30 were spent
     stored = {r["incident"] for r in conn.execute("SELECT incident FROM brain_reports")}
     assert len(pl.book.incidents) == 2 and all(i in stored for i in pl.book.incidents)   # the acted and the refused
-
-
-def test_with_the_brains_20_spent_the_owner_still_hears_that_the_brain_is_framed(box):
-    """The notice "the brain's own address is the source: impersonated or framed? a person should
-    look", naming the MAC behind that address, goes out under the `about isolate` class: the ordinary 20, spent
-    by decoy verdicts, do not swallow it, and the firewall accepts that MAC (not the brain's) as its subject."""
-    BRAIN_IP = "192.168.50.7"
-    wire, conn, net, send = box
-    now = time.time()
-    impostor, brain_mac = "02:5a:b3:00:00:66", "02:5a:b3:00:00:07"
-    leases = wire.ctx.sys_root / "var/lib/swirlgate/dnsmasq.leases"
-    leases.write_text(leases.read_text() + f"0 {impostor} {BRAIN_IP} brain *\n")    # ARP-spoofed, as the lease says
-    for i in range(notify.HOURLY_CAP):                      # the channel's 30 for this clock hour
-        notify.emit("system", "warn", f"noise {i}", "a noisy hour")
-    send()
-    for i in range(mcp.NOTIFY_PER_HOUR):                    # the brain's ordinary 20, decoy verdicts
-        wire.call("notify", {"severity": "warn", "title": f"Incident decoy {i}: a 60-port sweep"})
-    with pytest.raises(ToolRefused, match="at most 20"):
-        wire.call("notify", {"severity": "warn", "title": "Incident decoy 99"})
-
-    ms = MS(Scripted(), ok=True)
-    ms.owner = calibration.Owner.from_config({"protected": [PROT], "brain": [BRAIN_IP, brain_mac]})
-    pl = Pipeline(ms, book=incidents.Book(), save=False)
-    [inc] = pl.book.add([Signal("ids.spread", BRAIN_IP, 5, {"inside_targets": 10}),
-                         Signal("zeek.scan", BRAIN_IP, 5, {"targets": [PROT], "responders": 20})], now)
-    pl._one(wire, inc, "defense", now)
-    send()
-
-    bodies = net.bodies()[notify.HOURLY_CAP:]
-    [framed] = [b for b in bodies if "impersonated or framed" in b["title"]]
-    assert framed["severity"] == "urgent" and framed["title"].startswith("[brain] ")
-    assert impostor in framed["text"] and "isolate it on Firewall" in framed["text"]
-    [row] = conn.execute("SELECT detail FROM audit WHERE action = 'brain.notify.act'").fetchall()
-    assert row["detail"].startswith(f"isolate {impostor} | urgent: ")
-    assert conn.execute("SELECT COUNT(*) FROM actions").fetchone()[0] == 0                 # nothing was done

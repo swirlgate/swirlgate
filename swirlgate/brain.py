@@ -16,7 +16,8 @@ The brain is an agent (`swirlagent`) that runs on this box. This module is the f
                monitoring, the only thing that lowers a mode by itself. It switches the brain at the edges
                of `[brain] window`, and it never calls a brain switched offline silent. A model that has not
                answered `start_minutes` after the brain was switched online "did not come up" (a warning, once).
-  unpair       deletes the row: the token dies with it.
+  unpair       deletes the row: the token dies with it. Called by the root helper's drop_pairing, which also takes
+               the token's file away.
   tell_ended   a pairing with a brain on another machine ends when the console's database is brought to this version
                (swirlgate/db.py); the watch tells the owner so, once.
   set_online   an admin, the CLI or the daily window switches the brain online or offline. Offline
@@ -93,7 +94,7 @@ class Throttle:
             return ok
 
 
-def _hash(secret: str) -> str:
+def token_hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
@@ -123,14 +124,14 @@ def pair(conn: sqlite3.Connection, *, actor: str, name: str = "brain", now: floa
     with _txn(conn):
         again = get(conn) is not None
         conn.execute("INSERT OR REPLACE INTO brain (id, name, token_hash, paired_at, paired_by, online, online_since, "
-                     "online_by, came_up) VALUES (1, ?, ?, ?, ?, 1, ?, ?, 0)", (name, _hash(token), now, actor, now, actor))
+                     "online_by, came_up) VALUES (1, ?, ?, ?, ?, 1, ?, ?, 0)", (name, token_hash(token), now, actor, now, actor))
         for key in (ENDED_KEY, ENDED_TOLD_KEY):              # what the owner was told to do is done
             db.set_setting(conn, key, "")
         audit.record(conn, actor, "brain.pair", name + (": a new token, the one before no longer works" if again else ""))
         if keep is not None:
             keep(token)
     _emit(emit, "brain", "warn", f"A brain was paired: {name}",
-          f"{actor} paired the brain '{name}'. If that was not you, unpair it on Add-ons → Brain.")
+          f"{actor} paired the brain '{name}'. If that was not you, switch it off on Add-ons → Brain.")
     return token
 
 
@@ -186,7 +187,7 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
         return None, "a brain token over the network"          # audit_refused adds from where
     token = authorization[len("Bearer "):].strip()
     row = get(conn)
-    h = _hash(token)
+    h = token_hash(token)
     if row is None or not hmac.compare_digest(row["token_hash"], h):
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
@@ -838,40 +839,6 @@ def _wake_main() -> int:
         return 1
     finally:
         conn.close()
-
-
-def _der_end(b: bytes, i: int) -> tuple[int, int]:
-    """(start of the content, end) of the DER element at `i`."""
-    n, j = b[i + 1], i + 2
-    if n & 0x80:
-        k = n & 0x7F
-        n, j = int.from_bytes(b[j:j + k], "big"), j + k
-    return j, j + n
-
-
-def spki_of(cert_der: bytes) -> bytes:
-    """The certificate's SubjectPublicKeyInfo, DER: the sixth element of the TBSCertificate after the optional
-    [0] version. (swirlagent has its own copy: it is a separate package and imports nothing from here.)"""
-    i = _der_end(cert_der, _der_end(cert_der, 0)[0])[0]       # Certificate, then its TBSCertificate
-    if cert_der[i] == 0xA0:
-        i = _der_end(cert_der, i)[1]
-    for _ in range(5):                               # serial, signature, issuer, validity, subject
-        i = _der_end(cert_der, i)[1]
-    return cert_der[i:_der_end(cert_der, i)[1]]
-
-
-def console_fingerprint(state: Path) -> str | None:
-    """The console's key pin as a brain's agent shows it when it pairs: SHA-256 of the certificate's public key
-    (SubjectPublicKeyInfo, DER) as AA:BB:…, which `openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER |
-    openssl dgst -sha256` gives too. It is the same after a renewal with the same key. None when there is no
-    certificate to read."""
-    import ssl
-    try:
-        der = ssl.PEM_cert_to_DER_cert((state / "tls.crt").read_text())
-        digest = hashlib.sha256(spki_of(der)).hexdigest().upper()
-    except (OSError, ValueError, IndexError):
-        return None
-    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
 
 
 if __name__ == "__main__":

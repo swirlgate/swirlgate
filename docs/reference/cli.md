@@ -79,13 +79,13 @@ swirlgate rollback [-h] [--cancel] [--yes] [number]
 
 ## `brain`
 
-(root) The brain (needs the AI add-on): online and offline switch the paired brain as the page's switch does; status prints its state; unpair deletes the pairing
+(root) The brain (needs the AI add-on): online and offline switch the paired brain as the page's switch does; status prints its state
 
 ```
-swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {online,offline,status,unpair,reports,report} [id]
+swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {online,offline,status,reports,report} [id]
 ```
 
-- `verb`: One of: online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the page's Unpair button does; refused when nothing is paired); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
+- `verb`: One of: online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
 - `id`: Report: the id `reports` printed in its first column
 - `--limit`: Reports: how many, newest first (1-200, default 20)
 - `--kind`: Reports: only this kind
@@ -308,11 +308,11 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the [brain](../guides/brain.md)'s agent (a separate package, `swirlagent_<version>_all.deb`). `checkup` and `doctor` need `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
+`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Add-ons → Brain). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 
-The service, the last heartbeat and the firewall's mode (any user in the group swirlagent, or with sudo)
+The service, the last heartbeat, the model and the firewall's mode (any user in the group swirlagent, or with sudo)
 
 ```
 swirlagent status [-h]
@@ -327,26 +327,6 @@ swirlagent checkup [-h] [--no-send]
 ```
 
 - `--no-send`: Only print: no report, no notification, nothing remembered
-
-## `swirlagent doctor`
-
-(root) Is this box fit to be a brain: the pairing, the channel, the unit's sandbox, listeners, routes, SSH, sudo, updates, the disk, the model, the clock; exit 0 fine, 1 a warning, 2 a failure
-
-```
-swirlagent doctor [-h] [--json]
-```
-
-- `--json`: Print the checks as JSON
-
-## `swirlagent apply-apt`
-
-(root, run by systemd) point apt at the firewall's update proxy, or stop, from the agent's validated request; then swirlagent's own upgrade origin
-
-```
-swirlagent apply-apt [-h] [--origin-only]
-```
-
-- `--origin-only`: Only swirlagent's upgrade origin for unattended-upgrades (the package's postinst)
 
 ## `swirlagent run`
 

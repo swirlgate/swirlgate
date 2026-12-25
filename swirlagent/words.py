@@ -13,8 +13,7 @@ from .checkup import RANK
 
 def provider(state):
     def words(channel, checkup):
-        current = checkup.current          # an earlier run's result read again is no first step
-        if state is None or not current or max(RANK[f.severity] for f in current) < RANK["warn"]:
+        if state is None or RANK[checkup.worst] < RANK["warn"]:
             return None
         state.ensure(channel)
         if state.model is None:

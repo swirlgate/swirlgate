@@ -113,7 +113,8 @@ def test_the_unit_list_is_on_the_disk_before_it_replaces_the_old_one(box):
 def test_remove_keeps_the_network_up(box):
     calls = box.run("prerm", "remove") + box.run("postrm", "remove")
     assert downs(calls) == []
-    assert [c for c in calls if "systemctl disable" in c] == ["systemctl disable --now " + " ".join(PRERM_REMOVE)]
+    assert [c for c in calls if "systemctl disable" in c] == [
+        "systemctl disable --now " + " ".join(PRERM_REMOVE), "systemctl disable --now swirlagent.service"]
     assert (box.root / "var/lib/swirlgate/package-units").exists()          # for a later purge
     assert (box.root / "etc/systemd/system/sysinit.target.wants/swirlgate-firewall.service").is_symlink()
 

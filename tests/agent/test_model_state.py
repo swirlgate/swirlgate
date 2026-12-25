@@ -13,7 +13,7 @@ from swirlagent.model import ModelError
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("CREDENTIALS_DIRECTORY", "cred")):
+    for var, name in (("SWIRLAGENT_STATE", "state"), ("CREDENTIALS_DIRECTORY", "cred")):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(var, str(tmp_path / name))
     give_key(tmp_path, FAKE_KEY)
@@ -54,9 +54,9 @@ class Clock:
 def test_poll_fetches_and_probes_with_the_units_key(box, fake_model):
     fake_model.queue = [(200, fixture("openai_models.json"))]
     st = modelcfg.ModelState()
-    assert st.heartbeat_args() == {"model_ok": None, "model_unlisted": None, "model_host": None}
+    assert st.heartbeat_args() == {"model_ok": None, "model_unlisted": None}
     st.poll(Chan(cfg(fake_model.url + "/v1")))
-    assert st.heartbeat_args() == {"model_ok": True, "model_unlisted": "m", "model_host": "127.0.0.1"} and st.fallback == "notify"   # the fixture lists test-model
+    assert st.heartbeat_args() == {"model_ok": True, "model_unlisted": "m"} and st.fallback == "notify"   # the fixture lists test-model
     assert fake_model.requests[0][2]["authorization"] == "Bearer " + FAKE_KEY
 
 
@@ -157,7 +157,6 @@ def test_a_model_by_name_is_dialled_at_its_address_and_asked_by_its_name(box, fa
     st = modelcfg.ModelState()
     st.poll(Chan(config))
     assert st.model_ok is True and fake_model.requests[0][2]["host"] == host
-    assert st.heartbeat_args()["model_host"] == NAME
 
 
 def test_the_addresses_are_tried_in_order(box, fake_model, no_dns):

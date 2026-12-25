@@ -72,8 +72,8 @@ def test_the_protected_host_rule_without_a_verdict_names_its_own_action():
 
 
 def test_a_not_done_message_whose_isolate_budget_is_full_goes_as_an_ordinary_one():
-    """Decoys can fill the 10 an hour about hosts a person should isolate; a verdict's NOT-done (or the
-    framed) message then goes in the ordinary 20 instead of being lost. Without plain_on_dup it is not retried."""
+    """Decoys can fill the 10 an hour about hosts a person should isolate; a verdict's NOT-done
+    message then goes in the ordinary 20 instead of being lost. Without plain_on_dup it is not retried."""
     full = "at most 10 notifications an hour about hosts a person should isolate: this one was not sent"
     ch = Chan(refuse=[full, None])
     assert notices.send(ch, ARGS, "e", about={"isolate": "02:00:00:aa:bb:cc"}, plain_on_dup=True)

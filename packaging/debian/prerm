@@ -4,6 +4,9 @@ if [ "$1" = remove ]; then
     # swirlgate-uplink-dns.service: a run in progress would write /etc/resolv.conf after postrm put it back. The stop waits
     # until that run has finished its files, so postrm finds them whole.
     systemctl disable --now swirlgate-web.service swirlgate-priv.socket swirlgate-priv-ro.socket swirlgate-uplink-dns.path swirlgate-uplink-dns.service swirlgate-brain-wake.path swirlgate-issue.path swirlgate-ddns.path swirlgate-boot-mark.service >/dev/null 2>&1 || true
+    # The brain's agent works for the console that stops here: without it the agent has nobody to talk to, and a purge takes
+    # the pairing away. Its own package stays; switching the brain on starts it again.
+    systemctl disable --now swirlagent.service >/dev/null 2>&1 || true
     # The boot record is emptied with the code that keeps it: a box that later gets the package back would compare its next
     # start with a boot long ago and tell of a restart nobody asked for.
     [ ! -f /var/lib/swirlgate/boot.json ] || : > /var/lib/swirlgate/boot.json

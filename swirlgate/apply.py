@@ -731,6 +731,13 @@ def prune_secrets(cfg: Config, paths: Paths, audit: Audit | None = None) -> list
     return [f"{action} {detail}" for action, detail in gone] + pending_secrets.sweep(paths, audit)
 
 
+def _restart_brain_without_key(removed: list[str], run: Run) -> None:
+    """The brain's agent was handed the model's key when it started, and holds it until it starts again."""
+    if any(line.startswith("brain.model.key ") for line in removed):
+        from swirlgate.addons import install
+        install.restart_brain(run)
+
+
 def _open_ovpn_dirs(files: dict[Path, str], paths: Paths) -> None:
     """OpenVPN reads its allow-list (openvpn.CCD) as `nobody`, after it dropped root; with ccd-exclusive a
     directory it cannot read refuses every client. mkdir's mode is cut by the umask of whoever ran the helper,
@@ -1559,6 +1566,7 @@ def _confirm_locked(paths: Paths, run: Run, audit: Audit | None = None) -> dict:
     failures = [f] if (f := sync_initramfs(paths, run)) else []
     cfg, errors = config.loads(text)
     removed = prune_secrets(cfg, paths, audit) if not errors else []
+    _restart_brain_without_key(removed, run)
     if not errors:
         gone, problems = revoke_openvpn(cfg, paths, run, audit, "the client left [openvpn] clients")
         removed += gone
@@ -1922,6 +1930,7 @@ def reactivate(paths: Paths, run: Run = system_run, modules: list[Module] | None
         if read_state(paths).get("unsettled"):        # what it activated is what /etc holds
             _write_state(paths, **{**read_state(paths), "unsettled": None})
         removed = prune_secrets(running, paths, audit)      # the confirmed config: what it no longer has goes
+        _restart_brain_without_key(removed, run)
         gone, problems = revoke_openvpn(running, paths, run, audit, "not in the running [openvpn] clients")
         removed += gone
         failures += problems

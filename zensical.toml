@@ -87,7 +87,6 @@ nav = [
     { "Configuration" = "reference/configuration.md" },
     { "Command line" = "reference/cli.md" },
     { "Health checks (doctor)" = "reference/doctor.md" },
-    { "Brain health checks (agent doctor)" = "reference/agent-doctor.md" },
   ] },
   { "How it works" = [
     { "Apply and rollback" = "explanation/how-it-works.md" },

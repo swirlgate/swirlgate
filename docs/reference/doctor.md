@@ -383,6 +383,14 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 **Usual fix:** Set `[brain] max_action_minutes` to 30 or more (the default is 240), or accept the shorter isolations knowingly.
 
+## `brain-agent`
+
+With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off.
+
+**Why it matters:** An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it.
+
+**Usual fix:** `sudo swirlgate priv addon-install brain` installs the agent again, makes a new pairing and starts it; it does what *Switch the brain on* does in the console. After a restored backup this is always needed once, because a backup does not hold the pairing. A service that does not stay up: `journalctl -u swirlagent`.
+
 ## `squid`
 
 Whether Debian's squid is still on the box with its own service masked: an earlier version of swirlgate installed it that way, as the update proxy of a brain on another machine. Skipped when there is none, or when its service is not masked (a squid of your own).
@@ -393,7 +401,7 @@ Whether Debian's squid is still on the box with its own service masked: an earli
 
 ## `console-cert`
 
-That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week, with what to do about a paired brain). With the self-signed certificate: it names every address the running configuration gives the box, an hour after the last apply at the latest, and no address was left out because there are more than 64. With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
+That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week). With the self-signed certificate: it names every address the running configuration gives the box, an hour after the last apply at the latest, and no address was left out because there are more than 64. With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
 
 **Why it matters:** An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it. A self-signed certificate that does not name an address is refused there by every client that checks, one that trusts the certificate included.
 

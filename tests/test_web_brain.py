@@ -514,13 +514,6 @@ def test_a_bad_schedule_says_why_and_stages_nothing(brain_env, data, message):
     assert stage.load()[0].brain == before
 
 
-def test_the_first_schedule_staged_makes_the_brain_section(env):
-    admin, csrf, stage, priv, running = env
-    assert 'action="/brain/schedule"' in admin.get("/brain").text
-    r = admin.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}, follow_redirects=False)
-    assert r.status_code == 303 and stage.load()[0].brain.window == "07:00-08:30"
-
-
 def test_the_page_shows_the_next_edge_of_the_running_window(brain_env):
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
@@ -552,7 +545,7 @@ def test_after_unpair_nothing_but_the_brain_page_mentions_a_brain(brain_env):
     admin, bc, conn, sent = brain_env
     paired_token(brain_env)
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
-    admin.post("/brain/unpair", data={"csrf": csrf_of_page(admin)})
+    brain.unpair(conn, actor="admin")
     admin.app.state.staging.running.write_text(EXAMPLE.read_text())
     for path in ("/", "/networks", "/firewall", "/general", "/audit"):
         html = re.sub(r'<a[^>]*href="/brain"[^>]*>[^<]*</a>', "", admin.get(path).text)

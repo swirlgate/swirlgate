@@ -203,7 +203,7 @@ def test_swirlgate_priv_goes_through_the_socket(monkeypatch, capsys):
         return 3, "{}\n", "why\n"
     monkeypatch.setattr(privsock, "request", fake)
     assert cli.main(["priv", "addon-remove", "zeek"]) == 3
-    assert asked == [(["addon-remove", "zeek"], "")]
+    assert asked == [(["addon-remove", "zeek"], cli._who() + "\n")]        # who asked, for the audit rows
     out = capsys.readouterr()
     assert out.out == "{}\n" and out.err == "why\n"
 

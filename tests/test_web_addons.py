@@ -106,11 +106,11 @@ def test_ai_is_listed_and_installs_like_the_others(env, ai_addon):
     client, csrf, stage, priv, _ = env
     ai_addon.on = False
     page = client.get("/addons").text
-    assert "MCP access for AI clients and the brain" in page and 'action="/addons/ai/install"' in page
+    assert "MCP access for AI clients" in page and 'action="/addons/ai/install"' in page
     r = client.post("/addons/ai/install", data={"csrf": csrf}, follow_redirects=False)
     assert r.status_code == 303 and ("addon-install", "ai") in priv.calls
     page = client.get("/addons").text
-    assert ai_addon.on and '<a href="/brain">AI</a>' in page and 'action="/addons/ai/remove"' in page
+    assert ai_addon.on and '<a href="/mcp-tokens">AI</a>' in page and 'action="/addons/ai/remove"' in page
     audit = client.get("/audit").text
     assert "addon.install" in audit and ">ai<" in audit
 
@@ -276,3 +276,10 @@ def test_the_question_and_the_result_are_in_turkish(env, real_tr):
     assert "kaldırılsın ve verileri silinsin mi?" in q and "sertifika otoritesi" in q and "Kaldır ve verilerini sil" in q
     r = client.post("/addons/openvpn/remove-data", data={"csrf": csrf}).text
     assert "kaldırıldı." in r and "Silinenler: /etc/swirlgate/openvpn, /etc/openvpn." in r
+
+
+def test_the_helper_is_told_who_switched_the_brain(env):
+    client, csrf, _, priv, _ = env
+    client.post("/addons/brain/install", data={"csrf": csrf})
+    client.post("/addons/brain/remove", data={"csrf": csrf})
+    assert [i for i in priv.inputs if i[0].startswith("addon-")] == [("addon-install", "admin\n"), ("addon-remove", "admin\n")]

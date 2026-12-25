@@ -87,7 +87,7 @@ def _write_token(root: Path | str, token: str) -> None:
     fsio.fsync_dir(p.parent.parent)
 
 
-def _remove_token(root: Path | str) -> None:
+def remove_token(root: Path | str) -> None:
     """The file and its directory. A link in place of the directory is removed itself; what it points to stays."""
     d = token_path(root).parent
     try:
@@ -121,4 +121,4 @@ def drop_pairing(root: Path, conn: sqlite3.Connection, *, actor: str) -> None:
         brain.unpair(conn, actor=actor)
     except brain.BrainError:
         audit.record(conn, actor, "brain.unpair", "no brain was paired")
-    _remove_token(root)
+    remove_token(root)

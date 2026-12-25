@@ -1,7 +1,6 @@
-"""The apt archive key travels in both packages and is put in place by their postinst, so a rotated or extended key
-reaches a box by upgrading. Each package owns the copy in its own directory (dpkg refuses one file owned by two
-packages); the postinst installs it atomically to /usr/share/keyrings/swirlgate.gpg when that file is missing or
-different, never fails the install, and writes no apt source."""
+"""The apt archive key travels in the swirlgate package and is put in place by its postinst, so a rotated or extended
+key reaches a box by upgrading. The postinst installs it atomically to /usr/share/keyrings/swirlgate.gpg when that
+file is missing or different, never fails the install, and writes no apt source."""
 import os
 import re
 import shutil
@@ -9,10 +8,8 @@ import stat
 import subprocess
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
-POSTINST = {"swirlgate": ROOT / "packaging/debian/postinst", "swirlagent": ROOT / "packaging/agent/postinst"}
+POSTINST = ROOT / "packaging/debian/postinst"
 KEY = ROOT / "packaging/apt/swirlgate.gpg"
 
 
@@ -21,30 +18,32 @@ def block(path: Path) -> str:
     return text[text.index("# archive-key:begin"):text.index("# archive-key:end")]
 
 
-def install_key(tmp_path: Path, src: Path, dest: Path, which="swirlgate"):
+def install_key(tmp_path: Path, src: Path, dest: Path):
     """The postinst's own function, run by sh on the given paths."""
-    script = tmp_path / f"fn-{which}.sh"
-    script.write_text("set -e\n" + block(POSTINST[which]) + '\ninstall_archive_key "$1" "$2"\n')
+    script = tmp_path / "fn.sh"
+    script.write_text("set -e\n" + block(POSTINST) + '\ninstall_archive_key "$1" "$2"\n')
     return subprocess.run(["sh", str(script), str(src), str(dest)], capture_output=True, text=True)
 
 
-def test_both_postinsts_carry_the_same_step():
-    assert block(POSTINST["swirlgate"]) == block(POSTINST["swirlagent"])
-    for which, own in (("swirlgate", "/usr/share/swirlgate/keyring"), ("swirlagent", "/usr/share/swirlagent/keyring")):
-        text = POSTINST[which].read_text()
-        assert f"install_archive_key {own}/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg" in text
-        # inside the configure branch, so a remove or an abort-upgrade does not run it
-        assert text.index("install_archive_key " + own) > text.index('if [ "$1" = configure ]')
-        subprocess.run(["sh", "-n", str(POSTINST[which])], check=True)
+def test_the_postinst_installs_the_key_when_it_configures_and_never_removes_it():
+    text = POSTINST.read_text()
+    step = "install_archive_key /usr/share/swirlgate/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg"
+    assert text.index(step) > text.index('if [ "$1" = configure ]')
+    for script in ("postrm", "prerm"):                   # an apt source may still name the file
+        assert "keyrings" not in (ROOT / "packaging/debian" / script).read_text()
+
+
+def test_the_agents_package_leaves_the_key_to_swirlgate():
+    """It is installed beside swirlgate and from the same source, so one package carrying the key is enough."""
+    for path in (ROOT / "packaging/build-agent-deb.sh", *(ROOT / "packaging/agent").iterdir()):
+        assert "keyring" not in path.read_text(), path
 
 
 def test_the_step_writes_no_apt_source_and_uses_no_network():
-    for which in POSTINST:
-        code = re.sub(r"(?m)^\s*#.*$", "", block(POSTINST[which]))
-        assert "sources.list" not in code and "sources" not in code
-        assert not re.search(r"(?<![\w./-])(curl|wget|apt-get|apt-key|gpg)(?![\w./-])", code)
-    for path in (ROOT / "packaging/debian/postinst", ROOT / "packaging/agent/postinst"):
-        assert "swirlgate.sources" not in path.read_text()
+    code = re.sub(r"(?m)^\s*#.*$", "", block(POSTINST))
+    assert "sources.list" not in code and "sources" not in code
+    assert not re.search(r"(?<![\w./-])(curl|wget|apt-get|apt-key|gpg)(?![\w./-])", code)
+    assert "swirlgate.sources" not in POSTINST.read_text()
 
 
 def test_a_missing_key_is_installed_with_mode_644(tmp_path):
@@ -78,17 +77,6 @@ def test_a_different_key_is_replaced_atomically_by_a_rename(tmp_path):
     assert install_key(tmp_path, src, dest).returncode == 0
     assert dest.read_bytes() == b"old key + new key" and stat.S_IMODE(dest.stat().st_mode) == 0o644
     assert dest.stat().st_ino != ino                                             # a new file renamed in
-    assert [p.name for p in dest.parent.iterdir()] == ["swirlgate.gpg"]
-
-
-@pytest.mark.parametrize("which", ["swirlgate", "swirlagent"])
-def test_running_it_twice_and_from_the_other_package_changes_nothing(tmp_path, which):
-    src, dest = tmp_path / "swirlgate.gpg", tmp_path / "keyrings/swirlgate.gpg"
-    src.write_bytes(b"key")
-    other = "swirlagent" if which == "swirlgate" else "swirlgate"
-    for w in (which, which, other, other):
-        assert install_key(tmp_path, src, dest, w).returncode == 0
-    assert dest.read_bytes() == b"key"
     assert [p.name for p in dest.parent.iterdir()] == ["swirlgate.gpg"]
 
 
@@ -147,83 +135,7 @@ def test_the_committed_key_is_a_binary_public_key():
 def test_the_swirlgate_build_ships_the_key_under_its_own_directory_and_says_when_it_cannot():
     build = (ROOT / "packaging/build-deb.sh").read_text()
     assert 'install -m 644 packaging/apt/swirlgate.gpg "$ROOT/usr/share/swirlgate/keyring/swirlgate.gpg"' in build
-    assert "this package carries no archive key" in build and "/usr/share/keyrings" not in build.replace(
-        "/usr/share/keyrings/swirlgate.gpg (swirlagent", "")
-
-
-@pytest.mark.skipif(not shutil.which("dpkg-deb"), reason="needs dpkg-deb")
-@pytest.mark.parametrize("with_key", [True, False])
-def test_the_agent_package_carries_the_key_in_its_own_directory(tmp_path, with_key):
-    work = tmp_path / "tree"
-    work.mkdir()
-    for item in ("packaging", "swirlagent"):
-        shutil.copytree(ROOT / item, work / item, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(ROOT / "pyproject.toml", work / "pyproject.toml")
-    if not with_key:
-        (work / "packaging/apt/swirlgate.gpg").unlink()
-    r = subprocess.run(["bash", str(work / "packaging/build-agent-deb.sh")], cwd=work, capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    deb = next((work / "dist").glob("swirlagent_*_all.deb"))
-    listing = subprocess.run(["dpkg-deb", "-c", str(deb)], capture_output=True, text=True, check=True).stdout
-    entries = [line.split()[-1] for line in listing.splitlines()]
-    assert "/usr/share/keyrings/swirlgate.gpg" not in " ".join(entries).replace("./", "/")    # postinst's, not owned
-    if with_key:
-        assert "./usr/share/swirlagent/keyring/swirlgate.gpg" in entries
-        out = tmp_path / "x"
-        subprocess.run(["dpkg-deb", "-x", str(deb), str(out)], check=True)
-        assert (out / "usr/share/swirlagent/keyring/swirlgate.gpg").read_bytes() == KEY.read_bytes()
-        assert stat.S_IMODE((out / "usr/share/swirlagent/keyring/swirlgate.gpg").stat().st_mode) == 0o644
-        assert "carries no archive key" not in r.stderr
-    else:
-        assert not [e for e in entries if "keyring" in e]
-        assert "carries no archive key" in r.stderr
-
-
-def test_the_two_packages_own_different_paths_and_neither_removes_the_installed_key():
-    assert "usr/share/swirlgate/keyring" in (ROOT / "packaging/build-deb.sh").read_text()
-    assert "usr/share/swirlagent/keyring" in (ROOT / "packaging/build-agent-deb.sh").read_text()
-    for path in (ROOT / "packaging/debian/postrm", ROOT / "packaging/agent/postrm",
-                 ROOT / "packaging/debian/prerm", ROOT / "packaging/agent/prerm"):
-        assert "keyrings" not in path.read_text(), path      # the file outlives remove and purge of either package
-
-
-def test_the_agent_postinst_puts_the_key_in_place_with_everything_else_stubbed(tmp_path):
-    """The real postinst of the agent on `configure`, its paths under tmp_path and its commands stubs."""
-    root = tmp_path / "root"
-    (root / "etc/swirlagent").mkdir(parents=True)
-    (root / "var/lib/swirlagent").mkdir(parents=True)
-    pkg_key = root / "usr/share/swirlagent/keyring/swirlgate.gpg"
-    pkg_key.parent.mkdir(parents=True)
-    pkg_key.write_bytes(b"key v2")
-    dest = root / "usr/share/keyrings/swirlgate.gpg"
-    dest.parent.mkdir(parents=True)
-    dest.write_bytes(b"key v1")
-    bin_ = tmp_path / "bin"
-    bin_.mkdir()
-    for cmd in ("install", "getent", "adduser", "systemctl", "swirlagent"):
-        stub = bin_ / cmd
-        stub.write_text("#!/bin/sh\nexit 0\n")
-        stub.chmod(0o755)
-    text = POSTINST["swirlagent"].read_text().replace("/usr/bin/swirlagent", str(bin_ / "swirlagent"))
-    for d in ("/etc/swirlagent", "/var/lib/swirlagent", "/usr/share/swirlagent", "/usr/share/keyrings"):
-        text = text.replace(d, str(root) + d)
-    script = tmp_path / "postinst"
-    script.write_text(text)
-    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"}
-    for _ in range(2):                                     # twice: the second run changes nothing
-        subprocess.run(["sh", str(script), "configure"], check=True, env=env)
-        assert dest.read_bytes() == b"key v2"
-    subprocess.run(["sh", str(script), "abort-upgrade"], check=True, env=env)
-    dest.write_bytes(b"key v1")
-    subprocess.run(["sh", str(script), "remove"], check=True, env=env)
-    assert dest.read_bytes() == b"key v1"                  # only `configure` installs the key
-
-
-def test_both_packages_are_built_from_the_one_keyring_file():
-    """A rotation ships the same keyring in both packages of a release (dev/APT-REPOSITORY.md)."""
-    for script in ("build-deb.sh", "build-agent-deb.sh"):
-        text = (ROOT / "packaging" / script).read_text()
-        assert text.count("packaging/apt/swirlgate.gpg") >= 2 and "keyring/swirlgate.gpg" in text
+    assert "this package carries no archive key" in build and "/usr/share/keyrings/swirlgate.gpg\"" not in build
 
 
 def test_the_same_content_with_the_wrong_mode_gets_mode_644_and_keeps_its_inode(tmp_path):
@@ -237,10 +149,6 @@ def test_the_same_content_with_the_wrong_mode_gets_mode_644_and_keeps_its_inode(
     r = install_key(tmp_path, src, dest)
     assert r.returncode == 0 and stat.S_IMODE(dest.stat().st_mode) == 0o644 and dest.stat().st_ino == ino
     assert dest.read_bytes() == b"key" and [p.name for p in dest.parent.iterdir()] == ["swirlgate.gpg"]
-    for which in ("swirlagent",):                      # the other package's copy does the same
-        dest.chmod(0o600)
-        install_key(tmp_path, src, dest, which)
-        assert stat.S_IMODE(dest.stat().st_mode) == 0o644 and dest.stat().st_ino == ino
 
 
 def test_a_symlinked_key_with_the_same_content_is_left_alone(tmp_path):

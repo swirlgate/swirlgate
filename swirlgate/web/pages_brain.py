@@ -1,19 +1,20 @@
 """Add-ons → Brain (swirlgate/brain.py has the logic). Admins only for the POSTs; a viewer sees the state.
 
-  GET  /brain          the page: with a brain paired its state, the switch, the mode and Unpair; without one what a
-                       brain is and where it is switched on. Then the settings of [brain], the detection thresholds
-                       in force (read-only: they are `[brain.thresholds]` in the file) and the reports. The first form
-                       that is staged makes the [brain] section
+  GET  /brain          the page: with the brain switched off, how to switch it on; switched on, its state and the two
+                       switches. Below both the settings: model, permissions, schedule. Admins only for the POSTs.
+  POST /brain/on, /brain/off
+                       switch the brain on or off: the root helper's addon-install and addon-remove for the add-on
+                       `brain` (its package, its pairing, its service), audited like any add-on
   POST /brain/mode     set the mode (management, monitoring, defense) with a reason; no limit (not while offline)
   POST /brain/online   switch the brain online or offline: runtime state like the mode, not staged
   POST /brain/schedule, /brain/grants, /brain/model, /brain/model/remove
                        stage [brain] window and wake_mac, may_enter, defense_minutes and [brain.grants], and
                        [brain.model]. An endpoint outside the network is not staged at once: the page answers
                        with a confirmation that lists what would leave, per mode, from the grants; only the
-                       confirm button stages `allow_external = true` (audit `brain.model.external`)
+                       confirm button stages `allow_external = true` (audit `brain.model.external`). The first of
+                       these forms makes the [brain] section
   POST /brain/model/key  the model's API key to `swirlgate-priv brain-model-key` on stdin; never staged,
                        audited without it, never shown again
-  POST /brain/unpair   delete the pairing; the token dies with it
 """
 from __future__ import annotations
 
@@ -45,12 +46,19 @@ PROPOSED_GRANTS = {
 }
 
 
+def section(cfg: Config) -> Brain:
+    """The staged [brain], made with every default when there is none yet: any form of the page may be the first."""
+    if cfg.brain is None:
+        cfg.brain = Brain()
+    return cfg.brain
+
+
 def permissions(staged: Config) -> dict:
     """The Permissions matrix's state: the staged grants (or the proposal, the first time), may_enter, the clock."""
     b = staged.brain
     grants = {m: set(getattr(b.grants, m) if b is not None and b.grants is not None else PROPOSED_GRANTS[m])
               for m in BRAIN_MODES}
-    return {"modes": BRAIN_MODES, "grants": grants,
+    return {"modes": BRAIN_MODES, "grants": grants, "staged": b is not None and b.grants is not None,
             "may_enter": b.may_enter if b is not None else "defense",
             "defense_minutes": b.defense_minutes if b is not None else 60}
 
@@ -107,12 +115,13 @@ def schedule(staged: Config, running: Config | None, now: float) -> dict:
 
 
 def thresholds_view(staged: Config, running: Config | None) -> dict:
-    """The detection thresholds in force (the running configuration's, else the staged one's: defaults
-    when no [brain.thresholds] is set), and whether the staged ones differ."""
+    """The detection thresholds in force (the running configuration's, else the staged one's; the defaults when no
+    [brain.thresholds] is set), and whether the staged ones differ."""
+    def of(b: Brain | None) -> config.BrainThresholds:
+        return b.thresholds if b is not None and b.thresholds is not None else config.BrainThresholds()
     live = running.brain if running is not None and running.brain is not None else staged.brain
-    pick = lambda b: (b.thresholds if b is not None else None) or config.BrainThresholds()      # noqa: E731
-    now, later = pick(live), pick(staged.brain) if staged.brain is not None else pick(live)
-    return {"now": now, "defaults": config.BrainThresholds(), "differs": now != later,
+    now = of(live)
+    return {"now": now, "defaults": config.BrainThresholds(), "differs": staged.brain is not None and now != of(staged.brain),
             "bounds": {k: (low, high) for k, (_, low, high, _why) in config.BRAIN_THRESHOLDS.items()}}
 
 
@@ -129,7 +138,8 @@ def register(app: FastAPI) -> None:
         row = brain.get(conn)
         now = time.time()
         live = running.brain if running is not None else None
-        view = {"paired": None, "applied": live is not None, "ended": brain.ended(conn) if row is None else None}
+        view = {"paired": None, "section": live is not None, "staged": staged.brain is not None,
+                "installed": "brain" in h["installed_addons"](), "ended": brain.ended(conn) if row is None else None}
         if row is not None:
             ends = brain.defense_ends(row, running) if running is not None else None
             st = brain.state(row, running, now)
@@ -159,6 +169,31 @@ def register(app: FastAPI) -> None:
                    conn: sqlite3.Connection = Depends(get_conn)):
         return brain_page(request, session, conn)
 
+    def switch(request: Request, session: users.Session, conn: sqlite3.Connection, verb: str, action: str):
+        """On and off are the add-on's install and removal (swirlgate/addons/install.py), with their audit rows. The
+        helper is told who asked: it writes the pairing's own row and the notification."""
+        code, out = stage.priv(verb, "brain", input=session.user.username + "\n")
+        audit.record(conn, session.user.username, action, "brain")
+        h["installed_addons"](force=True)
+        out = out if isinstance(out, dict) else {}
+        if code:
+            return brain_page(request, session, conn, 400, out.get("error") or "the root helper did not answer")
+        if out.get("warning"):
+            return brain_page(request, session, conn, notice=out["warning"])
+        return h["back"]("/brain")
+
+    @app.post("/brain/on", dependencies=[Depends(check_origin)])
+    def brain_on(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
+                 conn: sqlite3.Connection = Depends(get_conn)):
+        h["check_csrf"](session, csrf)
+        return switch(request, session, conn, "addon-install", "addon.install")
+
+    @app.post("/brain/off", dependencies=[Depends(check_origin)])
+    def brain_off(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
+                  conn: sqlite3.Connection = Depends(get_conn)):
+        h["check_csrf"](session, csrf)
+        return switch(request, session, conn, "addon-remove", "addon.remove")
+
     @app.post("/brain/mode", dependencies=[Depends(check_origin)])
     def brain_mode(request: Request, csrf: str = Form(""), mode: str = Form(""), reason: str = Form(""),
                    session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
@@ -187,10 +222,9 @@ def register(app: FastAPI) -> None:
     def brain_schedule(request: Request, csrf: str = Form(""), window: str = Form(""), wake_mac: str = Form(""),
                        session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
-            if cfg.brain is None:
-                cfg.brain = Brain()
-            cfg.brain.window = window.strip() or None
-            cfg.brain.wake_mac = wake_mac.strip().lower() or None
+            b = section(cfg)
+            b.window = window.strip() or None
+            b.wake_mac = wake_mac.strip().lower() or None
         return edit(request, session, conn, csrf, "brain.schedule", fn, "/brain",
                     lambda e: brain_page(request, session, conn, 400, e))
 
@@ -213,16 +247,14 @@ def register(app: FastAPI) -> None:
                     "host": config.model_endpoint(before.model.url)[0], "leaks": leaks(before, new_grants)})
 
         def fn(cfg: Config):
-            if cfg.brain is None:
-                cfg.brain = Brain()
             try:
                 minutes = int(str(form.get("defense_minutes", "")).strip())
             except ValueError:
                 raise FormError("defense minutes: a whole number, 10-1440") from None
-            cfg.brain.may_enter = str(form.get("may_enter", ""))
-            cfg.brain.defense_minutes = minutes
-            cfg.brain.grants = BrainGrants(**{m: [g for g in GRANTABLE if form.get(f"g_{m}_{g}")]
-                                              for m in BRAIN_MODES})
+            b = section(cfg)
+            b.may_enter = str(form.get("may_enter", ""))
+            b.defense_minutes = minutes
+            b.grants = BrainGrants(**new_grants)
         return edit(request, session, conn, str(form.get("csrf", "")), "brain.grants", fn, "/brain",
                     lambda e: brain_page(request, session, conn, 400, e))
 
@@ -251,15 +283,12 @@ def register(app: FastAPI) -> None:
             # The key is not carried over in a hidden field: the confirmation asks for it again.
             return brain_page(request, session, conn, 200, confirm={
                 "kind": "model", "action": "/brain/model", "host": host, "leaks": leaks(staged.brain),
-                "fields": [*fields.items(), ("confirm", "on")],
-                "ask_key": bool(secret)})
+                "fields": [*fields.items(), ("confirm", "on")], "ask_key": bool(secret)})
 
         def fn(cfg: Config):
-            if cfg.brain is None:
-                cfg.brain = Brain()
-            cfg.brain.model = BrainModel(api=fields["api"], url=fields["url"], model=fields["model"],
-                                         context_tokens=tokens, allow_external=where == "external",
-                                         temperature=old.temperature if old is not None else 0.2)
+            section(cfg).model = BrainModel(api=fields["api"], url=fields["url"], model=fields["model"],
+                                           context_tokens=tokens, allow_external=where == "external",
+                                           temperature=old.temperature if old is not None else 0.2)
         step = SecretStep("brain-model-key", (), secret, brain_model.check, ("brain.model.key", "set"))
         resp = edit(request, session, conn, csrf, "brain.model", fn, "/brain",
                     lambda e: brain_page(request, session, conn, 400, e), step)
@@ -294,13 +323,3 @@ def register(app: FastAPI) -> None:
         audit.record(conn, session.user.username, "brain.model.key", "removed" if remove else "set")
         return brain_page(request, session, conn, 200, notice="the key was removed from this box" if remove
                           else "the key is stored on this box; it is shown nowhere")
-
-    @app.post("/brain/unpair", dependencies=[Depends(check_origin)])
-    def brain_unpair(request: Request, csrf: str = Form(""), session: users.Session = Depends(admin),
-                     conn: sqlite3.Connection = Depends(get_conn)):
-        h["check_csrf"](session, csrf)
-        try:
-            brain.unpair(conn, actor=session.user.username)
-        except brain.BrainError as e:
-            return brain_page(request, session, conn, 400, str(e))
-        return h["back"]("/brain")

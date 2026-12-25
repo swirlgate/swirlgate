@@ -16,7 +16,7 @@ MAC = "02:00:5e:00:53:10"
 MAC2 = "02:00:5e:00:53:99"
 
 MOVED = ("norm_mac", "norm_addr", "norm_target", "listed_to_act", "neighbour_macs", "sees_now", "host_tie", "address_mac",
-         "framer_mac", "NO_MAC_WHY", "NO_MAC_THEN", "NOTED_FRESH_S", "UNANSWERED_S")
+         "NO_MAC_WHY", "NO_MAC_THEN", "NOTED_FRESH_S", "UNANSWERED_S")
 
 
 @pytest.mark.parametrize("name", MOVED)
@@ -25,7 +25,7 @@ def test_a_moved_name_is_the_same_object_in_defense(name):
 
 
 def test_the_readers_are_defined_in_device():
-    for name in ("neighbour_macs", "host_tie", "address_mac", "framer_mac", "sees_now", "listed_to_act"):
+    for name in ("neighbour_macs", "host_tie", "address_mac", "sees_now", "listed_to_act"):
         assert getattr(defense, name).__module__ == "swirlagent.device"
 
 

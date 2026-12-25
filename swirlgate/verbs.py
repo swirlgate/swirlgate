@@ -76,8 +76,9 @@ _ALL = (
     # add-ons
     _ro("addons", "every add-on and whether it is installed"),
     # apt can take minutes
-    _admin("addon-install", "install an add-on from swirlgate's own registry (NAME only)", "NAME", timeout=900),
-    _admin("addon-remove", "remove an add-on (NAME only)", "NAME", timeout=900),
+    _admin("addon-install", "install an add-on from swirlgate's own registry (NAME only)", "NAME", timeout=900,
+           stdin=STDIN_ACTOR),
+    _admin("addon-remove", "remove an add-on (NAME only)", "NAME", timeout=900, stdin=STDIN_ACTOR),
     # which of the add-on's data paths exist, and whether the configuration still uses it
     _ro("addon-data", "the data an add-on's removal would delete: the paths that exist here (NAME only; changes nothing)", "NAME"),
     # purge + the manifest's data paths; the actor on stdin for the audit line

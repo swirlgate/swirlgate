@@ -10,10 +10,16 @@ from swirlagent import cli, paths
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
-        (tmp_path / name).mkdir()
-        monkeypatch.setenv(var, str(tmp_path / name))
+    (tmp_path / "state").mkdir()
+    monkeypatch.setenv("SWIRLAGENT_STATE", str(tmp_path / "state"))
     return tmp_path
+
+
+@pytest.mark.parametrize("gone", ["pair", "unpair", "doctor", "apply-apt", "apply-allow"])
+def test_the_firewall_pairs_checks_and_updates_not_the_agent(box, gone, capsys):
+    with pytest.raises(SystemExit):
+        cli.main([gone], term=FakeTerminal(), ctl=FakeSystemctl())
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_status_shows_the_service_and_the_heartbeat_but_never_the_token(box, unit_token, monkeypatch):
@@ -150,6 +156,13 @@ def test_status_with_a_problem_older_than_the_last_heartbeat_marks_nothing(box):
     assert "not connected" not in out and "Firewall mode:   management" in out
 
 
+def test_status_says_how_the_model_did_at_the_last_heartbeat(box):
+    assert "Model:" not in status_with()                       # none set, or one that is not probed
+    assert "Model:           does not answer" in status_with(model_ok=False).splitlines()
+    assert "Model:           answers" in status_with(model_ok=True).splitlines()
+    assert "does not list the model example-7b" in status_with(model_ok=True, model_unlisted="example-7b")
+
+
 def test_status_into_a_closed_pipe_is_no_traceback(tmp_path):
     """`swirlagent status | head` prints no BrokenPipeError traceback."""
     import os
@@ -157,7 +170,7 @@ def test_status_into_a_closed_pipe_is_no_traceback(tmp_path):
     import sys
     r, w = os.pipe()
     os.close(r)                                                     # the reader is gone before a byte is written
-    env = {**os.environ, "SWIRLAGENT_ETC": str(tmp_path), "SWIRLAGENT_STATE": str(tmp_path)}
+    env = {**os.environ, "SWIRLAGENT_STATE": str(tmp_path)}
     p = subprocess.run([sys.executable, "-c", "import sys; from swirlagent.cli import main; sys.exit(main(['status']))"],
                        stdout=w, stderr=subprocess.PIPE, text=True, env=env, timeout=60)
     os.close(w)

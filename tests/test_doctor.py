@@ -84,7 +84,7 @@ def test_a_hardened_box_is_all_ok(tmp_path):
     assert {c.name: c.level for c in checks} == {
         "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "watchdog": "skip", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
         "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "sandbox": "skip", "suricata-ips": "skip",
-        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "private-files": "ok", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "squid": "skip",
+        "geoip": "ok", "dns-servers": "skip", "dns-feeds": "ok", "notify": "skip", "private-files": "ok", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-agent": "skip", "squid": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
         "suricata-drops": "skip",
         "suricata-sources": "skip",

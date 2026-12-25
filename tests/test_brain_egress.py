@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate import apply, brain_egress, config, egress
+from swirlgate import apply, brain_egress, brain_local, config, egress
 from swirlgate.apply import Paths
 from swirlgate.modules import brain_agent, firewall
 from tests.conftest import EXAMPLE
@@ -384,11 +384,11 @@ def test_the_agents_user_comes_with_the_firewall_and_outlives_the_agents_package
 
 def test_the_agents_uid_is_the_systems_answer(monkeypatch):
     monkeypatch.undo()
-    monkeypatch.setattr(brain_egress.pwd, "getpwnam", lambda name: {"swirlagent": os.stat_result}[name] and
+    monkeypatch.setattr(brain_local.pwd, "getpwnam", lambda name: {"swirlagent": os.stat_result}[name] and
                         type("P", (), {"pw_uid": 123}))
     assert brain_egress.agent_uid() == 123
 
     def nobody(name):
         raise KeyError(name)
-    monkeypatch.setattr(brain_egress.pwd, "getpwnam", nobody)
+    monkeypatch.setattr(brain_local.pwd, "getpwnam", nobody)
     assert brain_egress.agent_uid() is None

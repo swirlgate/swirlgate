@@ -326,8 +326,8 @@ class Model:
         probe, a call costs money). A gateway with nothing loaded answers 200 `{"data": []}`, so an empty `data` list
         is False. An answer without a `data` list (another shape) and a 404/405 (a server without /models) are True:
         it answers, and the agent cannot tell more. When `data` lists models and the configured name is not among
-        them the probe is still True (servers list aliases, or ignore the name) and `self.unlisted` is True, for the
-        doctor's note. Never raises."""
+        them the probe is still True (servers list aliases, or ignore the name) and `self.unlisted` is True, for
+        `swirlagent status`. Never raises."""
         self.unlisted = False
         if self.api != "openai":
             return None

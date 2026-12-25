@@ -24,7 +24,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
-import pwd
 import shutil
 import socket
 import subprocess
@@ -36,9 +35,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from swirlgate import config, fsio
+from swirlgate.brain_local import agent_uid
 from swirlgate.config import Config
 
-AGENT_USER = "swirlagent"
 AGENT_UNIT = "swirlagent.service"
 UNIT = "swirlgate-brain-model.service"
 DIR = Path("/run/swirlgate/brain")
@@ -65,13 +64,6 @@ class Target:
     port: int
     by_name: bool
     version: int | None
-
-
-def agent_uid() -> int | None:
-    try:
-        return pwd.getpwnam(AGENT_USER).pw_uid
-    except KeyError:
-        return None
 
 
 def target(cfg: Config) -> Target | None:

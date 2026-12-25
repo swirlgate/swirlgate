@@ -4,7 +4,7 @@ set -e
 # The project's apt archive key reaches /usr/share/keyrings/swirlgate.gpg from the package, so a rotated or
 # extended key arrives with an upgrade (signed by the key the box already trusts). Replaced atomically, only when
 # missing or different; never fatal. Writes no apt source: that stays the administrator's (or the installer's)
-# choice. The same function is in the swirlgate and the swirlagent postinst (one test keeps them equal).
+# choice.
 install_archive_key() {   # <packaged key> <installed key>
     ak_src=$1 ak_dest=$2
     [ -s "$ak_src" ] || return 0

@@ -169,22 +169,6 @@ def address_mac(lease: dict | None, neigh, host: str | None = None) -> tuple[str
     return (next(iter(seen)), None) if len(seen) == 1 else (None, None)
 
 
-def framer_mac(channel, owner, host: str) -> str | None:
-    """The MAC behind the brain's own address when it is another device's (the likely impersonator, for the framed
-    message to name), or None. The neighbour
-    table (who answers for the address now) before the lease (who should: for a brain that got its address from the
-    box's DHCP that is the brain's own MAC, which named nobody)."""
-    if not owner.is_brain(host):
-        return None
-    seen = neighbour_macs(channel, host)
-    if seen:
-        others = {m for m in seen if not owner.is_brain(mac=m)}
-        return next(iter(others)) if len(others) == 1 else None
-    tie = host_tie(channel, host)
-    mac = norm_mac(tie.get("mac")) if isinstance(tie, dict) else None
-    return None if mac is None or owner.is_brain(mac=mac) else mac
-
-
 def listed_to_act(channel) -> set[str]:
     """What the firewall lists for this brain now: the one read of the tool list. A link that is down is not a tool that
     is not granted: ChannelDown propagates, so that nothing is concluded from it (no "not granted", no "not held",

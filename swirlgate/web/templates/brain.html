@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# Stays English: the modes (management, monitoring, defense), addresses and the TOML keys. #}
+{# Stays English: the modes (management, monitoring, defense) and the TOML keys. #}
 {% block title %}{% trans %}Brain · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Brain{% endtrans %}</h1>
@@ -30,8 +30,9 @@
 {% endif %}
 {% if v.paired %}
 {% set p = v.paired %}{% set r = p.row %}
-<p class="muted">{% trans %}A brain is paired: the agent on this box reads the firewall with its own credential, and reports back. The firewall works the same without it.{% endtrans %}</p>
-{% if not v.applied %}<p class="error">{% trans %}Paired, but [brain] is not in the config: the brain's credential is refused until a [brain] section is applied again. You can unpair it.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans %}The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the permissions below, and reports back. The firewall works the same without it.{% endtrans %}</p>
+{% if not v.section %}<p class="error">{% trans %}The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the settings below and apply them, or switch the brain off.{% endtrans %}</p>{% endif %}
+{% if not v.installed %}<p class="error" id="brain-no-agent">{% trans %}The agent's package is not on this box, so nothing watches. Switch the brain off and on again.{% endtrans %}</p>{% endif %}
 <div class="table-wrap"><table>
   <tbody>
   <tr><th>{% trans %}State{% endtrans %}</th>
@@ -39,9 +40,8 @@
           {% if p.switched_at and p.switched_by %} · {% trans since=(p.switched_at | ts), by=p.switched_by %}since {{ since }} by {{ by }}{% endtrans %}{% endif %}
           {% if p.state == "offline" %}<br><span class="muted">{% trans %}The firewall is working without the brain.{% endtrans %}{% if p.agent_on %} {% trans %}Its agent runs: it still sends heartbeats.{% endtrans %}{% endif %}</span>{% endif %}
           {% if p.state == "starting" %}<br><span class="muted">{% trans %}Switched online; waiting for its first heartbeat.{% endtrans %}</span>{% endif %}</td></tr>
-  <tr><th>{% trans %}Name{% endtrans %}</th><td>{{ r.name }}</td></tr>
   <tr><th>{% trans %}Agent version{% endtrans %}</th><td>{{ r.agent_version or "—" }}</td></tr>
-  <tr><th>{% trans %}Paired{% endtrans %}</th><td>{% trans when=(r.paired_at | ts), by=r.paired_by %}{{ when }} by {{ by }}{% endtrans %}</td></tr>
+  <tr><th>{% trans %}Switched on{% endtrans %}</th><td>{{ r.paired_at | ts }}</td></tr>
   <tr><th>{% trans %}Heartbeat{% endtrans %}</th>
       <td>{% if p.alive %}<span class="ok">{% trans %}alive{% endtrans %}</span> · {{ r.last_seen_at | ts }}
           {% else %}<span class="error">{% trans since=(p.since | ts) %}silent since {{ since }}{% endtrans %}</span>{% endif %}</td></tr>
@@ -70,16 +70,29 @@
 </form>
 {% if r.online %}<p class="help">{% trans %}An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are below.{% endtrans %}</p>
 {% else %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}
-<form method="post" action="/brain/unpair" class="row">
+<form method="post" action="/brain/off" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button class="small danger">{% trans %}Unpair{% endtrans %}</button>
+  <button class="small danger">{% trans %}Switch the brain off{% endtrans %}</button>
 </form>
+<p class="help">{% trans %}Switching it off stops the agent, ends its credential and removes its package. What it wrote down stays on this box; to delete that too, remove the brain on the <a href="/addons">Add-ons</a> page with its data.{% endtrans %}</p>
 {% endif %}
 
 {% else %}
-{% if v.ended %}<p class="warn" id="brain-ended">{% trans name=v.ended %}The brain now runs on this box. The pairing with the brain {{ name }} on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on under Add-ons.{% endtrans %}</p>{% endif %}
-<p class="muted">{% trans %}The brain is an agent that runs on this box. It reads the firewall with a credential of its own, revocable with one click, and tells you what it sees. It is optional: the firewall does not need it.{% endtrans %}</p>
-<p>{% trans %}No brain is paired.{% endtrans %} <a href="/addons">{% trans %}Add-ons{% endtrans %}</a></p>
+{% if v.ended %}<p class="warn" id="brain-ended">{% trans name=v.ended %}The brain now runs on this box. The pairing with the brain {{ name }} on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on below.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans %}The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it.{% endtrans %}</p>
+{% if v.installed %}<p class="error">{% trans %}The agent's package is installed, but it is not paired with the console. Switch the brain on again to mend that.{% endtrans %}</p>{% endif %}
+<h2>{% trans %}Switch it on{% endtrans %}</h2>
+<ol>
+  <li>{% if v.section %}{% trans %}The brain's settings are applied.{% endtrans %}{% elif v.staged %}{% trans %}The brain's settings are staged, not applied yet: review and apply them on the <a href="/changes">Changes</a> page.{% endtrans %}{% else %}{% trans %}Stage the permissions below, and a model if you have one, and apply them on the Changes page.{% endtrans %}{% endif %}</li>
+  <li>{% trans %}Press the button. The agent's package is installed from the source this box takes swirlgate from, and the agent is started. That takes a minute or two, during which this page waits.{% endtrans %}</li>
+</ol>
+{% if me.is_admin %}
+<form method="post" action="/brain/on" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small primary" {% if not v.section %}disabled{% endif %}>{% trans %}Switch the brain on{% endtrans %}</button>
+  {% if not v.section %}<span class="muted" id="brain-missing">{% trans %}Missing: a [brain] section in the applied configuration.{% endtrans %}</span>{% endif %}
+</form>
+{% endif %}
 {% endif %}
 
 {% set mv = v.model %}
@@ -131,7 +144,7 @@
   <button class="small">{% trans %}Set key{% endtrans %}</button>
   {% if mv.key_set %}<button class="small danger" name="remove" value="1">{% trans %}Remove the key{% endtrans %}</button>{% endif %}
 </form>
-<p class="help">{% trans %}The key stays on this box, in a file only the console can read. It is given to the paired brain and shown nowhere else.{% endtrans %}</p>
+<p class="help">{% trans %}The key stays on this box, in a file only root can read. The box hands it to the brain's agent when the agent starts, and shows it nowhere.{% endtrans %}</p>
 {% endif %}
 {% endif %}
 
@@ -143,6 +156,7 @@
 {% endmacro %}
 <h2>{% trans %}Permissions{% endtrans %}</h2>
 <p class="muted">{% trans %}A mode is the set of tool groups ticked for it. The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there. Groups marked activity data show what your devices and people do: prefer a model on your own network for them.{% endtrans %}</p>
+{% if not perm.staged %}<p class="muted">{% trans %}Not set yet: these are proposed defaults, and nothing is granted until you stage and apply them.{% endtrans %}</p>{% endif %}
 <form method="post" action="/brain/grants" class="stack">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="table-wrap"><table>
