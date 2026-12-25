@@ -14,8 +14,15 @@ umask 077
 # system under the real name.
 tmp=$(mktemp /var/lib/.swirlagent.img.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
-truncate -s "$SIZE" "$tmp"
+# On btrfs a block written again goes to a new place, and the disk would shrink as the agent rewrites its files: +C, set
+# while the file is empty, writes in place (without btrfs's checksums for this one file). Elsewhere there is no such
+# flag and no need of it.
+chattr +C "$tmp" 2>/dev/null || true
+# All of its blocks are taken from the disk now. A file with holes would take them while the agent writes, from the
+# disk the firewall logs to. Too little room fails here, and the agent does not start.
+fallocate -l "$SIZE" "$tmp"
 # -m 0: no blocks kept back for root (root writes nothing there). root_owner: the top directory is the agent's.
-/sbin/mkfs.ext4 -q -F -m 0 -N "$FILES" -L swirlagent -E "root_owner=$uid:$gid" "$tmp"
+# nodiscard: mkfs would give the blocks just taken back to the disk.
+/sbin/mkfs.ext4 -q -F -m 0 -N "$FILES" -L swirlagent -E "root_owner=$uid:$gid,nodiscard" "$tmp"
 mv -fT "$tmp" "$IMG"
 trap - EXIT

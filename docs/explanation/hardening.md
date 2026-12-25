@@ -322,7 +322,7 @@ cannot read the file. It is in the backup, as before, with the rest of `/etc/swi
 | When memory runs out | the agent first | its processes carry the highest score for the kernel's choice of what to end; the packet path, the IPS, DNS and the console come after it |
 | CPU | half a core, at a fifth of a service's weight, niced | a looping agent cannot starve the IPS, which stands in the packet path |
 | Tasks, open files | 64, 256 | it runs a handful of threads and opens a few connections |
-| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
+| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there, and its 64 MiB are taken from the disk when it is made. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
 | I/O | a fifth of a service's weight | |
 
 ### What still runs as root for the agent
@@ -373,6 +373,8 @@ What this does not cover:
 - A hosted model's provider, and what the agent can send there (above).
 - The agent's own state: a taken-over agent can forge or delete its incident book and its reports' drafts, and can stop
   reporting. The firewall notices silence, not lies.
+- Snapshots: on btrfs a snapshot of the system keeps the state file's old blocks, so each one can come to hold up to
+  64 MiB more of the disk as the agent writes on.
 - Time and memory inside its limits: it can use all of its half core and its 256 MiB for as long as it runs.
 
 The VM test suite checks this from inside the agent's own unit (`tests/vm/bench.sh agent-sandbox`): each secret by
