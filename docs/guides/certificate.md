@@ -4,8 +4,7 @@ The console answers on port 8443 with a certificate the box made for itself. It 
 self-signed, so every browser warns about it, and you click through once per device
 ([what it names, and how a client can trust it](#the-self-signed-certificate)). This page is
 for the day you would rather open `https://swirlgate.example.net:8443` and see a padlock. The
-[MCP endpoint](mcp.md) and the [brain](brain.md)'s channel are on the same port and use the same
-certificate, so they get it too.
+[MCP endpoint](mcp.md) is on the same port and uses the same certificate, so it gets it too.
 
 There are three ways, set in `[console]` or on **System → Certificate**:
 
