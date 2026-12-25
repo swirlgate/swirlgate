@@ -255,7 +255,7 @@ swirlgate backup [-h] [--out OUT] [--scheduled] [--after-restore FILE]
 
 - `--out`: The archive to write (default ./swirlgate-&lt;host&gt;-&lt;time&gt;.tar.gz)
 - `--scheduled`: The nightly run: to the place [backup] names, keep pruned
-- `--after-restore`: After extracting FILE over the box: make the restored config what a rollback returns to when the archive (made by an older version) has no confirmed copy of its own
+- `--after-restore`: After extracting FILE over the box: give the configuration's files the owner and mode they need on this box, and make the restored config what a rollback returns to when the archive (made by an older version) has no confirmed copy of its own
 
 ## `addon-remove`
 

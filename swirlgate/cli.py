@@ -666,8 +666,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap_backup.add_argument("--out", help="the archive to write (default ./swirlgate-<host>-<time>.tar.gz)")
     ap_backup.add_argument("--scheduled", action="store_true", help="the nightly run: to the place [backup] names, keep pruned")
     ap_backup.add_argument("--after-restore", metavar="FILE",
-                           help="after extracting FILE over the box: make the restored config what a rollback returns to "
-                                "when the archive (made by an older version) has no confirmed copy of its own")
+                           help="after extracting FILE over the box: give the configuration's files the owner and mode they "
+                                "need on this box, and make the restored config what a rollback returns to when the archive "
+                                "(made by an older version) has no confirmed copy of its own")
     ap_addon = sub.add_parser("addon-remove", help="(root) remove an add-on; its settings and data stay unless "
                                                    "--delete-data")
     ap_addon.add_argument("name", help="the add-on, as `swirlgate priv addons` lists it")
@@ -1003,9 +1004,18 @@ def _main(argv: list[str] | None = None) -> int:
             try:
                 if args.after_restore:
                     with tarfile.open(args.after_restore) as tar:
-                        dropped = backup.after_restore(Path("/"), tar.getnames())
+                        done = backup.after_restore(Path("/"), tar.getnames())
+                    for name in done["settled"]:
+                        print(f"{name}: mode and owner set")
+                    if not done["settled"] and not done["problems"]:
+                        print("the configuration's files already had their owner and mode")
                     print("the box's own confirmed copy was removed: the restored config is the confirmed one"
-                          if dropped else "nothing to remove: the archive has its own confirmed copy, or the box had none")
+                          if done["copy_removed"] else
+                          "no confirmed copy to remove: the archive has its own, or the box had none")
+                    for line in done["problems"]:
+                        print(f"mode and owner not set: {line}", file=sys.stderr)
+                    if done["problems"]:
+                        return 1
                 elif args.scheduled:
                     out = backup.run_scheduled()
                     print(out["archive"])
