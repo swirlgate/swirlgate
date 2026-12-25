@@ -809,7 +809,8 @@ def _main(argv: list[str] | None = None) -> int:
                 return 2
             try:
                 out = apply.apply(text, apply.Paths(), window=args.window,
-                                  allow_unmatched_ports=args.allow_unmatched_ports)
+                                  allow_unmatched_ports=args.allow_unmatched_ports,
+                                  tell=lambda line: print(f"warning: {line}", file=sys.stderr, flush=True))
             except apply.ApplyError as e:
                 _audit_change("changes.apply", f"refused: {e}"[:500])
                 raise

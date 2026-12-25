@@ -41,6 +41,7 @@ The wizard's internet step and the Networks page ask for it too: the form that a
 password in the same step as the network (stored as soon as you send the form, while the network waits for
 **Apply**; an empty field keeps the stored one, and a password stored for a network that is discarded or rolled back
 before it was ever applied is removed with it, see [how this works](../explanation/how-it-works.md#a-secret-typed-with-its-record)).
+An Apply that leaves the uplink without a password says so, with the command above.
 The PPP MTU is 1492 unless you set `mtu`.
 
 ### Something of your own when the session comes up

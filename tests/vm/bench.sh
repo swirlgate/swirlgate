@@ -1434,12 +1434,26 @@ PY
     refusals swirlgate-pppoe.service $since
     refusals swirlgate-uplink-dns.service $since 'PPPoE session notes ignored: Permission denied'
     hooks_refused_nothing "one session"
-    echo "-- two PPPoE uplinks with [multiwan]: a session unit each, and the box's own resolver"
+    echo "-- a second PPPoE uplink: the first line's password goes with it, and nobody writes a secret file"
     second_isp; multi_config
     local n
-    for n in wan wan2; do install -m 600 /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-$n.secret; done
     since=$(date +%s); : > $hooklog
-    $CTL apply --window 300 $BENCH/multi.toml >/dev/null && $CTL confirm >/dev/null
+    $CTL apply --window 300 $BENCH/multi.toml > $BENCH/apply.out 2>&1
+    ok "the apply names the line without a password and the command that stores it" \
+       "grep -q '^warning: network wan2: .*: sudo swirlgate pppoe-password --network wan2\$' $BENCH/apply.out"
+    no "and not the line that has one" "grep -q 'warning: network wan:' $BENCH/apply.out"
+    ok "the first line is up again as one of several" "wait_for 60 \"ip -4 addr show ppp-wan | grep -q 'inet 10.64'\""
+    eq "by its own unit" "systemctl is-active swirlgate-pppoe@wan.service" "active"
+    eq "its password is root's alone" "stat -c '%a %U' /etc/swirlgate/pppoe-wan.secret" "600 root"
+    ok "while the change is on trial the old file is still there" "test -f /etc/swirlgate/pppoe.secret"
+    $CTL rollback >/dev/null
+    ok "a rollback: the one session is up" "wait_for 60 session_is 10.64.0.1 && systemctl is-active -q swirlgate-pppoe.service"
+    eq "and the password files are those from before" "cd /etc/swirlgate && ls pppoe*.secret" "pppoe.secret"
+    printf 'benchpass\n' | $CTL pppoe-password --network wan2 >/dev/null
+    $CTL apply --window 300 $BENCH/multi.toml > $BENCH/apply.out 2>&1 && $CTL confirm >/dev/null
+    no "with both passwords stored it says nothing of them" "grep -q 'no PPPoE password' $BENCH/apply.out"
+    eq "confirmed: a file for each session, and the old one is gone" "cd /etc/swirlgate && ls pppoe*.secret | xargs" "pppoe-wan.secret pppoe-wan2.secret"
+    echo "-- two PPPoE uplinks with [multiwan]: a session unit each, and the box's own resolver"
     for n in wan wan2; do
         ok "ppp-$n is up" "wait_for 60 \"ip -4 addr show ppp-$n | grep -q 'inet 10.6'\""
         sandboxed swirlgate-pppoe@$n.service 0000000000003000 root
@@ -1466,6 +1480,17 @@ PY
     systemctl start swirlgate-multiwan.service
     for n in wan wan2; do refusals swirlgate-pppoe@$n.service $since; done
     hooks_refused_nothing "two sessions"
+    echo "-- back to one PPPoE uplink"
+    $CTL apply --window 300 $BENCH/pppoe.toml > $BENCH/apply.out 2>&1
+    ok "the remaining line is up" "wait_for 60 session_is 10.64.0.1"
+    $CTL rollback >/dev/null
+    for n in wan wan2; do ok "a rollback: ppp-$n is up" "wait_for 60 \"ip -4 addr show ppp-$n | grep -q 'inet 10.6'\""; done
+    eq "and the password files are those from before" "cd /etc/swirlgate && ls pppoe*.secret | xargs" "pppoe-wan.secret pppoe-wan2.secret"
+    $CTL apply --window 300 $BENCH/pppoe.toml >/dev/null 2>&1 && $CTL confirm >/dev/null
+    ok "applied again and confirmed, the line is up" "wait_for 60 session_is 10.64.0.1 && systemctl is-active -q swirlgate-pppoe.service"
+    eq "with the one file" "cd /etc/swirlgate && ls pppoe*.secret" "pppoe.secret"
+    journalctl --sync
+    no "no password reached the journal" "journalctl --since @$since -o cat | grep -q benchpass"
     echo "-- back to the static wan"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null; sleep 3
     no "swirlgate-pppoe is stopped" "systemctl is-active swirlgate-pppoe.service"
@@ -1540,7 +1565,7 @@ pppoe_reboot_arm() {   # single|multi
     fi
     if [ "$1" = multi ]; then
         second_isp; multi_config
-        for n in wan wan2; do install -m 600 /etc/swirlgate/pppoe.secret /etc/swirlgate/pppoe-$n.secret; done
+        printf 'benchpass\n' | env -u PYTHONPATH swirlgate pppoe-password --network wan2 >/dev/null
         env -u PYTHONPATH swirlgate apply --window 300 $BENCH/multi.toml >/dev/null && env -u PYTHONPATH swirlgate confirm >/dev/null
         cp $BENCH/srv2.options $ARMED/
     fi

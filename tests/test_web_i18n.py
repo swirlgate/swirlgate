@@ -1242,9 +1242,15 @@ def _unmatched_texts(client, csrf, stage, priv) -> str:
                                                                 "nics": nics}})
             out += client.post("/changes/apply", data={"csrf": csrf}).text
         priv.state = {"state": "pending", "deadline": 10 ** 10, "started": 1,
-                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}]}
+                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}],
+                      "pppoe_silent": [{"network": "wan", "command": "sudo swirlgate pppoe-password"}]}
         out += client.get("/changes/pending").text
+        cfg.network("wan").proto = "pppoe"
+        stage.save(cfg)
+        priv.pppoe["staged_without"] = priv.state["pppoe_silent"]
+        out += client.get("/changes").text
     finally:
+        priv.pppoe.pop("staged_without", None)
         priv.apply_answer = None
         priv.state = {"state": "idle"}
         stage.discard()

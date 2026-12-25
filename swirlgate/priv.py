@@ -600,7 +600,7 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
     if verb in ("notify-status", "notify-secret", "notify-test"):
         return _notify(verb, argv, paths, run, staged)
     if verb == "pppoe-status":
-        from swirlgate import config, pppoe_secret
+        from swirlgate import config, pending_secrets, pppoe_secret
         nets = []
         try:
             cfg, _ = config.loads(paths.running.read_text())
@@ -613,6 +613,12 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             out["sessions"] = [{"network": n.name, "device": n.device,
                                 **{k: v for k, v in pppoe_secret.status(paths.root, n.device, run, n.name).items()
                                    if k != "device"}} for n in nets]
+        # what an Apply of the staged copy would find: the PPPoE networks in it that would have no password
+        stage = pending_secrets.load(staged)
+        if stage is not None:
+            running = pending_secrets.load(paths.running)
+            copies = pppoe_secret.plan(paths.root, running, stage, pending_secrets.typed_pppoe(paths.root))
+            out["staged_without"] = pppoe_secret.warnings(paths.root, stage, copies)
         print(json.dumps(out))
         return 0
     if verb == "dns-queries":

@@ -81,7 +81,15 @@ sudo swirlgate pppoe-password --network wan1
 sudo swirlgate pppoe-password --network wan2
 ```
 
-With one PPPoE uplink the command needs no `--network`. The same section works with any mix: a PPPoE and a DHCP
+With one PPPoE uplink the command needs no `--network`. A line that already runs keeps its password when the second one
+is added: the Apply gives it to the line's new session, a rollback puts everything back as it was, and after
+**Confirm** the file nothing reads any more is removed. Going back to one PPPoE uplink works the same way, and so does
+renaming a network (a line is recognised by its login). So on a box that already dials its first line, only the second one's
+password has to be stored. An Apply that would leave a PPPoE uplink without a password names it, with the command to
+run, on the **Changes** page, on the page where you confirm and in the output of `swirlgate apply`. It is a warning: the
+other lines work, and the session dials as soon as the password is stored.
+
+The same section works with any mix: a PPPoE and a DHCP
 uplink, two DHCP uplinks, a static address with a gateway.
 
 ### The keys

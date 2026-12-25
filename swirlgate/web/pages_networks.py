@@ -111,11 +111,14 @@ def register(app: FastAPI) -> None:
             return []
         code, out = stage.priv("pppoe-status")
         out = out if not code and isinstance(out, dict) else {}
+        # the page shows the staged networks: whether each has a password once applied is the helper's answer about them
+        without = {w["network"] for w in out["staged_without"]} if "staged_without" in out else None
         by_name = {x.get("network"): x for x in out.get("sessions", []) if isinstance(x, dict)}
         rows = []
         for n in nets:
             one = by_name.get(n.name) or ({} if len(nets) > 1 else out)
-            rows.append({"net": n, "password_set": bool(one.get("password_set")), "up": bool(one.get("up")),
+            stored = bool(one.get("password_set")) if without is None else n.name not in without
+            rows.append({"net": n, "password_set": stored, "up": bool(one.get("up")),
                          "address": one.get("address"), "peer": one.get("peer"),
                          "applied": one.get("device") == n.device, "own": len(nets) > 1})
         return rows

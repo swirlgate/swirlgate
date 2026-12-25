@@ -1229,11 +1229,12 @@ def _rollback_target(paths: Paths, modules: list[Module] | None = None, trial: b
 
 def apply(text: str, paths: Paths, run: Run = system_run, window: int = DEFAULT_WINDOW,
           modules: list[Module] | None = None, base: str | None = None,
-          allow_unmatched_ports: bool = False) -> dict:
+          allow_unmatched_ports: bool = False, tell: Callable[[str], None] = lambda line: None) -> dict:
     """Try `text` as the new config. Raises ApplyError if refused before install. `base`: the fingerprint
     (swirlgate/baseline.py) of the running config `text` was made from; checked here, under the lock, so that no
     other apply or confirm can land between the check and the act (RunningMoved). `allow_unmatched_ports`: go on
-    when no port of the config is a NIC of this machine (see `check_ports_against_hardware`)."""
+    when no port of the config is a NIC of this machine (see `check_ports_against_hardware`). `tell(line)` gets what
+    the person should read before the box changes: a PPPoE uplink that will have no password."""
     try:
         with fsio.locked(paths.lock, wait=False):
             if base is not None:
@@ -1245,14 +1246,15 @@ def apply(text: str, paths: Paths, run: Run = system_run, window: int = DEFAULT_
                 if baseline.digest(now) != base:
                     raise RunningMoved("the running configuration changed after this change was staged, so nothing "
                                        "was applied")
-            return _apply_locked(text, paths, run, window, modules, allow_unmatched_ports)
+            return _apply_locked(text, paths, run, window, modules, allow_unmatched_ports, tell)
     except fsio.Busy:
         raise ApplyError("another change is being applied or confirmed right now; "
                          "wait for it to finish") from None
 
 
 def _apply_locked(text: str, paths: Paths, run: Run, window: int,
-                  modules: list[Module] | None, allow_unmatched_ports: bool = False) -> dict:
+                  modules: list[Module] | None, allow_unmatched_ports: bool = False,
+                  tell: Callable[[str], None] = lambda line: None) -> dict:
     if read_state(paths)["state"] == "pending":
         raise ApplyError("another change is waiting for confirmation; confirm or roll it back first")
     try:
@@ -1275,9 +1277,18 @@ def _apply_locked(text: str, paths: Paths, run: Run, window: int,
     progress = _progress_writer(paths)
     had = {str(q.mac).lower() for q in running.quarantine} if running is not None else set()
     fresh = sorted({str(q.mac).lower() for q in cfg.quarantine} - had)
+    from swirlgate import pppoe_secret
+    copies = pppoe_secret.plan(paths.root, running, cfg, pending_secrets.typed_pppoe(paths.root))
+    silent = pppoe_secret.warnings(paths.root, cfg, copies)
+
+    def carry() -> None:
+        pppoe_secret.carry(paths.root, running, cfg, copies)
+        for w in silent:
+            tell(pppoe_secret.sentence(w))
     try:
-        return {**_apply(cfg, text, paths, run, window, modules, progress, fresh, missing),
-                **({"port_warnings": missing} if missing else {})}
+        return {**_apply(cfg, text, paths, run, window, modules, progress, fresh, missing, silent, carry),
+                **({"port_warnings": missing} if missing else {}),
+                **({"pppoe_warnings": silent} if silent else {})}
     finally:
         paths.progress.unlink(missing_ok=True)
 
@@ -1394,7 +1405,10 @@ def trial_over(paths: Paths, st: dict) -> bool:
 
 def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
            modules: list[Module] | None, progress: Callable[..., None], quarantined: list[str] = (),
-           ports_missing: list[dict] = ()) -> dict:
+           ports_missing: list[dict] = (), pppoe_silent: list[dict] = (),
+           carry: Callable[[], None] = lambda: None) -> dict:
+    """`carry` puts the stored PPPoE passwords where this config's sessions read them and names the uplinks without
+    one. It runs once the rollback is armed, before any session is restarted."""
     progress("check")
     files, _ = render(cfg, modules, paths.root)
     check(files, run, progress, stamp=paths.suricata_checked)   # refuse before arming anything
@@ -1409,9 +1423,14 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
     started = int(time.time())
     # `unsettled` describes one trial or one boot. The apply activates every module, so what a settled boot left to start
     # is started by it, and a trial must not inherit a refusal to be confirmed that was recorded for an earlier one.
-    _write_state(paths, state="pending", started=started, ports_missing=list(ports_missing) or None, unsettled=None,
-                 **clock)
-    failures = activate(cfg, paths, run, modules, checked=True, progress=progress)
+    said = {"ports_missing": list(ports_missing) or None, "pppoe_silent": list(pppoe_silent) or None}
+    _write_state(paths, state="pending", started=started, unsettled=None, **said, **clock)
+    try:
+        carry()
+        failures = []
+    except OSError as e:
+        failures = [f"the stored PPPoE password could not be copied for its new session: {e.strerror or e}"]
+    failures += activate(cfg, paths, run, modules, checked=True, progress=progress)
     # A newly quarantined MAC loses its neighbour entries at once, as an isolated one does
     # (actions.forget_neighbours): otherwise an impersonator could keep another device's address until the entry aged out.
     if quarantined:
@@ -1427,7 +1446,7 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
         r = run(["systemctl", "restart", f"{ROLLBACK_UNIT}.timer"])
         if r.returncode == 0:
             clock = later
-            _write_state(paths, state="pending", started=started, ports_missing=list(ports_missing) or None, **clock)
+            _write_state(paths, state="pending", started=started, **said, **clock)
     return {"state": "pending", "deadline": clock["deadline"], "failures": failures}
 
 

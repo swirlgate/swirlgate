@@ -886,12 +886,20 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     # ?refresh=0, the Stop link, which holds until the next visit.
                     refresh=None if refresh == "0" else 10)
 
+    def without_password() -> list[dict]:
+        """The PPPoE networks of the staged copy that would have no password after an Apply, as the helper sees them."""
+        if not stage.has_changes() or not any(n.proto == "pppoe" for n in stage.load()[0].networks):
+            return []
+        code, out = stage.priv("pppoe-status")
+        found = out.get("staged_without") if not code and isinstance(out, dict) else None
+        return found if isinstance(found, list) else []
+
     def changes_page(request: Request, session: users.Session, status_code: int = 200,
                      error: str | None = None, pending: bool | None = None, notice: str | None = None):
         moved = stage.moved()
         return page(request, "changes.html", session, status_code, diff=stage.diff(), errors=stage.load()[1],
                     pending=priv_state().get("state") == "pending" if pending is None else pending, error=error,
-                    notice=notice if notice == SWEEP_REMOVED else None,
+                    notice=notice if notice == SWEEP_REMOVED else None, without_password=without_password(),
                     moved=moved, moved_diff=stage.moved_diff() if moved else [])
 
     @app.get("/changes", response_class=HTMLResponse)

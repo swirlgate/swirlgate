@@ -94,6 +94,12 @@ running configuration already has is not listed: editing the record with a new s
 once, an empty field keeps it, and neither Discard nor a rollback brings the old one back. A secret you stored from a
 shell, ahead of any staged record, is never swept.
 
+A PPPoE password is in one file on a box with one PPPoE uplink and in one file per network on a box with several. An
+Apply that takes the box from one form to the other, or renames a network, copies the stored password to the file
+the new session reads, once the rollback timer is armed and before any session is restarted. Both files are on the list
+while the change is on trial: Confirm removes the one no session reads any more, a rollback leaves the one from before
+as it was, with its time.
+
 One rule decides whether a stored secret may go, whoever asks: it stays while the running configuration, the change on
 trial or the staged copy has its record, or the list names it. So a confirm of some other change, a CLI apply or the
 re-render after a package upgrade does not delete the secret of a record that is only staged; and when one of those

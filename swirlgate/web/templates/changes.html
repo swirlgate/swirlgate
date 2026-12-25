@@ -23,6 +23,10 @@
 <h2>{% trans %}Problems{% endtrans %}</h2>
 <ul class="error">{% for e in errors %}<li><code>{{ e.path }}</code>: {{ e.message }}</li>{% endfor %}</ul>
 {% endif %}
+{% if without_password %}
+<p class="warn">{% trans %}No PPPoE password is stored for these networks. After Apply their sessions do not dial until one is stored, on the <a href="/networks">Networks</a> page or with the command shown:{% endtrans %}</p>
+<ul>{% for w in without_password %}<li>{{ w.network }}: <code>{{ w.command }}</code></li>{% endfor %}</ul>
+{% endif %}
 {% if diff and moved %}
 <h2>{% trans %}The running configuration changed under your change{% endtrans %}</h2>
 <p>{% trans %}Your change was staged from an earlier running configuration, and the running one has changed since (a change made from the command line, or by another admin). This is what changed in between:{% endtrans %}</p>
