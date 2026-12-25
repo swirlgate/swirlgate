@@ -439,6 +439,7 @@ The change is in effect at once. `sudo swirlgate reset-password <user>` is the w
 - a `multipart/*` body (no page uploads a file) → 415;
 - a raw `;` in a form body (a browser writes `%3B`; the parser takes `;` for a separator and, without `&`, searches the rest of the body for every field) → 400;
 - a body over 1 MiB or a Content-Length that is not a number → 413 / 400;
+- a Content-Type that is not `type/subtype`, alone or followed by `;` and parameters, in printable ASCII, or that comes twice → 400. The parser reads the header its own way (a Latin-1 space such as `0xA0` in front of the type, or `type=; x=y`, is still that type to it), so the guard lets through only the one shape in which the two agree;
 - a NUL in the path (`%00`) on any method → 400, before the route or the `/static` and `/docs` file mounts see it (they would answer 500 and log a traceback).
 
 The routes keep their own smaller limits (`/mcp` 64 KiB, `/brain/*` 4 KiB). The guard covers CVE-2026-40347, CVE-2026-42561, CVE-2026-53538 and CVE-2026-53539 whatever the installed python-multipart.
@@ -637,7 +638,7 @@ is not rewritten later.
 | A release candidate of 0.0.60 | LAN, and the WAN side on its own | Three language models in parallel for about two hours under one planner; every TCP port of the WAN address tried | 3 | One fixed in 0.0.60, one in 0.0.61, one left as it is, with the reasons. [The round](security-tests/lan-0.0.60.md) |
 | A development build of 0.0.61 | LAN | Five language-model endpoints, three at work at a time, for three hours under one planner | 4, and one limit | The four fixed in 0.0.61; the limit left as it is. [The round](security-tests/lan-0.0.61.md) |
 | 0.0.63 as released | LAN | Four language-model endpoints at work together for six hours under one planner, with the source and the documentation to read | 11, none rated high | Seven led to a fix in 0.0.64, four left as they are, with the reasons. [The round](security-tests/lan-0.0.63.md) |
-| A development build of 0.0.64 | LAN, with an administrator and a viewer account | Language-model endpoints under one planner for three hours, with the source, the documentation and the list of the console's paths | 11, none of them a way in | Six led to a fix in 0.0.64, five left as they are, with the reasons. A pass over the UDP services by hand afterwards added two: one fixed, one open. [The round](security-tests/lan-0.0.64-dev.md) |
+| A development build of 0.0.64 | LAN, with an administrator and a viewer account | Language-model endpoints under one planner for three hours, with the source, the documentation and the list of the console's paths | 13, none of them a way in | Eight led to a fix in 0.0.64, five left as they are, with the reasons. A pass over the UDP services by hand afterwards added two: one fixed, one open. [The round](security-tests/lan-0.0.64-dev.md) |
 
 A problem you find goes through the private report described in the repository's `SECURITY.md`, not to a
 public issue.
