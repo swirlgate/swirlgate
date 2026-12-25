@@ -3330,7 +3330,8 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     chmod 644 $SCREEN; systemctl start swirlgate-issue.service
     eq "root's alone, also when it was wider before" "stat -c '%U %a' $SCREEN" "root 600"
     no "another user cannot read it" "setpriv --reuid=nobody --regid=nogroup --clear-groups cat $SCREEN"
-    ok "the login prompt still shows it" "agetty --show-issue | grep -q 'console  '"
+    # agetty wants a terminal before it prints the text: `script` gives it one
+    ok "the login prompt still shows it" "script -qec 'agetty --show-issue' /dev/null </dev/null | grep -q 'console  '"
     echo "-- the configuration and its history are not for every user"
     local F DNSST=/var/lib/swirlgate/dns-block/state.json
     { cat $BENCH/bench.toml; printf '\n[[notify]]\nname = "modes"\nkind = "webhook"\nurl = "https://hooks.example.com/x?token=BenchUrlToken"\nenabled = false\n'; } > $BENCH/modes.toml
