@@ -257,6 +257,9 @@ msgstr "Şimdiki şifre yanlış."
 msgid "Use at least 10 characters."
 msgstr "En az 10 karakter kullanın."
 
+msgid "Use at least 4 different characters."
+msgstr "En az 4 farklı karakter kullanın."
+
 msgid "Too many failed attempts. Wait %(minutes)s min and try again."
 msgstr "Çok fazla başarısız deneme. %(minutes)s dk bekleyip yeniden deneyin."
 

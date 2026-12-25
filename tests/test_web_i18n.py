@@ -322,7 +322,9 @@ def _account_messages(client, csrf):
              post("/account/password", current_password=PASSWORD, new_password="a fresh long pass1",
                   new_password2="another new pass2").text,
              post("/account/password", current_password=PASSWORD, new_password="short",
-                  new_password2="short").text]
+                  new_password2="short").text,
+             post("/account/password", current_password=PASSWORD, new_password="aaaaaaaaaaaa",
+                  new_password2="aaaaaaaaaaaa").text]
     post("/account/theme", theme="dark")
     post("/account/language", language="en")            # the post succeeds, so its line comes back
     texts += [client.get("/account?saved=theme").text, client.get("/account?saved=language").text]
@@ -1814,7 +1816,8 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
             asked.add(re.sub(r"\{\{\s*(\w+)\s*\}\}", r"%(\1)s", s))
     shown_elsewhere = {
         "The current password is wrong.", "The two new passwords differ.",
-        "Use at least 10 characters.", "Too many failed attempts. Wait %(minutes)s min and try again.",
+        "Use at least 10 characters.", "Use at least 4 different characters.",
+        "Too many failed attempts. Wait %(minutes)s min and try again.",
         "Appearance: choose Auto, Light, Dark or Terminal.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}

@@ -10,6 +10,7 @@ import secrets
 
 N, R, P = 2**14, 8, 1
 MIN_LENGTH = 10
+MIN_DIFFERENT = 4          # different characters: `aaaaaaaaaa` and `1212121212` are long and no password
 
 
 def _b64(raw: bytes) -> str:
@@ -39,6 +40,8 @@ def check_strength(password: str) -> str | None:
     """A reason the password is refused, or None."""
     if len(password) < MIN_LENGTH:
         return f"Use at least {MIN_LENGTH} characters."
+    if len(set(password)) < MIN_DIFFERENT:
+        return f"Use at least {MIN_DIFFERENT} different characters."
     return None
 
 

@@ -35,7 +35,8 @@ away once the first console account exists.
 Open the address in a browser on the same network. The certificate is the box's own, so the browser
 warns: compare the fingerprint it shows with the one on the screen, then continue; a browser that does not show it on the warning page does in the certificate's details (*View certificate* or *Certificate details*), as the SHA-256 fingerprint. Enter the setup
 code and choose a user name and password. This is a **console** account, separate from
-`swirlgateadmin`, the Linux account you set during the install.
+`swirlgateadmin`, the Linux account you set during the install. A console password has at least 10 characters, at least 4
+of them different; nothing else is asked of it, so choose a long one that is used nowhere else.
 
 A wrong password five times within a minute from one address makes the console answer *Too many failed attempts.
 Wait a minute and try again.* (HTTP 429) until the oldest of those five is a minute old: the limit is per address and kept in memory. **The address is locked out for everybody**: while it lasts, a correct sign-in from the same address is refused too, whoever makes it (two people behind one address share the limit). A successful sign-in forgets only the failures made for its own account name, so a signed-in viewer cannot reset the count of guesses at an administrator's password.
