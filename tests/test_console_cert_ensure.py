@@ -95,7 +95,7 @@ def test_an_openssl_that_fails_raises_and_writes_nothing(tmp_path):
 def test_the_command_prints_what_the_owner_has_to_do_and_never_blocks_the_start(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(console_cert, "ensure", lambda root, run: {"made": "new", "key_changed": True, "why": "gone"})
     assert console_cert.main(["ensure"]) == 0
-    assert "pair it again" in capsys.readouterr().out
+    assert "switch it on again" in capsys.readouterr().out
 
     def broken(root, run):
         raise console_cert.CertError("cannot make a certificate: x")
@@ -118,11 +118,11 @@ def doctor_root(tmp_path: Path, config: str = "") -> Path:
     return tmp_path
 
 
-def test_the_doctor_says_a_new_key_needs_pairing_again_for_a_week_and_then_stops(tmp_path):
+def test_the_doctor_says_a_new_key_needs_the_brain_switched_on_again_for_a_week_and_then_stops(tmp_path):
     root = doctor_root(tmp_path)
     console_cert.ensure(root, real, host="gw.example.net", now=1_000_000)
     c = doctor.check_console_cert(root, real, now=1_000_000 + 3600)
-    assert c.level == "warn" and "new self-signed certificate" in c.detail and "pair it again" in c.detail
+    assert c.level == "warn" and "new self-signed certificate" in c.detail and "switch it on again" in c.detail
     assert doctor.check_console_cert(root, real, now=1_000_000 + 8 * 86400).level == "skip"
 
 
@@ -131,7 +131,7 @@ def test_the_doctor_says_a_restored_pair_keeps_the_key(tmp_path):
     pair(console_cert._selfsigned_of(root)[0])
     console_cert.ensure(root, real, now=1_000_000)
     c = doctor.check_console_cert(root, real, now=1_000_100)
-    assert c.level == "warn" and "same key" in c.detail and "pair it again" not in c.detail
+    assert c.level == "warn" and "same key" in c.detail and "switch it on again" not in c.detail
 
 
 def test_a_box_that_never_lost_its_files_is_not_warned(tmp_path):

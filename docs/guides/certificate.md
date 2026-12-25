@@ -203,17 +203,16 @@ warns when the name does not lead to the box.
 
 ## The brain's pairing
 
-A [brain](brain.md) pins the console's **public key** when it pairs, not its certificate, so a renewed
+The [brain](brain.md)'s agent pins the console's **public key** when it is switched on, not its certificate, so a renewed
 certificate with the same key changes nothing for it. That is why swirlgate keeps the console's own
 private key through everything it does here: Let's Encrypt signs a certificate request made from that key
 (`certbot certonly --csr`), a renewal is another request from the same key, and the self-signed certificate is always made from
 it, also when the box's addresses change. **Switching to Let's Encrypt, renewing and switching back
-never need a brain to pair again.**
+never disturb the brain.**
 
 The one thing that does is a **certificate file of your own** with a key of its own: the console then
-has a different key. The page says so, and when a paired brain stops answering after the change,
-[doctor](../reference/doctor.md#brain-link) names that as the reason. Pair it again on the brain
-(`sudo swirlagent unpair`, then `sudo swirlagent pair`); or give the file the console's own key.
+has a different key. The page says so, and [doctor](../reference/doctor.md#brain-agent) names it as the reason why
+the agent no longer talks to the console. Switch the brain off and on again on Add-ons → Brain; or give the file the console's own key.
 
 ## Back to the self-signed certificate
 

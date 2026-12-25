@@ -585,7 +585,7 @@ def test_brain_absent_stays_out_of_the_file():
 
 
 def test_brain_keys_are_required_and_known():
-    assert any("brain.address" in e and "required" in e for e in brain_errors('\n[brain]\nlink = "direct"\nnetwork = "brain"\n'))
+    assert any("brain.address" in e for e in brain_errors('\n[brain]\nlink = "direct"\nnetwork = "brain"\n'))
     assert any("brain.other" in e for e in brain_errors(BRAIN + "other = 1\n"))
     assert any("brain.link" in e for e in brain_errors(BRAIN.replace("direct", "wifi")))
 

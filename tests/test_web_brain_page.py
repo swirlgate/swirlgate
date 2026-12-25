@@ -1,93 +1,99 @@
-"""Add-ons → Brain in its states, the staged link form, the Overview card, and "nothing else mentions a
-brain". Fixtures and helpers come from test_web_brain.py."""
+"""Add-ons → Brain in its states, the Overview card, and "nothing else mentions a brain". Fixtures and helpers come from test_web_brain.py."""
+import dataclasses
 import hashlib
 import re
 
 import pytest
 
 from swirlgate import brain, config
-from swirlgate.web import pages_brain
 from tests.conftest import EXAMPLE
 from tests.test_brain import GRANTS, LINK
-from tests.test_web_brain import (BRAIN_IP, audit_actions, brain_env, pair, paired_token, rpc, sent)  # noqa: F401
+from tests.test_web_brain import audit_actions, brain_env, paired_token, sent  # noqa: F401
 from tests.web_util import csrf_of, env, viewer  # noqa: F401
 
-SPARE = '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
+# a form can be the first to make the section once [brain] is valid with no link in it
+NEEDS_NO_LINK = pytest.mark.skipif("link" in {f.name for f in dataclasses.fields(config.Brain)}, reason="[brain] still needs a link")
 
 
-@pytest.fixture
-def bare(env):
-    """A console with a spare port and no [brain] anywhere."""
+def test_switched_off_with_no_section_the_page_says_what_comes_first(env):
     admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + SPARE)
-    return admin, csrf, stage, priv, running
-
-
-def test_no_brain_state_explains_and_offers_the_form(bare):
-    admin, csrf, stage, priv, running = bare
     page = admin.get("/brain").text
-    assert "Stage the direct link" in page and 'value="usb0"' in page and 'value="198.18.0.1/30"' in page
-    assert 'value="198.18.0.2"' in page and "Stage the LAN link" in page and 'value="srv"' in page
-    assert "Pair a brain" not in page
+    assert "Switch it on" in page and "Stage the permissions below" in page and "nothing is granted until you stage" in page
+    assert re.search(r'class="small primary" disabled>Switch the brain on<', page)
+    for gone in ("Pair a brain", "pairing code", "link", "proxy", "second box"):
+        assert gone not in page.split("<main>")[1], gone
 
 
-def test_the_proposed_pair_skips_configured_networks():
-    cfg, _ = config.loads(EXAMPLE.read_text())
-    assert pages_brain.propose_link(cfg) == ("198.18.0.1/30", "198.18.0.2")
-    taken = EXAMPLE.read_text().replace('"192.168.30.1/24"', '"198.18.0.1/24"')
-    cfg, _ = config.loads(taken)
-    assert pages_brain.propose_link(cfg) == ("198.18.1.1/30", "198.18.1.2")
-
-
-def test_the_direct_link_is_staged_as_one_valid_piece(bare):
-    admin, csrf, stage, priv, running = bare
-    r = admin.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0",
-                                        "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"},
-                   follow_redirects=False)
-    assert r.status_code == 303, r.text
-    cfg = stage.load()[0]
-    assert cfg.brain == config.Brain(link="direct", network="brain", address="198.18.0.2")
-    assert cfg.network("brain").ports == ["usb0"] and cfg.network("brain").zone == "brain"
-    assert cfg.zone("brain").input == "reject" and cfg.zone("brain").forward == "reject"
-    again, errors = config.loads(config.dumps(cfg))
-    assert errors == [] and config.validate(again) == [] and again.brain == cfg.brain
-    assert "staged.brain.link" in admin.get("/audit").text
+def test_switched_off_with_the_section_applied_the_button_is_there(brain_env):
+    admin, *_ = brain_env
     page = admin.get("/brain").text
-    assert "Stage the direct link" not in page and "staged but not applied" in page
+    assert "settings are applied" in page and re.search(r'class="small primary" >Switch the brain on<', page)
 
 
-def test_the_lan_link_is_staged(bare):
-    admin, csrf, stage, priv, running = bare
-    r = admin.post("/brain/link", data={"csrf": csrf, "link": "lan", "network": "srv", "brain_address": BRAIN_IP},
-                   follow_redirects=False)
-    assert r.status_code == 303, r.text
-    assert stage.load()[0].brain == config.Brain(link="lan", network="srv", address=BRAIN_IP)
+def test_switching_on_asks_the_helper_for_the_add_on_and_is_audited_once(brain_env):
+    admin, bc, conn, sent = brain_env
+    priv = admin.app.state.staging.priv
+    r = admin.post("/brain/on", data={"csrf": csrf_of(admin)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/brain" and ("addon-install", "brain") in priv.calls
+    assert [tuple(x) for x in conn.execute("SELECT action, detail FROM audit WHERE action LIKE 'addon.%'")] == [("addon.install", "brain")]
 
 
-@pytest.mark.parametrize("data,message", [
-    ({"link": "direct", "port": "lan1", "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"}, "no network uses"),
-    ({"link": "direct", "port": "usb0", "box_address": "198.18.0.1/30", "brain_address": "nope"}, "IPv4 address"),
-    ({"link": "direct", "port": "usb0", "box_address": "nope", "brain_address": "198.18.0.2"}, "must look like"),
-    ({"link": "direct", "port": "usb0", "box_address": "198.18.0.1/24", "brain_address": "198.18.0.2"}, "/30 or /31"),
-    ({"link": "direct", "port": "usb0", "box_address": "198.18.0.1/30", "brain_address": "198.18.0.9"}, "not inside"),
-    ({"link": "lan", "network": "wan", "brain_address": "100.64.0.9"}, "inside network"),
-    ({"link": "lan", "network": "srv", "brain_address": "192.168.50.1"}, "own address"),
-    ({"link": "wifi", "brain_address": "192.0.2.5"}, "pick a link"),
-])
-def test_a_bad_link_form_says_why_and_stages_nothing(bare, data, message):
-    admin, csrf, stage, priv, running = bare
-    r = admin.post("/brain/link", data={"csrf": csrf, **data})
-    assert r.status_code == 400 and message in r.text, r.text
-    cfg = stage.load()[0]
-    assert cfg.brain is None and cfg.network("brain") is None
+def test_a_switch_on_that_failed_says_the_step(brain_env):
+    admin, *_ = brain_env
+    admin.app.state.staging.priv.brain_refuse = "the brain was not switched on: installing the package failed. no source"
+    r = admin.post("/brain/on", data={"csrf": csrf_of(admin)})
+    assert r.status_code == 400 and "installing the package failed" in r.text and "Switch the brain on" in r.text
 
 
-def test_the_link_form_is_for_admins(bare, viewer):
+def test_switched_on_the_page_shows_the_state_and_the_way_off(brain_env):
+    admin, bc, conn, sent = brain_env
+    paired_token(brain_env)
+    page = admin.get("/brain").text
+    assert "The brain is switched on" in page and "alive" in page and "management" in page
+    assert ">Switch the brain off<" in page and "Switch the brain on" not in page
+    conn.execute("UPDATE brain SET last_seen_at = ?", (1_000_000,))
+    assert "silent since" in admin.get("/brain").text
+    r = admin.post("/brain/off", data={"csrf": csrf_of(admin)}, follow_redirects=False)
+    assert r.status_code == 303 and ("addon-remove", "brain") in admin.app.state.staging.priv.calls
+    assert "addon.remove" in admin.get("/audit").text
+
+
+def test_a_package_without_a_pairing_is_said(brain_env):
+    admin, *_ = brain_env
+    admin.app.state.staging.priv.installed.add("brain")
+    admin.app.state.helpers["installed_addons"](force=True)
+    assert "not paired with the console" in admin.get("/brain").text
+
+
+def test_switched_on_but_the_section_left_the_config(brain_env):
+    admin, bc, conn, sent = brain_env
+    paired_token(brain_env)
+    admin.app.state.staging.running.write_text(EXAMPLE.read_text())
+    page = admin.get("/brain").text
+    assert "has no [brain] section, so the firewall refuses the agent" in page and "Switch the brain off" in page
+
+
+def test_a_viewer_sees_the_state_but_no_switches(brain_env, viewer):
+    admin, bc, conn, sent = brain_env
     client, csrf, stage = viewer
-    client.post("/brain/link", data={"csrf": csrf, "link": "lan", "network": "srv", "brain_address": BRAIN_IP})
-    assert stage.load()[0].brain is None
+    assert "Switch it on" in client.get("/brain").text and 'action="/brain/on"' not in client.get("/brain").text
+    paired_token(brain_env)
     page = client.get("/brain").text
-    assert "Stage the direct link" not in page and "Pair a brain" not in page
+    assert "The brain is switched on" in page and 'action="/brain/off"' not in page
+    for path in ("/brain/on", "/brain/off"):
+        assert client.post(path, data={"csrf": csrf}).status_code == 403
+    assert not {("addon-install", "brain"), ("addon-remove", "brain")} & {c for c in admin.app.state.staging.priv.calls if isinstance(c, tuple)}
+
+
+@NEEDS_NO_LINK
+@pytest.mark.parametrize("path,data", [("/brain/grants", {"may_enter": "monitoring", "defense_minutes": "30", "g_management_health": "on"}),
+                                       ("/brain/schedule", {"window": "07:00-08:30"}),
+                                       ("/brain/model", {"api": "openai", "url": "http://192.168.50.20:8080/v1", "model": "m"})])
+def test_the_first_form_makes_the_section(env, path, data):
+    admin, csrf, stage, priv, running = env
+    r = admin.post(path, data={"csrf": csrf, **data}, follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].brain is not None
+    assert "staged, not applied yet" in admin.get("/brain").text
 
 
 def write_cert(console):
@@ -101,80 +107,6 @@ def write_cert(console):
     der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub, check=True, capture_output=True).stdout
     digest = hashlib.sha256(der).hexdigest().upper()
     return ":".join(digest[i:i + 2] for i in range(0, 64, 2))
-
-
-def test_link_state_shows_the_summary_the_fingerprint_and_the_address(brain_env):
-    admin, bc, conn, sent = brain_env
-    fp = write_cert(admin.app.state.state_dir)
-    page = admin.get("/brain").text
-    assert "https://192.168.50.1:8443" in page and fp in page and "Pair a brain" in page
-    assert "No brain is paired yet" in page and BRAIN_IP in page
-
-
-def test_the_doctor_line_is_shown(brain_env):
-    admin, bc, conn, sent = brain_env
-    admin.app.state.staging.priv.doctor["checks"].append(
-        {"name": "brain-link", "level": "warn", "detail": "the brain shares srv", "fix": "give it a port of its own"})
-    page = admin.get("/brain").text
-    assert "brain-link: warn" in page and "the brain shares srv" in page and "give it a port of its own" in page
-
-
-def test_a_code_is_shown_once_and_never_in_the_audit(brain_env):
-    admin, bc, conn, sent = brain_env
-    r = admin.post("/brain/code", data={"csrf": csrf_of(admin)})
-    assert r.status_code == 200
-    code = re.search(r"<code>([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})</code>", r.text).group(1)
-    again = admin.get("/brain").text
-    assert code not in again and "A pairing code is waiting" in again
-    assert code not in str([tuple(x) for x in conn.execute("SELECT * FROM audit")])
-    assert "brain.code" in admin.get("/audit").text
-    assert pair(bc, code).status_code == 200
-
-
-def test_a_viewer_cannot_make_a_code(brain_env, viewer):
-    admin, bc, conn, sent = brain_env
-    client, csrf, stage = viewer
-    client.post("/brain/code", data={"csrf": csrf})
-    assert brain.code_state(conn) is None
-
-
-def test_a_code_without_a_link_in_the_running_config_is_refused(env):
-    admin, csrf, stage, priv, running = env
-    r = admin.post("/brain/code", data={"csrf": csrf})
-    assert r.status_code == 400 and "[brain]" in r.text
-
-
-def test_paired_state_unpair_and_the_page_after(brain_env):
-    admin, bc, conn, sent = brain_env
-    token = paired_token(brain_env)
-    page = admin.get("/brain").text
-    assert "test" in page and "alive" in page and "management" in page and "Unpair" in page
-    assert "Pair a brain" not in page
-    conn.execute("UPDATE brain SET last_seen_at = ?", (1_000_000,))
-    assert "silent since" in admin.get("/brain").text
-    r = admin.post("/brain/unpair", data={"csrf": csrf_of(admin)}, follow_redirects=False)
-    assert r.status_code == 303 and brain.get(conn) is None
-    assert rpc(bc, token, "ping").status_code == 401
-    assert "brain.unpair" in admin.get("/audit").text
-    assert "Pair a brain" in admin.get("/brain").text
-
-
-def test_paired_but_the_link_left_the_config(brain_env):
-    admin, bc, conn, sent = brain_env
-    paired_token(brain_env)
-    admin.app.state.staging.running.write_text(EXAMPLE.read_text())
-    page = admin.get("/brain").text
-    assert "the link is gone from the config" in page and "Unpair" in page
-
-
-def test_a_viewer_sees_the_state_but_no_buttons(brain_env, viewer):
-    admin, bc, conn, sent = brain_env
-    paired_token(brain_env)
-    client, csrf, stage = viewer
-    page = client.get("/brain").text
-    assert "test" in page and "Unpair" not in page
-    client.post("/brain/unpair", data={"csrf": csrf})
-    assert brain.get(conn) is not None
 
 
 def nav_free(html):
@@ -275,19 +207,11 @@ def test_a_bad_permissions_form_says_why_and_stages_nothing(brain_env, data, mes
     assert stage.load()[0].brain == before
 
 
-def test_the_permissions_form_without_a_link_is_read_only_and_stages_nothing(env):
-    admin, csrf, stage, priv, running = env
-    page = admin.get("/brain").text
-    assert page.count('type="checkbox"') == 33 and "disabled" in page and "Stage the permissions" not in page
-    r = admin.post("/brain/grants", data={"csrf": csrf, "may_enter": "defense", "defense_minutes": "60"})
-    assert r.status_code == 400 and "set up the link first" in r.text and stage.load()[0].brain is None
-
-
 def test_the_permissions_form_is_there_before_pairing_and_after(brain_env):
     admin, bc, conn, sent = brain_env
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # link, nobody paired
+    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched off
     paired_token(brain_env)
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # paired
+    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched on
 
 
 def test_a_viewer_cannot_post_the_permissions_or_the_mode(brain_env, viewer):
@@ -342,34 +266,9 @@ def test_the_key_pin_survives_a_renewal_with_the_same_key_and_changes_with_a_new
     first = write_cert(console)
     subprocess.run(["openssl", "req", "-x509", "-days", "2", "-subj", "/CN=fw-renewed", "-key", str(console / "tls.key"),
                     "-out", str(console / "tls.crt")], check=True, capture_output=True)
-    assert admin.get("/brain").text.count(first) == 1                      # a new certificate, the same pin
+    assert brain.console_fingerprint(console) == first                     # a new certificate, the same pin
     again = write_cert(console)                                            # a new key
-    assert again != first and again in admin.get("/brain").text
-
-
-def test_the_staged_diff_of_the_direct_link_holds_only_the_new_pieces(bare):
-    """The new zone is written like the zone before it; a line diff must not show its lines under that zone's
-    name, as if an untouched section had gained keys."""
-    admin, csrf, stage, priv, running = bare
-    assert 'name = "lab"' in running.read_text()          # the zone the new one is written like
-    r = admin.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0",
-                                        "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"},
-                   follow_redirects=False)
-    assert r.status_code == 303, r.text
-    diff = stage.diff()
-    assert [x for x in diff if x.startswith("-") and not x.startswith("---")] == []
-    added = [x[1:] for x in diff if x.startswith("+") and not x.startswith("+++")]
-    new_pieces = {"", "[[network]]", 'name = "brain"', "ports = [", '    "usb0",', "]", 'zone = "brain"',
-                  'proto = "static"', 'address = "198.18.0.1/30"', "[[zone]]", 'input = "reject"',
-                  'output = "accept"', 'forward = "reject"', "masquerade = false", "force_dns = false",
-                  "[brain]", 'link = "direct"', 'network = "brain"', 'address = "198.18.0.2"'}
-    assert set(added) <= new_pieces and added.count("[[network]]") == 1 and added.count("[[zone]]") == 1
-    # every added zone line sits in the brain zone's own block: the diff names no other zone as its context
-    zone_at = diff.index("+[[zone]]")
-    assert diff[zone_at + 1] == '+name = "brain"'
-    for at, line in enumerate(diff):
-        if line == ' name = "lab"':
-            assert not diff[at + 1].startswith("+"), diff[at - 2:at + 4]
+    assert again != first and brain.console_fingerprint(console) == again
 
 
 def test_a_default_the_admin_wrote_stays_in_the_written_config():

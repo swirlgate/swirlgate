@@ -1,14 +1,16 @@
 """The firewall tells the brain about its update proxy — `updates` in the pair answer and in brain_config:
 {"port": 3128} on a direct link with updates on, null on a `lan` link and with updates = false. It follows the
 config alone (a missing squid is the doctor's to say), and it never carries an address."""
+from pathlib import Path
+
 import pytest
 
 from swirlgate import brain, config, db
 from tests.test_brain import GRANTS
 from tests.test_web_brain import call, pair, peer_client, sent  # noqa: F401
-from tests.test_web_brain_proxy import DIRECT
 from tests.web_util import env  # noqa: F401
 
+DIRECT = (Path(__file__).resolve().parent / "golden" / "brain" / "swirlgate.toml").read_text()
 BRAIN_IP = "198.51.100.2"
 NO_UPDATES = DIRECT.replace(f'address = "{BRAIN_IP}"\n', f'address = "{BRAIN_IP}"\nupdates = false\n')
 

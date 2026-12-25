@@ -754,9 +754,9 @@ class Brain:
     port, a /30 or /31, nothing else on the wire) and the firewall answers it nothing but the console's
     port. `lan`: the brain is a host on an existing inside network, under that zone's own rules (doctor
     says it is the weaker choice). `address`: the brain's IPv4 address in `network`."""
-    link: str
-    network: str
-    address: str
+    link: str = ""
+    network: str = ""
+    address: str = ""
     may_enter: str = "defense"        # the highest mode the brain may set itself
     defense_minutes: int = 60         # defense falls back to monitoring after this unless renewed
     grants: BrainGrants | None = None # absent: no mode grants anything

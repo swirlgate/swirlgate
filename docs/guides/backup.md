@@ -180,13 +180,10 @@ sudo swirlgate apply /etc/swirlgate/swirlgate.toml && sudo swirlgate confirm
 ```
 
 The console's accounts come from the backup and replace the account made on the new box. So do the console's
-certificate and key: the restored box serves the same key, so a paired brain (which pins that key) and a browser that
-trusted the certificate carry on, and the brain's pairing is in the restored database. Restart the console, as in the
-commands above, before you look: it reads the pair when it starts. A backup made by an older version has no
-certificate in it: the new box then has a new key, a paired brain refuses it (its agent logs "the console's key is not
-the one this box paired with") and must be paired again: `sudo swirlagent unpair` on the brain,
-`sudo swirlgate brain unpair` (or **Unpair** on Add-ons → Brain) on the firewall, then pair as in the [brain guide](brain-install.md#pair). Restoring onto a box with another address or name keeps
-the certificate's old names; the key, and so the pairing, is unaffected.
+certificate and key: the restored box serves the same key, so a browser that trusted the certificate carries on. The brain
+is not in a backup as a running agent: when it was on, switch it on again under Add-ons → Brain, which makes a new
+pairing. Restart the console, as in the commands above, before you look: it reads the pair when it starts. Restoring onto a box with another address or name keeps
+the certificate's old names; the key is unaffected.
 
 Port names are pinned by MAC: on different hardware, fix the `[[port]]` MACs (`ip -br link` and `swirlgate ports` list the machine's NICs; `swirlgate ports` says `missing` for a port whose NIC is not there)
 before applying. The restore itself copies files and does not map MACs, and a boot renders the restored config

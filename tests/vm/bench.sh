@@ -210,6 +210,13 @@
 #                refused at the limit with "NOT blocked <address>: …" at the webhook, the brain's NOT-done (isolate
 #                budget) and kept-busy (class busy) messages and the held-back notice delivered past the 30, and
 #                the heartbeat's incident_seq covering the refused report's id. About five minutes.
+#   bench.sh brain-addon  the brain switched on, upgraded and switched off by the root helper, with the agent on this machine and
+#                a package source of its own under $BENCH (both packages of the installed version, and a second pair with
+#                a higher one). Needs `setup` first and, in dist/, both .debs of the installed version. Without `ai`, without [brain] and with only another version on offer it is refused and nothing is installed;
+#                then: the package at the firewall's version, the unit as its own user, a heartbeat within a
+#                minute, the token in no journal line; an upgrade held on one of the two changes nothing; one that has both
+#                leaves both at the new version with the agent restarted; off leaves no package, no unit, no
+#                token that works, and the incident book. Puts the installed version back. About six minutes.
 #   bench.sh policy       [[dns.policy]] — a second dnsmasq for iot with its own list, home unchanged, force_dns
 #                into the policy, DHCP still from the main instance, stopped when the policy goes
 #   bench.sh mdns         [mdns] iot+home — an announcement from iot is reflected to home, not to srv; Debian's
@@ -6008,6 +6015,114 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+brain_addon_test() {   # on, upgrade and off through the root helper; the agent runs on this machine
+    echo "== brain add-on"
+    local V V2 SRC=$BENCH/brain-src LIST=/etc/apt/sources.list.d/swirlgate-bench-brain.list TOKEN HAD_AI PID d
+    local PRIV="env -u PYTHONPATH swirlgate-priv"
+    V=$(dpkg-query -W -f='${Version}' swirlgate 2>/dev/null) || { echo "FAIL  the swirlgate package is not installed"; FAILS=$((FAILS+1)); return 1; }
+    for d in swirlgate swirlagent; do
+        [ -f "$REPO/dist/${d}_${V}_all.deb" ] || { echo "FAIL  $REPO/dist/${d}_${V}_all.deb is missing"; FAILS=$((FAILS+1)); return 1; }
+    done
+    V2="$V+bench1"
+    agent_version() { dpkg-query -W -f='${db:Status-Status} ${Version}' swirlagent 2>/dev/null; }
+    both_at() { [ "$(dpkg-query -W -f='${Version}' swirlgate)" = "$1" ] && [ "$(agent_version)" = "installed $1" ]; }
+    index() { (cd $SRC && apt-ftparchive packages . > Packages) && apt-get -q update >/dev/null 2>&1; }
+    raise() {   # package: the same files under the version V2
+        local t=$BENCH/raise-$1; rm -rf "$t"
+        dpkg-deb -R "$REPO/dist/$1_${V}_all.deb" "$t" && sed -i "s/^Version: .*/Version: $V2/" "$t/DEBIAN/control" \
+            && sed -i "s/^Version: .*/Version: $V2/" "$t"/usr/lib/python3/dist-packages/$1-*.dist-info/METADATA \
+            && dpkg-deb --root-owner-group -b "$t" "$SRC/$1_${V2}_all.deb" >/dev/null
+        rm -rf "$t"
+    }
+    dbq() { python3 - "$1" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
+print(c.execute(sys.argv[1]).fetchone()[0])
+PY
+    }
+    rpc_code() { printf 'Authorization: Bearer %s\n' "$TOKEN" > $BENCH/brain-addon.hdr
+        printf '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ${NS:+ip netns exec $NS} curl -sk -m 10 -o /dev/null -w '%{http_code}' "$@" \
+            -H @$BENCH/brain-addon.hdr -H 'content-type: application/json' --data-binary @- ; rm -f $BENCH/brain-addon.hdr; }
+    command -v apt-ftparchive >/dev/null || apt-get -q -y install apt-utils >/dev/null 2>&1
+    HAD_AI=; [ -f /var/lib/swirlgate/addons/ai ] && HAD_AI=1
+    # the project's own source, when this machine has it, would offer the packages too
+    [ ! -f /etc/apt/sources.list.d/swirlgate.sources ] || mv /etc/apt/sources.list.d/swirlgate.sources $BENCH/swirlgate.sources.kept
+    mkdir -p $SRC; rm -f $SRC/*
+    bench_config > $BENCH/bench.toml; do_apply >/dev/null
+    [ -z "$HAD_AI" ] || $PRIV addon-remove ai >/dev/null
+
+    echo "-- refused, and nothing installed"
+    echo "deb [trusted=yes] file:$SRC ./" > $LIST
+    cp "$REPO/dist/swirlgate_${V}_all.deb" $SRC/; index
+    ok "without the AI add-on: refused with both named" "$PRIV addon-install brain | grep -q 'the Brain add-on needs the AI add-on'"
+    $PRIV addon-install ai >/dev/null
+    ok "without [brain]: refused with the way out" "$PRIV addon-install brain | grep -q 'has no \[brain\] section'"
+    { bench_config; printf '\n[brain]\nmay_enter = "defense"\n\n[brain.grants]\nmanagement = ["health"]\n'; } > $BENCH/bench.toml
+    do_apply >/dev/null
+    ok "a source without the agent: refused, with where it comes from" "$PRIV addon-install brain | grep -q 'takes swirlgate from no package source'"
+    raise swirlgate; raise swirlagent; rm -f $SRC/swirlgate_${V2}_all.deb; index
+    ok "another version on offer: refused with both versions" "$PRIV addon-install brain | grep -q 'swirlagent $V is not on offer'"
+    no "nothing of the agent is installed after four refusals" "agent_version | grep -q ^installed"
+    ok "the AI add-on stays while [brain] is configured" "$PRIV addon-remove ai | grep -q 'in use'"
+
+    echo "-- on"
+    rm -f $SRC/*; cp "$REPO/dist/swirlgate_${V}_all.deb" "$REPO/dist/swirlagent_${V}_all.deb" $SRC/; index
+    local SINCE; SINCE=$(date +%s)
+    $PRIV addon-install brain > $BENCH/brain-on.json
+    ok_saw "the helper says it is installed" "grep -q '\"installed\": true' $BENCH/brain-on.json" "cat $BENCH/brain-on.json"
+    eq "the package has the firewall's version" agent_version "installed $V"
+    ok "it came from the box's own source" "apt-cache policy swirlagent | grep -A1 '\*\*\*' | grep -q 'file:$SRC'"
+    eq "the unit is enabled" "systemctl is-enabled swirlagent.service" enabled
+    ok "it runs as its own user" "[ \"\$(ps -o user= -p \$(systemctl show -p MainPID --value swirlagent.service) | tr -d ' ')\" = swirlagent ]"
+    ok "a heartbeat arrives within a minute" "wait_for 60 '[ \"\$(dbq \"SELECT came_up FROM brain\")\" = 1 ]'"
+    eq "the agent's version reached the console" "dbq 'SELECT agent_version FROM brain'" "$V"
+    TOKEN=$(cat /etc/swirlagent/token)
+    eq "the token is the agent's file alone" "stat -c '%a %U' /etc/swirlagent/token" "400 swirlagent"
+    no "the token is in no journal line" "journalctl --since @$SINCE --no-pager | grep -qF '$TOKEN'"
+    no "the token is not in the helper's answer" "grep -qF '$TOKEN' $BENCH/brain-on.json"
+    eq "the token works on loopback" "rpc_code https://127.0.0.1:8443/mcp" 200
+    dhcp c_srv1 >/dev/null 2>&1
+    eq "the same token from a client on a network is refused" "NS=c_srv1 rpc_code https://192.168.50.1:8443/mcp" 401
+    ok "doctor brain-agent is OK" "$CTL doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); c=d if isinstance(d,list) else d[\"checks\"]; sys.exit(next(x[\"level\"] for x in c if x[\"name\"]==\"brain-agent\") != \"ok\")'"
+    ok "the AI add-on cannot be removed: both named" "$PRIV addon-remove ai | grep -q 'the AI add-on is needed by the Brain add-on'"
+
+    echo "-- an upgrade: both or neither"
+    raise swirlgate; raise swirlagent; index
+    apt-mark hold swirlagent >/dev/null
+    no "with one of the two held the run fails" "env -u PYTHONPATH swirlgate upgrade"
+    ok "and says why" "grep -q 'they must have one version; nothing was changed' /var/lib/swirlgate/upgrade/last.json"
+    ok "and changed nothing" "both_at $V"
+    apt-mark unhold swirlagent >/dev/null
+    PID=$(systemctl show -p MainPID --value swirlagent.service)
+    env -u PYTHONPATH swirlgate upgrade > $BENCH/brain-up.txt 2>&1
+    ok_saw "with both on offer both are at the new version" "both_at $V2" "cat $BENCH/brain-up.txt"
+    ok "the agent runs again, as a new process" "wait_for 30 'systemctl is-active -q swirlagent.service' && [ \"\$(systemctl show -p MainPID --value swirlagent.service)\" != $PID ]"
+    ok "a heartbeat of the new version arrives within a minute" "wait_for 60 '[ \"\$(dbq \"SELECT agent_version FROM brain\")\" = $V2 ]'"
+
+    echo "-- off"
+    [ -f /var/lib/swirlagent/incidents.json ] || install -o swirlagent -g swirlagent -m 640 /dev/null /var/lib/swirlagent/incidents.json
+    $PRIV addon-remove brain > $BENCH/brain-off.json
+    ok_saw "the helper says it is gone" "grep -q '\"installed\": false' $BENCH/brain-off.json" "cat $BENCH/brain-off.json"
+    no "no package" "agent_version | grep -q ^installed"
+    no "no unit" "systemctl cat swirlagent.service"
+    no "no process of its user" "pgrep -u swirlagent"
+    no "no pairing file, token or allow-list" "ls /etc/swirlagent/pairing.json /etc/swirlagent/token /etc/systemd/system/swirlagent.service.d/10-addresses.conf 2>/dev/null | grep -q ."
+    eq "the token no longer works" "rpc_code https://127.0.0.1:8443/mcp" 401
+    ok "the incident book stays" "[ -f /var/lib/swirlagent/incidents.json ]"
+    eq "no failed unit is left of it" "systemctl list-units --failed --no-legend 'swirlagent*' | wc -l" 0
+
+    echo "-- as found"
+    rm -f $LIST
+    [ ! -f $BENCH/swirlgate.sources.kept ] || mv $BENCH/swirlgate.sources.kept /etc/apt/sources.list.d/swirlgate.sources
+    apt-get -q update >/dev/null 2>&1
+    apt-get -q -y --allow-downgrades install "$REPO/dist/swirlgate_${V}_all.deb" >/dev/null 2>&1
+    eq "the installed version is back" "dpkg-query -W -f='\${Version}' swirlgate" "$V"
+    apt-get -q -y purge swirlagent >/dev/null 2>&1; dpkg --purge swirlagent >/dev/null 2>&1
+    bench_config > $BENCH/bench.toml; do_apply >/dev/null
+    [ -n "$HAD_AI" ] || $PRIV addon-remove ai >/dev/null
+    rm -rf $SRC $BENCH/brain-on.json $BENCH/brain-off.json $BENCH/brain-up.txt
+}
+
 brain_caps_test() {   # every cap pre-filled first (the shape), then what the owner must still get; and a short ceiling
     echo "== brain caps (c_spare plays the brain; defense with block; 1 action an hour; max_action_minutes = 10)"
     [ -f /usr/lib/systemd/system/swirlgate-notify.timer ] || { echo "FAIL  install the .deb first (swirlgate-notify.timer)"; return 1; }
@@ -7372,6 +7487,7 @@ case "${1:-all}" in
     brain-agent) brain_agent_test ;;
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
+    brain-addon) brain_addon_test ;;
     actions) actions_test ;;
     acme) acme_test ;;
     console-names) console_names_test ;;

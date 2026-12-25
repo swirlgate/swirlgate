@@ -571,9 +571,9 @@ The section needs the AI add-on (install it on Add-ons → Install): without it,
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `link` | string | required | `direct` (a port of its own; the network is reserved: one port, no VLAN, a /30 or /31, a zone of its own that neither accepts nor forwards, no DHCP, no IPv6) or `lan` (a host on an existing inside network; `swirlgate doctor` calls it the weaker choice). |
-| `network` | string | required | The `[[network]]` the brain is on. It needs a static address and must not be an uplink. |
-| `address` | string | required | The brain's IPv4 address inside that network (not this box's own address there). |
+| `link` | string | `""` | `direct` (a port of its own; the network is reserved: one port, no VLAN, a /30 or /31, a zone of its own that neither accepts nor forwards, no DHCP, no IPv6) or `lan` (a host on an existing inside network; `swirlgate doctor` calls it the weaker choice). |
+| `network` | string | `""` | The `[[network]]` the brain is on. It needs a static address and must not be an uplink. |
+| `address` | string | `""` | The brain's IPv4 address inside that network (not this box's own address there). |
 | `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
 | `defense_minutes` | integer | `60` | How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set. |
 | `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain does when the model does not answer in time. `act` lets it isolate the one clearest case by rule, with no model, for 30 minutes (and raise the mode to `defense` for it if `may_enter` allows); `notify` only tells you. |

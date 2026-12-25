@@ -73,6 +73,9 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
 - `actions`, `brainlink` and `brain` (= `brainlink`, then the pairing, the brain's timed actions and the model
   endpoint rules): see their lines in the header of `tests/vm/bench.sh`. `brainlink` and `brain` need a spare
   port (`lan6`); `brain` needs the .deb and the console running, and takes more than ten minutes (the pairing part alone is about eight).
+- `brain-addon`: the brain switched on, upgraded and switched off by the root helper on the bench host itself, from a
+  package source it makes under its own directory. It installs a second version of both packages and puts the first back;
+  both `.deb`s of the installed version must be in `dist/`.
 - `brain-agent`, `brain-drill` and `brain-caps`: the brain's agent on a second test machine (named by
   `SWIRLGATE_BENCH_BRAIN`, an ssh target the first machine's root reaches without a password), the drill on the
   same two machines, and the permission-group checks on one machine. Their lines in the header say what each

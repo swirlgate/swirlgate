@@ -503,12 +503,12 @@ def test_an_admin_switches_the_brain_offline_and_online_on_the_page(brain_env):
     assert admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "maybe"}).status_code == 400
 
 
-def test_offline_with_a_recent_heartbeat_says_its_box_is_on(brain_env):
+def test_offline_with_a_recent_heartbeat_says_its_agent_runs(brain_env):
     admin, bc, conn, sent = brain_env
     token = paired_token(brain_env)
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
     assert call(bc, token, "heartbeat")["result"]["structuredContent"]["state"] == "offline"
-    assert "Its box is on: it still sends heartbeats." in admin.get("/brain").text
+    assert "Its agent runs and still sends heartbeats." in admin.get("/brain").text
 
 
 def test_the_mode_buttons_are_disabled_offline_and_the_mode_post_is_refused(brain_env):
@@ -578,14 +578,6 @@ def test_a_bad_schedule_says_why_and_stages_nothing(brain_env, data, message):
     assert stage.load()[0].brain == before
 
 
-def test_the_schedule_needs_a_link(env):
-    admin, csrf, stage, priv, running = env
-    page = admin.get("/brain").text
-    assert "the schedule is part of the [brain] section" in page and 'action="/brain/schedule"' not in page
-    r = admin.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"})
-    assert r.status_code == 400 and stage.load()[0].brain is None
-
-
 def test_the_page_shows_the_next_edge_of_the_running_window(brain_env):
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
@@ -617,7 +609,7 @@ def test_after_unpair_nothing_but_the_brain_page_mentions_a_brain(brain_env):
     admin, bc, conn, sent = brain_env
     paired_token(brain_env)
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
-    admin.post("/brain/unpair", data={"csrf": csrf_of_page(admin)})
+    brain.unpair(conn, actor="admin")
     admin.app.state.staging.running.write_text(EXAMPLE.read_text())
     for path in ("/", "/networks", "/firewall", "/general", "/audit"):
         html = re.sub(r'<a[^>]*href="/brain"[^>]*>[^<]*</a>', "", admin.get(path).text)

@@ -28,7 +28,7 @@ UNITS = (
     "swirlgate-unbound.service",
     "crowdsec.service", "crowdsec-firewall-bouncer.service",
     "swirlgate-ups-driver.service", "swirlgate-upsd.service", "swirlgate-upsmon.service",
-    "swirlgate-node-exporter.service", "swirlgate-metrics.service",
+    "swirlgate-node-exporter.service", "swirlgate-metrics.service", "swirlagent.service",
 )
 PROPS = "Id,LoadState,ActiveState,SubState,UnitFileState,Result,NRestarts,ActiveEnterTimestampMonotonic"
 LIVE = frozenset({"active", "activating", "deactivating", "reloading", "failed"})

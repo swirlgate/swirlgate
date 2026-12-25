@@ -31,7 +31,7 @@ def spans(html):
 def test_the_model_section_with_no_model_offers_the_form(brain_env):
     admin, bc, conn, sent = brain_env
     page = admin.get("/brain").text
-    assert "No model is set" in page and "Stage the model" in page and 'value="http://127.0.0.1:8081/v1"' in page
+    assert "No model is set" in page and "Stage the model" in page and 'placeholder="http://192.0.2.10:8081/v1"' in page
     assert '<option value="openai"' in page and '<option value="anthropic"' in page
     assert "Set key" not in page and "Remove the model" not in page
 
@@ -55,12 +55,6 @@ def test_a_model_on_your_network_is_staged_at_once(brain_env):
     page = admin.get("/brain").text
     assert "on your network" in page and "What the brain sees stays on your network" in page
     assert '<strong class="warn">' not in page
-
-
-def test_a_lan_link_says_the_firewall_cannot_limit_where_the_brain_connects(brain_env):
-    admin, bc, conn, sent = brain_env
-    post_model(admin, **{**LOCAL, "url": "http://192.168.50.20:8080/v1"})
-    assert "cannot limit where this brain connects" in admin.get("/brain").text
 
 
 def test_an_external_model_without_the_confirmation_is_not_staged(brain_env):
@@ -139,21 +133,6 @@ def test_a_host_name_is_external_even_if_it_looks_local(brain_env):
     assert r.status_code == 400 and "https" in r.text and staged_model(admin.app.state.staging) is None
 
 
-SENTENCE = "On a shared network the firewall cannot limit where this brain connects."
-
-
-def test_the_confirmation_on_a_lan_link_adds_the_shared_network_sentence(brain_env):
-    admin, bc, conn, sent = brain_env
-    assert SENTENCE in post_model(admin, **HOSTED).text
-
-
-def test_the_confirmation_on_a_direct_link_does_not(env):
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n')
-    assert admin.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0", "box_address": "198.18.0.1/30",
-                                           "brain_address": "198.18.0.2"}, follow_redirects=False).status_code == 303
-    page = post_model(admin, **HOSTED).text
-    assert 'id="confirm-external"' in page and SENTENCE not in page
 
 
 @pytest.mark.parametrize("data,message", [
@@ -168,13 +147,6 @@ def test_a_bad_model_form_says_why_and_stages_nothing(brain_env, data, message):
     r = post_model(admin, **data)
     assert r.status_code == 400 and message in r.text
     assert staged_model(admin.app.state.staging) is None
-
-
-def test_without_a_brain_section_the_model_is_not_there_to_stage(env):
-    admin, csrf, stage, priv, running = env
-    assert "Set up the link first: the model is part of the [brain] section" in admin.get("/brain").text
-    r = post_model(admin, **LOCAL)
-    assert r.status_code == 400 and stage.load()[0].brain is None
 
 
 def test_removing_the_model(brain_env):
@@ -315,14 +287,6 @@ def test_a_grant_that_adds_no_activity_data_or_a_local_model_needs_no_confirmati
     post_model(admin, **LOCAL)
     wide = {"management": ["devices", "dns", "traffic"], "monitoring": [], "defense": []}
     assert grants_form(admin, wide).status_code == 303
-
-
-def test_the_grants_confirmation_on_a_lan_link_adds_the_sentence(brain_env):
-    admin, bc, conn, sent = brain_env
-    grants_form(admin, NARROW)
-    post_model(admin, **HOSTED, confirm="on")
-    r = grants_form(admin, {**NARROW, "defense": ["health", "traffic"]})
-    assert "On a shared network the firewall cannot limit where this brain connects." in r.text
 
 
 def test_the_page_hides_no_key_anywhere_even_with_one_on_disk(brain_env):
