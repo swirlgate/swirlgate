@@ -34,8 +34,8 @@ from fastapi.templating import Jinja2Templates
 from jinja2.environment import create_cache
 from starlette.concurrency import run_in_threadpool
 
-from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
-                   users)
+from swirlgate import (__version__, actions, addon_summary, audit, brain, brain_local, config, db, setup_code, snapshots, status, storage,
+                       sysinfo, users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
 from swirlgate.web import signin_wait
@@ -688,6 +688,17 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             return Response("421 Misdirected Request\nThis name is not one the console answers to. Add the name "
                             "the client asked for to [console] allowed_hosts in swirlgate.toml and apply the change.\n",
                             status_code=421, media_type="text/plain")
+        return await call_next(request)
+
+    # The agent's socket (serve.py) leads to /mcp and to nothing else: no page, sign-in or static file is there for it,
+    # and it comes before the Host check, so every other path has one answer.
+    # The path is the one the router matches (`scope`); request.url is put together with the Host header, which the
+    # caller writes.
+    @app.middleware("http")
+    async def _agent_gate(request: Request, call_next) -> Response:
+        if request.client is not None and brain_local.is_socket_peer(request.client.host) \
+                and (request.method, request.scope["path"]) != ("POST", "/mcp"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
         return await call_next(request)
 
     @app.middleware("http")

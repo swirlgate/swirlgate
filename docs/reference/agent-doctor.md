@@ -7,15 +7,15 @@
 
 ## `pairing`
 
-The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, the unit's allow-list (`10-addresses.conf`) is there, and the firewall still presents the public key pinned at pairing.
+The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, and the unit's allow-list (`10-addresses.conf`) is there.
 
-**Why it matters:** A token file others can read hands the brain's credential to them; a key that is not the pinned one means the console's key was replaced, or something sits between the two boxes.
+**Why it matters:** A token file others can read hands the brain's credential to them.
 
-**Usual fix:** `sudo swirlagent unpair`, then pair again, comparing the fingerprint with Add-ons → Brain.
+**Usual fix:** Switch the brain off and on again under Add-ons.
 
 ## `channel`
 
-A `heartbeat` to the firewall succeeds now, over the pinned channel with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent; the pairing check still compares the key the firewall presents, sending nothing.
+A `heartbeat` to the firewall succeeds now, with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent.
 
 **Why it matters:** Without it the brain sees nothing and the firewall calls it silent.
 

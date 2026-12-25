@@ -35,7 +35,7 @@ if [ "$1" = configure ]; then
     install -d -m 750 /var/lib/swirlagent
     getent passwd swirlagent >/dev/null || adduser --system --group --home /var/lib/swirlagent --no-create-home \
         --shell /usr/sbin/nologin swirlagent >/dev/null
-    # The pairing (the brain's token) lives in /etc/swirlagent, readable by the agent's group and nobody else.
+    # /etc/swirlagent: root's files for the agent, readable by its group and nobody else. No secret is among them.
     install -d -m 750 -o root -g swirlagent /etc/swirlagent
     # state.json is read by the group (`swirlagent status`), so the directory is 0750, not 0700.
     install -d -m 750 -o swirlagent -g swirlagent /var/lib/swirlagent
@@ -49,9 +49,9 @@ if [ "$1" = configure ]; then
     if [ -f /etc/swirlagent/pairing.json ] && [ -f /var/lib/swirlagent/apt-request ]; then
         /usr/bin/swirlagent apply-apt >/dev/null 2>&1 || true
     fi
-    # Enables nothing: `swirlagent pair` enables the unit once the box is paired. An upgrade of a paired
-    # box restarts it onto the new code.
-    if [ -d /run/systemd/system ] && [ -f /etc/swirlagent/pairing.json ]; then
+    # Enables nothing: the firewall enables the unit when the brain is switched on in the console. An upgrade
+    # restarts a running agent onto the new code.
+    if [ -d /run/systemd/system ]; then
         systemctl try-restart swirlagent.service >/dev/null 2>&1 || true
     fi
 fi

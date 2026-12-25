@@ -160,7 +160,7 @@ def test_the_firewall_sends_the_reason_and_the_agent_reads_it_through_its_own_ch
     assert out["error"]["data"] == {"reason": reason, **({"mode": "management"} if reason == "not_granted" else {})}
     assert set(out["error"]) == {"code", "message", "data"}     # `message` stays: an older agent reads it
     monkeypatch.setattr(chan, "_post", lambda *a, **k: (200, json.dumps(out).encode()))
-    ch = Channel("https://192.0.2.1:8443", "ab" * 32, "t")
+    ch = Channel("t")
     with pytest.raises(ToolRefused) as e:
         ch.call(tool)
     assert e.value.reason == reason and str(e.value) == out["error"]["message"]

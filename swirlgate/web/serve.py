@@ -23,19 +23,38 @@ is its size at a moment when it has few files open: a size measured while a crow
 the release would come once, in the middle of the crowd, and never again. Open files, not uvicorn's own list of
 connections, because a connection that has not finished its TLS handshake is not on that list yet.
 
-`python3 -m swirlgate.web.serve ARGS` takes uvicorn's own arguments.
+The caller's address is the connection's. uvicorn can take it from `X-Forwarded-For` instead, and by default does so
+for connections that come from the box itself: any local program could then name its own address, for the sign-in's wait
+and for the audit trail. `main` switches that off, whatever the arguments or the environment say.
+
+The brain's agent has a listener of its own, a Unix socket (`--agent-socket PATH`), served by the same process and the
+same protocol without TLS: nothing on that path leaves the box. Who may use it is not the file's mode but the kernel's
+word for who opened the connection: anyone but the agent's user is disconnected before a byte is read
+(swirlgate/brain_local.py). The console can do without it: when it cannot be opened, the log says so and the console
+serves its port.
+
+`python3 -m swirlgate.web.serve [--agent-socket PATH] ARGS` takes uvicorn's own arguments besides.
 """
 from __future__ import annotations
 
 import asyncio
 import ctypes
+import functools
 import gc
+import importlib
+import logging
 import os
+import socket
+import stat
+import struct
 import sys
 
+import uvicorn
 from uvicorn import config as uvicorn_config
 from uvicorn.main import main as uvicorn_main
 from uvicorn.protocols.http.h11_impl import H11Protocol
+
+from swirlgate import brain_local
 
 HEAD_SECONDS = 20.0
 BODY_IDLE_SECONDS = 30.0
@@ -43,6 +62,9 @@ NAME = "h11"                 # the name uvicorn's --http knows; main() points it
 WATCH_SECONDS = 30.0
 GROWTH_BYTES = 32 * 1024 * 1024
 QUIET_FILES = 128            # with no more files open than this, the process's size is its own
+AGENT_SOCKET = "--agent-socket"
+
+logger = logging.getLogger("uvicorn.error")            # the one uvicorn's own start and stop lines go to
 
 _watched: asyncio.AbstractEventLoop | None = None      # the loop the watch runs on
 _floor = 0                                             # what the process needs with few files open, in bytes
@@ -102,6 +124,7 @@ class Protocol(H11Protocol):
         self._progress: asyncio.TimerHandle | None = None
         watch(self.loop)                   # made when a connection is accepted, before its TLS handshake
         self._in_body = False
+        self._refused = False              # a stranger on the agent's socket: this connection was never taken up
 
     def _arm(self, seconds: float) -> None:
         self._disarm()
@@ -131,10 +154,22 @@ class Protocol(H11Protocol):
         return cycle is not None and not cycle.response_complete and not cycle.more_body
 
     def connection_made(self, transport) -> None:
+        sock = transport.get_extra_info("socket")
+        local = sock is not None and sock.family == socket.AF_UNIX
+        if local:
+            uid = peer_uid(sock)
+            if uid is None or uid != brain_local.agent_uid():
+                self._refused = True
+                transport.close()          # inside connection_made: the loop has not begun to read
+                return
         super().connection_made(transport)
+        if local:
+            self.client = (brain_local.peer_name(uid), 0)
         self._arm(HEAD_SECONDS)
 
     def connection_lost(self, exc) -> None:
+        if self._refused:
+            return
         self._disarm()
         super().connection_lost(exc)
 
@@ -162,9 +197,89 @@ class Protocol(H11Protocol):
         super().on_response_complete()
 
 
+def peer_uid(sock) -> int | None:
+    """The user who opened this Unix connection, as the kernel recorded it then; None when it does not say."""
+    try:
+        _pid, uid, _gid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+    except (OSError, struct.error):
+        return None
+    return uid
+
+
+class Server(uvicorn.Server):
+    """uvicorn's server with the agent's socket beside its own listener. uvicorn opens everything it opens itself with
+    the certificate of its configuration, so this listener is added after its start and closed with the others."""
+
+    def __init__(self, config, agent_socket: str | None = None) -> None:
+        super().__init__(config)
+        self.agent_socket = agent_socket
+
+    async def startup(self, sockets=None) -> None:
+        await super().startup(sockets=sockets)
+        if self.agent_socket is None or not self.started:
+            return
+        try:
+            self.servers.append(await self._listen(self.agent_socket))
+        except (OSError, ValueError) as e:             # ValueError: a path longer than a socket's name may be
+            logger.error("the agent's socket %s could not be opened (%s): the brain cannot reach the console",
+                         self.agent_socket, e)
+            self.agent_socket = None
+
+    async def _listen(self, path: str):
+        def protocol():
+            return self.config.http_protocol_class(config=self.config, server_state=self.server_state,
+                                                   app_state=self.lifespan.state)
+
+        _remove_socket(path)                           # left by a process that was killed
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.bind(path)
+            os.chmod(path, 0o666)                      # anybody may knock: connection_made decides
+            return await asyncio.get_running_loop().create_unix_server(protocol, sock=sock, backlog=self.config.backlog)
+        except BaseException:
+            sock.close()
+            raise
+
+    async def shutdown(self, sockets=None) -> None:
+        if self.agent_socket is not None:
+            try:
+                _remove_socket(self.agent_socket)      # the file only: the agent's unit holds the directory it is in
+            except OSError as e:
+                logger.error("the agent's socket %s could not be removed (%s)", self.agent_socket, e)
+        await super().shutdown(sockets=sockets)
+
+
+def _remove_socket(path: str) -> None:
+    """Remove a socket's file; anything else that stands there is left (and makes the bind fail)."""
+    try:
+        if stat.S_ISSOCK(os.lstat(path).st_mode):
+            os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def _take_agent_socket(args: list[str]) -> tuple[list[str], str | None]:
+    """uvicorn's arguments without `--agent-socket PATH` (or `=PATH`), and the path."""
+    rest, path, it = [], None, iter(args)
+    for a in it:
+        if a == AGENT_SOCKET:
+            path = next(it, None)
+            if not path:
+                raise SystemExit(f"{AGENT_SOCKET} needs a path")
+        elif a.startswith(AGENT_SOCKET + "="):
+            path = a.partition("=")[2] or None
+        else:
+            rest.append(a)
+    return rest, path
+
+
 def main(argv: list[str] | None = None) -> None:
     uvicorn_config.HTTP_PROTOCOLS[NAME] = f"{__name__ if __name__ != '__main__' else 'swirlgate.web.serve'}:Protocol"
-    uvicorn_main.main(args=[*(sys.argv[1:] if argv is None else argv), "--http", NAME], prog_name="uvicorn")
+    args, agent_socket = _take_agent_socket(sys.argv[1:] if argv is None else argv)
+    # uvicorn's command makes the server from this name in its module (`uvicorn.main` itself is the command)
+    importlib.import_module("uvicorn.main").Server = functools.partial(Server, agent_socket=agent_socket)
+    # Last, so that no earlier argument wins over them
+    uvicorn_main.main(args=[*args, "--no-proxy-headers", "--http", NAME], prog_name="uvicorn")
 
 
 if __name__ == "__main__":

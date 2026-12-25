@@ -5,7 +5,7 @@ import stat
 
 import pytest
 
-from agent_fakes import FAKE_TOKEN, FakeSystemctl, FakeTerminal, firewall  # noqa: F401
+from agent_fakes import FakeSystemctl, FakeTerminal, firewall, unit_token  # noqa: F401
 from swirlagent import checkup, cli, daemon, paths
 from test_agent_daemon import Clock, FakeChannel
 from test_checkup_rules import results
@@ -16,19 +16,14 @@ def mcp(data):
 
 
 @pytest.fixture
-def box(tmp_path, monkeypatch):
+def box(tmp_path, monkeypatch, unit_token):
     for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(var, str(tmp_path / name))
     return tmp_path
 
 
-def paired(box, firewall, **changes):
-    (box / "etc/token").unlink(missing_ok=True)
-    (box / "etc/token").write_text(FAKE_TOKEN + "\n")
-    (box / "etc/token").chmod(0o400)
-    (box / "etc/pairing.json").write_text(json.dumps({"url": firewall.url, "key_pin": firewall.fingerprint,
-                                                      "name": "brain-example"}))
+def knows(firewall, **changes):
     firewall.tool_results = {t: mcp(d) for t, d in results(**changes).items()}
 
 
@@ -105,7 +100,7 @@ def checkup_cmd(*args):
 
 
 def test_exit_0_for_a_healthy_box_and_the_report_goes_out(box, firewall):
-    paired(box, firewall)
+    knows(firewall)
     rc, term = checkup_cmd()
     assert rc == 0 and "Nothing found" in term.said()
     tools = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
@@ -115,7 +110,7 @@ def test_exit_0_for_a_healthy_box_and_the_report_goes_out(box, firewall):
 def test_the_routine_log_line_is_not_printed_on_a_terminal_and_comes_after_the_list_otherwise(box, firewall, capsys,
                                                                                               monkeypatch):
     """The line `checkup findings=… sent=…` is the daemon's, for the journal; a human's list stays clean."""
-    paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
+    knows(firewall, updates=lambda d: d.update(reboot_required=True))
     monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: True, raising=False)
     checkup_cmd()
     assert "checkup findings=" not in capsys.readouterr().err
@@ -125,21 +120,21 @@ def test_the_routine_log_line_is_not_printed_on_a_terminal_and_comes_after_the_l
 
 
 def test_exit_1_for_a_warning_and_2_for_something_urgent(box, firewall):
-    paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
+    knows(firewall, updates=lambda d: d.update(reboot_required=True))
     rc, term = checkup_cmd()
     assert rc == 1 and "[warn] A reboot is needed" in term.said()
-    paired(box, firewall, uplink=lambda d: d["uplinks"][0].update(address_present=False))
+    knows(firewall, uplink=lambda d: d["uplinks"][0].update(address_present=False))
     rc, term = checkup_cmd()
     assert rc == 2 and term.said().splitlines()[0].startswith("[urgent] Uplink 'wan' has link but no address")
 
 
 def test_exit_0_for_notes_only(box, firewall):
-    paired(box, firewall, actions=lambda d: d.update(live=[{"id": 1}]))
+    knows(firewall, actions=lambda d: d.update(live=[{"id": 1}]))
     assert checkup_cmd()[0] == 0
 
 
-def test_the_second_run_does_not_notify_again_and_unpair_forgets(box, firewall):
-    paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
+def test_the_second_run_does_not_notify_again(box, firewall):
+    knows(firewall, updates=lambda d: d.update(reboot_required=True))
     checkup_cmd()
     first = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
     assert first.count("notify") == 1 and first.count("report") == 1
@@ -148,21 +143,22 @@ def test_the_second_run_does_not_notify_again_and_unpair_forgets(box, firewall):
     checkup_cmd()
     second = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
     assert "notify" not in second and second.count("report") == 1
-    assert cli.main(["unpair"], term=FakeTerminal(), ctl=FakeSystemctl(), euid=0) == 0
-    assert not paths.checkup_file().exists()
 
 
 def test_no_send_prints_only(box, firewall):
-    paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
+    knows(firewall, updates=lambda d: d.update(reboot_required=True))
     rc, term = checkup_cmd("--no-send")
     tools = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
     assert rc == 1 and "report" not in tools and not paths.checkup_file().exists() and "Not sent" in term.said()
 
 
-def test_exit_3_when_it_cannot_run(box, firewall):
+def test_exit_3_when_it_cannot_run(box, firewall, unit_token):
+    token = unit_token.read_text()
+    unit_token.unlink()
     rc, term = checkup_cmd()
-    assert rc == 3 and "not paired" in term.said()
-    paired(box, firewall)
+    assert rc == 3 and "no pairing token" in term.said() and firewall.requests == []
+    unit_token.write_text(token)
+    knows(firewall)
     firewall.status = 500
     rc, term = checkup_cmd()
     assert rc == 3 and "could not run" in term.said()
@@ -170,7 +166,7 @@ def test_exit_3_when_it_cannot_run(box, firewall):
 
 def test_the_cli_says_when_the_firewall_refused_the_reads_and_claims_nothing(box, firewall):
     """Offline, every read is refused: no "Told the firewall", no "Resolved", exit 3."""
-    paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
+    knows(firewall, updates=lambda d: d.update(reboot_required=True))
     checkup_cmd()
     known = paths.checkup_file().read_text()
     firewall.rpc_errors = {t: "the brain is offline" for t in (*checkup.TOOLS, "report", "notify", "brain_config")}

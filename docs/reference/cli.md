@@ -308,32 +308,11 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the program on the [brain](../guides/brain.md) box (a separate package, `swirlagent_<version>_all.deb`). `pair`, `unpair`, `checkup` and `doctor` need `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
-
-## `swirlagent pair`
-
-(root) Pair this box with a firewall: compare the certificate's fingerprint, enter the pairing code, start the agent
-
-```
-swirlagent pair [-h] [--fingerprint HEX] [--code-file PATH] [--name NAME] url
-```
-
-- `url`: The firewall's console address on the link, an IP address, e.g. https://192.0.2.1:8443
-- `--fingerprint`: The console's key fingerprint (SHA-256 of its public key, from its Brain page or login screen); when it matches, the question is skipped (unattended installs)
-- `--code-file`: Read the pairing code from this file (mode 0600) instead of asking on the terminal
-- `--name`: The name this brain has on the firewall (default: this box's host name)
-
-## `swirlagent unpair`
-
-(root) Stop the agent and delete this box's pairing (unpair the firewall's side from its console)
-
-```
-swirlagent unpair [-h]
-```
+`swirlagent` is the [brain](../guides/brain.md)'s agent (a separate package, `swirlagent_<version>_all.deb`). `checkup` and `doctor` need `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 
-Who this box is paired with, the service, the last heartbeat and the firewall's mode (any user in the group swirlagent, or with sudo)
+The service, the last heartbeat and the firewall's mode (any user in the group swirlagent, or with sudo)
 
 ```
 swirlagent status [-h]

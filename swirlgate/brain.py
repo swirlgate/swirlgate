@@ -7,9 +7,10 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                is in the running config and no brain is paired.
   pair         the agent presents the code from `[brain] address` and gets a token of its own kind
                (`swirlgate_brain_` + 256 random bits, stored as a SHA-256 hash like an MCP token).
-  client_for   /mcp's Bearer check for that token: it works only from `[brain] address`, and only while
-               `[brain]` is still in the running config (otherwise it is refused and the page says "paired,
-               but the link is gone from the config").
+  client_for   /mcp's Bearer check for that token: it works only for a caller the kernel says is the agent's user
+               on the agent's own socket (swirlgate/brain_local.py), and only while `[brain]` is still in the
+               running config (otherwise it is refused and the page says "paired, but the link is gone from the
+               config").
   heartbeat    the one tool only the brain has; it says "I am here" and is not written to the audit log.
   watch        `python3 -m swirlgate.brain watch`, every minute (swirlgate-brain-watch.timer): no heartbeat
                for 90 s turns `silent` on, once, with one urgent notification; the heartbeat that ends it
@@ -46,7 +47,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import actions, audit, brain_reports, config, fsio, mcp_tokens, notify
+from swirlgate import actions, audit, brain_local, brain_reports, config, fsio, mcp_tokens, notify
 from swirlgate.mcp_tokens import Client
 from swirlgate.setup_code import ALPHABET
 
@@ -252,10 +253,12 @@ def is_brain_token(authorization: str | None) -> bool:
 def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | None,
                cfg: config.Config | None, emit: Callable | None = None) -> tuple[Client | None, str | None]:
     """(the brain's client, None) or (None, why not). The reason is for the audit row only; the caller
-    answers 401 either way. A good token from the wrong address, or after `[brain]` left the config,
-    is a refusal."""
+    answers 401 either way. A good token from anyone but the agent on its own socket (the loopback included), or
+    after `[brain]` left the config, is a refusal."""
     if not is_brain_token(authorization):
         return None, "not a brain token"
+    if not brain_local.is_agent_peer(peer):
+        return None, "a brain token over the network"          # audit_refused adds from where
     token = authorization[len("Bearer "):].strip()
     row = get(conn)
     h = _hash(token)
@@ -263,8 +266,6 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
         return None, "the [brain] link is not in the running configuration"
-    if not same_address(peer, cfg.brain.address):
-        return None, f"a brain token from {str(peer)[:45]}"
     if follow_may_enter(conn, cfg, emit=emit):         # a lowered may_enter ends a higher mode at once
         row = get(conn)
     if not row["online"]:                     # switched offline: the heartbeat tool and nothing else

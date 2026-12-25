@@ -49,12 +49,12 @@ def key_file(box):
     return box.root / "etc/swirlgate/brain-model.secret"
 
 
-def test_the_key_is_written_0640_one_line_owner_set(box):
+def test_the_key_is_written_0600_one_line_owner_set(box):
     owned = []
     out = brain_model.set_key(box.root, config.loads(box.running.read_text())[0], KEY, chown=owned.append)
     assert out == {"set": True}
     f = key_file(box)
-    assert f.read_text() == KEY + "\n" and f.stat().st_mode & 0o777 == 0o640
+    assert f.read_text() == KEY + "\n" and f.stat().st_mode & 0o777 == 0o600
     assert owned == [f] and brain_model.is_set(box.root) and brain_model.read(box.root) == KEY
     assert not list(f.parent.glob(".*.tmp"))
 
@@ -180,7 +180,7 @@ def test_backup_carries_and_restores_the_key(tmp_path):
     out = backup.make(root, tmp_path / "out" / "b.tar.gz")
     with tarfile.open(out) as tar:
         m = tar.getmember("etc/swirlgate/brain-model.secret")
-        assert m.mode & 0o777 == 0o640 and m.uid == os.getuid()
+        assert m.mode & 0o777 == 0o600 and m.uid == os.getuid()
         tar.extract(m, tmp_path / "restored", filter="data")
     assert (tmp_path / "restored/etc/swirlgate/brain-model.secret").read_text() == KEY + "\n"
 
@@ -313,7 +313,8 @@ def test_a_plain_token_does_not_see_or_call_brain_config(mbox):
 def test_brain_config_from_another_address_is_refused(mbox):
     admin, bc, conn, sent_, running = mbox
     token = paired(mbox)
-    r = rpc(peer_client(admin, "192.0.2.77"), token, "tools/call", {"name": "brain_config"})
+    call_ = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "brain_config", "arguments": {}}}
+    r = peer_client(admin, "192.0.2.77").post("/mcp", json=call_, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401 and KEY not in r.text
 
 

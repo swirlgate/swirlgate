@@ -353,7 +353,6 @@ def test_an_earlier_self_check_result_says_its_time_and_is_never_the_first_step(
     import time as _t
     from swirlagent import checkup, words
     at = 1_795_000_000 - 1_795_000_000 % 60
-    monkeypatch.setattr(checkup.paths, "pairing_file", lambda: tmp_path / "none")
     [f] = checkup.brain_findings(_doctor(tmp_path, at), now=at + 4.5 * 3600)
     assert f.as_of == at and f"(as of {_t.strftime('%H:%M', _t.gmtime(at))} UTC)" in f.title
     c = checkup.Checkup([f])
@@ -377,7 +376,6 @@ def test_an_earlier_self_check_result_says_its_time_and_is_never_the_first_step(
 def test_a_fresh_self_check_result_is_this_runs(tmp_path, monkeypatch):
     from swirlagent import checkup
     at = 1_795_000_000
-    monkeypatch.setattr(checkup.paths, "pairing_file", lambda: tmp_path / "none")
     [f] = checkup.brain_findings(_doctor(tmp_path, at), now=at + 60)
     assert f.as_of is None and "as of" not in f.title
     assert [x["code"] for x in checkup.Checkup([f]).as_packet()["findings"]] == ["brain.egress"]

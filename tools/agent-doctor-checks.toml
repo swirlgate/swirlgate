@@ -4,12 +4,12 @@
 # `fix`: the usual way out (the check's own output says the exact one).
 
 [pairing]
-what = "The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, the unit's allow-list (`10-addresses.conf`) is there, and the firewall still presents the public key pinned at pairing."
-why = "A token file others can read hands the brain's credential to them; a key that is not the pinned one means the console's key was replaced, or something sits between the two boxes."
-fix = "`sudo swirlagent unpair`, then pair again, comparing the fingerprint with Add-ons → Brain."
+what = "The box is paired, `/etc/swirlagent/pairing.json` is `root:swirlagent 0640`, the token file is `swirlagent:swirlagent 0400`, and the unit's allow-list (`10-addresses.conf`) is there."
+why = "A token file others can read hands the brain's credential to them."
+fix = "Switch the brain off and on again under Add-ons."
 
 [channel]
-what = "A `heartbeat` to the firewall succeeds now, over the pinned channel with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent; the pairing check still compares the key the firewall presents, sending nothing."
+what = "A `heartbeat` to the firewall succeeds now, with the brain's token. Skipped while the agent's unit is not running: the firewall takes any heartbeat as the brain being alive, so a doctor run (or its timer, every 6 hours) would keep a stopped brain from being reported silent."
 why = "Without it the brain sees nothing and the firewall calls it silent."
 fix = "Check the cable or the network to the firewall and the console's Add-ons → Brain page; pair again if the firewall lost this brain."
 

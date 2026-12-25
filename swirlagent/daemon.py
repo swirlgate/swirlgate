@@ -21,13 +21,12 @@ and the jobs that are not start steps (the monitor) may run. Those wait only for
 to have run once, not for the checkup and the catch-up digest after it: those are model calls of minutes, and the
 monitor must watch meanwhile.
 
-Refused: when the firewall presents a key that is not the pinned one (`PinMismatch`: nothing is sent) or refuses
-the token (`Unauthorized`: unpaired there, or `[brain]` left its running config), and while the token file cannot
-be read (`TokenUnreadable`), no job starts either; the heartbeat usually meets it first (most jobs catch
+Refused: when the console refuses the token (`Unauthorized`: the pairing ended there, or `[brain]` left its running
+config), and while the unit has no token to give (`TokenUnreadable`), no job starts either; the heartbeat usually meets it first (most jobs catch
 ChannelDown themselves), a job that lets it through sets the same state: every job waits behind the heartbeat's
-back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=pin|token`) and one
-when it ends (`heartbeat_back`), not one per try. The agent does not exit: a key put back, or `[brain]` applied
-again, heals without a visit to this box (a re-pair, the other remedy, restarts the agent anyway)."""
+back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=token`) and one
+when it ends (`heartbeat_back`), not one per try. The agent does not exit: `[brain]` applied
+again heals by itself (a new pairing, the other remedy, restarts the agent anyway)."""
 from __future__ import annotations
 
 import json
@@ -39,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__, checkup, digest, log, words
-from .channel import Channel, ChannelDown, PinMismatch, TokenUnreadable, ToolRefused, Unauthorized
+from .channel import Channel, ChannelDown, TokenUnreadable, ToolRefused, Unauthorized
 from .loop import shorten
 from . import paths
 from .paths import state_file
@@ -186,7 +185,7 @@ class Daemon:
         self._owed: list[str] = []                    # eager steps that ran while the head waited, to run again if they owe words
         self._fresh = False                           # a period began at the last beat: the loop reschedules
         self._ran: dict[str, tuple[float, bool]] = {}  # job -> (when its last run ended, ok): a callable interval follows
-        self.refused: tuple[str, str] | None = None    # (kind, message) while the key or the token is refused
+        self.refused: tuple[str, str] | None = None    # (kind, message) while the token is refused
         self.refused_periods: list[list] = _kept_periods(self.state_path)   # [start, end|None], wall clock
         self.state: dict = {"agent_version": __version__, "last_ok": None, "last_error": None,
                             "last_error_at": None, "mode": None, "updated": None,
@@ -210,8 +209,6 @@ class Daemon:
         self.state["model_host"] = args.pop("model_host", None)           # the same: which way the doctor checks the path
         try:
             out = self.channel.call("heartbeat", {**args, "agent_version": __version__})
-        except PinMismatch as e:
-            self._failed(now, "pin", str(e))
         except Unauthorized as e:
             self._failed(now, "token", str(e))
         except TokenUnreadable as e:
@@ -304,14 +301,13 @@ class Daemon:
             log.event("heartbeat_failed", kind=kind, error=message, failures=self.failures)
 
     def _refuse(self, kind: str, message: str) -> bool | None:
-        """A refused key (`pin`) or token (`token`) pauses every job; True when this began a refused state or
+        """A refused token pauses every job; True when this began a refused state or
         changed it (one log line), False while it goes on (none), None for any other failure (the caller logs it)."""
-        if kind not in ("pin", "token"):
+        if kind != "token":
             return None
         if self.refused == (kind, message):
             return False
-        if kind == "token" and (self.refused is None or self.refused[0] != "token") \
-                and not (self.refused_periods and self.refused_periods[-1][1] is None):
+        if self.refused is None and not (self.refused_periods and self.refused_periods[-1][1] is None):
             # the firewall's matching rows are this brain's own (signals.py); a period still open from before a
             # restart (state.json) goes on
             self.refused_periods = (self.refused_periods + [[self.wall(), None]])[-8:]
@@ -337,10 +333,7 @@ class Daemon:
     def _run_job(self, job: Job) -> bool:
         try:
             job.run(self.channel)
-        except PinMismatch as e:                      # the heartbeat's back-off holds the jobs from now on
-            self._refuse("pin", str(e))
-            return False
-        except Unauthorized as e:
+        except Unauthorized as e:                     # the heartbeat's back-off holds the jobs from now on
             self._refuse("token", str(e))
             return False
         except Exception as e:                        # a job must not stop the heartbeat
@@ -396,7 +389,7 @@ class Daemon:
                 due[job.name] = min(due[job.name], ran[0] + self._wait_for(job, ran[1]))
 
     def _ready(self, job: Job) -> bool:
-        """May the job start now? Never offline or while the key or the token is refused; at the start of a period
+        """May the job start now? Never offline or while the token is refused; at the start of a period
         only the next step."""
         if self.offline or self.refused is not None:
             return False

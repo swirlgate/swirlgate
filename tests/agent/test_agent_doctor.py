@@ -1,7 +1,7 @@
 """`swirlagent doctor` — each check ok and not ok from faked command output, `--json`, the exit codes.
 
 Every command the doctor runs goes through `doctor.run`, and every look at the firewall through
-`doctor.open_channel` and `doctor.peek`; the tests put fakes in their place. The doctor never calls the model. Nothing here
+`doctor.open_channel`; the tests put fakes in their place. The doctor never calls the model. Nothing here
 runs a real command or connects anywhere. Addresses are from the documentation ranges."""
 import json
 import os
@@ -13,7 +13,6 @@ from agent_fakes import FAKE_TOKEN, FakeTerminal, FakeTools
 from swirlagent import channel, cli, doctor, paths
 
 FW = "192.0.2.1"
-PIN = "ab" * 32
 NOW = 1_800_000_000
 
 SHOW_OK = "\n".join([
@@ -89,8 +88,7 @@ def box(tmp_path, monkeypatch):
     for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state"), ("SWIRLAGENT_UNIT_DROPIN", "dropin")):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(var, str(tmp_path / name))
-    (tmp_path / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "key_pin": PIN,
-                                                           "name": "brain-example"}))
+    (tmp_path / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "name": "brain-example"}))
     (tmp_path / "etc/token").write_text(FAKE_TOKEN + "\n")
     (tmp_path / "dropin/10-addresses.conf").write_text(f"[Service]\nIPAddressAllow={FW}\n")
     modes = {"pairing.json": ("root", "swirlagent", 0o640), "token": ("swirlagent", "swirlagent", 0o400)}
@@ -105,8 +103,7 @@ def box(tmp_path, monkeypatch):
     cmds = Commands()
     monkeypatch.setattr(doctor, "run", cmds)
     fw = Firewall(model={"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "m", "key": None})
-    monkeypatch.setattr(doctor, "open_channel", lambda pairing: fw)
-    monkeypatch.setattr(doctor, "peek", lambda url: (PIN, FW))
+    monkeypatch.setattr(doctor, "open_channel", lambda: fw)
     monkeypatch.setattr(doctor, "proxy_refusal", lambda site, scheme, pairing: None)   # no proxy to ask in a test
     agent_saw(tmp_path, True, "127.0.0.1")
     # swirlagent came from a package source (what the package's postinst writes)
@@ -158,7 +155,7 @@ def test_a_healthy_brain_is_ok_everywhere_in_the_order_of_the_table(box):
 def test_pairing_not_paired_fails_and_the_checks_that_need_it_skip(box):
     (box["dir"] / "etc/pairing.json").unlink()
     c = checks(box)
-    assert c["pairing"].level == "fail" and "swirlagent pair" in c["pairing"].fix
+    assert c["pairing"].level == "fail" and "Add-ons" in c["pairing"].fix
     assert c["channel"].level == c["routes"].level == c["clock"].level == "skip"
     assert box["fw"].calls == []
 
@@ -178,25 +175,6 @@ def test_pairing_a_missing_allow_list_fails(box):
     (box["dir"] / "dropin/10-addresses.conf").unlink()
     c = checks(box)["pairing"]
     assert c.level == "fail" and "allow-list" in c.detail
-
-
-def test_pairing_a_key_that_is_not_the_pinned_one_fails(box):
-    box["mp"].setattr(doctor, "peek", lambda url: ("cd" * 32, FW))
-    c = checks(box)["pairing"]
-    assert c.level == "fail" and "not the pinned one" in c.detail and "pair again" in c.fix
-
-
-def test_pairing_a_firewall_that_cannot_be_reached_to_compare_is_a_warning(box):
-    def down(url):
-        raise channel.ChannelDown("cannot connect to 192.0.2.1:8443: TimeoutError")
-    box["mp"].setattr(doctor, "peek", down)
-    assert checks(box)["pairing"].level == "warn"
-
-
-def test_pairing_an_old_certificate_pin_is_a_warning(box):
-    (box["dir"] / "etc/pairing.json").write_text(json.dumps({"url": f"https://{FW}:8443", "fingerprint": PIN,
-                                                             "name": "brain-example"}))
-    assert checks(box)["pairing"].level == "warn"
 
 
 # --- channel and clock -----------------------------------------------------------------------------------
@@ -857,14 +835,13 @@ def test_an_https_swirlagent_source_names_update_https_hosts(box):
 
 
 @pytest.mark.parametrize("error,words", [
-    (channel.Unauthorized(channel.TOKEN_REFUSED), "Applying it again revives this pairing"),
-    (channel.PinMismatch(channel.PIN_MISMATCH.format(seen="ab" * 8)), "compare the console key")])
-def test_channel_a_refused_token_or_key_is_not_blamed_on_the_cable(box, monkeypatch, error, words):
+    (channel.Unauthorized(channel.TOKEN_REFUSED), "Applying it again revives this pairing")])
+def test_channel_a_refused_token_is_not_blamed_on_the_cable(box, monkeypatch, error, words):
     """`[brain]` gone from the firewall's config is not blamed on the cable or the network."""
     class Refusing:
         def call(self, tool, args=None):
             raise error
-    monkeypatch.setattr(doctor, "open_channel", lambda pairing: Refusing())
+    monkeypatch.setattr(doctor, "open_channel", lambda: Refusing())
     c = checks(box)["channel"]
     assert c.level == "fail" and words in c.fix and "cable" not in c.fix
     assert str(error) in c.detail
@@ -894,7 +871,7 @@ def test_channel_sends_no_heartbeat_while_the_agent_is_stopped(box):
     c = checks(box)
     assert c["unit"].level == "fail" and c["channel"].level == "skip" and "no heartbeat sent" in c["channel"].detail
     assert [t for t, _ in box["fw"].calls] == [] and c["clock"].level == "skip"
-    assert c["pairing"].level == "ok"                    # the key was still compared (peek sends nothing)
+    assert c["pairing"].level == "ok"
 
 
 def test_a_unit_that_cannot_be_read_still_gets_the_heartbeat(box):

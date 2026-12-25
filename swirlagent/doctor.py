@@ -11,9 +11,9 @@ warn = something on the box the package does not own and cannot fix by itself: a
        does not answer or is outside your network, a clock that is off.
 
 Mirrors swirlgate's doctor (swirlgate/doctor.py) in style, without importing it: the agent is its own package.
-Every command goes through `run` and every look at the firewall through `open_channel` and `peek`, each looked up
-when it is called, so the tests replace them; nothing here is cached. The doctor's only network contact is the
-pinned firewall (a heartbeat, and the key it presents): it never calls the model. It runs as root, outside the
+Every command goes through `run` and every look at the firewall through `open_channel`, each looked up
+when it is called, so the tests replace them; nothing here is cached. The doctor's only contact is the
+console (a heartbeat): it never calls the model. It runs as root, outside the
 unit's address allow-list, and the model's URL is the firewall's choice, so a fetch here would make the brain box a
 root-run HTTP client for whoever controls the firewall. The `model` check reads what the sandboxed agent last saw
 instead (its probe in state.json, its allow-list word).
@@ -117,16 +117,10 @@ def run(argv: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(argv, capture_output=True, text=True, timeout=30)
 
 
-def open_channel(pairing: dict):
-    """The same pinned channel the daemon uses (cli._channel), except that it never swaps an old certificate pin
-    for the key's: the doctor looks, it changes nothing."""
+def open_channel():
+    """The same channel the daemon uses (cli._channel)."""
     from .cli import _channel
-    return _channel(pairing, upgrade=False)
-
-
-def peek(url: str) -> tuple[str, str]:
-    """The key pin the firewall presents now, without sending anything (channel.peek)."""
-    return channel.peek(url)
+    return _channel()
 
 
 PROXY_PROBE_S = 5
@@ -204,7 +198,7 @@ PAIRING_FILES = (("pairing.json", paths.pairing_file, ("root", paths.USER, 0o640
 
 def check_pairing(pairing: dict | None, error: str | None) -> Check:
     if pairing is None:
-        return Check("pairing", "fail", error or "not paired", "sudo swirlagent pair https://<firewall>:8443")
+        return Check("pairing", "fail", error or "not paired", "switch the brain on under Add-ons")
     wrong = []
     for label, where, want in PAIRING_FILES:
         try:
@@ -217,42 +211,25 @@ def check_pairing(pairing: dict | None, error: str | None) -> Check:
     if not paths.dropin_file().exists():
         wrong.append("the unit's allow-list (10-addresses.conf) is missing")
     if wrong:
-        return Check("pairing", "fail", "; ".join(wrong), "sudo swirlagent unpair, then pair again")
-    key, cert = paths.pins(pairing)
-    try:
-        seen, _address = peek(pairing["url"])
-    except channel.ChannelDown as e:
-        return Check("pairing", "warn", f"paired with {pairing['url']}, but its key could not be compared: {e}",
-                     "see the channel check")
-    if key is None:
-        return Check("pairing", "warn", "paired before key pins: the certificate is pinned, not its key",
-                     "start the agent once (it swaps in the key's pin), or pair again")
-    if paths.normalize_fingerprint(key) != seen:
-        return Check("pairing", "fail", f"the firewall at {pairing['url']} presents a key that is not the pinned one",
-                     "compare the fingerprint with Add-ons → Brain; if the console's key was replaced on purpose, "
-                     "unpair and pair again; if not, something is between this box and the firewall")
-    return Check("pairing", "ok", f"paired with {pairing['url']} as '{pairing['name']}', the key pin matches")
+        return Check("pairing", "fail", "; ".join(wrong), "switch the brain off and on again under Add-ons")
+    return Check("pairing", "ok", f"paired with {pairing['url']} as '{pairing['name']}'")
 
 
 def check_channel(pairing: dict | None, stopped: bool = False) -> tuple[Check, dict | None]:
     """A heartbeat now; the answer goes on to the clock check. Not while the agent's unit is stopped: the firewall
     counts any heartbeat as the brain being alive, so a doctor run must not keep a stopped brain from going
-    "silent". The pairing check has already compared the key the firewall presents, sending nothing."""
+    "silent"."""
     if pairing is None:
         return Check("channel", "skip", "not paired"), None
     if stopped:
         return Check("channel", "skip", "the agent is not running: no heartbeat sent (one would tell the firewall "
-                                        "a stopped brain is alive); the pairing check looked at the firewall's key"), None
+                                        "a stopped brain is alive)"), None
     try:
-        answer = open_channel(pairing).call("heartbeat", {"agent_version": __version__})
-    except channel.PinMismatch as e:                 # not the cable; the message says what to do
+        answer = open_channel().call("heartbeat", {"agent_version": __version__})
+    except channel.Unauthorized as e:                # the console answers: the message says what to do
         return Check("channel", "fail", f"no heartbeat: {e}",
-                     "compare the console key on Add-ons → Brain; see the pairing check"), None
-    except channel.Unauthorized as e:                # not the cable either
-        return Check("channel", "fail", f"no heartbeat: {e}",
-                     "on the firewall: is [brain] in the running configuration (swirlgate doctor, brain-link)? "
-                     "Applying it again revives this pairing; if Add-ons → Brain shows no brain, unpair here "
-                     "and pair again"), None
+                     "is [brain] in the running configuration (swirlgate doctor, brain-link)? "
+                     "Applying it again revives this pairing"), None
     except channel.ChannelDown as e:
         return Check("channel", "fail", f"no heartbeat: {e}",
                      "check the cable or the network to the firewall, and its console (Add-ons → Brain)"), None
