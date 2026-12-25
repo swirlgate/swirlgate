@@ -1181,18 +1181,24 @@ plain_resolver() {
     rm -f /etc/resolv.conf.pppd-backup.ppp-*
     cp /etc/resolv.conf $BENCH/resolv.plain
 }
-inside() {   # unit, command…: run it where the unit's main process is, as its uid, with its bounding set (not its seccomp)
-    local pid; pid=$(systemctl show -p MainPID --value "$1"); shift
-    nsenter -t "$pid" -a --join-cgroup setpriv --bounding-set=-all,+net_admin,+net_raw --no-new-privs "$@"
-}
-reachable_sockets() {   # unit: the host's listening sockets a connect() from inside gets to
-    ss -xlH | awk '{print $5}' | grep '^/' | sort -u > $BENCH/sockets
+# The control group is joined by hand: `nsenter --join-cgroup` (util-linux 2.41) puts another file in the place of standard
+# input, and a check whose question comes on stdin (the list of sockets) then asks nothing.
+inside() (   # unit, command…: run it where the unit's main process is, as its uid, with its bounding set (not its seccomp)
+    pid=$(systemctl show -p MainPID --value "$1") cg=/sys/fs/cgroup$(systemctl show -p ControlGroup --value "$1"); shift
+    echo $BASHPID > "$cg/cgroup.procs" || exit 125
+    exec nsenter -t "$pid" -a setpriv --bounding-set=-all,+net_admin,+net_raw --no-new-privs "$@"
+)
+reachable() {   # unit; paths on stdin: the sockets among them a connect() from inside gets to
     inside "$1" python3 -c 'import socket, sys
 for path in sys.stdin.read().split():
     for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET, socket.SOCK_DGRAM):
         try:
             socket.socket(socket.AF_UNIX, kind).connect(path); print(path); break
-        except OSError: pass' < $BENCH/sockets
+        except OSError: pass'
+}
+reachable_sockets() {   # unit: the same of all the host's listening sockets
+    ss -xlH | awk '{print $5}' | grep '^/' | sort -u > $BENCH/sockets
+    reachable "$1" < $BENCH/sockets
 }
 confined() {   # unit: a taken-over pppd gets no root from the box
     local f
@@ -1200,6 +1206,13 @@ confined() {   # unit: a taken-over pppd gets no root from the box
     no "$1: systemd-run from inside" "inside $1 systemd-run --quiet --wait true"
     no "$1: systemctl restart from inside" "inside $1 systemctl restart systemd-timesyncd.service"
     no "$1: busctl from inside" "inside $1 busctl list"
+    eq "$1: the control: what a process inside is given on stdin arrives" "echo given | inside $1 cat" "given"
+    # a socket of the host in the one directory the unit shares with it
+    f=/run/swirlgate/uplink-dns/.bench.sock
+    python3 -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(); time.sleep(30)' $f &
+    eq "$1: the control: a socket it does share is found, and one that is not there is not" \
+       "wait_for 5 'test -S $f'; printf '%s\\n' $f $f.none | reachable $1" "$f"
+    kill $!; rm -f $f
     eq "$1: none of the host's sockets is reachable from inside" "reachable_sockets $1" ""
     ok "the control: the host had sockets to try" "[ \$(wc -l < $BENCH/sockets) -gt 5 ]"
     eq "$1: no other process is seen from inside" "inside $1 cat /proc/1/comm" "pppd"
@@ -1444,6 +1457,7 @@ PY
         ok "ppp-$n is up" "wait_for 60 \"ip -4 addr show ppp-$n | grep -q 'inet 10.6'\""
         sandboxed swirlgate-pppoe@$n.service 0000000000003000 root
         no "ppp-$n: systemd-run from inside" "inside swirlgate-pppoe@$n.service systemd-run --quiet --wait true"
+        eq "ppp-$n: the control: what a process inside is given on stdin arrives" "echo given | inside swirlgate-pppoe@$n.service cat" "given"
         eq "ppp-$n: none of the host's sockets is reachable from inside" "reachable_sockets swirlgate-pppoe@$n.service" ""
         eq "forwarding is on for ppp-$n" "cat /proc/sys/net/ipv4/conf/ppp-$n/forwarding" "1"
         ok "ppp-$n's servers are in the uplink DNS directory" "wait_for 10 \"grep -q '^nameserver 10.6' /run/swirlgate/uplink-dns/ppp-$n\""
