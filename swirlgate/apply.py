@@ -732,8 +732,9 @@ def prune_secrets(cfg: Config, paths: Paths, audit: Audit | None = None) -> list
 
 
 def _restart_brain_without_key(removed: list[str], run: Run) -> None:
-    """The brain's agent was handed the model's key when it started, and holds it until it starts again."""
-    if any(line.startswith("brain.model.key ") for line in removed):
+    """The brain's agent was handed the model's key when it started, and holds it until it starts again. `removed`: the
+    lines of prune_secrets and pending_secrets.sweep (a key stored for a model that never reached the configuration)."""
+    if any(line.startswith(("brain.model.key ", pending_secrets.MODEL_KEY_GONE)) for line in removed):
         from swirlgate.addons import install
         install.restart_brain(run)
 
@@ -1743,6 +1744,7 @@ def rollback(paths: Paths, run: Run = system_run, modules: list[Module] | None =
             failures += problems
             _reset_boot_units_when_settled(paths, run, was_red, failures)
             removed += pending_secrets.sweep(paths, audit)      # a secret stored for a record the rolled-back change added
+            _restart_brain_without_key(removed, run)
             if only_if_due:            # nobody confirmed in time: tell the owner
                 from swirlgate import notify
                 notify.emit("system", "warn", "Configuration rolled back",
