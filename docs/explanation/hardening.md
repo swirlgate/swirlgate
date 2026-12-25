@@ -259,7 +259,8 @@ state. The unit gives the agent a file system in which most of that does not exi
 | `/usr`, `/opt` | `/usr` read-only (its own code, Python, the CA certificates); `/opt` not there |
 | `/home`, `/root`, `/boot`, `/srv`, `/mnt`, `/media`, `/sys` | not there |
 | `/proc` | its own processes; no other process, no kernel tables |
-| `/tmp`, `/dev` | private: an empty `/tmp`, and only the harmless devices |
+| `/tmp`, `/var/tmp`, `/dev/shm` | empty and read-only. These are the places every user of a box can write, in memory or on the system's disk, where a file outlives the process that wrote it; the agent keeps no temporary file |
+| `/dev` | only the harmless devices; message queues and shared memory of its own, gone when the unit stops |
 
 It has `AF_INET`, `AF_INET6` and `AF_UNIX` sockets and no netlink, so it cannot list the box's interfaces, routes or
 neighbours either. It has no user namespace and no network namespace of its own: it needs the box's network to reach

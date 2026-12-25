@@ -39,6 +39,10 @@ if [ "$1" = configure ]; then
     install -d -m 750 -o root -g swirlagent /etc/swirlagent
     # state.json is read by the group (`swirlagent status`), so the directory is 0750, not 0700.
     install -d -m 750 -o swirlagent -g swirlagent /var/lib/swirlagent
+    # The addresses the unit may reach are the firewall's to write, under /run. A file of addresses under /etc would be
+    # read with it and could allow more: none is kept.
+    rm -f /etc/systemd/system/swirlagent.service.d/10-addresses.conf
+    rmdir /etc/systemd/system/swirlagent.service.d 2>/dev/null || true
     systemctl daemon-reload >/dev/null 2>&1 || true
     # Swirlagent's own upgrade origin for unattended-upgrades, read from the source that offers it here (a box
     # that installed it from a file gets none, and the agent doctor says so). Never fails the install.

@@ -18,6 +18,13 @@ remove_dir() {
     done
 }
 if [ "$1" = purge ]; then
+    # The agent's state is a file system in one file, mounted at /var/lib/swirlagent. The prerm unmounted it; a mount
+    # that is still there (somebody mounted it again) is taken off here, lazily: nothing of the package runs any more.
+    # The image goes whether or not that worked; a file system still mounted from it lives until its last user ends.
+    if mountpoint -q /var/lib/swirlagent 2>/dev/null; then
+        umount -l /var/lib/swirlagent 2>/dev/null || true
+    fi
+    rm -f /var/lib/swirlagent.img /var/lib/.swirlagent.img.*
     remove_dir /etc/swirlagent /var/lib/swirlagent
     rm -rf /etc/systemd/system/swirlagent.service.d
     # The user and the group stay: the firewall's rules hold the agent by the number of its user, and a number that is

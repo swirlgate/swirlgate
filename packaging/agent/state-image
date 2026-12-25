@@ -1,0 +1,21 @@
+#!/bin/sh
+# Make /var/lib/swirlagent.img: an empty ext4 file system of fixed size whose top directory belongs to the agent's
+# user. Mounted at /var/lib/swirlagent it is all the disk the agent has. Run once, as root, by
+# swirlagent-state.service; an existing file is never touched (it holds the agent's incident book).
+set -eu
+IMG=/var/lib/swirlagent.img
+SIZE=64M        # the whole of the agent's disk
+FILES=2048      # the most files it can hold: a full inode table is the other way to fill a disk
+[ -e "$IMG" ] && exit 0
+uid=$(id -u swirlagent)
+gid=$(id -g swirlagent)
+umask 077
+# Built under a name nobody else has and renamed when whole: a run that was cut short leaves no half-made file
+# system under the real name.
+tmp=$(mktemp /var/lib/.swirlagent.img.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+truncate -s "$SIZE" "$tmp"
+# -m 0: no blocks kept back for root (root writes nothing there). root_owner: the top directory is the agent's.
+/sbin/mkfs.ext4 -q -F -m 0 -N "$FILES" -L swirlagent -E "root_owner=$uid:$gid" "$tmp"
+mv -fT "$tmp" "$IMG"
+trap - EXIT

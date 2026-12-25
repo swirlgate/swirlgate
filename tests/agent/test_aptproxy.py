@@ -153,7 +153,8 @@ def test_the_units_are_shipped_and_the_package_removes_the_files():
     path_unit = (repo / "packaging/agent/swirlagent-apt.path").read_text()
     assert "PathChanged=/var/lib/swirlagent/apt-request" in path_unit and "Unit=swirlagent-apt.service" in path_unit
     assert "ExecStart=/usr/bin/swirlagent apply-apt" in (repo / "packaging/agent/swirlagent-apt.service").read_text()
-    assert "Wants=swirlagent-apt.path" in (repo / "packaging/agent/swirlagent.service").read_text()
+    # the agent's unit starts no root job that reads a file the agent writes
+    assert "swirlagent-apt" not in (repo / "packaging/agent/swirlagent.service").read_text()
     build = (repo / "packaging/build-agent-deb.sh").read_text()
     assert "swirlagent-apt.service" in build and "swirlagent-apt.path" in build
     postrm = (repo / "packaging/agent/postrm").read_text()

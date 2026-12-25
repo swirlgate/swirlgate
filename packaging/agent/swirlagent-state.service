@@ -1,0 +1,32 @@
+# Makes the file that holds the agent's state file system (var-lib-swirlagent.mount), once. It reads nothing the
+# agent wrote: a file that is already there is left exactly as it is.
+[Unit]
+Description=swirlagent: make the file for the agent's state file system
+ConditionPathExists=!/var/lib/swirlagent.img
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/swirlagent/state-image
+# Root, to make a file in /var/lib, and no capability beyond that (root owns the directory); nothing
+# else. No network, no devices (mkfs writes into a plain file), /var/lib as the only place it can write.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077

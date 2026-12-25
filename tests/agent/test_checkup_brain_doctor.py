@@ -83,7 +83,7 @@ def test_the_report_and_the_notification_carry_them(state):
 
 # --- the packaging that runs it -----------------------------------------------------------------------------
 
-def test_the_doctor_runs_as_root_from_a_timer_the_agent_wants():
+def test_the_doctor_runs_as_root_from_a_timer_the_agent_does_not_start():
     service = (PKG / "swirlagent-doctor.service").read_text()
     timer = (PKG / "swirlagent-doctor.timer").read_text()
     unit = (PKG / "swirlagent.service").read_text()
@@ -91,7 +91,7 @@ def test_the_doctor_runs_as_root_from_a_timer_the_agent_wants():
     assert "SuccessExitStatus=1 2" in service and "Type=oneshot" in service
     assert re.search(r"OnUnitActiveSec=6h", timer) and "[Install]" not in timer
     assert "ConditionPathExists=/etc/swirlagent/pairing.json" in service and "ConditionPathExists" in timer
-    assert "Wants=swirlagent-doctor.timer" in unit
+    assert "swirlagent-doctor" not in unit
 
 
 def test_the_build_installs_the_doctor_units_and_prerm_stops_the_timer():
