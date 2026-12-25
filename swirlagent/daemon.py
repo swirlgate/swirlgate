@@ -27,7 +27,12 @@ be read (`TokenUnreadable`), no job starts either; the heartbeat usually meets i
 ChannelDown themselves), a job that lets it through sets the same state: every job waits behind the heartbeat's
 back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=pin|token`) and one
 when it ends (`heartbeat_back`), not one per try. The agent does not exit: a key put back, or `[brain]` applied
-again, heals without a visit to this box (a re-pair, the other remedy, restarts the agent anyway)."""
+again, heals without a visit to this box (a re-pair, the other remedy, restarts the agent anyway).
+
+systemd (sdnotify.py): the loop says once that it is ready, before its first pass (a console that does not answer yet
+must not make the start of the unit fail), and after each pass that it is alive. A pass that never ends says nothing,
+so an agent stuck in a call is started again. A heartbeat that fails is a pass like any other: a restart would not
+bring the console back. The background jobs are not covered: each has its own timeouts, and the loop goes on."""
 from __future__ import annotations
 
 import json
@@ -38,7 +43,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import __version__, checkup, digest, log, words
+from . import __version__, checkup, digest, log, sdnotify, words
 from .channel import Channel, ChannelDown, PinMismatch, TokenUnreadable, ToolRefused, Unauthorized
 from .loop import shorten
 from . import paths
@@ -161,12 +166,14 @@ class Daemon:
     def __init__(self, channel: Channel, *, jobs: list[Job] | None = None, state_path: Path | None = None,
                  clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
                  wait: Callable[[float], None] | None = None, signals: bool = True,
-                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None) -> None:
+                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None,
+                 on_period: Callable[[], None] | None = None) -> None:
         self.channel = channel
         self.beat_args = beat_args or (lambda: {})        # extra heartbeat arguments (model_ok)
         # Called when the heartbeat's `config` stamp changed (an apply): the model state fetches
         # brain_config again, and the model poll runs at the next pass instead of up to 10 minutes later
         self.on_config = on_config
+        self.on_period = on_period                         # called when a new online period begins, before its jobs
         self._kick: set[str] = set()
         self.jobs = list(jobs or [])
         self.state_path = state_path or state_file()
@@ -284,6 +291,8 @@ class Daemon:
             return
         if self._period is _NO_PERIOD or since != self._period:
             log.event("online", online_since=since or "unknown")
+            if self.on_period is not None:
+                self.on_period()
             self._period = since
             self._epoch += 1
             self._steps = [j.name for j in self.jobs if j.start]
@@ -456,6 +465,7 @@ class Daemon:
         start = self.clock()
         next_beat = start
         due = {job.name: start for job in self.jobs}
+        sdnotify.send(sdnotify.READY)
         while not self._stop.is_set():
             now = self.clock()
             if now >= next_beat:
@@ -487,6 +497,7 @@ class Daemon:
                     self._ended(job)
             if self._stop.is_set():
                 return
+            sdnotify.send(sdnotify.ALIVE)
             self._follow(due)                              # a job of this pass may have shortened one
             soonest = min([next_beat, *(due[j.name] for j in self.jobs if self._ready(j))])
             self._wait(max(0.0, soonest - self.clock()))

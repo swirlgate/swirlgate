@@ -18,7 +18,7 @@ SERVICES = {u for u in UNITS if u.endswith(".service") and "@." not in u}
 INSTANCE = "swirlgate-priv@3-1000.service"
 PRERM_REMOVE = ["swirlgate-web.service", "swirlgate-priv.socket", "swirlgate-priv-ro.socket",
                 "swirlgate-uplink-dns.path", "swirlgate-uplink-dns.service", "swirlgate-brain-wake.path",
-                "swirlgate-issue.path", "swirlgate-ddns.path"]
+                "swirlgate-issue.path", "swirlgate-ddns.path", "swirlgate-boot-mark.service"]
 
 
 def stub(bin_dir: Path, name: str, body: str) -> None:
@@ -163,7 +163,7 @@ def test_remove_then_install_again_stops_nothing_and_records_the_units_again(box
     assert "systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service" in postinst
 
 
-@pytest.mark.parametrize("args", [("upgrade", "0.0.63"), ("failed-upgrade", "0.0.59"),
+@pytest.mark.parametrize("args", [("upgrade", "0.0.65"), ("failed-upgrade", "0.0.59"),
                                   ("deconfigure", "in-favour", "x", "1")])
 def test_an_upgrade_stops_nothing(box, args):
     calls = box.run("prerm", *args) + box.run("postrm", args[0], *args[1:])
@@ -177,18 +177,29 @@ CANARY = "systemctl disable --now swirlgate-canary.timer"
 UNBOUND = "systemctl disable --now swirlgate-unbound-clock.timer swirlgate-unbound.service"
 UPS = "systemctl disable --now swirlgate-upsmon.service swirlgate-upsd.service swirlgate-ups-driver.service"
 METRICS = "systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service"
+BOOT_MARK = "systemctl disable --now swirlgate-boot-mark.service"
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS]), ("0.0.62", [UNBOUND, UPS, METRICS]),
-                                              ("0.0.63~pre1", []), ("0.0.63", [])])
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
+                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
+                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
+                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK]),
+                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, BOOT_MARK]), ("0.0.62", [UNBOUND, UPS, METRICS, BOOT_MARK]),
+                                              ("0.0.63~pre1", [BOOT_MARK]), ("0.0.64", [BOOT_MARK]), ("0.0.65", [])])
 def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []
     assert [c for c in calls if "systemctl disable" in c] == disabled
+
+
+def test_the_boot_record_is_emptied_with_the_code_that_keeps_it(box):
+    box.run("prerm", "remove")                                       # none there: none made
+    assert not (box.root / "var/lib/swirlgate/boot.json").exists()
+    record = box.root / "var/lib/swirlgate/boot.json"
+    for args, kept in ((("upgrade", "0.0.65"), True), (("upgrade", "0.0.64"), False), (("remove",), False)):
+        record.write_text("{}")
+        box.run("prerm", *args)
+        assert record.read_text() == ("{}" if kept else "")
 
 
 def test_abort_remove_stops_nothing(box):

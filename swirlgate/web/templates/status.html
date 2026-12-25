@@ -58,6 +58,8 @@ form in this language and the slack sits at its end, not in the middle. -#}
   <div class="card">
     <div class="label">{% trans %}Uptime{% endtrans %}</div>
     <div class="value">{% call(w) steady() %}{{ "999d 23h" if w else uptime | dur }}{% endcall %}</div>
+    {% if restart == "watchdog" %}<div class="sub">{% trans %}hung before: the watchdog restarted it{% endtrans %}</div>
+    {% elif restart %}<div class="sub">{% trans %}restarted without being asked{% endtrans %}</div>{% endif %}
   </div>
   {% endif %}
   {% if writes %}
@@ -88,10 +90,12 @@ form in this language and the slack sits at its end, not in the middle. -#}
 {% if brain %}
 <h2>{% trans %}Brain{% endtrans %}</h2>
 <div class="cards">
-  <div class="card{% if brain.state == "silent" %} crit{% endif %}">
+  <div class="card{% if brain.state == "silent" %} crit{% elif brain.model == "down" %} warn{% endif %}">
     <div class="label"><a href="/brain">{{ brain.name }}</a></div>
     <div class="value">{% if brain.state == "online" %}{% trans %}alive{% endtrans %}{% elif brain.state == "starting" %}{% trans %}starting…{% endtrans %}{% elif brain.state == "offline" %}{% trans %}offline{% endtrans %}{% else %}{% trans %}silent{% endtrans %}{% endif %}</div>
     <div class="sub">{% trans mode=brain.mode %}mode {{ mode }}{% endtrans %}</div>
+    {% if brain.model == "waiting" %}<div class="sub">{% trans %}waiting for its model{% endtrans %}</div>
+    {% elif brain.model == "down" %}<div class="sub">{% trans %}its model does not answer{% endtrans %}</div>{% endif %}
   </div>
 </div>
 {% endif %}

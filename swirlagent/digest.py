@@ -146,6 +146,7 @@ def due(state, now: float) -> str | None:
     return day if time.localtime(now).tm_hour == state.digest_hour and last_day() != day else None
 
 
+MODEL_WAIT_S = 3600     # how long a catch-up waits for the model: the most [brain] start_minutes can be
 _NOT_YET = object()
 _OLDER = object()       # digest.json was written by an agent that kept the period in memory only
 
@@ -420,10 +421,14 @@ def catch_up(channel, state, away: Away, now: float) -> bool:
     if away.done is not _NOT_YET and away.done == key:
         return False
     offline_at = parse_iso(p.get("offline_at"))
-    if offline_at is None or not _usable(state):
+    if offline_at is None or state.model is None:
         away.dealt(key)                    # nothing to catch up on, or no model to ask: not later in this period
         return False
     back_at = parse_iso(key) or now
+    if state.model_ok is False:            # its machine may still be starting; later than this it is no catch-up
+        if not 0 <= now - back_at < MODEL_WAIT_S:
+            away.dealt(key)
+        return False
     # The catch-up takes the day's digest only in the digest hour itself (before it, the daily digest
     # still comes; after it the day's slot has passed anyway), and only when its message went out
     in_slot = time.localtime(now).tm_hour == state.digest_hour

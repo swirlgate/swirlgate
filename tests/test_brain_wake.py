@@ -17,6 +17,7 @@ def model_at(host):
     return f'\n[brain]\n[brain.model]\napi = "openai"\nurl = "http://{host}:8081/v1"\nmodel = "m"\n'
 
 
+MODEL_AT = '\n[brain.model]\napi = "openai"\nurl = "http://{}:8081/v1"\nmodel = "m"\n'      # for a [brain] already open
 MODEL = model_at("192.168.50.20")                # on the example's `srv` network, a /24
 
 
@@ -81,10 +82,30 @@ def test_the_destination_is_the_directed_broadcast_of_the_models_network():
 def test_there_is_no_destination_for_a_model_on_no_network_of_the_box():
     for text in (EXAMPLE.read_text(), EXAMPLE.read_text() + LINK,                               # no [brain], no model
                  EXAMPLE.read_text() + model_at("10.20.30.40"), EXAMPLE.read_text() + model_at("127.0.0.1"),
+                 EXAMPLE.read_text() + model_at("192.168.50.1"),                                # the box itself
                  EXAMPLE.read_text() + model_at("[fd12:3456::5]")):
         assert brain.wake_destination(cfg_of(text)) is None
     name = model_at("x").replace("http://x:8081/v1", "https://api.example.net/v1") + "allow_external = true\n"
     assert brain.wake_destination(cfg_of(EXAMPLE.read_text() + name)) is None
+
+
+@pytest.mark.parametrize("model, says", [
+    ("", "no [brain.model]"),
+    (MODEL_AT.format("127.0.0.1"), "brain.model.url ('127.0.0.1')"),
+    (MODEL_AT.format("10.200.0.9"), "brain.model.url ('10.200.0.9')"),
+    (MODEL_AT.format("192.168.50.1"), "another machine"),
+    (MODEL_AT.format("gpu.example.org").replace("http:", "https:") + "allow_external = true\n", "brain.model.url ('gpu.example.org')"),
+])
+def test_a_new_config_whose_model_no_packet_can_reach_is_refused_and_a_running_one_goes_on(model, says):
+    wake = f'wake_mac = "{MAC}"\n'
+    cfg = cfg_of(EXAMPLE.read_text() + LINK + wake + model)               # what boot, rollback and reactivate ask
+    found, = config.new_mac_errors(cfg)
+    assert found.path == "brain.wake_mac" and says in found.message
+    assert config.new_mac_errors(cfg, running=cfg) == []                    # the box runs it already
+    good = cfg_of(EXAMPLE.read_text() + LINK + wake + MODEL_AT.format("192.168.50.20"))
+    assert config.new_mac_errors(good) == []
+    assert [e.path for e in config.new_mac_errors(cfg, running=good)] == ["brain.wake_mac"]      # the model moved away
+    assert config.new_mac_errors(cfg_of(EXAMPLE.read_text() + LINK + model)) == []
 
 
 def test_three_sends_one_second_apart_with_so_broadcast(fake):
@@ -136,6 +157,15 @@ def test_wake_refuses_a_request_that_is_no_unicast_mac(conn, tmp_path, fake, con
     (state / brain.WAKE_FILE).write_text(content)
     assert brain.wake(conn, cfg_of(EXAMPLE.read_text() + MODEL), state_dir=state, sock_factory=fake) == 1
     assert fake.made == [] and not (state / brain.WAKE_FILE).exists()
+
+
+def test_a_model_in_none_of_the_networks_is_not_woken_and_the_audit_says_why(conn, tmp_path, fake):
+    state = tmp_path / "state"
+    brain.request_wake(MAC, state)
+    cfg = cfg_of(EXAMPLE.read_text() + model_at("127.0.0.1"))
+    assert brain.wake(conn, cfg, state_dir=state, sock_factory=fake) == 1 and fake.made == []
+    detail = conn.execute("SELECT detail FROM audit WHERE action = 'brain.wake'").fetchone()["detail"]
+    assert detail == f"{MAC}: not sent, brain.model.url names no machine in one of this box's networks"
 
 
 def test_wake_without_a_network_to_send_on_sends_nothing(conn, tmp_path, fake):

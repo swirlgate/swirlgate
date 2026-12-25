@@ -150,6 +150,10 @@ if [ "$1" = configure ]; then
     systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service swirlgate-actions.service swirlgate-dnsmasq.service \
         swirlgate-doh.service swirlgate-web.service swirlgate-pppoe.service swirlgate-sqm.service \
         swirlgate-issue.service >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's services (masked or failing); swirlgate doctor will show it" >&2
+    # The mark of an orderly shutdown (swirlgate/bootmark.py). Started below too: this boot is recorded now, so the next
+    # one is compared with it. The hardware watchdog itself is fed since the daemon-reload above, which reads
+    # /usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf.
+    systemctl enable swirlgate-boot-mark.service >/dev/null 2>&1 || true
     systemctl enable swirlgate-uplink-dns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-ddns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-brain-wake.path >/dev/null 2>&1 || true
@@ -229,6 +233,7 @@ EOF
     systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
     if [ -d /run/systemd/system ]; then
         systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+        systemctl start swirlgate-boot-mark.service >/dev/null 2>&1 || true
         # restart: a path unit from before the upgrade does not watch what this version's hooks make
         systemctl restart swirlgate-uplink-dns.path >/dev/null 2>&1 || true
         systemctl start swirlgate-uplink-dns.service >/dev/null 2>&1 || true

@@ -330,7 +330,7 @@ def cmd_run(args, term: Terminal, ctl: Callable) -> int:
     model = modelcfg.ModelState()
     d = daemon.Daemon(_channel(p), jobs=daemon.default_jobs(model, mode=lambda: d.state.get("mode"), period=lambda: d.state,
                                                             own_refused=lambda: list(d.refused_periods)),
-                      beat_args=model.heartbeat_args, on_config=model.stale)
+                      beat_args=model.heartbeat_args, on_config=model.stale, on_period=model.new_period)
     return d.run()
 
 

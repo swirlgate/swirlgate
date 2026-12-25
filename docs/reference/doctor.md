@@ -55,6 +55,14 @@ Whether an update asked for a reboot (a new kernel or C library), and which pack
 
 **Usual fix:** Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment.
 
+## `watchdog`
+
+The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it.
+
+**Why it matters:** A router that hangs takes the network with it, and nobody can reach it to restart it. Fed, it is back by itself after about a minute and the time it takes to start.
+
+**Usual fix:** `systemd-analyze cat-config systemd/system.conf` shows which file sets `RuntimeWatchdogSec`; take out the one that turns it off and run `sudo systemctl daemon-reload`. If you turned it off on purpose, accept the warning.
+
 ## `packages`
 
 Whether dpkg has finished every package: none is half-configured, half-installed, unpacked, or waiting for a trigger. It is not read while apt or dpkg is busy.

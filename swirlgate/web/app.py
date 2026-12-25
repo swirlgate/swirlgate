@@ -34,7 +34,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2.environment import create_cache
 from starlette.concurrency import run_in_threadpool
 
-from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
+from swirlgate import (__version__, actions, addon_summary, audit, bootmark, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
                    users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
@@ -852,14 +852,15 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     ups_card=ups_card,
                     brain=({"name": brain_row["name"], "mode": brain_row["mode"],
                             "alive": brain.alive(brain_row, time.time()),
-                            "state": brain.state(brain_row, running, time.time())} if brain_row else None),
+                            "state": brain.state(brain_row, running, time.time()),
+                            "model": brain.model_state(conn, brain_row, running, time.time())} if brain_row else None),
                     # Until the wizard is finished or skipped an admin's status page asks for it; viewers never see it.
                     welcome_hint=session.user.is_admin and db.get_setting(conn, db.WELCOME_DONE) is None,
                     networks=running.networks, leases=status.leases(sys_root, running),
                     running_errors=errors,
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
-                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root),
+                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root), restart=bootmark.restart_of(sys_root),
                     writes=storage.disk_writes(sys_root / storage.STATE.relative_to("/"), sys_root),
                     # the add-on cards: shown when the running config turns the add-on on; the
                     # figures come from the minute timer's summary (addon_summary.py), never the logs

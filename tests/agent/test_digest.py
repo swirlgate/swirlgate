@@ -312,13 +312,17 @@ def test_no_catch_up_without_a_model_with_the_model_down_or_never_offline(box, p
     assert digest.last_day() is None
 
 
-def test_a_skipped_catch_up_is_not_made_up_later_in_the_period(box, packets):
+@pytest.mark.parametrize("answers_after, made", [(600, 1), (3700, 0)])
+def test_the_catch_up_waits_an_hour_for_a_model_that_is_still_starting(box, packets, answers_after, made):
     st = state(Scripted(), ok=False)
     aw, _ = away(at(1), at(5))
-    digest.run(Chan({}), st, now=lambda: at(5), away=aw)
-    st.model_ok = True
-    digest.run(Chan({}), st, now=lambda: at(5) + 600, away=aw)
+    for t in range(0, answers_after, 60):
+        digest.run(Chan({}), st, now=lambda: at(5) + t, away=aw)
     assert packets == []
+    st.model_ok = True
+    for t in (0, 60):
+        digest.run(Chan({}), st, now=lambda: at(5) + answers_after + t, away=aw)
+    assert len(packets) == made
 
 
 def test_a_channel_down_while_reporting_the_catch_up_keeps_the_report(box, packets):

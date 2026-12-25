@@ -9,7 +9,7 @@ Group=swirlgate
 ExecStart=/usr/bin/python3 -m swirlgate.brain wake
 TimeoutStartSec=30
 # It reads and removes the request file, writes one audit row, and sends three UDP packets to the directed
-# broadcast of the network the model's address is in. The watch's hardening, with IPv4 and only private destinations
+# broadcast of the network the model's machine is in. The watch's hardening, with IPv4 and only private destinations
 # (198.18.0.0/15, the benchmarking range, counts as private: swirlgate.config.model_location) instead of no network at all.
 NoNewPrivileges=yes
 ProtectSystem=strict

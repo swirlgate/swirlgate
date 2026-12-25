@@ -120,6 +120,11 @@ class ModelState:
         """The firewall's configuration changed (the heartbeat's stamp): the next poll fetches."""
         self._fetched = None
 
+    def new_period(self) -> None:
+        """The brain was switched online: what the last probe said is from before it, so there is no answer until the
+        next one (the firewall counts the model's time to come up from the switch)."""
+        self.model_ok = None
+
     def poll(self, channel) -> None:
         if self._fetched is None or self.clock() - self._fetched >= REFRESH:
             self.fetch(channel)

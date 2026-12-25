@@ -525,8 +525,8 @@ def test_each_state_from_the_row_and_a_clock(conn, cfg, sent):
     brain.set_online(conn, cfg, True, actor="admin", now=NOW + 200, emit=sent)
     row = brain.get(conn)
     assert (row["online"], row["online_since"], row["online_by"], row["came_up"]) == (1, NOW + 200, "admin", 0)
-    assert brain.state(row, cfg, NOW + 200 + 15 * 60) == "starting"          # within start_minutes (15)
-    assert brain.state(row, cfg, NOW + 200 + 15 * 60 + 1) == "silent"        # did not come up
+    assert brain.state(row, cfg, NOW + 200 + 90) == "starting"               # the agent is on the box: 90 s, like any beat
+    assert brain.state(row, cfg, NOW + 200 + 91) == "silent"
     brain.heartbeat(conn, brain_client(conn, cfg, token), {}, now=NOW + 300, emit=sent)
     assert brain.get(conn)["came_up"] == 1 and brain.state(brain.get(conn), cfg, NOW + 330) == "online"
 
@@ -846,29 +846,103 @@ def test_an_ordinary_day_in_a_zone_that_changes_is_the_same_answer(berlin):
     assert time.strftime("%Y-%m-%d %H:%M %z", time.localtime(1_763_629_200)) == "2025-11-20 10:00 +0100"
 
 
-def test_starting_that_does_not_come_up_is_told_once_as_a_warning(conn, cfg, sent):
+def test_an_agent_that_says_nothing_after_the_switch_online_is_silent(conn, cfg, sent):
     token = paired(conn, cfg, sent)
     brain.set_online(conn, cfg, False, actor="admin", now=NOW + 10, emit=sent)
-    brain.set_online(conn, cfg, True, actor="admin", now=NOW + 100, emit=sent)
-    for minute in range(1, 16):                                                  # within start_minutes: starting
-        assert brain.watch(conn, now=NOW + 100 + 60 * minute, emit=sent, cfg=cfg) == 0
-    assert brain.watch(conn, now=NOW + 100 + 15 * 60 + 1, emit=sent, cfg=cfg) == 1
-    for minute in range(17, 40):
-        assert brain.watch(conn, now=NOW + 100 + 60 * minute, emit=sent, cfg=cfg) == 0
-    assert [m[:3] for m in sent.msgs] == [("brain", "warn", "The brain did not come up")]
-    row = conn.execute("SELECT actor, detail FROM audit WHERE action = 'brain.silent'").fetchone()
-    assert row["actor"] == "brain" and "did not come up" in row["detail"]
-    brain.heartbeat(conn, brain_client(conn, cfg, token), {}, now=NOW + 3000, emit=sent)
-    assert sent.msgs[-1][2] == "The brain is back" and brain.state(brain.get(conn), cfg, NOW + 3001) == "online"
+    brain.set_online(conn, cfg, True, actor="admin", now=NOW + 1000, emit=sent)
+    assert brain.watch(conn, now=NOW + 1090, emit=sent, cfg=cfg) == 0
+    for minute in range(2, 40):
+        brain.watch(conn, now=NOW + 1000 + 60 * minute, emit=sent, cfg=cfg)
+    at = time.strftime("%H:%M", time.localtime(NOW + 1000))                       # since the switch, not the old heartbeat
+    assert [m[:3] for m in sent.msgs] == [("brain", "urgent", f"The brain is silent since {at}")]
+    brain.heartbeat(conn, brain_client(conn, cfg, token), {}, now=NOW + 4000, emit=sent)
+    assert sent.msgs[-1][2] == "The brain is back" and brain.state(brain.get(conn), cfg, NOW + 4001) == "online"
 
 
-def test_start_minutes_comes_from_the_config(conn, cfg, sent):
-    cfg.brain.start_minutes = 1
-    paired(conn, cfg, sent)
-    brain.set_online(conn, cfg, False, actor="admin", now=NOW + 10, emit=sent)
-    brain.set_online(conn, cfg, True, actor="admin", now=NOW + 100, emit=sent)
-    assert brain.watch(conn, now=NOW + 160, emit=sent, cfg=cfg) == 0
-    assert brain.watch(conn, now=NOW + 161, emit=sent, cfg=cfg) == 1
+# --- the model after a switch online: its time to come up, the one warning, what the heartbeats say ----------------
+
+class Period:
+    """A brain switched online at `t0`, an agent that sends heartbeats and a watch that looks every minute."""
+
+    def __init__(self, conn, cfg, sent, minutes=15):
+        self.conn, self.cfg, self.sent, self.t0 = conn, cfg, sent, NOW + 1000
+        cfg.brain.start_minutes = minutes
+        cfg.brain.model = config.BrainModel(api="openai", url="http://192.168.50.20:8081/v1", model="m")
+        self.token = paired(conn, cfg, sent)
+        self.switch()
+
+    def switch(self):
+        brain.set_online(self.conn, self.cfg, False, actor="admin", now=self.t0 - 10, emit=self.sent)
+        brain.set_online(self.conn, self.cfg, True, actor="admin", now=self.t0, emit=self.sent)
+
+    def minute(self, n, ok):
+        t = self.t0 + 60 * n
+        brain.heartbeat(self.conn, brain_client(self.conn, self.cfg, self.token), {"model_ok": ok}, now=t, emit=self.sent)
+        brain.watch(self.conn, now=t, emit=self.sent, cfg=self.cfg)
+        return brain.model_state(self.conn, brain.get(self.conn), self.cfg, t)
+
+    def titles(self):
+        return [m[2] for m in self.sent.msgs]
+
+
+def test_a_model_that_does_not_come_up_is_told_once(conn, cfg, sent):
+    p = Period(conn, cfg, sent)
+    assert p.minute(0, True) is None                       # sent before the agent knew of the switch: old news
+    assert {p.minute(n, False) for n in range(1, 16)} == {"waiting"} and sent.msgs == []
+    assert {p.minute(n, False) for n in range(16, 60)} == {"down"}
+    (event, severity, title, text, _), = sent.msgs
+    assert (event, severity, title) == ("brain", "warn", "The model did not come up")
+    assert "192.168.50.20:8081 has not answered within 15 minutes" in text and 'fallback = "act"' in text
+    assert "Wake-on-LAN" not in text
+    assert brain.state(brain.get(conn), cfg, p.t0 + 59 * 60) == "online"          # the agent works on
+    assert [r["detail"] for r in conn.execute("SELECT detail FROM audit WHERE action = 'brain.model'")] == \
+        ["no answer from 192.168.50.20:8081 within 15 minutes"]
+    assert p.minute(60, True) == "up" and len(sent.msgs) == 1
+    p.t0 += 7200                                           # the next switch online has its own time and its own message
+    p.switch()
+    p.minute(0, True)
+    assert p.minute(1, False) == "waiting"
+    p.minute(16, False)
+    assert p.titles() == ["The model did not come up"] * 2
+
+
+def test_a_model_that_came_up_and_went_away_is_shown_and_not_told(conn, cfg, sent):
+    p = Period(conn, cfg, sent)
+    p.minute(0, None)
+    assert p.minute(3, True) == "up" and p.minute(4, False) == "down"
+    for n in range(5, 40):
+        p.minute(n, False)
+    assert sent.msgs == []
+
+
+def test_an_agent_that_cannot_tell_is_no_model_that_is_down(conn, cfg, sent):
+    """A model with no free probe (null), no model at all, offline."""
+    p = Period(conn, cfg, sent)
+    assert {p.minute(n, None) for n in range(0, 40)} == {None} and sent.msgs == []
+    p.minute(41, False)
+    cfg.brain.model = None
+    assert p.minute(60, False) is None
+    brain.set_online(conn, cfg, False, actor="admin", now=p.t0 + 3700, emit=sent)
+    assert brain.watch(conn, now=p.t0 + 9000, emit=sent, cfg=cfg) == 0
+
+
+def test_a_model_changed_while_online_has_its_time_from_then(conn, cfg, sent):
+    p = Period(conn, cfg, sent, minutes=5)
+    for n in range(0, 60):
+        p.minute(n, True)
+    cfg.brain.model.url = "http://192.168.50.21:8081/v1"
+    assert {p.minute(n, False) for n in range(60, 66)} == {"waiting"} and sent.msgs == []
+    p.minute(66, False)
+    assert p.titles() == ["The model did not come up"]
+
+
+def test_the_warning_names_the_wake_and_the_fallback(conn, cfg, sent):
+    p = Period(conn, cfg, sent, minutes=1)
+    cfg.brain.wake_mac, cfg.brain.fallback = "02:00:00:00:00:42", "notify"
+    for n in range(0, 3):
+        p.minute(n, False)
+    text = sent.msgs[0][3]
+    assert "Wake-on-LAN packet" in text and "only tells you" in text and 'fallback = "notify"' in text
 
 
 def test_a_brain_that_came_up_and_went_quiet_is_still_urgent(conn, cfg, sent):

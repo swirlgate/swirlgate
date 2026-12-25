@@ -321,7 +321,9 @@ def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
     # The page's words when [brain] has left the running configuration.
     gone = ("; paired, but [brain] is not in the config: its credential is refused until a [brain] section is "
             "applied again" if cfg is not None and cfg.brain is None else "")
-    print(f"{row['name']}: {st}{since}{by}; mode {row['mode']}; {beat}{gone}")
+    model = {"up": "; the model answers", "waiting": "; waiting for the model", "down": "; the model does not answer"}
+    print(f"{row['name']}: {st}{since}{by}; mode {row['mode']}; {beat}"
+          f"{model.get(brain.model_state(conn, row, cfg, now), '')}{gone}")
     return 0
 
 

@@ -531,6 +531,24 @@ def _brain_pages(client, csrf, stage, priv, running):
     return [*texts, client.get("/brain").text]
 
 
+def _brain_model_answers(client, conn, running, link):
+    """What the page and the card say of the model of a brain that is online: it answers, it has not come up yet, it
+    does not answer (with each fallback)."""
+    import json
+    import time
+    from swirlgate import brain, db
+    from tests.conftest import EXAMPLE
+    model = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8080/v1"\nmodel = "m"\n'
+    before, now, texts = running.read_text(), int(time.time()), []
+    for ok, since, fallback in ((True, now, "act"), (False, now, "act"), (False, now - 7200, "act"), (False, now - 7200, "notify")):
+        running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)
+        conn.execute("UPDATE brain SET online = 1, came_up = 1, online_since = ?, last_seen_at = ?", (since, now))
+        db.set_setting(conn, brain.MODEL_SEEN_KEY, json.dumps({"period": since, "ok": ok, "ok_at": now if ok else None}))
+        texts += [client.get("/brain").text, client.get("/").text]
+    running.write_text(before)
+    return texts
+
+
 def _brain_model_texts(client, csrf, priv, running, link):
     """The Model section in each of its shapes, the confirmation on both forms, the key form and its messages."""
     from swirlgate import brain_model, config
@@ -621,6 +639,7 @@ def _brain_texts(client, csrf, priv, running, texts, bare, link):
         texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "soon"}).text)
         client.post("/brain/mode", data={"csrf": csrf, "mode": "management", "reason": "calm"})
         texts.append(client.get("/").text)                          # the Overview card
+        texts += _brain_model_answers(client, conn, running, link)
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
         texts.append(client.get("/brain").text)                     # silent
         texts.append(client.get("/").text)
@@ -1504,8 +1523,23 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     pages += client.get("/security").text                # an accepted warning, and one that can be accepted
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
+    pages += _restart_pages(client)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _restart_pages(client) -> str:
+    """The Status page after a restart nobody asked for, with and without the watchdog's word."""
+    root, pages = client.app.state.sys_root, ""
+    for rel, text in (("proc/uptime", "120.0 100.0\n"), ("proc/sys/kernel/random/boot_id", "b\n")):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    record = root / "var/lib/swirlgate/boot.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    for restart in ("watchdog", "unasked"):
+        record.write_text(f'{{"boot": "b", "ended": false, "restart": "{restart}"}}')
+        pages += client.get("/").text
+    return pages
 
 
 def _metrics_pages(client, csrf, stage, priv) -> str:

@@ -21,7 +21,7 @@ UNITS = (
     "swirlgate-brain-watch.service", "swirlgate-actions.service", "swirlgate-render.service",
     "swirlgate-backup.service", "swirlgate-blocklist.service", "swirlgate-blockfeed.service",
     "swirlgate-addon-summary.service", "swirlgate-addon-keys.service", "swirlgate-logtrim.service",
-    "swirlgate-boot-state.service", "swirlgate-cert.service", "swirlgate-canary.service",
+    "swirlgate-boot-state.service", "swirlgate-boot-mark.service", "swirlgate-cert.service", "swirlgate-canary.service",
     "swirlgate-multiwan.service", "swirlgate-ddns.service",
     # the add-ons
     "swirlgate-suricata.service", "swirlgate-suricata-update.service", "swirlgate-zeek.service",
