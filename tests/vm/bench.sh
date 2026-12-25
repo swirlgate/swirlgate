@@ -3325,6 +3325,12 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     ok "every read-only verb answers as it does unsandboxed" "cd $REPO && python3 tests/vm/priv_ro_compare.py"
     cd $REPO && python3 tests/vm/priv_ro_compare.py | sed 's/^/      /'
     ok "and left nothing behind" "! systemctl list-units --all --no-legend 'swirlgate-priv-ro@*' | grep -q ."
+    echo "-- the login screen's text (it holds the setup code until the first account exists)"
+    local SCREEN=/run/issue.d/50-swirlgate.issue
+    chmod 644 $SCREEN; systemctl start swirlgate-issue.service
+    eq "root's alone, also when it was wider before" "stat -c '%U %a' $SCREEN" "root 600"
+    no "another user cannot read it" "setpriv --reuid=nobody --regid=nogroup --clear-groups cat $SCREEN"
+    ok "the login prompt still shows it" "agetty --show-issue | grep -q 'console  '"
     echo "-- no sudo"
     no "the old sudoers file is gone" "test -e /etc/sudoers.d/swirlgate"
     no "the console user cannot sudo" "sudo -u swirlgate sudo -n true"
