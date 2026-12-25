@@ -476,7 +476,11 @@ def test_suricata_is_tested_once_per_change_of_what_it_reads(tmp_path, monkeypat
     assert tests() == 1
     apply.check({suricata.PATH: "b"}, run, stamp=stamp)           # the rendered file changed
     assert tests() == 2
-    (rules / "suricata.rules").write_text("alert ip any any -> any any (sid:2;)\n")   # an update
+    updated = rules / "suricata.rules"
+    before = updated.stat().st_mtime_ns
+    updated.write_text("alert ip any any -> any any (sid:2;)\n")   # an update: the same size, written later
+    # The file system's clock ticks every few milliseconds, and a fast machine writes twice within one tick
+    os.utime(updated, ns=(before + 1_000_000_000, before + 1_000_000_000))
     apply.check({suricata.PATH: "b"}, run, stamp=stamp)
     assert tests() == 3
     local = Path(suricata.LOCAL_RULES)
