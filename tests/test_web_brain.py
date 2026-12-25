@@ -121,7 +121,7 @@ def test_the_token_from_another_machine_is_a_401_and_audited_once_a_minute(brain
         r = stranger.post("/mcp", json=ping, headers={"Authorization": f"Bearer {t}"})
         assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Bearer")
     refused = [a for a in audit_actions(conn) if a[1] == "brain.refused"]
-    assert len(refused) == 1
+    assert len(refused) == 2                       # the paired token three times, the made-up one once
     assert token not in str([tuple(r) for r in conn.execute("SELECT * FROM audit")])
     assert rpc(bc, token, "ping").status_code == 200
 
