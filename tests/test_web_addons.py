@@ -276,3 +276,10 @@ def test_the_question_and_the_result_are_in_turkish(env, real_tr):
     assert "kaldırılsın ve verileri silinsin mi?" in q and "sertifika otoritesi" in q and "Kaldır ve verilerini sil" in q
     r = client.post("/addons/openvpn/remove-data", data={"csrf": csrf}).text
     assert "kaldırıldı." in r and "Silinenler: /etc/swirlgate/openvpn, /etc/openvpn." in r
+
+
+def test_the_helper_is_told_who_switched_the_brain(env):
+    client, csrf, _, priv, _ = env
+    client.post("/addons/brain/install", data={"csrf": csrf})
+    client.post("/addons/brain/remove", data={"csrf": csrf})
+    assert [i for i in priv.inputs if i[0].startswith("addon-")] == [("addon-install", "admin\n"), ("addon-remove", "admin\n")]

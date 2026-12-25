@@ -47,7 +47,8 @@ def register(app: FastAPI) -> None:
 
     def act(request: Request, session: users.Session, conn: sqlite3.Connection, verb: str,
             name: str, action: str) -> HTMLResponse:
-        code, out = stage.priv(verb, name)
+        # who asked: the brain's switch writes it into the pairing's own row and notification
+        code, out = stage.priv(verb, name, input=session.user.username + "\n")
         audit.record(conn, session.user.username, action, name)
         if code == 2:
             return addons_page(request, session, 400, out.get("error", "refused"))
