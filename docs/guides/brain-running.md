@@ -1,6 +1,6 @@
 # The brain: online, offline and the first checkup
 
-Is the brain up, how do I switch it on and off, what does "silent" mean, and what does it tell me first? The other pages are listed in [the map of the guide](brain.md#the-pages).
+Is the brain up, how do I switch it online and offline, what does "silent" mean, and what does it tell me first? The other pages are listed in [the map of the guide](brain.md#the-pages).
 
 ## The heartbeat and "silent"
 
@@ -13,29 +13,37 @@ page shows the last one. `swirlgate-brain-watch.timer` looks every minute; with 
 - when heartbeats come back, one `info` message: *The brain is back* — never one message per minute
   in between.
 
-Silent changes nothing about the firewall's rules for now; it is a signal to look at the brain box
-and the cable. With no brain paired the timer does nothing, and a brain you switched offline is never
-silent (see [Online and offline](#online-and-offline)).
+**The message says what is wrong with the agent's service**, as the box finds it at that moment, and the command to run
+next:
 
-**When the brain box loses power** (no clean shutdown): the firewall
-called the brain silent two to three minutes after its last heartbeat (90 seconds, plus up to the watch's minute), kept
-its mode and changed nothing — no action, no set touched.
+| What the message says of the service | What to do |
+|---|---|
+| it failed and systemd has given up starting it | read why with `journalctl -u swirlagent -n 50`, then `sudo systemctl restart swirlagent.service` |
+| it is started again and again | the same journal says why |
+| it was stopped | `sudo systemctl start swirlagent.service` |
+| it is masked | `sudo systemctl unmask swirlagent.service`, then start it |
+| it is not on this box | install the agent again under **Add-ons** |
+| it runs but does not reach the console | `systemctl status swirlgate-web`, and the agent's journal |
 
-When the box came back the agent started by itself,
-waited for its model to load, and went on: the pairing and the incident book survived, and nothing old was acted on
-again. The messages waited in the notification spool while their receiver was down and went out when it was back
-(see [Notifications](notifications.md#how-delivery-works): one that waited says *sent late*, and a
-*silent* and its *back* that both waited go as one message that says it happened and is over).
+The commands in the message are printed without `sudo`. Those that start, restart or unmask need it, as in the table.
 
-A power cut can also
-undo a runtime-only route on the brain box: the agent's doctor `routes` fails when the default route that wins
-leaves round the firewall.
+**An agent that hangs is started again by itself.** It tells systemd after each pass of its loop that it is alive; after three
+minutes without a word systemd ends it and starts it again. An agent that keeps ending is started thirty times in ten
+minutes at most, and then stays *failed* until you restart it, switch the brain on again or reboot the box.
+
+The watch does not need the console to be up. It does need the box: when the whole box hangs, its hardware watchdog, if it has
+one, restarts it ([When the box hangs](notifications.md#when-the-box-hangs)).
+
+Silent changes nothing about the firewall's rules: running actions keep their time, and nothing new is done until the
+brain is back. A brain you switched offline is never silent (see [Online and offline](#online-and-offline)).
+
+**After a restart of the box** (a power cut, say) the agent starts by itself, waits for its model and goes on: the
+pairing and the incident book are kept, and nothing old is acted on again.
 
 ## Online and offline
 
-A brain box with a GPU is rarely on all day. You turn it on, take a look and the advice, and turn it off
-again. Without a word to the firewall every power-off would be an urgent *The brain is silent*. So
-the brain has a switch: **online** or **offline**. It is runtime state, like the mode — one click, one
+The agent is always on this box, but the machine its model runs on may not be: a machine with a GPU is rarely on all
+day. So the brain has a switch: **online** or **offline**. It is runtime state, like the mode — one click, one
 audit row (`brain.online` / `brain.offline`), nothing staged, nothing to apply.
 
 **Offline** the firewall behaves as if there were no brain:
@@ -45,18 +53,21 @@ audit row (`brain.online` / `brain.offline`), nothing staged, nothing to apply.
   `brain.refused`, at most once a minute;
 - the mode goes down to `management` (its own `brain.mode` row, no message) and stays there: the mode
   buttons are disabled, and neither you nor the brain can raise it;
-- no *silent* alarm, however long its box is off. If its box is on and still sends heartbeats, the page
-  says so (*its box is on*);
+- no *silent* alarm. The agent stays on the box and sends a slow heartbeat, which the page says;
 - timed actions that are running keep their time: offline does not release them, they end by themselves.
 
 The firewall works fully either way.
 
-**Online** starts the brain like a fresh connection: the state is **Starting…** until the first
-heartbeat, then **Online**; the agent does its [first checkup](#the-first-checkup) again and works with the
-groups of its mode until it is switched off. If no heartbeat comes within `[brain] start_minutes`
-(default 15), the brain is **Silent** and you get one `warn` message, *The brain did not come up*: the box
-did not start, or the wake did not reach it. A brain that came up and then went quiet for 90 seconds is
-silent with the urgent message, as above.
+**Online** is a fresh start: the state is **Starting…** until the first
+heartbeat, which comes within a minute or so, then **Online**; the agent does its [first checkup](#the-first-checkup) again and works with the
+groups of its mode until it is switched offline. An agent that sends no heartbeat within 90 seconds of the switch is
+silent, with the urgent message above.
+
+**The model has its own time to come up.** Its machine may have to start and load it first. The page's **Model** row says
+*waiting for it* for `[brain] start_minutes` (1 to 60, default 15) after the switch. If it has not answered by then you get one
+`warn` message, *The model did not come up*, which names the address and says whether a Wake-on-LAN packet was sent. The brain
+works on without it, as [`fallback`](brain-defense.md#when-the-model-does-not-answer) says. A model that answered and goes
+away later brings no message of its own; the page shows *does not answer*.
 
 ### The switch
 
@@ -72,7 +83,7 @@ silent with the urgent message, as above.
   ```
 
   `status` prints one line: the state, since when and by whom (a silent brain: since its last heartbeat, and
-  no one, since nobody switched it silent), the mode and the last heartbeat. The CLI's
+  no one, since nobody switched it silent), the mode, the last heartbeat and whether the model answers. The CLI's
   switches are audited as `cli`.
 
 Switching by hand sends no notification (you know).
@@ -92,32 +103,37 @@ the actor `swirlgate`.
 
 ### Wake-on-LAN
 
-With `[brain] wake_mac = "02:00:00:00:00:01"` (the brain box's network card on the link), the firewall
-sends that card a Wake-on-LAN packet each time it switches the brain online: by hand, from the CLI or at
-the window's start. It goes from `swirlgate-brain-wake.service`, a small unit started by
-`swirlgate-brain-wake.path`, as UDP to port 9 of the directed broadcast of `[brain] network`, three times
-one second apart, and is audited as `brain.wake`. The console itself still sends nothing to the network.
+The firewall can wake the machine the model runs on. Put the MAC address of that machine's network card in the **Schedule**
+form on Add-ons → Brain, or in the file:
 
-For the packet to wake the box:
+```toml
+[brain]
+wake_mac = "02:00:00:00:00:01"
+start_minutes = 15                 # how long the model may take to answer after the switch (the default)
+```
 
-- turn on Wake-on-LAN (often *Power On By PCI-E* or *Wake on LAN*) in the box's BIOS or UEFI, and turn off
+The firewall sends that card a Wake-on-LAN packet each time the brain is switched online: by hand, from the command line or at
+the window's start. The packet goes out on the network the model's address is in, so `[brain.model] url` has to hold the
+IPv4 address of a machine in one of this box's own networks. With a host name, a hosted model or no model a new
+configuration with `wake_mac` is refused, and the message says why. Each packet is audited as `brain.wake`.
+
+For the packet to wake the machine:
+
+- turn on Wake-on-LAN (often *Power On By PCI-E* or *Wake on LAN*) in its BIOS or UEFI, and turn off
   *deep sleep* / *ErP* modes that cut the card's power;
-- turn it on in the network card too, and keep it on across reboots: `ethtool -s <nic> wol g` (`sudo apt install ethtool` first if the brain box lacks it; on Debian a
+- turn it on in the network card too, and keep it on across reboots: `ethtool -s <nic> wol g` (on Debian a
   `.link` file with `WakeOnLan=magic` in `/etc/systemd/network/` does it for good);
-- the cable on the link (or the inside network on a `lan` link) must reach that card; Wake-on-LAN over Wi-Fi
-  rarely works.
+- use a cable: Wake-on-LAN over Wi-Fi rarely works.
 
-The firewall **never powers the brain box off**: that would be power over another machine. Shut it down on
-the box itself (or with its own timer) when you switch it offline.
+The firewall **never powers that machine off**: that would be power over another machine. Shut it down there, or with a
+timer of its own, when you switch the brain offline.
 
 ### What the agent does
 
-The agent reads the switch from every heartbeat's answer (a firewall from before the switch counts as
-online).
+The agent reads the switch from every heartbeat's answer.
 
-- **Offline**, it does nothing but a slow heartbeat, once a minute instead of every 15 seconds, so the
-  firewall knows the box is on. No checkup, no monitoring, no digest and no model call. Work that was
-  already running when you switched it off is left to end; the firewall refuses its next tool. The model
+- **Offline**, it does nothing but a slow heartbeat, once a minute instead of every 15 seconds. No checkup, no monitoring, no digest and no model call. Work that was
+  already running when you switched it offline is left to end; the firewall refuses its next tool. The model
   settings it had stay in memory.
 - **Online** is a fresh start, in this order, each step after the one before it has ended (well or not):
   the model settings and the model's check, then the [first checkup](#the-first-checkup), then the
@@ -125,8 +141,8 @@ online).
   knows whether there is a model), not for the checkup and the catch-up digest: those are model calls that
   can take minutes, and the firewall is watched meanwhile.
 
-    When the model's check fails (after a cold
-  boot the model server is often still loading), the agent asks again every 15 seconds for up to **4
+    When the model's check fails (a model server that
+  was just woken is often still loading), the agent asks again every 15 seconds for up to **4
   minutes** before it goes on with the digest without the model; monitoring does not wait for that, and neither
   does the first checkup: its findings need no model, so it goes out after the model's first try, as the plain
   checkup. When the model answers within those 4 minutes and the plain checkup had something to explain (a warning
@@ -138,11 +154,6 @@ online).
   The incidents it keeps ([What you receive](brain-messages.md#what-you-receive)) are not triaged or notified again unless their evidence grows, and a restart
   during defense goes on with defense's own clock (when it began, when it was last renewed) when the agent was
   down for less than a renewal period (15 minutes); after a longer stop that clock starts again.
-
-    **Upgrading from an older version** during a defense is the same: an older agent kept no defense clock and no
-  catch-up period on disk, so the new agent takes the clock from the firewall (when its defense began or was
-  last renewed), counts every incident already triaged at its present score as looked at, and does not catch
-  up again on the online period that began before it started: nothing is triaged or sent twice.
 
 - Its log has one line per change, `offline` or `online` with since when, never one per heartbeat.
 - `swirlagent status` says it in one line: *Firewall says: online since 07:00*, or *offline since 08:30
@@ -170,7 +181,7 @@ severity the model gives, and its packet says `quiet` and lists those incidents 
 already been sent does not come back as *NEEDS YOU NOW*, and a three-minute break with nothing in it sends nothing.
 
 A quiet catch-up within 10 minutes of the previous catch-up is not made at all (no model call, no report), so
-switching the brain off and on again and again does not use the hour's reports on "nothing new". A catch-up whose
+switching the brain offline and online again and again does not use the hour's reports on "nothing new". A catch-up whose
 model gave no answer made no digest, so it does not hold the next one back.
 
 When the firewall cannot be read at all, the catch-up is sent as before. A quiet catch-up never counts as the
@@ -183,7 +194,7 @@ back**: after a longer absence the digest says that the time before is not cover
 
 ## The first checkup
 
-The moment a brain is paired and its first heartbeat is answered, it looks the firewall over and tells you
+The moment the brain is switched on and its first heartbeat is answered, it looks the firewall over and tells you
 what it found, **the urgent things first**. This is a fixed list of rules, not a model: it works before any
 model is configured, and the same box always gets the same answer. It needs the groups `health` and
 `alerts` (and `notify`, to be told by message); a group that is not ticked is not a failure, the checkup says
@@ -191,11 +202,11 @@ model is configured, and the same box always gets the same answer. It needs the 
 
 | Reported as | When |
 |---|---|
-| **Urgent** | a doctor check **fails** (the firewall's, or [the brain's own](brain-troubleshooting.md#hardening-the-brain)) · an uplink has a link but no address or no default route · a swirlgate unit or an enabled add-on has **failed** · a filesystem is **95 %** full or more · an OS rollback is staged and not yet booted |
-| **Warning** | a doctor check warns (either box's) · security updates are pending (7 days or more, when the firewall says how long; otherwise any) · a reboot is needed · no backup is configured, or the newest is **older than 3 days**, or the last run failed · a filesystem is **85 %** full or more · memory is **90 %** used or more · a temperature is **85 °C** or more · a unit keeps restarting |
-| **Note** | the brain's own doctor has not run for a day · other updates are pending · timed actions are running (how many) · the brain is not in management mode (since when, and why) |
+| **Urgent** | a doctor check **fails** · an uplink has a link but no address or no default route · a swirlgate unit or an enabled add-on has **failed** · a filesystem is **95 %** full or more · an OS rollback is staged and not yet booted |
+| **Warning** | a doctor check warns · security updates are pending (7 days or more, when the firewall says how long; otherwise any) · a reboot is needed · no backup is configured, or the newest is **older than 3 days**, or the last run failed · a filesystem is **85 %** full or more · memory is **90 %** used or more · a temperature is **85 °C** or more · a unit keeps restarting |
+| **Note** | other updates are pending · timed actions are running (how many) · the brain is not in management mode (since when, and why) |
 
-It runs once after the first answered heartbeat of every start of the agent (so right after pairing), then
+It runs once after the first answered heartbeat of every start of the agent (so right after it is switched on), then
 every 6 hours, and whenever you run it by hand:
 
 ```
@@ -203,21 +214,16 @@ sudo swirlagent checkup
 ```
 
 which prints the findings, urgent first, and exits **0** (nothing, or notes only), **1** (a warning), **2**
-(something urgent) or **3** (it could not run: not paired, token unreadable, firewall unreachable, or the
+(something urgent) or **3** (it could not run: the brain is not switched on, the console does not answer, or the
 firewall refused every read, as it does while the brain is switched offline: *The firewall refused the reads:
-&lt;why&gt;. Nothing was told, and the last checkup's findings are kept.*). It needs `sudo` because it reads the brain's token. `--no-send` only prints. Its last
+&lt;why&gt;. Nothing was told, and the last checkup's findings are kept.*). It needs `sudo` because it uses the agent's token, and the agent's service has to be running. `--no-send` only prints. Its last
 line says what really reached the firewall: *Told the firewall (report, notification)*, or what was *not taken*.
 
 A doctor warning you have [accepted](../explanation/hardening.md#in-place-accepted-warnings) on the firewall is not a finding: it is
 left out of the list, of what the model reads (so it is never "Do this first"), of the notification and of the
 "Resolved" line, and the daily digest names it once as accepted, with who accepted it and when. When the acceptance
 is withdrawn, or the check finds something else and so warns again, it is a new finding like any other. A failing
-check is never accepted, and a firewall that does not say which warnings are accepted (0.0.60) is read as before:
-every warning is a warning.
-
-The brain box itself is part of it: what the last `swirlagent doctor` found (see
-[Hardening the brain](brain-troubleshooting.md#hardening-the-brain)) joins the list as findings named `brain.<check>`, a failure
-as urgent and a warning as a warning.
+check is never accepted.
 
 What you get:
 
@@ -231,11 +237,11 @@ What you get:
   and online again and again does not use the hour's 30 reports on the same checkup.
 - **One notification** through your [channels](notifications.md), only for findings that are **new** since the
   last checkup (a known one that got worse counts as new), urgent first, at the worst new severity;
-  nothing when nothing is new. The first checkup after pairing counts everything as new, so you hear at once
+  nothing when nothing is new. The first checkup after the brain is switched on counts everything as new, so you hear at once
   what is wrong with the box. Resolved findings are never announced by message.
 
 The agent remembers the last checkup in `/var/lib/swirlagent/checkup.json` (finding codes, severities and
-titles, no details, and the model's last *Do this first* with a hash of the findings it was given for); `sudo swirlagent unpair` deletes it, and a missing or damaged file just means "first
+titles, no details, and the model's last *Do this first* with a hash of the findings it was given for); a missing or damaged file just means "first
 checkup". Text that a device or a person chose (the reason for a mode, say) is only ever in a finding's
 detail, fenced as untrusted, never in its title.
 

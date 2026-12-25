@@ -410,7 +410,7 @@ confirm it:
   `login_probes`, `login_window_minutes`, `alert_rules`, `alert_targets`, `brain_refusals`,
   `dns_queries_per_round`)
 
-`grep -nE 'rebind_localhost_ok|docs_public|allowed_hosts|temperature|brain.thresholds' /etc/swirlgate/swirlgate.toml`
+`sudo grep -nE 'rebind_localhost_ok|docs_public|allowed_hosts|temperature|brain.thresholds' /etc/swirlgate/swirlgate.toml`
 shows which of them the file has; the console writes none of them while they hold their defaults. A box that was
 already installed with 0.0.60 over such a config and has no network is repaired from its own console: remove the lines
 from `/etc/swirlgate/swirlgate.toml` and reboot, or write a first config with `swirlgate factory-config`.

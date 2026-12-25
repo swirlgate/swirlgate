@@ -9,15 +9,16 @@ One `tar.gz` with owners and modes kept:
 
 | Path | What |
 |---|---|
-| `etc/swirlgate/` | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
+| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
 | `var/lib/swirlgate/history/` | every confirmed config (System → History) |
 | `var/lib/swirlgate/confirmed.toml` | the last confirmed config, the copy a rollback goes back to |
 | `var/lib/swirlgate/console/swirlgate.db` | console accounts, MCP tokens, the audit log (copied with SQLite's backup API) |
 | `var/lib/swirlgate/console/tls.crt`, `tls.key`, `var/lib/swirlgate/console-keys/selfsigned.crt`, `selfsigned.key` | the console's certificate and its private key (and the first, self-signed pair, when another has replaced it) |
 | `swirlgate-backup.json` | when and on which host it was made |
 
-Not in it: anything under `/run` (rendered from `swirlgate.toml` again), blocklist caches (downloaded
-again), DHCP leases. **The archive holds secrets** — it is written `0600`; protect where it goes.
+Not in it: anything under `/run` (rendered from `swirlgate.toml` again), blocklist caches (downloaded again), DHCP
+leases, and the token of the [brain](#restore)'s agent. **The archive holds secrets** — it is written `0600`; protect
+where it goes.
 
 ## Making one
 
