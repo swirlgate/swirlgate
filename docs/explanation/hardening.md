@@ -629,7 +629,7 @@ turn it back on.
 These are the maintainer's own tests, not an independent audit. Language models ran the attacks from a device on the
 box's list of testers, so nothing blocked it while it worked. Every round attacked the LAN, the side of the box that
 trusts most; the WAN side was checked once on its own. The brain's link and the installer were not attacked, and the
-second and third rounds had no console account, so what is behind the sign-in was not examined. Each round has a page of its own, a record that
+second and third rounds had no console account; the fourth had an administrator's and a viewer's. Each round has a page of its own, a record that
 is not rewritten later.
 
 | Build tested | Side | How it was run | Findings | What happened |
@@ -637,6 +637,7 @@ is not rewritten later.
 | A release candidate of 0.0.60 | LAN, and the WAN side on its own | Three language models in parallel for about two hours under one planner; every TCP port of the WAN address tried | 3 | One fixed in 0.0.60, one in 0.0.61, one left as it is, with the reasons. [The round](security-tests/lan-0.0.60.md) |
 | A development build of 0.0.61 | LAN | Five language-model endpoints, three at work at a time, for three hours under one planner | 4, and one limit | The four fixed in 0.0.61; the limit left as it is. [The round](security-tests/lan-0.0.61.md) |
 | 0.0.63 as released | LAN | Four language-model endpoints at work together for six hours under one planner, with the source and the documentation to read | 11, none rated high | Seven led to a fix in 0.0.64, four left as they are, with the reasons. [The round](security-tests/lan-0.0.63.md) |
+| A development build of 0.0.64 | LAN, with an administrator and a viewer account | Language-model endpoints under one planner for three hours, with the source, the documentation and the list of the console's paths | 11, none of them a way in | Six led to a fix in 0.0.64, five left as they are, with the reasons. [The round](security-tests/lan-0.0.64-dev.md) |
 
 A problem you find goes through the private report described in the repository's `SECURITY.md`, not to a
 public issue.
