@@ -379,6 +379,12 @@ def test_nothing_of_the_firewalls_upgrade_asks_for_the_agent():
     assert "swirlgate" not in re.search(r"^Depends: .*$", control, re.M).group()
 
 
+def test_the_firewalls_removal_stops_the_agent():
+    text = (ROOT / "packaging/debian/prerm").read_text()
+    removal = text[text.index('if [ "$1" = remove ]'):text.index("\nfi\n")]
+    assert "systemctl disable --now swirlagent.service" in removal
+
+
 def agent_postinst(tmp_path, swirlgate):
     """The postinst's `configure`, with every path under tmp_path and dpkg answering `swirlgate` for the firewall."""
     text = (ROOT / "packaging/agent/postinst").read_text()
