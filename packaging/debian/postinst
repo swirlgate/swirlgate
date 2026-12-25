@@ -369,7 +369,10 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         echo "swirlgate: systemd-networkd is not enabled. Enable it before applying a config with networks:"
         echo "       systemctl enable --now systemd-networkd  (and move the management port off ifupdown/NetworkManager)"
     fi
-    runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1 && \
-        echo "swirlgate: console setup code: $(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code)" || true
+    # The code itself is never printed: apt keeps what this script prints in /var/log/apt/term.log, and it makes the
+    # console's first administrator. The command makes it, and fails once an account exists.
+    if runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1; then
+        echo "swirlgate: the web console has no account yet; the setup code for the first one is on this box's login screen, or: sudo swirlgate setup-code"
+    fi
 fi
 exit 0

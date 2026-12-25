@@ -96,7 +96,7 @@ PPPoE uplink).
 
 The package starts the web console on port 8443 on every address of the box, and until a config is applied the box has
 no firewall: anyone who can reach the box can open the page that creates the first console account (it asks for the
-setup code, which `apt` printed and `sudo swirlgate setup-code` prints again). On a network you do not trust, hold it
+setup code, which `sudo swirlgate setup-code` prints). On a network you do not trust, hold it
 back until the config below is applied: `sudo systemctl stop swirlgate-web.service`. The service is enabled, so it
 starts again at the next boot (the reboot below), or at once with `sudo systemctl start swirlgate-web.service`.
 
