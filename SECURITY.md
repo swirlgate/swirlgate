@@ -26,8 +26,9 @@ Its signing subkey is `1F89 2C55 98A7 9207 16C6  E916 4520 E914 4B7F 3AD8`. The 
 
 ## The release signing key
 
-Each release page carries `SHA256SUMS`, a list of the page's files (the installer ISO, its source archive, both
-`.deb`s), and `SHA256SUMS.asc`, a signature over that list. Release tags are signed with the same key,
+A signed release page carries `SHA256SUMS`, a list of the files built for it (the installer ISO, its source
+archive, both `.deb`s), and `SHA256SUMS.asc`, a signature over that list; its tag is signed too. A release page
+without those two files is an older one, made before releases were signed. The key is
 *Swirlgate release signing key <release@swirlgate.org>*:
 
 ```
@@ -45,7 +46,9 @@ sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 `gpg --show-keys` must print the fingerprint above, `gpgv` must say `Good signature`, and `sha256sum` prints `OK`
-after each file that is in the folder.
+after each file that is in the folder. Take the key file from the repository when you check, not from an older
+download: `gpgv` does not look at a key's expiry or revocation, so a key that is no longer to be trusted is
+taken out of that file. For a tag: `gpg --import swirlgate-release.gpg`, then `git verify-tag v<version>`.
 
 ## Dependencies and their version numbers
 

@@ -67,7 +67,8 @@ installation and upgrades keep that file current; it never writes the source fil
 **On a direct link** the key cannot be fetched this way: the update proxy lets through plain HTTP only, and
 the key comes by HTTPS (the proxy opens no HTTPS tunnel unless you list the host in `update_https_hosts`).
 `curl` does not use the proxy setting that apt does. Install the first package from the `.deb` instead
-(`sudo apt install ./swirlagent_<version>_all.deb`, from the release page): it puts the key at
+(`sudo apt install ./swirlagent_<version>_all.deb`, from the release page, whose signed `SHA256SUMS` lists it:
+[how to check a download](../install-quick.md#what-you-need)): it puts the key at
 `/usr/share/keyrings/swirlgate.gpg` itself. Then only the source file is missing:
 
 ```

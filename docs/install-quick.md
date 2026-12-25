@@ -21,8 +21,8 @@ Debian, removing swirlgate, and a Secure Boot fault some firmware shows. The ins
 - A network with internet and DHCP for the box's first port during the install: the installer downloads
   Debian's packages.
 
-The ISO is attached to each [release](https://github.com/swirlgate/swirlgate/releases/latest), with `SHA256SUMS` (the list of the release's files) and
-`SHA256SUMS.asc` (the project's signature over that list). Check the ISO before you write it. Put the three files in
+The ISO is attached to each [release](https://github.com/swirlgate/swirlgate/releases/latest). `SHA256SUMS` (the list of the release's files) and
+`SHA256SUMS.asc` (the project's signature over that list) are attached with it. Check the ISO before you write it. Put the three files in
 one folder, then run there:
 
 ```
@@ -35,9 +35,13 @@ sha256sum -c --ignore-missing SHA256SUMS
 file is the one the list names. The key's fingerprint, as `gpg --show-keys swirlgate-release.gpg` prints it, is
 `9E01ACE1A97762BE54F02998A5CC44B371E6501E`; it is published in the repository's `SECURITY.md` too.
 
-`gpgv` comes with GnuPG. On macOS use `shasum -a 256 -c --ignore-missing` instead of `sha256sum -c --ignore-missing`;
-on Windows, `certutil -hashfile <file> SHA256` prints the hash to compare with the ISO's line in `SHA256SUMS`. The
-`.sha256` beside the ISO holds the same hash; alone it shows only that the download is whole.
+`gpgv` is part of GnuPG, which Linux distributions ship; on macOS and Windows install GnuPG first. On macOS use
+`shasum -a 256 -c --ignore-missing` instead of `sha256sum -c --ignore-missing`; on Windows,
+`certutil -hashfile <file> SHA256` prints the hash to compare with the ISO's line in `SHA256SUMS`.
+
+The `.sha256` beside the ISO holds the same hash; alone it shows only that the download is whole
+(`sha256sum -c swirlgate-installer-<version>-amd64.iso.sha256`). An older release page, one without `SHA256SUMS`, has nothing else. The
+`.deb`s on a release page are in the same `SHA256SUMS` and are checked the same way.
 
 ## Install
 

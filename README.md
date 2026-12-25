@@ -102,8 +102,8 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 <br>
 
 1. **Get the installer ISO** from the
-   [latest release](https://github.com/swirlgate/swirlgate/releases/latest) and check it against the release's
-   signed `SHA256SUMS` ([how](docs/install-quick.md#what-you-need)),
+   [latest release](https://github.com/swirlgate/swirlgate/releases/latest) and check it
+   ([how](docs/install-quick.md#what-you-need)),
    or build it yourself with `installer/build-iso.sh`. Write it to a USB stick.
 
 2. **Boot the box from the stick.** The install asks three things: the keyboard, the password of

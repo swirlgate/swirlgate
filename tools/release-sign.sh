@@ -57,12 +57,12 @@ need_tools() {  # need_tools <command>…: each one, or the package that brings 
     [ -z "$missing" ] || die "missing tools: sudo apt install$missing"
 }
 
-primary_of() {  # primary_of <key file>: the primary key's fingerprint, or nothing when the file is not one key
+primaries_of() {  # primaries_of <key file>: the fingerprint of every primary key in it, one per line
     local home rows
     home=$(mktemp -d "$TMP/gnupg.XXXXXX")
-    rows=$(GNUPGHOME=$home gpg --batch --quiet --with-colons --show-keys "$1" 2>/dev/null) || return 0
-    [ "$(printf '%s\n' "$rows" | grep -c '^pub:')" = 1 ] || return 0
-    awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;exit}' <<<"$rows"
+    rows=$(GNUPGHOME=$home gpg --batch --quiet --with-colons --show-keys "$1" 2>/dev/null) ||
+        die "$1 is not an OpenPGP key file, so the release key cannot be told from the apt repository's"
+    printf '%s\n' "$rows" | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}'
 }
 PRIMARY="" SUBKEYS="" SIGNER=""
 key_file_ok() {  # the public key file: binary, exactly one primary key, not the apt key; sets PRIMARY and SUBKEYS
@@ -79,8 +79,14 @@ key_file_ok() {  # the public key file: binary, exactly one primary key, not the
     PRIMARY=$(awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;exit}' <<<"$rows")
     SUBKEYS=$(printf '%s\n' "$rows" | awk -F: '$1=="sub"{s=1;next} s&&$1=="fpr"{print $10;s=0}')
     [ -n "$PRIMARY" ] || die "no fingerprint in $PUBKEY"
-    if [ -r "$APT_PUBKEY" ] && [ "$(primary_of "$APT_PUBKEY")" = "$PRIMARY" ]; then
-        die "$PUBKEY holds the apt repository's key: releases are signed with a key of their own"
+    # The apt key file may hold two primaries while that key is being replaced: none of them signs a release.
+    local apt_keys
+    if [ -r "$APT_PUBKEY" ]; then
+        apt_keys=$(primaries_of "$APT_PUBKEY")      # its own statement: a failure in $( ) must end the script
+        ! grep -qx "$PRIMARY" <<<"$apt_keys" ||
+            die "$PUBKEY holds the apt repository's key: releases are signed with a key of their own"
+    else
+        say "note: no $APT_PUBKEY here, so the release key was not compared with the apt repository's"
     fi
 }
 need_key() {  # before anything is signed: the configured fingerprint is the key in the file
@@ -144,6 +150,9 @@ cmd_sums() {
         [ "$(dirname "$f")" = "$d" ] || die "sums: all files must be in one directory"
         [ -f "$f" ] || die "sums: no file $f"
         [[ $(basename "$f") =~ ^$NAME_RE$ ]] || die "sums: a name the list cannot carry: $(basename "$f")"
+        case $(basename "$f") in
+            SHA256SUMS|SHA256SUMS.asc) die "sums: the list does not list itself or its signature: $f" ;;
+        esac
     done
     (cd "$d" && for f in "$@"; do sha256sum "$(basename "$f")"; done) > "$TMP/sums"
     read_list "$TMP/sums" >/dev/null
@@ -174,6 +183,7 @@ cmd_verify() {
     need_tools gpg gpgv sha256sum
     key_file_ok
     [ -f "$1.asc" ] || die "no signature $1.asc"
+    read_list "$1" >/dev/null
     check_sig "$1.asc" "$1" || die "$1.asc is not a good signature over $1 by the key in $PUBKEY"
     echo "ok   signature by $PRIMARY"
     check_files "$1" "$all"
