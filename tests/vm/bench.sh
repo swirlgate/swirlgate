@@ -7526,12 +7526,18 @@ PY"
     ok "mounted without programs, devices and set-user-id files" "findmnt -no OPTIONS /var/lib/swirlagent | grep -q noexec && findmnt -no OPTIONS /var/lib/swirlagent | grep -q nosuid && findmnt -no OPTIONS /var/lib/swirlagent | grep -q nodev"
 
     echo "-- the sockets of the box"
-    ss -xlH | awk '{ print $5 }' | grep -E '^[/@]' | sort -u > $BENCH/agent-sockets
+    python3 -c 'import socket, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"); s.listen(8); time.sleep(3600)' </dev/null >/dev/null 2>&1 &
+    echo $! >> $BENCH/agent-listeners
+    sleep 1
+    # Every state, not the listening ones alone: systemd's own datagram socket is connected, and `ss -l` leaves it out
+    ss -xaH | awk '{ print $5 }' | grep -E '^[/@]' | sort -u > $BENCH/agent-sockets
     ok "the control: the box has sockets to try, the root helper's among them" "[ \$(wc -l < $BENCH/agent-sockets) -gt 5 ] && grep -qx /run/swirlgate-priv.sock $BENCH/agent-sockets && grep -qx /run/swirlgate-priv-ro.sock $BENCH/agent-sockets"
     ok "the control: root connects to the root helper's sockets" "[ \$(printf '/run/swirlgate-priv.sock /run/swirlgate-priv-ro.sock' | R unix | wc -l) = 2 ]"
     eq "of the sockets that are files, it reaches the console's for it and systemd's for the watchdog, and no other" \
        "A unix < $BENCH/agent-sockets | grep -v '^@' | sort | tr '\\n' ' '" "$SOCK /run/systemd/notify "
-    echo "      sockets with an abstract name it reaches (not files, so no file view hides them): $(A unix < $BENCH/agent-sockets | grep '^@' | tr '\n' ' ')"
+    ok "the control: a socket with an abstract name is among those tried, and is reached (not a file, so no file view hides it)" "A unix < $BENCH/agent-sockets | grep -qx @bench-abstract"
+    echo "      the box's own sockets with an abstract name it reaches: $(A unix < $BENCH/agent-sockets | grep '^@' | grep -vx @bench-abstract | tr '\n' ' ')"
     no "it cannot ask systemd for anything" "in_unit swirlagent swirlagent systemctl is-active $UNIT"
     no "nor the system bus" "in_unit swirlagent swirlagent busctl list"
 
