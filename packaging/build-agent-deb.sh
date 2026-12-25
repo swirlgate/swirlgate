@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build swirlagent_<version>_all.deb with dpkg-deb (no debhelper): the brain's agent, pure standard-library
-# Python for any Debian or Ubuntu with Python 3.10+. It ships no model, no model server, no docs site.
+# Build swirlagent_<version>_all.deb with dpkg-deb (no debhelper): the brain's agent, pure standard-library Python.
+# The firewall's root helper installs it when the brain is switched on. It ships no model, no model server, no docs site.
 # The version is the repo's one version (pyproject.toml). Run on Debian/Ubuntu (needs dpkg-deb). Output: dist/.
 set -euo pipefail
 # The package's modes come from here, not from the checkout or the caller: files the script writes get
@@ -25,22 +25,7 @@ sys.exit(main())
 PY
 chmod 755 "$ROOT/usr/bin/swirlagent"
 install -m 644 packaging/agent/swirlagent.service packaging/agent/swirlagent-allow.service packaging/agent/swirlagent-allow.path \
-    packaging/agent/swirlagent-apt.service packaging/agent/swirlagent-apt.path \
-    packaging/agent/swirlagent-doctor.service packaging/agent/swirlagent-doctor.timer \
     "$ROOT/usr/lib/systemd/system/"
-# The self-upgrade origin is derived again after every successful apt update (not a conffile: removed with
-# the package, and the hook checks that the program is there)
-install -d "$ROOT/etc/apt/apt.conf.d"
-install -m 644 packaging/agent/51swirlagent-origin "$ROOT/etc/apt/apt.conf.d/51swirlagent-origin"
-# The archive key (public key only), in a directory this package owns: the postinst puts it into
-# /usr/share/keyrings/swirlgate.gpg (swirlgate does the same from its own directory; dpkg would refuse one
-# file owned by both). A tree without the key builds without it and says so.
-if [ -s packaging/apt/swirlgate.gpg ]; then
-    install -d "$ROOT/usr/share/swirlagent/keyring"
-    install -m 644 packaging/apt/swirlgate.gpg "$ROOT/usr/share/swirlagent/keyring/swirlgate.gpg"
-else
-    echo "build-agent-deb: packaging/apt/swirlgate.gpg is missing; this package carries no archive key" >&2
-fi
 install -m 644 packaging/copyright "$ROOT/usr/share/doc/swirlagent/copyright"
 install -m 755 packaging/agent/postinst packaging/agent/prerm packaging/agent/postrm "$ROOT/DEBIAN/"
 # (no comments inside the control file: dpkg-deb refuses them)
@@ -53,9 +38,9 @@ Depends: python3 (>= 3.10), adduser, ca-certificates
 Section: net
 Priority: optional
 Description: The brain's agent for a swirlgate firewall
- swirlagent runs on a second machine (the brain). It pairs with one swirlgate firewall, keeps
- one credential, opens no port, and talks only to that firewall over HTTPS with a pinned
- certificate. Install it, then run: sudo swirlagent pair https://<firewall address>:8443
+ swirlagent watches the swirlgate firewall it runs on with a model the owner chose, reports, and
+ acts within the limits the firewall sets. It opens no port. It is installed, paired and started when
+ the brain is switched on in the firewall's console (Add-ons), and has the same version as swirlgate.
 CTRL
 mkdir -p dist
 dpkg-deb --root-owner-group --build "$ROOT" "dist/swirlagent_${VERSION}_all.deb" >/dev/null

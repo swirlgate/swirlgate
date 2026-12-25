@@ -19,7 +19,6 @@ CLEARED = (
     "swirlagent.device._UNANSWERED", "swirlagent.device._NOTED", "swirlagent.device._READ_AT",
     "swirlagent.device._CONFLICT", "swirlagent.hold.REFUSED_HELD", "swirlagent.defense.REFUSED_HELD",
     "swirlagent.defense._refused_overrides",
-    "swirlagent.doctor._PROBED",
     "swirlagent.incidents.BANDS", "swirlagent.incidents.ARRIVED", "swirlagent.incidents.BIG",
 )
 
@@ -30,12 +29,10 @@ TABLES = (
     "swirlagent.checkup._COUNT_AFTER", "swirlagent.checkup._NONE_BEFORE", "swirlagent.defense._BREADTH_WORDS",
     "swirlagent.incidents._MAGNITUDE", "swirlagent.incidents._DISTINCT",
     "swirlagent.signals.DEFAULT_THRESHOLDS",
-    "swirlagent.checkup.RANK", "swirlagent.checkup.PREFIX", "swirlagent.checkup.LABEL", "swirlagent.checkup.DOCTOR_LEVEL",
+    "swirlagent.checkup.RANK", "swirlagent.checkup.PREFIX", "swirlagent.checkup.LABEL",
     "swirlagent.cli.COMMANDS", "swirlagent.cli.ROOT_ONLY",
     "swirlagent.defense.ARG_OF", "swirlagent.defense.VERB", "swirlagent.defense.DEFAULTS",
     "swirlagent.defense.CAUSE_WORDS", "swirlagent.defense.SPARED_WHY",
-    "swirlagent.doctor.EXIT", "swirlagent.doctor.SSHD_WANT", "swirlagent.doctor.UNIT_WANT",
-    "swirlagent.doctor.DHCP_CLIENT_PORTS",
     "swirlagent.incident_report.VERB",
     "swirlagent.loop.DENY", "swirlagent.loop.TRIAGE_SCHEMA", "swirlagent.loop.SCHEMAS", "swirlagent.loop.TRIM",
     "swirlagent.loop.BUDGETS",

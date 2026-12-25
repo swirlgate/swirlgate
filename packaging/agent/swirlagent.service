@@ -4,10 +4,6 @@ After=network-online.target
 Wants=network-online.target
 # Starting the agent also starts the watcher that applies its request for the model's address.
 Wants=swirlagent-allow.path
-# ...and the one that points apt at the firewall's update proxy when the firewall says it runs one.
-Wants=swirlagent-apt.path
-# ...and the timer that runs `swirlagent doctor` as root every 6 hours (the checkup reports what it finds).
-Wants=swirlagent-doctor.timer
 # Nothing starts until `swirlagent pair` has written the pairing (it also enables the unit).
 ConditionPathExists=/etc/swirlagent/pairing.json
 

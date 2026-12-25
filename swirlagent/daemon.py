@@ -22,7 +22,7 @@ to have run once, not for the checkup and the catch-up digest after it: those ar
 monitor must watch meanwhile.
 
 Refused: when the firewall presents a key that is not the pinned one (`PinMismatch`: nothing is sent) or refuses
-the token (`Unauthorized`: unpaired there, or `[brain]` left its running config), and while the token file cannot
+the token (`Unauthorized`: the pairing ended there, or `[brain]` left its running config), and while the token file cannot
 be read (`TokenUnreadable`), no job starts either; the heartbeat usually meets it first (most jobs catch
 ChannelDown themselves), a job that lets it through sets the same state: every job waits behind the heartbeat's
 back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=pin|token`) and one
@@ -84,7 +84,7 @@ def checkup_job(model=None) -> Job:
         out = checkup.cycle(ch, words=words.provider(model) if model is not None else None, coalesce=not owes["words"])
         # A run while the model is known down leaves the plain checkup: its words are owed once the model answers
         owes["words"] = model is not None and model.model is not None and model.model_ok is False and any(
-            checkup.RANK[f.severity] >= checkup.RANK["warn"] for f in out[0].current)
+            checkup.RANK[f.severity] >= checkup.RANK["warn"] for f in out[0].findings)
         return out
     return Job("checkup", checkup.INTERVAL, run, after_beat=True, retry=checkup.RETRY, background=model is not None,
                start=True, eager=model is not None, again=lambda: owes["words"] if model is not None else False)
@@ -205,9 +205,8 @@ class Daemon:
         """One heartbeat; True when the firewall answered. Updates and writes the state."""
         now = self.wall()
         args = dict(self.beat_args())
-        self.state["model_ok"] = args.get("model_ok")     # the agent's own last probe, for `swirlagent doctor`
-        self.state["model_unlisted"] = args.pop("model_unlisted", None)   # for the doctor only, not sent
-        self.state["model_host"] = args.pop("model_host", None)           # the same: which way the doctor checks the path
+        self.state["model_ok"] = args.get("model_ok")     # the agent's own last probe, for `swirlagent status`
+        self.state["model_unlisted"] = args.pop("model_unlisted", None)   # the same; not sent
         try:
             out = self.channel.call("heartbeat", {**args, "agent_version": __version__})
         except PinMismatch as e:

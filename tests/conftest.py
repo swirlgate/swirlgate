@@ -43,13 +43,6 @@ def ai_addon(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _agent_apt_dir(tmp_path, monkeypatch):
-    """The agent's apt fragments (80swirlagent-proxy, 52swirlagent-unattended-upgrades) never land in this
-    machine's /etc/apt, whatever a test forgets to set."""
-    monkeypatch.setenv("SWIRLAGENT_APT_CONF", str(tmp_path / "apt.conf.d"))
-
-
-@pytest.fixture(autouse=True)
 def squid(monkeypatch):
     """The brain's update proxy needs squid on the box; the direct-link tests run with it there,
     the tests of the refusal switch it off (`squid.on = False`)."""

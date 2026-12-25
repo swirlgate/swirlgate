@@ -138,7 +138,7 @@ def test_exit_0_for_notes_only(box, firewall):
     assert checkup_cmd()[0] == 0
 
 
-def test_the_second_run_does_not_notify_again_and_unpair_forgets(box, firewall):
+def test_the_second_run_does_not_notify_again(box, firewall):
     paired(box, firewall, updates=lambda d: d.update(reboot_required=True))
     checkup_cmd()
     first = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
@@ -148,8 +148,6 @@ def test_the_second_run_does_not_notify_again_and_unpair_forgets(box, firewall):
     checkup_cmd()
     second = [b["params"]["name"] for p, h, b in firewall.requests if b.get("method") == "tools/call"]
     assert "notify" not in second and second.count("report") == 1
-    assert cli.main(["unpair"], term=FakeTerminal(), ctl=FakeSystemctl(), euid=0) == 0
-    assert not paths.checkup_file().exists()
 
 
 def test_no_send_prints_only(box, firewall):
@@ -161,7 +159,7 @@ def test_no_send_prints_only(box, firewall):
 
 def test_exit_3_when_it_cannot_run(box, firewall):
     rc, term = checkup_cmd()
-    assert rc == 3 and "not paired" in term.said()
+    assert rc == 3 and "the brain is switched off" in term.said()
     paired(box, firewall)
     firewall.status = 500
     rc, term = checkup_cmd()

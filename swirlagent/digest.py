@@ -1,4 +1,4 @@
-"""The daily digest: once a day, in the hour the owner chose (`[brain] digest_hour`, on the brain box's local
+"""The daily digest: once a day, in the hour the owner chose (`[brain] digest_hour`, on the box's local
 clock), when a model is configured and not known to be down.
 
 The model reads through the firewall's tools of the brain's current mode (loop.run, task `digest`) and answers

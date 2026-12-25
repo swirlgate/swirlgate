@@ -719,7 +719,7 @@ def clean_verdict(verdict: dict | None) -> dict:
 
 
 def _day(now: float) -> str:
-    """The date in an incident's id: the calendar day on the brain box's own clock, which is the day the owner reads
+    """The date in an incident's id: the calendar day on the agent's own clock, which is the day the owner reads
     in every time the brain writes (the digest, the reports). An id opened at 02:29 on the 5th reads `…0205-…`, not
     the UTC day before. Ids already stored keep the date they were given; a counter is per date label, so the two
     kinds never collide."""

@@ -1,11 +1,5 @@
 #!/bin/sh
 set -e
-# Apt's proxy through the firewall and swirlagent's own upgrade origin go with the package: a box without the
-# agent must not keep pointing apt at a firewall's proxy.
-if [ "$1" = remove ] || [ "$1" = purge ]; then
-    rm -f /etc/apt/apt.conf.d/80swirlagent-proxy /etc/apt/apt.conf.d/52swirlagent-unattended-upgrades \
-        /etc/apt/apt.conf.d/51swirlagent-origin
-fi
 # A directory that is a mount point cannot be removed (rm: Device or resource busy, which under `set -e`
 # leaves the package half purged): it is emptied, dotfiles too, and stays. Nothing is unmounted.
 remove_dir() {

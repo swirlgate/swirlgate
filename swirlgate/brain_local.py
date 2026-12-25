@@ -11,6 +11,7 @@ The root helper calls the two functions here when the owner switches the brain o
 exception or answer."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pwd
@@ -81,5 +82,7 @@ def drop_pairing(root: Path = Path("/")) -> None:
                 conn.close()
         for path in (ETC / "token", ETC / "pairing.json", DROPIN, STATE_PIN):
             (root / path).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):          # a directory with a drop-in of the administrator's stays
+            (root / DROPIN).parent.rmdir()
     except (OSError, sqlite3.Error) as e:
         raise PairingFailed(f"the pairing could not be ended ({type(e).__name__})") from None

@@ -224,27 +224,20 @@ def test_the_cli_keeps_the_upgrade_in_the_state_directory_and_logs_it_once(tmp_p
     assert "pin_upgraded" not in capsys.readouterr().err
 
 
-def test_the_doctor_looks_at_an_old_pin_without_swapping_it(tmp_path, monkeypatch, firewall, capsys):
-    """`sudo swirlagent doctor` does not upgrade the pin: an upgrade by root would leave pin.json root:root with no
-    pin_upgraded line, and the doctor would never show its own "paired before key pins" warning."""
+def test_a_checkup_by_hand_looks_at_an_old_pin_without_swapping_it(tmp_path, monkeypatch, firewall, capsys):
+    """`sudo swirlagent checkup` does not upgrade the pin: an upgrade by root would leave pin.json root:root with no
+    pin_upgraded line."""
     import json
-    from swirlagent import doctor, paths
+    from swirlagent import cli, paths
     for var, name in (("SWIRLAGENT_ETC", "etc"), ("SWIRLAGENT_STATE", "state")):
         (tmp_path / name).mkdir()
         monkeypatch.setenv(var, str(tmp_path / name))
     paths.pairing_file().write_text(json.dumps({"url": firewall.url, "fingerprint": firewall.cert_hash, "name": "b"}))
     paths.token_file().write_text(FAKE_TOKEN + "\n")
     paths.token_file().chmod(0o400)
-    assert doctor.open_channel(paths.load_pairing()).call("heartbeat")["mode"] == "management"
+    assert cli._channel(paths.load_pairing(), upgrade=False).call("heartbeat")["mode"] == "management"
     assert not paths.pin_file().exists() and "pin_upgraded" not in capsys.readouterr().err
     assert paths.pins(paths.load_pairing()) == (None, firewall.cert_hash)            # still the old pairing
-    monkeypatch.setattr(doctor, "peek", lambda url: (firewall.fingerprint, "127.0.0.1"))
-    monkeypatch.setattr(doctor, "owner", lambda p: {"pairing.json": ("root", "swirlagent", 0o640),
-                                                    "token": ("swirlagent", "swirlagent", 0o400)}[p.name])
-    monkeypatch.setenv("SWIRLAGENT_UNIT_DROPIN", str(tmp_path))
-    (tmp_path / "10-addresses.conf").write_text("[Service]\nIPAddressAllow=127.0.0.1\n")
-    c = doctor.check_pairing(paths.load_pairing(), None)
-    assert c.level == "warn" and "paired before key pins" in c.detail
 
 
 def test_the_checkup_command_does_not_swap_an_old_pin_either(tmp_path, monkeypatch):
