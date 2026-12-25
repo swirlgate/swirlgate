@@ -10,8 +10,8 @@ cannot keep up with (it then sees less); in `ips` mode every packet waits for it
 forwards. **Zeek** reads a copy too. CrowdSec, ad blocking and the VPNs add their own load, which has not been
 measured yet.
 
-The [brain](../guides/brain.md) runs on a box of its own, which needs no big machine (a Raspberry Pi 4 is enough for the agent: [where it runs](../guides/brain-install.md#where-the-agent-runs)); on the firewall it is a client of the
-console's MCP endpoint, and that load has not been measured either.
+The [brain](../guides/brain.md)'s agent is small and runs on the box; the model it uses does not. The load of its polls of the
+console's MCP endpoint has not been measured either.
 
 Throughput on the two boxes below was measured up to 2.5 Gbit/s and not above; for a faster line those tables say nothing. A firewall VM, which has no line, is [measured separately](#a-firewall-vm-on-proxmox).
 

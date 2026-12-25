@@ -94,7 +94,7 @@ DNS lookups appear only with `[dns] log_queries = true`.
 | `notify`, `propose`, `maintain`, `block`, `isolate` | only a paired [brain](brain-overview.md), inside limits |
 | `brain` | only a paired brain |
 
-A paired brain is not a token: it has a credential of its own kind, bound to one address, made by pairing.
+A paired brain is not a token: it has a credential of its own kind, made by pairing, which works only on the box itself.
 
 ## Where to see it
 

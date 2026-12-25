@@ -172,7 +172,7 @@ one that is missing, in one run, each with the command that installs it (for exa
 `brain: needs the AI add-on, which is not installed: …` and `suricata: needs the Suricata add-on …`; Zeek and
 CrowdSec are named too when their sections are on, also though the restored file is the one the box runs). Install them on
 the console's Add-ons page, or with `sudo swirlgate priv addon-install NAME` (`ai`, `suricata`, `zeek`, `crowdsec`,
-`ipsec`, `openvpn`, `ups`, `unbound`, `metrics`, `nfs-client`). A configuration of version 0.0.64 or older may also hold `[brain]` keys that
+`ipsec`, `openvpn`, `ups`, `unbound`, `metrics`, `nfs-client`). A configuration made by an earlier version may also hold `[brain]` keys that
 are gone (`link`, `network`, `address`, `updates` and the `update_…_hosts` lists): `validate` names each one; delete those
 lines. When `validate` is quiet:
 

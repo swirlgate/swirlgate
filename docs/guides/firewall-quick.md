@@ -82,9 +82,9 @@ A timed action takes effect at once, with no apply, and survives an apply and a 
 up. Two shortcuts start one: **Isolate 30 min** on a lease in **Network → DHCP**, and **Block 30 min** on an
 alert in **Add-ons → Suricata**.
 
-**Never acted on:** the addresses, prefixes and MACs in `[actions] protected`, the box's own addresses, and
-a paired [brain](brain-overview.md)'s host. `[actions] testers` names your own scanners: a person can still
-act on them, the brain never does.
+**Never acted on:** the addresses, prefixes and MACs in `[actions] protected`, and the box's own addresses.
+`[actions] testers` names your own scanners: a person can still
+act on them, the [brain](brain-overview.md) never does.
 
 ## What an isolation cuts
 

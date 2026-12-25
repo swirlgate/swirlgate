@@ -23,7 +23,7 @@ import time
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import __version__, audit, brain, brain_act, brain_model, brain_reports, config, users
+from swirlgate import audit, brain, brain_act, brain_model, brain_reports, config, users
 from swirlgate.config import BRAIN_APIS, BRAIN_MODES, GRANTABLE, Brain, BrainGrants, BrainModel, Config
 from swirlgate.web.pages import FormError, SecretStep, editor
 

@@ -226,7 +226,7 @@ What happens:
   bytes), so the company's names resolve and fill the rules' address sets. This is the one exemption: general lookups may be
   answered through the mobile line too. With [Unbound](unbound.md#with-several-uplinks) those resolvers are not asked, and
   its queries need a rule of their own.
-- **The box's own traffic:** updates, block-list fetches, the brain's proxy, time, dynamic DNS and certificates do **not**
+- **The box's own traffic:** updates, block-list fetches, time, dynamic DNS and certificates do **not**
   go out by the mobile line. Each attempt is refused at once and costs no data; the programs retry on their own timers, with
   nothing leaving the box. Name a destination in a rule if the box needs it (a tunnel to the head office, say).
 - **Fibre back:** new connections use it at once. The connections running over the mobile line are left to finish.
