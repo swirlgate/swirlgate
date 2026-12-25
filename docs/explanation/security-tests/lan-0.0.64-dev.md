@@ -16,7 +16,8 @@ It was the maintainer's own test again.
 
 It stopped at its time limit and says its work is not complete. Its own report lists as open: the full pass over
 every write path as the viewer, the paths that carry a name or a number into the console's database, and more of the
-fields that take a URL. Its workers had no way to send UDP, so DHCP, NTP and DNS over UDP were again not examined.
+fields that take a URL. Its workers had no way to send UDP, so DHCP, NTP and DNS over UDP were not examined by the tool; the maintainer
+went over them by hand afterwards, [below](#udp-services-by-hand).
 It reported nothing on malformed HTTP requests or on the add-on install path. No brain was paired.
 
 ## Findings
@@ -38,5 +39,23 @@ are left as they are:
 | An apply that changes an address of the box makes the console's self-signed certificate again and restarts the console: about four seconds without it, twice in the test | Left as it is: this is how the certificate comes to name the box's addresses, new in this build. Sessions survive the restart |
 | The resolver tells its version, the names of the devices that got an address from it, and answers for any name | Left as it is, as in the third round |
 | A few wrong passwords from one address, and a correct one from that address is refused for a minute or two | Left as it is: the wait is per address by design, and [First setup](../../first-setup.md) says so. A wait per account would let anyone on the LAN lock the administrator out by name |
+
+## UDP services, by hand
+
+After the tool's run the maintainer examined what it could not reach, from a device on the LAN and from one on the
+uplink's side, for about an hour: DNS, DHCP and NTP with ordinary, malformed and random packets, packets with a forged
+source address from both sides, and load from one address.
+
+What held: from the uplink's side nothing answered, neither on the uplink's address nor on a LAN address reached
+through the uplink's port, and nothing was passed on to the LAN. A packet with a forged source address was dropped on
+both sides. Some twenty thousand malformed and random DNS packets and three thousand NTP ones left both services
+running and answering; NTP answered a time request only, none of the control or monitoring queries. A DHCP name with
+markup, quotes or spaces in it was refused as a name. A burst of distinct UDP flows from one address that filled the
+connection table left the console and the resolver reachable, and the table emptied again within two minutes.
+
+| Finding | What was done |
+|---|---|
+| A device took its DHCP lease under the name `wpad`, `localhost` or the box's own host name, and the resolver then answered that name with the device's address to everyone. Browsers that look for their proxy settings ask for `wpad`; whoever types the box's name would have reached the device | Fixed in 0.0.64: these three names are given to no DHCP client, with or without a domain behind them. A lease that already carries one keeps it until it ends. [DNS](../../guides/dns.md#device-names-are-answered-on-every-network) says what else holds for device names |
+| A few hundred lookups a second for names that are in no cache, from one address, used up the resolver's room for lookups in flight: for as long as it lasted, other devices were refused every name that was not cached, and for some twenty seconds after | Not changed in this build. The resolver's own limit is one for all devices, and the box behind it in the test, which resolved for it, reached its limit first; a limit per address that helps without getting in a busy device's way needs measuring against more than one upstream |
 
 This page is a record of that round. It changes only to note the version in which a finding was fixed.

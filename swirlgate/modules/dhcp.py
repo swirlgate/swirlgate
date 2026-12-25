@@ -16,7 +16,8 @@ Shape:
                  upstream only with doh_fallback = "plain"), and the canary names that make other DoH
                  clients step aside; with [unbound] on, one server line for it on 127.0.0.1:5335
   # local records  [[dns_record]]: host-record=<name>,<ip>, or address=/<name>/<ip> with subdomains
-  # DHCP         dhcp-authoritative + the lease file
+  # DHCP         dhcp-authoritative + the lease file, then the names no client is given (RESERVED_NAMES and
+                 [system] hostname): dhcp-name-match + dhcp-ignore-names
   per network    one block per network that has [dhcp.<name>], in cfg.networks order:
                  interface=<device>, dhcp-range=set:<name>,<first>,<last>,<netmask>,<lease>,
                  router/dns-server = the network's own address
@@ -62,6 +63,26 @@ DHCP_BLOCK = [
     "dhcp-authoritative",
     "dhcp-leasefile=/var/lib/swirlgate/dnsmasq.leases",
 ]
+
+# dnsmasq answers a lease's host name to every device that asks, and the newest lease to say a name gets it. A device
+# that calls itself `wpad` would be asked by browsers for their proxy settings, one that calls itself `localhost` or
+# takes the box's own name would receive what was meant for them. A client that asks for one of these keeps its lease
+# and gets no name. A [[dns_record]] or a [[host]] of the same name is the administrator's own and still answers.
+RESERVED_NAMES = ("wpad", "localhost")
+RESERVED_TAG = "reserved-name"
+
+
+def _reserved_names(cfg: Config) -> list[str]:
+    """The lines that keep RESERVED_NAMES and the box's own name away from DHCP clients. Each name twice: dnsmasq
+    compares what the client sent before it cuts a domain off, so `wpad.example` would pass a match on `wpad` alone
+    and then be entered as `wpad`."""
+    names = list(RESERVED_NAMES)
+    if cfg.system.hostname and cfg.system.hostname not in names:
+        names.append(cfg.system.hostname)
+    L = []
+    for n in names:
+        L += [f"dhcp-name-match=set:{RESERVED_TAG},{n}", f"dhcp-name-match=set:{RESERVED_TAG},{n}.*"]
+    return L + [f"dhcp-ignore-names=tag:{RESERVED_TAG}"]
 
 
 def _dns_block(cfg: Config, port: int = 53) -> list[str]:
@@ -201,7 +222,7 @@ class Dhcp:
         if any(f.enabled for f in cfg.dns.feed):
             # Built by swirlgate-blocklist.service (local=/name/ lines); an empty directory is fine.
             L.append("conf-dir=/var/lib/swirlgate/dns-block.d,*.conf")
-        L += ["", *DHCP_BLOCK]
+        L += ["", *DHCP_BLOCK, *_reserved_names(cfg)]
 
         ntp_nets = {n.name for n in served(cfg)}
         for net, d in nets:

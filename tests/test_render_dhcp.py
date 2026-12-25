@@ -154,3 +154,29 @@ def test_rebind_localhost_key_is_checked_and_round_trips():
     cfg.dns.rebind_localhost_ok = False
     again, errors = config.loads(config.dumps(cfg))
     assert errors == [] and again.dns.rebind_localhost_ok is False
+
+
+def test_no_dhcp_client_is_given_a_name_others_would_follow():
+    # dnsmasq answers a lease's host name to every device; these stay out of a client's reach, with and without a
+    # domain behind them (dnsmasq compares before it cuts the domain off).
+    text = _render('[dhcp.lan]\nstart = 10\nlimit = 20\n')[CONF]
+    for name in ("wpad", "localhost"):
+        assert f"dhcp-name-match=set:reserved-name,{name}\n" in text
+        assert f"dhcp-name-match=set:reserved-name,{name}.*\n" in text
+    assert text.count("dhcp-ignore-names=tag:reserved-name\n") == 1
+    assert text.index("dhcp-ignore-names") < text.index("interface=")
+
+
+def test_the_boxes_own_name_is_kept_from_dhcp_clients_too():
+    text = _render('[system]\nhostname = "gate"\n[dhcp.lan]\nstart = 10\nlimit = 20\n')[CONF]
+    assert "dhcp-name-match=set:reserved-name,gate\n" in text
+    assert "dhcp-name-match=set:reserved-name,gate.*\n" in text
+    # named once when the box is called what the list already holds
+    text = _render('[system]\nhostname = "wpad"\n[dhcp.lan]\nstart = 10\nlimit = 20\n')[CONF]
+    assert text.count("dhcp-name-match=set:reserved-name,wpad\n") == 1
+
+
+def test_a_dns_only_instance_has_no_dhcp_names():
+    out = _render('[dhcp.lan]\nstart = 10\nlimit = 20\n[[dns.policy]]\nname = "kids"\nnetworks = ["lan"]\n')
+    other = [t for p, t in out.items() if p != CONF]
+    assert other and all("dhcp-name-match" not in t for t in other)
