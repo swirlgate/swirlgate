@@ -38,7 +38,13 @@ under the SIL Open Font License 1.1 (github.com/JulietaUla/Montserrat). The SVGs
 and the docs use no web fonts (the visitor's system fonts); swirlgate.org's landing page serves Montserrat for
 its headings from the site itself.
 
-Spelling: **SwirlGate** in the logo, **swirlgate** in running text and commands.
+Spelling, three forms and where each belongs:
+
+- **SwirlGate**, with the capital G, only in the logo's lettering: there the two colours and the capital mark the
+  two words. It is a drawing, not a way to write the name.
+- **swirlgate** in running text, in commands and as the package's name.
+- **Swirlgate** where a sentence or a title begins with the name, and in plain prose outside the documentation
+  (an announcement, a video title, the name of a signing key).
 
 ## Using the name and the logos
 
