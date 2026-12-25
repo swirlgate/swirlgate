@@ -216,6 +216,14 @@ def test_the_turn_of_the_hour_starts_the_program_that_held_news_back():
     assert setting("swirlgate-ups-event.timer", "PartOf") == [ups.MONITOR_UNIT]
 
 
+def test_the_news_service_does_not_start_before_the_monitor_made_its_directory():
+    """The timer runs with the monitor's unit also while the monitor's conditions hold it back (the add-on without
+    [ups]): the service must be skipped then, not fail on the directory it is allowed to write."""
+    assert ups.EVENTS in " ".join(setting("swirlgate-ups-event.service", "ReadWritePaths"))
+    assert setting("swirlgate-ups-event.service", "ConditionPathExists") == [ups.EVENTS]
+    assert ups.EVENTS.rsplit("/", 1)[1] in setting(ups.MONITOR_UNIT, "RuntimeDirectory")[0].split()
+
+
 def test_the_monitor_cannot_run_without_the_way_to_shut_down():
     assert setting(ups.MONITOR_UNIT, "Requires") == ["swirlgate-ups-shutdown.path"]
     assert "swirlgate-ups-event.path" in setting(ups.MONITOR_UNIT, "Wants")[0]
