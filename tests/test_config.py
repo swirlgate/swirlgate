@@ -835,18 +835,18 @@ def test_brain_modes_and_grants_are_validated(text, expected):
 # --- [brain.model] ------------------------------------------------------------------------
 
 DHCP_LAN = '\n[dhcp.lan]\nstart = 100\nlimit = 50\nlease = "12h"\n'     # this box's DNS, for a host name
-MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "qwen-local"\n'
+MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.10.20:8081/v1"\nmodel = "qwen-local"\n'
 
 
 def model_errors(url: str, extra: str = "", brain: str = BRAIN) -> list[str]:
-    text = MODEL.replace("http://127.0.0.1:8081/v1", url) + extra
+    text = MODEL.replace("http://192.168.10.20:8081/v1", url) + extra
     return brain_errors(brain + text, base=BRAIN_BASE + DHCP_LAN)
 
 
 def test_brain_model_defaults_round_trip_and_fallback_default():
     cfg, errors = config.loads(BRAIN_BASE + BRAIN + MODEL)
     assert errors == [], errors
-    assert cfg.brain.model == config.BrainModel(api="openai", url="http://127.0.0.1:8081/v1", model="qwen-local")
+    assert cfg.brain.model == config.BrainModel(api="openai", url="http://192.168.10.20:8081/v1", model="qwen-local")
     assert cfg.brain.model.context_tokens == 32768 and cfg.brain.model.allow_external is False
     assert cfg.brain.fallback == "act" and "fallback" not in config.dumps(cfg)
     again, errors = config.loads(config.dumps(cfg))
@@ -854,15 +854,24 @@ def test_brain_model_defaults_round_trip_and_fallback_default():
 
 
 @pytest.mark.parametrize("url, where", [
-    ("http://127.0.0.1:8081/v1", "on-brain"),
-    ("http://localhost:11434/v1", "on-brain"),
-    ("http://[::1]:8081/v1", "on-brain"),
+    ("http://127.0.0.1:8081/v1", "on-box"),
+    ("http://localhost:11434/v1", "on-box"),
+    ("http://[::1]:8081/v1", "on-box"),
     ("http://10.20.30.40:8081/v1", "private"),
     ("http://172.20.0.5/v1", "private"),
     ("http://192.168.10.20:8080/v1", "private"),
-    ("http://169.254.7.7/v1", "private"),
+    ("http://0.0.0.0:8081/v1", "on-box"),
+    ("http://0.1.2.3/v1", "on-box"),
+    ("http://[::]:8081/v1", "on-box"),
+    ("http://[::ffff:7f00:1]:8081/v1", "on-box"),        # 127.0.0.1, IPv4-mapped
+    ("http://llm.localhost:8081/v1", "on-box"),
+    ("http://169.254.7.7/v1", None),
+    ("http://224.0.0.1/v1", None),
+    ("http://[ff02::1]/v1", None),
+    ("http://127.1:8081/v1", None),
+    ("http://[::ffff:c0a8:a14]:8081/v1", "private"),      # 192.168.10.20, IPv4-mapped
     ("http://[fd12:3456::5]:8081/v1", "private"),
-    ("http://[fe80::1]/v1", "private"),
+    ("http://[fe80::1]/v1", None),
     ("http://198.51.100.2:8081/v1", "private"),          # the brain's own address
     ("https://api.example.net/v1", "external"),
     ("http://llm.lan:8081/v1", "external"),              # a name can resolve anywhere
@@ -881,10 +890,53 @@ def test_model_location_of_a_bad_url_is_none():
 
 
 def test_brain_model_local_and_private_endpoints_are_valid():
-    for url in ("http://127.0.0.1:8081/v1", "http://localhost:8081/v1", "http://192.168.10.20:8080/v1",
-                "https://192.168.10.20/v1"):
+    for url in ("http://192.168.10.20:8080/v1", "https://192.168.10.20/v1"):
         assert model_errors(url) == [], url
     assert model_errors("http://192.168.10.20:8080/v1", brain='\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n') == []
+
+
+LAN_LINK = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n'
+
+
+@pytest.mark.parametrize("host, why", [
+    *((h, config.MODEL_ON_BOX) for h in ("localhost", "LOCALHOST", "llm.localhost", "127.0.0.1", "127.9.9.9", "[::1]", "[::]",
+                                         "0.0.0.0", "0.1.2.3", "[::ffff:7f00:1]", "[::ffff:0:0]")),
+    *((h, config.MODEL_NOT_UNICAST) for h in ("169.254.7.7", "224.0.0.1", "[fe80::1]", "[ff02::1]", "[::ffff:a9fe:1]")),
+    # the C library reads the first four as 127.0.0.1
+    *((h, config.MODEL_HOST_NAME) for h in ("2130706433", "0x7f.1", "127.1", "0x7f000001", "llm", "api.example.net.", "a..example.net",
+                                            "1.2.3.4.5")),
+])
+def test_brain_model_a_host_that_is_never_the_models_is_refused(host, why):
+    for extra in ("", "allow_external = true\n"):
+        for scheme in ("http", "https"):
+            assert model_errors(f"{scheme}://{host}:8081/v1", extra, brain=LAN_LINK) == [f"brain.model.url: {why}"]
+
+
+def test_brain_model_at_an_address_of_the_box_is_refused_with_both_keys_named():
+    text = MODEL.replace("http://192.168.10.20:8081/v1", "{}") + "allow_external = true\n"
+    base = BRAIN_BASE + DHCP_LAN + ('\n[[wireguard]]\nname = "wg0"\naddress = "10.8.0.1/24"\naddress6 = "fd00:8::1/64"\nzone = "lan"\n')
+    cfg, _ = config.loads(base)
+    lan = next(i for i, n in enumerate(cfg.networks) if n.name == "lan")
+    cfg.networks[lan].ipv6, cfg.networks[lan].address6 = "static", "2001:db8:0:10::1/64"
+    v4 = cfg.networks[lan].interface.ip
+    for host, own, key in ((str(v4), str(v4), f"'lan' (network[{lan}].address)"),
+                           (f"[::ffff:{v4.packed[:2].hex()}:{v4.packed[2:].hex()}]", str(v4), f"'lan' (network[{lan}].address)"),
+                           ("[2001:db8:0:10:0::1]", "2001:db8:0:10::1", f"'lan' (network[{lan}].address6)"),
+                           ("10.8.0.1", "10.8.0.1", "'wg0' (wireguard[0].address)"),
+                           ("[fd00:8::1]", "fd00:8::1", "'wg0' (wireguard[0].address6)")):
+        errs = brain_errors(LAN_LINK + text.format(f"https://{host}:8443/v1"), base=config.dumps(cfg))
+        assert errs == [f"brain.model.url: {own} is this box's own address on {key}: the box's addresses are the firewall's "
+                        "own services, and the model runs on another machine"], (host, errs)
+    # a neighbour of the box's address is another machine
+    assert brain_errors(LAN_LINK + text.format(f"https://{v4 + 1}:8443/v1"), base=config.dumps(cfg)) == []
+
+
+def test_brain_model_the_refusal_stands_alone_beside_a_broken_network():
+    """An address that is none has an error of its own, and the comparison leaves it out."""
+    cfg, _ = config.loads(BRAIN_BASE + BRAIN + MODEL)
+    cfg.networks[0].address = "nonsense"
+    assert config.model_refusal(cfg, "http://192.168.10.20:8081/v1") is None
+    assert config.model_refusal(cfg, "ftp://192.168.10.20") == config.MODEL_URL_SHAPE
 
 
 def test_brain_model_external_needs_allow_external_and_https():
@@ -949,10 +1001,10 @@ def test_brain_model_external_ipv6_literal_is_refused_on_a_direct_link():
 
 
 def test_brain_model_host_name_on_a_direct_link_needs_this_boxs_dns():
-    errs = brain_errors(BRAIN + MODEL.replace("http://127.0.0.1:8081/v1", "https://api.example.net/v1") + "allow_external = true\n")
+    errs = brain_errors(BRAIN + MODEL.replace("http://192.168.10.20:8081/v1", "https://api.example.net/v1") + "allow_external = true\n")
     assert any("brain.model.url" in e and "DNS" in e for e in errs), errs
     # a literal address needs no DNS, and neither does a lan link (its brain asks its own resolver)
-    assert brain_errors(BRAIN + MODEL.replace("http://127.0.0.1:8081/v1", "https://203.0.113.9/v1") + "allow_external = true\n") == []
+    assert brain_errors(BRAIN + MODEL.replace("http://192.168.10.20:8081/v1", "https://203.0.113.9/v1") + "allow_external = true\n") == []
 
 
 # --- a direct-link brain's updates (updates, update_hosts) ---------------------------------------

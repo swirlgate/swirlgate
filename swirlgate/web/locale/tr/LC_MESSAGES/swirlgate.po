@@ -4158,8 +4158,8 @@ msgstr "Anladım: bu izinleri hazırla"
 msgid "Model"
 msgstr "Model"
 
-msgid "The brain thinks with a model you choose: one on the brain itself (the strongest choice: nothing leaves the brain), one on your own network, or a hosted one. The model is set here, not on the brain; the brain fetches it from this box. Anything the brain is shown goes to the model, so where it is matters."
-msgstr "Beyin, seçtiğiniz bir modelle çalışır: beynin kendisindeki bir model (en güvenli seçim: hiçbir şey beyinden çıkmaz), kendi ağınızdaki bir model ya da dışarıda barındırılan bir model. Model burada ayarlanır; beyin ayarı bu kutudan alır. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
+msgid "The brain thinks with a model you choose: one on another machine of your own network, or a hosted one. It never runs on this box. Anything the brain is shown goes to the model, so where it is matters."
+msgstr "Beyin, seçtiğiniz bir modelle çalışır: kendi ağınızdaki başka bir makinede duran bir model ya da dışarıda barındırılan bir model. Model hiçbir zaman bu kutuda çalışmaz. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
 
 msgid "Set up the link first: the model is part of the [brain] section."
 msgstr "Önce bağlantıyı kurun: model [brain] bölümünün parçasıdır."
@@ -4176,11 +4176,11 @@ msgstr "ağınızın dışında"
 msgid "on your network"
 msgstr "ağınızda"
 
-msgid "on the brain"
-msgstr "beynin üzerinde"
+msgid "on this box, which is not allowed"
+msgstr "bu kutuda; buna izin verilmez"
 
-msgid "What the brain sees stays on the brain."
-msgstr "Beynin gördüğü şey beynin üzerinde kalır."
+msgid "The model runs on another machine: write that machine's address."
+msgstr "Model başka bir makinede çalışır: o makinenin adresini yazın."
 
 msgid "What the brain sees stays on your network."
 msgstr "Beynin gördüğü şey ağınızda kalır."
@@ -4191,8 +4191,18 @@ msgstr "Beynin gördüğü şey o sağlayıcıya gider."
 msgid "On a shared network the firewall cannot limit where this brain connects; it renders no rule for the model."
 msgstr "Ortak bir ağda firewall bu beynin nereye bağlanacağını sınırlayamaz; model için hiçbir kural yazmaz."
 
-msgid "The brain has no way out of its link at all."
-msgstr "Beynin kendi bağlantısından dışarı hiçbir çıkışı yok."
+msgid "The firewall lets the brain reach no model at this address."
+msgstr "Firewall, beynin bu adresteki bir modele erişmesine izin vermez."
+
+# config.py, the refusals of [brain.model] url
+msgid "brain.model.url: localhost, the loopback addresses and the unspecified address are the firewall's own services, and the model runs on another machine: write that machine's address"
+msgstr "brain.model.url: localhost, loopback adresleri ve belirsiz (unspecified) adres firewall'un kendi servisleridir; model ise başka bir makinede çalışır: o makinenin adresini yazın"
+
+msgid "brain.model.url: a multicast or link-local address cannot be a model's: write the address the machine has on your network"
+msgstr "brain.model.url: çoklu yayın (multicast) ya da link-local bir adres modelin adresi olamaz: makinenin ağınızdaki adresini yazın"
+
+msgid "brain.model.url: the host is neither a plain address nor a full host name like api.example.net"
+msgstr "brain.model.url: sunucu ne düz bir adres ne de api.example.net gibi tam bir sunucu adı"
 
 msgid "The firewall lets the brain reach this endpoint and nothing else."
 msgstr "Firewall beynin yalnızca bu uç noktaya ulaşmasına izin verir, başka hiçbir yere değil."

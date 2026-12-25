@@ -10,7 +10,7 @@ from tests.test_brain_model import KEY, mbox, paired  # noqa: F401
 from tests.test_web_brain import call, sent  # noqa: F401
 from tests.web_util import env  # noqa: F401
 
-LOCAL = '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n'
+LOCAL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.21:8081/v1"\nmodel = "m"\n'
 
 
 @pytest.fixture(autouse=True)
@@ -83,7 +83,7 @@ def test_the_agent_takes_the_firewalls_value_and_an_older_answer_gives_the_defau
 def test_staging_the_model_again_keeps_the_temperature(env):
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS + LOCAL + "temperature = 0.9\n")
-    r = admin.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://127.0.0.1:8081/v1",
+    r = admin.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://192.168.50.21:8081/v1",
                                           "model": "other", "context_tokens": "16384"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     assert stage.load()[0].brain.model.model == "other" and stage.load()[0].brain.model.temperature == 0.9

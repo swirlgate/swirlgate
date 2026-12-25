@@ -538,12 +538,14 @@ def _brain_model_texts(client, csrf, priv, running, link):
     from swirlgate import brain_model, config
     from tests.conftest import EXAMPLE
     post = lambda path, **kw: client.post(path, data={"csrf": csrf, **kw})
-    local = {"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "local-one", "context_tokens": "16384"}
+    local = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
     hosted = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
     texts = [client.get("/brain").text]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
-    texts.append(post("/brain/model", **local).text)                 # staged, on the brain, not applied
+    texts.append(post("/brain/model", **local).text)                 # staged, not applied
+    for refused in ("http://127.0.0.1:8081/v1", "http://[fe80::1]:8081/v1", "http://llm:8081/v1"):
+        texts.append(post("/brain/model", **{**local, "url": refused}).text)
     texts.append(post("/brain/model/key", key="x").text)             # not applied: no key yet
     texts.append(post("/brain/model", **{**local, "url": "http://192.168.50.20:8080/v1"}).text)   # on your network
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, with no grants
@@ -580,7 +582,7 @@ def _brain_model_texts(client, csrf, priv, running, link):
               '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
     for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.20:8080/v1"):
         running.write_text(direct + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        texts.append(client.get("/brain").text)                      # no way out / one endpoint and nothing else
+        texts.append(client.get("/brain").text)                      # not allowed / one endpoint and nothing else
     texts.append(post("/brain/model", **hosted).text)                # the confirmation on a direct link
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
@@ -596,7 +598,7 @@ def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
     texts.append(client.get("/brain").text)                         # no free port, no inside network
     texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "60"}).text)   # no [brain] to put them in
     texts.append(client.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}).text)   # nor the schedule
-    texts.append(client.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://127.0.0.1:8081/v1",
+    texts.append(client.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://192.168.50.21:8081/v1",
                                                    "model": "m", "context_tokens": "8192"}).text)    # nor the model
     running.write_text(EXAMPLE.read_text() + spare)
     texts.append(client.get("/brain").text)                         # both forms

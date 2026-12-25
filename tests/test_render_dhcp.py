@@ -112,7 +112,7 @@ def test_the_model_host_name_fills_the_firewalls_set_and_the_brain_may_ask_dns()
 
 
 def test_no_nftset_line_for_a_literal_a_private_or_local_model_or_a_lan_link():
-    for url in ("https://203.0.113.9/v1", "http://192.168.40.20:8080/v1", "http://127.0.0.1:8081/v1"):
+    for url in ("https://203.0.113.9/v1", "http://192.168.40.20:8080/v1"):
         cfg, errors = config.loads(BRAIN_TOML.read_text().replace("https://api.example.net/v1", url))
         assert errors == [], errors
         assert "nftset" not in dhcp.MODULE.render(cfg)[CONF] and "interface=lan6" not in dhcp.MODULE.render(cfg)[CONF]

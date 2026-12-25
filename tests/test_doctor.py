@@ -1105,7 +1105,7 @@ def test_a_lan_brain_link_the_zone_blocks_fails_and_names_the_rule(tmp_path):
 
 # --- brain-model ------------------------------------------------------------------------
 
-def model_text(url="http://127.0.0.1:8081/v1", api="openai", extra=""):
+def model_text(url="http://192.168.40.21:8081/v1", api="openai", extra=""):
     return f'\n[brain.model]\napi = "{api}"\nurl = "{url}"\nmodel = "m"\n{extra}'
 
 
@@ -1124,7 +1124,7 @@ def test_brain_model_skips_without_a_model(tmp_path):
 
 
 def test_a_model_on_the_brain_or_your_network_stays_on_your_network(tmp_path):
-    for url, where in (("http://127.0.0.1:8081/v1", "on the brain"), ("http://192.168.40.20:8080/v1", "on your network")):
+    for url, where in (("http://192.168.40.20:8080/v1", "on your network"),):
         c = model_check(tmp_path, MINIMAL + BRAIN_DIRECT + model_text(url))
         assert c.level == "ok" and where in c.detail and "stays on your network" in c.detail, c
 
