@@ -7325,6 +7325,12 @@ def main(what, *a):
                 os.unlink(os.path.join(d, ".bench-probe")); print(d)
             except OSError:
                 pass
+    elif what == "knock":                 # socket: connect and send nothing; "hung up" when the other side ends it by itself
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(4)
+        try:
+            s.connect(a[0]); print("answered" if s.recv(1) else "hung up")
+        except OSError as e:
+            print(word(e))
     elif what in ("mcp-unix", "mcp-tcp"):  # the token on stdin; the HTTP status of a tools/list, or what happened instead
         token = sys.stdin.read().strip()
         try:
@@ -7431,6 +7437,12 @@ from swirlgate import brain_local, db
 conn = db.connect()
 (brain_local.make_pairing if sys.argv[1] == "make" else brain_local.drop_pairing)(Path("/"), conn, actor="bench")
 PY
+    }
+    last_audit() { python3 -c 'from swirlgate import db; print(db.connect().execute("SELECT COALESCE(MAX(id), 0) FROM audit").fetchone()[0])'; }
+    audited() {   # an id, words: a refusal of the brain's that says them, written after that row
+        python3 -c 'import sys
+from swirlgate import db
+sys.exit(0 if db.connect().execute("SELECT 1 FROM audit WHERE id > ? AND action = ? AND instr(detail, ?)", (int(sys.argv[1]), "brain.refused", sys.argv[2])).fetchone() else 1)' "$1" "$2"
     }
     console_answers() { [ "$(curl -sk -m 3 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/login)" = 200 ]; }
     forwards() { in_ c_home python3 -c "$PROBE" tcp $FAR 8081; }       # a client behind the box reaches the far side through it
@@ -7618,13 +7630,24 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
 
     echo "-- who the console takes for the agent"
     eq "the control: the agent, with its token, on its socket" "with_token A mcp-unix $SOCK" "200"
-    no "the agent's socket without a token" "A mcp-unix $SOCK </dev/null"
-    eq "a second local user with the agent's token: the console hangs up before it reads" "with_token stranger python3 -c \"\$PROBE\" mcp-unix $SOCK" "closed"
-    eq "root with the agent's token: the same" "with_token R mcp-unix $SOCK" "closed"
-    no "the token over the console's port, from this box" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443"
-    no "the same with a header that names another caller" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443 'X-Forwarded-For: 127.0.0.1' 'X-Real-IP: 127.0.0.1'"
-    no "the token from a machine on a network" "in_ c_srv1 python3 -c \"\$PROBE\" mcp-tcp $BOX 8443 < $TOKEN"
-    ok "the refusals are in the audit log, by what they were" "python3 -c 'from swirlgate import db; import sys; sys.exit(0 if db.connect().execute(\"SELECT 1 FROM audit WHERE detail LIKE ?\", (\"%a brain token over the network%\",)).fetchone() else 1)'"
+    eq "the control: the console waits for what the agent has to say" "A knock $SOCK" "TimeoutError"
+    eq "a second local user: the console hangs up though nothing was sent, so it read nothing" "stranger python3 -c \"\$PROBE\" knock $SOCK" "hung up"
+    eq "root: the same" "R knock $SOCK" "hung up"
+    # A request sent into that: the end of the connection, or the kernel's word that it ended with the request unread
+    unanswered() { "$@" | awk '{ print ($0 == "closed" || $0 == "ECONNRESET" || $0 == "EPIPE") ? "no answer" : $0 }'; }
+    eq "a second local user with the agent's token gets no answer, not even a refusal" "unanswered with_token stranger python3 -c \"\$PROBE\" mcp-unix $SOCK" "no answer"
+    eq "root with the agent's token: the same" "unanswered with_token R mcp-unix $SOCK" "no answer"
+    # The audit log takes one refusal a minute, whatever its kind: each of the two is tried until its row is there
+    local a0; a0=$(last_audit)
+    eq "the agent's socket without a token" "A mcp-unix $SOCK </dev/null" "401"
+    no_token() { A mcp-unix $SOCK </dev/null; audited "$a0" "no brain token on the agent's socket (from uid:$(id -u swirlagent))"; }
+    ok "that refusal is in the audit log, by what it was" "wait_for 75 no_token"
+    eq "the token over the console's port, from this box" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443" "401"
+    eq "the same with a header that names another caller" "with_token stranger python3 -c \"\$PROBE\" mcp-tcp 127.0.0.1 8443 'X-Forwarded-For: 127.0.0.1' 'X-Real-IP: 127.0.0.1'" "401"
+    from_network() { in_ c_srv1 python3 -c "$PROBE" mcp-tcp $BOX 8443 < $TOKEN; }
+    eq "the token from a machine on a network" "from_network" "401"
+    over_network() { from_network; audited "$a0" "a brain token over the network (from $M)"; }
+    ok "this refusal is in the audit log as well, with where it came from" "wait_for 75 over_network"
     eq "on its socket the console serves the agent /mcp and no page" \
        "in_unit swirlagent swirlagent curl -s -m 5 -o /dev/null -w '%{http_code}' --unix-socket $SOCK http://localhost/login" "404"
     ok "a restart of the console leaves the agent its socket" "systemctl restart swirlgate-web.service && wait_for 30 console_answers && wait_for 20 'with_token A mcp-unix $SOCK'"
@@ -7653,7 +7676,7 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     echo "-- turned off and removed"
     ( umask 077; cat $TOKEN > $BENCH/agent-token-was )
     ok "the brain is turned off: the token is gone" "pairing drop && [ ! -e $TOKEN ]"
-    no "the token it had no longer opens the agent's socket" "A mcp-unix $SOCK < $BENCH/agent-token-was"
+    eq "the token it had no longer opens the agent's socket" "A mcp-unix $SOCK < $BENCH/agent-token-was" "401"
     rm -f $BENCH/agent-token-was
     ok "without a model the agent may connect nowhere" "$CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null && sleep 3; ! A tcp $M 8081"
     agent_sandbox_clean
