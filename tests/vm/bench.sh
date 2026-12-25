@@ -7393,11 +7393,14 @@ PY
     # Who tries. `in_unit` puts a process where the agent's main process is: its mounts, its control group (the unit's
     # address filter and its limits) and no capability, as the given user. Its system call filter and its per-process
     # limits belong to the processes the unit starts: those are read from the main process further down.
-    in_unit() {   # user, group, command…
-        local u=$1 g=$2; shift 2
-        env -u PYTHONPATH nsenter -t "$(systemctl show -p MainPID --value $UNIT)" -a --join-cgroup \
+    # The control group is joined by hand: `nsenter --join-cgroup` (util-linux 2.41) puts another file in the place of
+    # standard input, and a check whose question comes on stdin (ports, socket names, the token) then asks nothing.
+    in_unit() (   # user, group, command…
+        u=$1 g=$2; shift 2
+        echo $BASHPID > $CG/cgroup.procs || exit 125
+        exec env -u PYTHONPATH nsenter -t "$(systemctl show -p MainPID --value $UNIT)" -a \
             setpriv --reuid="$u" --regid="$g" --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
-    }
+    )
     A() { in_unit swirlagent swirlagent python3 -c "$PROBE" "$@"; }                       # the agent: its unit and its user
     A_unit() { in_unit nobody nogroup python3 -c "$PROBE" "$@"; }                         # its unit alone: another user inside it
     A_user() { env -u PYTHONPATH setpriv --reuid=swirlagent --regid=swirlagent --clear-groups python3 -c "$PROBE" "$@"; }   # the ruleset alone: its user outside the unit
@@ -7491,6 +7494,9 @@ for name in ('/etc/swirlgate/brain-agent/token', '/etc/swirlgate/brain-model.sec
 PY"
 
     echo "-- what it can read"
+    eq "the control: what a process inside is given on stdin arrives" "echo given | in_unit swirlagent swirlagent cat" "given"
+    ok "the control: a process put inside counts in the unit's control group" \
+       "f=\$(wc -l < $CG/cgroup.procs); in_unit swirlagent swirlagent sleep 5 & sleep 2; [ \$(wc -l < $CG/cgroup.procs) -gt \$f ]"
     ok "the control: its own token, as the credential of its unit" "A read /run/credentials/$UNIT/token | grep -q token"
     eq "another user inside the unit cannot read that credential" "A_unit read /run/credentials/$UNIT/token /run/credentials/$UNIT/model.key" ""
     ok "the control: what every user reads (/etc/passwd, its own code)" "[ \$(A read /etc/passwd /usr/lib/python3/dist-packages/swirlagent | wc -l) = 2 ]"
@@ -7540,6 +7546,7 @@ PY"
     no "the box's own IPv6 address" "A tcp 2001:db8:0:50::1 8443"
     ss -Htln | awk '{ print $4 }' | sed 's/.*://' | sort -un > $BENCH/agent-ports
     ok "the control: root reaches listening ports on the loopback" "[ \$(R ports 127.0.0.1 < $BENCH/agent-ports | wc -l) -gt 1 ]"
+    eq "the control: of the ports it is asked to try, it finds the model's open" "printf '8081 8082' | A ports $M" "8081"
     eq "of every TCP port the box listens on, none answers it on 127.0.0.1 (the resolver's control port and the console's included)" "A ports 127.0.0.1 < $BENCH/agent-ports | tr '\\n' ' '" ""
     eq "none on ::1" "A ports ::1 < $BENCH/agent-ports | tr '\\n' ' '" ""
     eq "none on the box's address on the model's network" "A ports $BOX < $BENCH/agent-ports | tr '\\n' ' '" ""
