@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate import config
+from swirlgate import brain_egress, config
 from swirlgate.modules import firewall
 from tests.golden_util import assert_same, chain_body, golden
 
@@ -389,7 +389,13 @@ def test_brain_forward_drops_both_ways_before_established():
     assert drops[-1] < next(i for i, line in enumerate(body) if "ct state established" in line)
 
 
-def test_brain_lan_link_and_no_brain_add_no_rule(home):
+@pytest.fixture
+def no_agent_user(monkeypatch):
+    """The rules on the agent's own user (test_brain_egress.py) follow the model; these tests are about the link."""
+    monkeypatch.setattr(brain_egress, "agent_uid", lambda: None)
+
+
+def test_brain_lan_link_and_no_brain_add_no_rule(home, no_agent_user):
     base = firewall.MODULE.render(home)[NFT]
     assert "brain" not in base
     cfg, errors = config.loads(config.dumps(home) + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
@@ -397,10 +403,11 @@ def test_brain_lan_link_and_no_brain_add_no_rule(home):
     assert firewall.MODULE.render(cfg)[NFT] == base
 
 
-def test_existing_goldens_do_not_mention_the_brain():
+def test_existing_goldens_mention_the_brain_only_for_the_agents_user():
     for f in (Path(__file__).parent / "golden").rglob("*.nft"):
         if "/golden/brain" not in str(f):
-            assert "brain" not in f.read_text(), f
+            named = [line.strip() for line in f.read_text().splitlines() if "brain" in line]
+            assert [line for line in named if not line.startswith("meta skuid 990 ")] == [], f
 
 
 def brain_served_cfg(serve: str):
@@ -446,13 +453,12 @@ LINK_DROP = 'ip daddr 198.51.100.1 drop comment "brain link address"'
 
 
 def _link_variants():
-    """Every way the brain-link block is rendered: NTP served or not, updates on or off, and the model on the brain,
+    """Every way the brain-link block is rendered: NTP served or not, updates on or off, and no model, the model
     on a LAN host (private) or outside by name (its DNS rule) and by address."""
     base = BRAIN_CONFIG.read_text()
     off = base.replace('address = "198.51.100.2"\n', 'address = "198.51.100.2"\nupdates = false\n')
     ext = (Path(__file__).resolve().parent / "golden" / "brain-external" / "swirlgate.toml").read_text()
-    models = {"none": "", "on-brain": '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n',
-              "private": '\n[brain.model]\napi = "openai"\nurl = "http://192.168.40.20:8080/v1"\nmodel = "m"\n'}
+    models = {"none": "", "private": '\n[brain.model]\napi = "openai"\nurl = "http://192.168.40.20:8080/v1"\nmodel = "m"\n'}
     out = {}
     for ntp in (False, True):
         tail = '\n[ntp]\nserve = ["brain"]\n' if ntp else ""
@@ -529,7 +535,7 @@ def test_brain_updates_is_the_one_line_the_proxy_adds_after_ntp_and_before_the_d
     assert sorted(set(text.splitlines()) - set(plain.splitlines())) == sorted(["\t\t" + UPDATES, "\t\t" + backstop,
                                                                              "\t\t" + local])
     assert len(text.splitlines()) == len(plain.splitlines()) + 3
-    assert [x.strip() for x in chain_body(text, "output").splitlines()[1:3]] == [local, backstop]   # first
+    assert [x.strip() for x in chain_body(text, "output").splitlines()[3:5]] == [local, backstop]   # first
     body = [line.strip() for line in chain_body(text, "input").splitlines()]
     at = body.index(UPDATES)
     assert body[at - 1].endswith('comment "brain ntp"') and body[at + 1] == 'iifname "lan6" drop comment "brain link"'
@@ -548,7 +554,7 @@ def test_the_proxys_inside_backstop_goes_with_an_opt_in():
     assert errors == [], errors
     out = firewall.MODULE.render(cfg)[NFT]
     assert "brain updates inside" not in out and "brain updates local" in out
-    assert [x.strip() for x in chain_body(out, "output").splitlines()[1:3]] == [brain_proxy.backstop_local(cfg),
+    assert [x.strip() for x in chain_body(out, "output").splitlines()[3:5]] == [brain_proxy.backstop_local(cfg),
                                                                             'oif "lo" accept']
 
 
@@ -608,15 +614,15 @@ def test_brain_external_literal_address_needs_no_set_and_no_dns():
     assert 'ct state established,related accept comment "brain model"' in text
 
 
-def test_a_model_on_the_brain_renders_nothing():
+def test_a_model_at_the_brains_own_address_renders_nothing(no_agent_user):
     base = firewall.MODULE.render(brain_cfg())[NFT]
-    for url in ("http://127.0.0.1:8081/v1", "http://localhost:8081/v1", "http://198.51.100.2:8081/v1"):
+    for url in ("http://198.51.100.2:8081/v1",):
         cfg, errors = config.loads(BRAIN_CONFIG.read_text() + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
         assert errors == [], errors
         assert firewall.MODULE.render(cfg)[NFT] == base, url
 
 
-def test_a_lan_link_renders_nothing_for_any_model(home):
+def test_a_lan_link_renders_nothing_for_any_model(home, no_agent_user):
     base = firewall.MODULE.render(home)[NFT]
     link = config.dumps(home) + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
     plain, errors = config.loads(link)
@@ -626,7 +632,8 @@ def test_a_lan_link_renders_nothing_for_any_model(home):
                   'url = "https://203.0.113.9/v1"\nallow_external = true'):
         cfg, errors = config.loads(link + f'\n[brain.model]\napi = "openai"\nmodel = "m"\n{model}\n')
         assert errors == [], errors
-        assert firewall.MODULE.render(cfg)[NFT] == base, model
+        sets = "".join(line + "\n" for line in brain_egress.set_lines(cfg))      # a name's sets, for the agent's user
+        assert firewall.MODULE.render(cfg)[NFT].replace(sets, "") == base, model
         from swirlgate.modules import dhcp
         assert dhcp.MODULE.render(cfg) == dhcp.MODULE.render(plain)
 

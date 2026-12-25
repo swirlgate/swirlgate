@@ -65,7 +65,7 @@ Whether dpkg has finished every package: none is half-configured, half-installed
 
 ## `units`
 
-Swirlgate's own timers (the blocklist, backup, notification, watch, brain watch, add-on key and summary, log trim, timed-action look and block feed jobs) are neither masked nor disabled.
+Swirlgate's own timers (the blocklist, backup, notification, watch, brain watch, add-on key and summary, log trim, timed-action look and block feed jobs, and the lookup of the brain's model) are neither masked nor disabled.
 
 **Why it matters:** A timer an admin masked is respected: the package upgrade goes on past it and does not turn it back on. What the timer carries (expiring a timed action, the hourly watch, the backup) then does not run, and nothing else says so.
 

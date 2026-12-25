@@ -163,7 +163,7 @@ def test_remove_then_install_again_stops_nothing_and_records_the_units_again(box
     assert "systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service" in postinst
 
 
-@pytest.mark.parametrize("args", [("upgrade", "0.0.63"), ("failed-upgrade", "0.0.59"),
+@pytest.mark.parametrize("args", [("upgrade", "0.0.65"), ("failed-upgrade", "0.0.59"),
                                   ("deconfigure", "in-favour", "x", "1")])
 def test_an_upgrade_stops_nothing(box, args):
     calls = box.run("prerm", *args) + box.run("postrm", args[0], *args[1:])
@@ -177,14 +177,16 @@ CANARY = "systemctl disable --now swirlgate-canary.timer"
 UNBOUND = "systemctl disable --now swirlgate-unbound-clock.timer swirlgate-unbound.service"
 UPS = "systemctl disable --now swirlgate-upsmon.service swirlgate-upsd.service swirlgate-ups-driver.service"
 METRICS = "systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service"
+MODEL = "systemctl disable --now swirlgate-brain-model.timer"
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS]),
-                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS]), ("0.0.62", [UNBOUND, UPS, METRICS]),
-                                              ("0.0.63~pre1", []), ("0.0.63", [])])
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, MODEL]),
+                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, MODEL]),
+                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, MODEL]),
+                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, MODEL]),
+                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, MODEL]), ("0.0.62", [UNBOUND, UPS, METRICS, MODEL]),
+                                              ("0.0.63~pre1", [MODEL]), ("0.0.63", [MODEL]), ("0.0.65~pre1", []),
+                                              ("0.0.65", [])])
 def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []

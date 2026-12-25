@@ -81,6 +81,14 @@ def _no_dns_for_the_proxys_names(monkeypatch):
     monkeypatch.setattr(brain_proxy, "resolve_v4", lambda host: [])
 
 
+@pytest.fixture(autouse=True)
+def agent_user(monkeypatch):
+    """The brain agent's user has the same number on every machine the tests run on; a test of a box without the user
+    sets it to None."""
+    from swirlgate import brain_egress
+    monkeypatch.setattr(brain_egress, "agent_uid", lambda: 990)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "real_device_lookup: the test needs actions.device_addresses as it is")
 

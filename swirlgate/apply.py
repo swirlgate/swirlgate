@@ -60,7 +60,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from swirlgate import blocklist, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, suricata_prep
+from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, suricata_prep
 from swirlgate.config import Config, ConfigError
 from swirlgate.modules import Module, all_modules, backup, crowdsec, ipsec, metrics, suricata, unbound, wireguard_keys
 
@@ -194,7 +194,7 @@ class Paths:
         # ones under /etc, and nothing else here would ever remove them again.
         for drop in ("/run/systemd/journal-upload.conf.d/swirlgate.conf", "/run/systemd/networkd.conf.d/swirlgate.conf",
                      "/run/systemd/system/systemd-journal-upload.service.d/swirlgate.conf", str(NO_UPLINK_WAIT),
-                     *map(str, backup.DROP_INS)):
+                     *map(str, backup.DROP_INS), str(brain_egress.DROPIN)):
             if self._p(drop).is_file():
                 out.append(self._p(drop))
         # IPsec: strongSwan reads its connections from /etc, so the rendered file lives there too and
@@ -222,11 +222,13 @@ class Paths:
             #   swept, every apply would cost a cold start of up to 512 MiB and lose the rows only it held.
             # - the CrowdSec Central API answer the page keeps: swept, every apply would cost one more
             #   CAPI login.
+            # - what the name of the brain's model answered with (swirlgate/brain_egress.py): swept, every apply would
+            #   leave the agent without its model until the name is looked up again.
             from swirlgate import egress, multiwan, ppp_state, storage, uplink_dns
             from swirlgate.addons import crowdsec_status, suricata_alerts
             keep_dir = self._p(str(ppp_state.DIR))
             index = suricata_alerts.INDEX
-            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, ppp_state.SEEN, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, index,
+            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, ppp_state.SEEN, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, brain_egress.ANSWERS, index,
                                               index.with_name(index.name + ".lock"), crowdsec_status.CAPI_CACHE)]
 
             def kept(p: Path) -> bool:
@@ -2401,8 +2403,9 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
     except Exception:                            # noqa: BLE001 — no readable config, or nothing to write to: nothing to remember
         pass
     failures += _run_all(_restore_macs(paths), run)
-    if any(paths.real(p).exists() for p in backup.DROP_INS):
-        # The early boot wrote them after systemd had read its units. swirlgate-backup.service waits for this unit.
+    if any(paths.real(p).exists() for p in (*backup.DROP_INS, brain_egress.DROPIN)):
+        # The early boot wrote them after systemd had read its units. swirlgate-backup.service and swirlagent.service
+        # wait for this unit.
         failures += _run_all([DAEMON_RELOAD], run)
     if paths.root == Path("/"):                  # journald, mount options, add-on log caps
         from swirlgate import storage

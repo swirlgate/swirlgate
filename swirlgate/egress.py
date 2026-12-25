@@ -264,10 +264,11 @@ Part = tuple[str, Callable[[], str]] | tuple[str, Callable[[], str], Callable[[E
 
 def _set_scripts() -> list[Part]:
     """What refills the ruleset's sets after a replacement, in the order the reload list ran them: the block feeds
-    (and GeoIP), then the timed actions' ledger. A third member, when there is one, is what to load instead when
+    (and GeoIP), then the timed actions' ledger, then the addresses of the brain's model. A third member, when there is one, is what to load instead when
     the refill cannot be built (the ledger cannot be read): (its script, the problem to report)."""
-    from swirlgate import actions, blockfeed
-    return [("blockfeed", blockfeed.current_script), ("actions", actions.current_script, actions.carry_over)]
+    from swirlgate import actions, blockfeed, brain_egress
+    return [("blockfeed", blockfeed.current_script), ("actions", actions.current_script, actions.carry_over),
+            ("brain model", brain_egress.current_script)]
 
 
 def _named(why: str, dev: str) -> bool:

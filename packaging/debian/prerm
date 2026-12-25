@@ -38,4 +38,8 @@ fi
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.63~~; then
     systemctl disable --now swirlgate-metrics.service swirlgate-node-exporter.service >/dev/null 2>&1 || true
 fi
+# The timer that looks up the brain's model by name, for the same reason.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.65~~; then
+    systemctl disable --now swirlgate-brain-model.timer >/dev/null 2>&1 || true
+fi
 exit 0

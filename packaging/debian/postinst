@@ -40,6 +40,11 @@ if [ "$1" = configure ]; then
     install_archive_key /usr/share/swirlgate/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg
     getent passwd swirlgate >/dev/null || adduser --system --group --home /var/lib/swirlgate/console --no-create-home \
         --shell /usr/sbin/nologin swirlgate >/dev/null
+    # The user of the brain's agent, on every box and not only where its package is installed: the firewall's rules hold
+    # that user by its number, so they are in force before the agent first starts, and a number that changed with a
+    # reinstall would leave a rule for somebody else.
+    getent passwd swirlagent >/dev/null || adduser --system --group --home /var/lib/swirlagent --no-create-home \
+        --shell /usr/sbin/nologin swirlagent >/dev/null
     getent passwd dnsmasq >/dev/null || adduser --system --group --no-create-home --shell /usr/sbin/nologin dnsmasq >/dev/null
     install -d -m 755 -o root -g root /etc/swirlgate /var/lib/swirlgate /var/lib/swirlgate/dns-block.d \
         /var/lib/swirlgate/dns-block
@@ -225,9 +230,9 @@ EOF
     # Timers must also run before the next reboot.
     # (`enable --now` fails inside a chroot — the installer, image builds — so start separately, and
     # only when systemd is running.)
-    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer swirlgate-brain-model.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
     if [ -d /run/systemd/system ]; then
-        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer swirlgate-brain-model.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
         # restart: a path unit from before the upgrade does not watch what this version's hooks make
         systemctl restart swirlgate-uplink-dns.path >/dev/null 2>&1 || true
         systemctl start swirlgate-uplink-dns.service >/dev/null 2>&1 || true

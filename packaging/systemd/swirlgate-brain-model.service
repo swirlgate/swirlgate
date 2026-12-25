@@ -1,0 +1,58 @@
+# The brain's model given by name: the box looks the name up, because its agent has no DNS, and puts the answers into the
+# two sets of the ruleset that let the agent reach the model (swirlgate/brain_egress.py). Started by the timer and by an
+# apply that changed the name. The addresses of the last hour are kept, so a lookup that fails changes nothing at once.
+[Unit]
+Description=swirlgate: look up the address of the brain's model
+# The box's own resolver answers, through the ruleset whose sets this fills
+After=network.target swirlgate-firewall.service swirlgate-dnsmasq.service
+# Rendered only for a model by name: nothing to do on any other box
+ConditionPathExists=/run/swirlgate/brain/model-name.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.brain_egress resolve
+# Two lookups of 10 seconds (the name changed during the first) and the transaction
+TimeoutStartSec=30
+Nice=10
+# systemd's own Starting/Finished lines about the unit too (twelve an hour)
+LogLevelMax=notice
+# Root, because the kernel takes nftables from nobody else; the console's group, because the console reads the answers
+Group=swirlgate
+# Of root's powers only the one nft needs: not the files of others, not other processes, not mounts
+CapabilityBoundingSet=CAP_NET_ADMIN
+# No setuid program gives a power back
+NoNewPrivileges=yes
+# The whole file system read-only but for the one directory the answers are kept in
+ProtectSystem=strict
+ReadWritePaths=/run/swirlgate/brain
+# No home directories, no shared /tmp to be led astray in, no device nodes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# Nothing of the kernel's own settings, modules, log, cgroups, clock or host name is this job's to change
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# systemd and the bus are there to be asked for a process without these limits
+InaccessiblePaths=-/run/systemd/private -/run/dbus/system_bus_socket
+# DNS and nftables. No AF_UNIX: glibc tries a name-service cache or systemd-resolved over one, and asks the server of
+# /etc/resolv.conf when it cannot
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+# No namespaces, real-time priority, setuid files or other personalities: ways up, or ways to stall the box
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# An answer that broke the resolver's memory finds no page to run code from
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# An answer can be large, never this large
+MemoryMax=64M
+# The answers are for root and the console's group
+UMask=0027
