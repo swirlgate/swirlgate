@@ -123,6 +123,8 @@ SANDBOXED_UNITS: dict[str, tuple[bool, int]] = {
     "swirlgate-upsd.service": (False, 0),
     "swirlgate-upsmon.service": (False, 0),
     "swirlgate-unbound.service": (False, 0),
+    # the brain's agent: it reads text an attacker chooses and acts on a model's answer
+    "swirlagent.service": (False, 0),
 }
 # zeekctl leaves a whole cluster behind and systemd names none of it the main process: every process is read.
 EVERY_PROCESS = frozenset({"swirlgate-zeek.service"})
@@ -363,7 +365,7 @@ PACKAGE_TIMERS = ("swirlgate-blocklist.timer", "swirlgate-addon-keys.timer", "sw
                   "swirlgate-blockfeed.timer", "swirlgate-logtrim.timer", "swirlgate-addon-summary.timer",
                   "swirlgate-notify.timer", "swirlgate-watch.timer", "swirlgate-brain-watch.timer",
                   "swirlgate-cert.timer", "swirlgate-actions-look.timer", "swirlgate-ddns.timer",
-                  "swirlgate-canary.timer")
+                  "swirlgate-canary.timer", "swirlgate-brain-model.timer")
 
 
 def check_units(run: Run) -> Check:
@@ -2431,11 +2433,39 @@ def check_notify(root: Path, now: float | None = None) -> Check:
                      "journalctl -u swirlgate-notify")
     return Check("notify", "ok", f"{len(cfg.notify)} channel(s)")
 
-def check_brain_model(root: Path) -> Check:
-    """Where the brain's model is, and whether it can work. On the brain or on your network, what the
-    brain is shown stays on your network; outside it, it goes to that provider (warn, and louder when a mode
-    grants activity data); an anthropic endpoint with no key cannot answer at all (fail)."""
-    from swirlgate import brain_model
+def _agent_egress(root: Path, run: Run, cfg, is_root: bool) -> list[str]:
+    """What is missing, on the running box, of the two layers that hold the brain's agent to its model: the rules on
+    the agent's user in the ruleset's output chain, and the file that names the address for the agent's unit."""
+    from swirlgate import brain_egress
+    wrong = []
+    dropin = _read(root / str(brain_egress.DROPIN).lstrip("/"))
+    if dropin is None:
+        wrong.append(f"{brain_egress.DROPIN} is missing (the agent's unit then allows it no address at all)")
+    elif dropin != brain_egress.dropin(cfg):
+        wrong.append(f"{brain_egress.DROPIN} is not what the running configuration renders")
+    if is_root:
+        r = _run(run, ["nft", "list", "chain", "inet", "swirlgate", "output"])
+        lines = [line.strip() for line in r.stdout.splitlines()] if r is not None and r.returncode == 0 else None
+        if lines is None:
+            wrong.append("nft could not list the output chain")
+        else:
+            ours = [n for n, line in enumerate(lines) if 'comment "brain agent' in line]
+            loopback = [n for n, line in enumerate(lines) if line.startswith('oif "lo" accept')]
+            if not any(lines[n].endswith('comment "brain agent"') for n in ours):
+                wrong.append("the ruleset has no rule that refuses the agent's other connections")
+            elif not any(lines[n].endswith('comment "brain agent: model"') for n in ours):
+                wrong.append("the ruleset has no rule that lets the agent reach the model")
+            elif loopback and max(ours) > loopback[0]:
+                wrong.append("the ruleset accepts the loopback before the agent's rules")
+    return wrong
+
+
+def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False) -> Check:
+    """Where the brain's model is, whether it can work, and what holds the agent to it. A URL that names this box is
+    refused and gives the agent no way out (fail); an anthropic endpoint with no key cannot answer (fail); a layer of
+    the agent's egress that is not in place on the running box fails. A model at an address on your network is fine;
+    one outside it, or one given by name, is a warning that says what leaves and what the box can and cannot hold."""
+    from swirlgate import brain_egress, brain_model
     cfg_file = root / CONFIG_FILE
     if not cfg_file.exists():
         return Check("brain-model", "skip", "no config on this box")
@@ -2447,27 +2477,43 @@ def check_brain_model(root: Path) -> Check:
     if b is None or b.model is None:
         return Check("brain-model", "skip", "no [brain.model] configured")
     m = b.model
-    ep = config.model_endpoint(m.url)
-    where = config.model_location(m.url, b.address)
-    if ep is None or where is None:
-        return Check("brain-model", "skip", "[brain.model] has no usable url (apply refuses it)")
+    refusal = config.model_refusal(cfg, m.url)
+    if refusal is not None:
+        return Check("brain-model", "fail", f"[brain.model] url cannot be the model's: {refusal}. The agent is allowed "
+                                            "no connection, so the brain runs on its rules alone",
+                     "set [brain.model] url to the address of the machine the model runs on")
+    host, port, _ = config.model_endpoint(m.url)
     if m.api == "anthropic" and not brain_model.is_set(root):
-        return Check("brain-model", "fail", f"the model at {ep[0]} is an anthropic endpoint and has no API key",
+        return Check("brain-model", "fail", f"the model at {host} is an anthropic endpoint and has no API key",
                      "Add-ons → Brain -> Set key, or: swirlgate-priv brain-model-key")
-    if where != "external":
-        return Check("brain-model", "ok", f"the model is {'on the brain' if where == 'on-brain' else 'on your network'} "
-                                          f"({ep[0]}): what the brain is shown stays on your network")
+    wrong = _agent_egress(root, run, cfg, is_root) if run is not None else []
+    if wrong:
+        return Check("brain-model", "fail", "what holds the brain's agent to its model is not in place: " + "; ".join(wrong),
+                     "apply the configuration again (Changes → Apply); if it stays, systemctl status swirlgate-firewall")
+    target = brain_egress.target(cfg)
+    if target.by_name:
+        now = brain_egress.addresses(cfg, root)
+        if not now:
+            return Check("brain-model", "warn", f"the model is {host}, a name this box has not resolved: the agent has "
+                                                "no address to connect to and the brain runs on its rules alone",
+                         f"systemctl status {brain_egress.UNIT}; does this box resolve {host}?")
+        held = (f"the model is {host} port {port} (now {', '.join(now[:3])}{' and more' if len(now) > 3 else ''}). This box "
+                "looks the name up and its ruleset holds the agent to the answers; whoever answers for that name decides "
+                "where the agent may connect")
+    else:
+        held = f"the model is at {host} port {port}: the agent's unit and the ruleset let it connect there and nowhere else"
+    if config.model_location(m.url) == "private":
+        return Check("brain-model", "ok", held + "; what the brain is shown stays on your network")
     grants = b.grants
     activity = sorted({g for mode in config.BRAIN_MODES for g in (getattr(grants, mode, []) if grants else [])
                         if g in ("devices", "dns", "traffic")})
-    detail = f"the model is at {ep[0]}, outside your network: what the brain is shown goes there"
+    detail = held + ". That is outside your network, or a name that can be: what the brain is shown goes there"
     if activity:
         detail += f"; activity data leaves with it ({', '.join(activity)} granted)"
-    if b.link == "lan":
-        detail += "; on a shared network the firewall cannot limit where this brain connects"
+    detail += ". The box holds the agent to the address, not to your account there"
     return Check("brain-model", "warn", detail,
-                 "run the model on the brain or on your network, or take devices, dns and traffic out of the "
-                 "modes' groups on Add-ons → Brain")
+                 "run the model on a machine of your network and give its address, or take devices, dns and traffic out "
+                 "of the modes' groups on Add-ons → Brain")
 
 
 def check_brain_limits(root: Path) -> Check:
@@ -2981,7 +3027,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),
-            check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
+            check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_updates(root, run, is_root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),

@@ -131,7 +131,7 @@ def test_listen_accepts_the_proxy_and_its_dns_socket(tmp_path):
 def test_registered_beside_brain_model():
     import inspect
     src = inspect.getsource(doctor.run_all)
-    assert src.index("check_brain_model(root)") < src.index("check_brain_updates(root, run, is_root)")
+    assert src.index("check_brain_model(root, run, is_root)") < src.index("check_brain_updates(root, run, is_root)")
 
 
 # --- brain-link reads the live input chain -----------------------------------------------

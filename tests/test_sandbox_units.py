@@ -67,6 +67,15 @@ def _pinned() -> dict[str, dict[str, str]]:
             "InaccessiblePaths": closed, "BindReadOnlyPaths": "/run/swirlgate/unbound:/etc/unbound",
             "RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX AF_NETLINK", "PrivateDevices": "yes",
             "SystemCallFilter": "@system-service|~@privileged @resources", "AmbientCapabilities": ""},
+        # the brain's agent: of /run and /var it has the console's socket for it, systemd's notify socket and its state
+        "swirlagent.service": {
+            "TemporaryFileSystem": "/run:ro /var:ro /tmp:ro /dev/shm:ro",
+            "BindReadOnlyPaths": "/run/swirlgate-console /run/systemd/notify", "BindPaths": "/var/lib/swirlagent",
+            "InaccessiblePaths": "-/etc/swirlgate -/etc/crowdsec -/etc/suricata -/etc/nut -/etc/wireguard -/etc/ppp "
+                                 "-/etc/openvpn -/etc/swanctl -/etc/ipsec.d -/etc/ssh -/etc/sudoers.d -/etc/systemd/network "
+                                 "-/etc/chrony -/opt -/boot -/srv -/mnt -/media -/sys",
+            "RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX", "PrivateDevices": "yes",
+            "SystemCallFilter": "@system-service|~@privileged @resources", "AmbientCapabilities": ""},
     }
 
 
@@ -88,6 +97,7 @@ UNITS = [   # the file, the doctor table's name for it, the bounding set it decl
     ("swirlgate-unbound.service", "swirlgate-unbound.service", set()),
     ("swirlgate-node-exporter.service", "swirlgate-node-exporter.service", set()),
     ("swirlgate-metrics.service", "swirlgate-metrics.service", set()),
+    ("../agent/swirlagent.service", "swirlagent.service", set()),       # in the agent's own package
 ]
 JOBS = [    # the same for the short jobs, which doctor reads from systemd
     ("swirlgate-logtrim.service", "swirlgate-logtrim.service", {"CAP_DAC_OVERRIDE", "CAP_SYS_PTRACE"}),

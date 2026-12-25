@@ -147,6 +147,7 @@ def model_view(staged: Config, running: Config | None, sys_root) -> dict | None:
     ep = config.model_endpoint(m.url) if m is not None else None
     applied = running.brain.model if running is not None and running.brain is not None else None
     return {"model": m, "where": where, "where_label": WHERE.get(where, ""), "host": ep[0] if ep else None,
+            "by_name": ep is not None and config.model_address(ep[0]) is None,
             "link": b.link, "applied": applied is not None, "differs": m != applied,
             "key_set": brain_model.is_set(sys_root), "apis": BRAIN_APIS}
 

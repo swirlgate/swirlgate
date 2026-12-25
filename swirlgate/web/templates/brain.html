@@ -191,9 +191,10 @@
       <td>{% if mv.where == "external" %}<strong class="warn">{% trans %}outside your network{% endtrans %}</strong>{% elif mv.where == "private" %}{% trans %}on your network{% endtrans %}{% else %}<strong class="error">{% trans %}on this box, which is not allowed{% endtrans %}</strong>{% endif %}
           {% if mv.where == "on-box" %}<br><span class="muted">{% trans %}The model runs on another machine: write that machine's address.{% endtrans %}</span>{% elif mv.where == "private" %}<br><span class="muted">{% trans %}What the brain sees stays on your network.{% endtrans %}</span>{% else %}<br><span class="muted">{% trans %}What the brain sees goes to that provider.{% endtrans %}</span>{% endif %}</td></tr>
   <tr><th>{% trans %}Reach{% endtrans %}</th>
-      <td>{% if mv.link == "lan" %}{% trans %}On a shared network the firewall cannot limit where this brain connects; it renders no rule for the model.{% endtrans %}
-          {% elif mv.where == "on-box" %}{% trans %}The firewall lets the brain reach no model at this address.{% endtrans %}
-          {% else %}{% trans %}The firewall lets the brain reach this endpoint and nothing else.{% endtrans %}{% endif %}</td></tr>
+      <td>{% if mv.where == "on-box" %}{% trans %}The firewall lets the brain reach no model at this address.{% endtrans %}
+          {% elif mv.by_name %}{% trans %}This box looks the name up, and the brain reaches the addresses the name answers with, on this port, and nothing else. Whoever answers for the name decides where that is.{% endtrans %}
+          {% elif mv.where == "external" %}{% trans %}The firewall lets the brain reach this address and port and nothing else. It holds the brain to the address, not to your account there.{% endtrans %}
+          {% else %}{% trans %}The firewall lets the brain reach this address and port and nothing else.{% endtrans %}{% endif %}</td></tr>
   <tr><th>{% trans %}API key{% endtrans %}</th>
       <td>{% if mv.key_set %}<span class="ok">{% trans %}set{% endtrans %}</span>{% else %}{% if m.api == "anthropic" %}<span class="error">{% trans %}not set (required for anthropic){% endtrans %}</span>{% else %}{% trans %}not set (optional for openai){% endtrans %}{% endif %}{% endif %}</td></tr>
   </tbody>
