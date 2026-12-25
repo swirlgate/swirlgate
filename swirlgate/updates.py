@@ -16,6 +16,9 @@ Read-only part (`status`):
   busy         apt/dpkg in use right now: the units and dpkg's frontend lock
   last_manual  the record the upgrade script left (see `packaging/lib/upgrade`), read by `read_record`
 
+The brain's agent (package `swirlagent`) is upgraded by the same run as `swirlgate` and to the same version; a run
+that would leave the two apart ends as failed before it changes anything (`packaging/lib/upgrade`, `one_version`).
+
 Write part: `refresh` (apt-get update) and `start_upgrade`, which hands the work to a transient systemd
 unit so the run survives the console being restarted by the upgrade itself."""
 from __future__ import annotations

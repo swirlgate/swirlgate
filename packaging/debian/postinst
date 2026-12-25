@@ -293,6 +293,11 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         # A running service keeps the sandbox it started with: restart those whose unit limits them. pppd is left, a
         # restart drops the uplink; it takes its sandbox at the next boot or restart (swirlgate doctor says so until then).
         systemctl try-restart swirlgate-dnsmasq.service 'swirlgate-dnsmasq-policy@*.service' swirlgate-netflow.service swirlgate-mdns.service swirlgate-upsd.service swirlgate-ups-driver.service swirlgate-upsmon.service swirlgate-node-exporter.service swirlgate-metrics.service swirlgate-unbound.service >/dev/null 2>&1 || true
+        # The brain's agent, while the brain is switched on: onto the code that came with this version, now that the console it
+        # talks to is this version too. (dpkg configures the agent first; its own postinst leaves the restart to this one.)
+        if [ -f /etc/swirlagent/pairing.json ]; then
+            systemctl try-restart swirlagent.service >/dev/null 2>&1 || echo "swirlgate: could not restart swirlagent.service (masked or failing); swirlgate doctor will show it" >&2
+        fi
         # On an upgrade: an apply that changes no CrowdSec file runs no sync, and the engine restarts only for a reason, so
         # an older hub parser (the private-address whitelist) would stay until the next boot. The hub step reloads the engine
         # only when the parser had to go.

@@ -383,6 +383,14 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 **Usual fix:** Set `[brain] max_action_minutes` to 30 or more (the default is 240), or accept the shorter isolations knowingly.
 
+## `brain-agent`
+
+With the brain switched on (Add-ons → Brain): the agent's package `swirlagent` has the same version as `swirlgate`, `swirlagent.service` is enabled and running, and its pairing with the console is whole: its two files under `/etc/swirlagent`, the console's record of it, and the console's key, which must be the one the agent was given. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off.
+
+**Why it matters:** The agent and the firewall are built together and speak to each other: two versions are a combination nobody tested. An agent that is stopped, or whose pairing is broken, watches nothing.
+
+**Usual fix:** `sudo swirlgate priv addon-install brain` puts the firewall's version in place and makes a new pairing; it does what *Switch the brain on* does in the console. A service that does not stay up: `journalctl -u swirlagent.service`.
+
 ## `brain-updates`
 
 With `[brain] link = "direct"` and `updates = true`: the update proxy the brain's apt goes through is up — squid installed, `swirlgate-brain-proxy.service` active, listening on the link's own address and nowhere else, and `/run/swirlgate/brain-proxy.conf` exactly what the running configuration renders. OK says how many update hosts the brain reaches, and names each opted-in name that resolves inside your network (`[brain] update_inside_hosts`). A warning names a listed host that resolves inside your network without the opt-in, or to this box, loopback or link-local even with it: the proxy refuses it. Skipped without `[brain]` and on a `lan` link (the brain has its own way out); a warning with `updates = false` on a direct link (the brain then gets no OS security updates and no new swirlagent at all).

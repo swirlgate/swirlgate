@@ -2493,6 +2493,53 @@ def check_brain_limits(root: Path) -> Check:
 SQUID_PROCS = ("squid", "squid-gnutls")       # ss's comm for the proxy: the alternative's name or the binary's
 
 
+BRAIN_ON = "sudo swirlgate priv addon-install brain"
+
+
+def check_brain_agent(root: Path, run: Run, is_root: bool) -> Check:
+    """The agent on this box, while the brain is switched on: its package has the firewall's version, its service is
+    enabled and runs, and its pairing with the console is whole (the files under /etc/swirlagent, which only root reads,
+    the row in the console's database, and the key the console presents now)."""
+    from swirlgate import brain, brain_local
+
+    def package(name: str) -> str | None:
+        r = run(["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name])
+        state, _, version = (r.stdout or "").strip().partition(" ")
+        return version if r.returncode == 0 and state == "installed" else None
+    agent, firewall = package("swirlagent"), package("swirlgate")
+    if agent is None:
+        return Check("brain-agent", "skip", "the brain is switched off")
+    problems, fixes = [], []
+    if agent != firewall:
+        problems.append(f"swirlagent is {agent} and swirlgate {firewall or 'not installed as a package'}: they must have one version")
+        fixes.append(f"{BRAIN_ON} (installs the firewall's version from the source swirlgate comes from)")
+    enabled = (run(["systemctl", "is-enabled", "swirlagent.service"]).stdout or "").strip()
+    active = (run(["systemctl", "is-active", "swirlagent.service"]).stdout or "").strip()
+    if enabled != "enabled" or active != "active":
+        problems.append(f"swirlagent.service is {active or 'unknown'} and {enabled or 'unknown'}")
+        fixes.append("sudo systemctl enable --now swirlagent.service; if it does not stay up: journalctl -u swirlagent.service")
+    if is_root:
+        broken = None
+        try:
+            held = json.loads((root / brain_local.ETC / "pairing.json").read_text())["key_pin"]
+            shown = brain.console_fingerprint(root / "var/lib/swirlgate/console")
+            if not (root / brain_local.ETC / "token").is_file():
+                broken = "the agent's token is missing"
+            elif _paired_brain(root) is None:
+                broken = "the console knows of no pairing"
+            elif shown is not None and shown.replace(":", "").lower() != held:
+                broken = "the console's key was replaced after the pairing, and the agent refuses the new one"
+        except (OSError, ValueError, KeyError, TypeError):
+            broken = "the agent's pairing file is missing or unreadable"
+        if broken:
+            problems.append(broken)
+            fixes.append(f"{BRAIN_ON} (makes a new pairing)")
+    if problems:
+        return Check("brain-agent", "fail", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+    return Check("brain-agent", "ok", f"swirlagent {agent} runs" + (" and is paired with the console" if is_root else
+                                                                   " (root sees whether its pairing is whole)"))
+
+
 def check_brain_updates(root: Path, run: Run, is_root: bool) -> Check:
     """A direct-link brain's update proxy. Skipped without [brain] and on a `lan` link; a warning with
     updates = false (the brain then gets no updates at all; brain_proxy.enabled is the same answer the
@@ -2981,7 +3028,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
             check_brain_host(root, run, is_root), check_user_names(root),
-            check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
+            check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root), check_brain_agent(root, run, is_root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),

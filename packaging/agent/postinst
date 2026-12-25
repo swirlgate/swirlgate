@@ -49,9 +49,11 @@ if [ "$1" = configure ]; then
     if [ -f /etc/swirlagent/pairing.json ] && [ -f /var/lib/swirlagent/apt-request ]; then
         /usr/bin/swirlagent apply-apt >/dev/null 2>&1 || true
     fi
-    # Enables nothing: `swirlagent pair` enables the unit once the box is paired. An upgrade of a paired
-    # box restarts it onto the new code.
-    if [ -d /run/systemd/system ] && [ -f /etc/swirlagent/pairing.json ]; then
+    # Enables nothing: switching the brain on in the console does. In an upgrade of both packages this one may be
+    # configured before swirlgate: the running agent is then left to swirlgate's postinst, which restarts it once the
+    # console has the new version.
+    if [ -d /run/systemd/system ] && [ -f /etc/swirlagent/pairing.json ] \
+        && [ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' swirlgate 2>/dev/null)" = "installed $(dpkg-query -W -f='${Version}' swirlagent)" ]; then
         systemctl try-restart swirlagent.service >/dev/null 2>&1 || true
     fi
 fi

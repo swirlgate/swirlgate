@@ -163,6 +163,11 @@ what = "With `[brain] link = \"direct\"` and `updates = true`: the update proxy 
 why = "On a direct link the brain's only route is this box: without the proxy it gets no OS security fixes and no new swirlagent, and the box that holds the brain's credential falls behind. A proxy listening anywhere else would offer the brain's allow-list to other networks."
 fix = "squid missing: Add-ons → Brain → *Install the update proxy*, or `sudo swirlgate brain proxy-install`. The unit down: `systemctl status swirlgate-brain-proxy` (it binds the link's address, so the brain's port must be up). A file that differs: apply the configuration again. Something else on port 3128: stop it. A listed host resolving inside: your own registry on your LAN goes into `[brain] update_inside_hosts` (not one behind a reverse proxy shared with other services); a distribution's mirror resolving inside means this box's DNS answers wrongly."
 
+[brain-agent]
+what = "With the brain switched on (Add-ons → Brain): the agent's package `swirlagent` has the same version as `swirlgate`, `swirlagent.service` is enabled and running, and its pairing with the console is whole: its two files under `/etc/swirlagent`, the console's record of it, and the console's key, which must be the one the agent was given. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off."
+why = "The agent and the firewall are built together and speak to each other: two versions are a combination nobody tested. An agent that is stopped, or whose pairing is broken, watches nothing."
+fix = "`sudo swirlgate priv addon-install brain` puts the firewall's version in place and makes a new pairing; it does what *Switch the brain on* does in the console. A service that does not stay up: `journalctl -u swirlagent.service`."
+
 [geoip]
 what = "With country blocking configured, the country list has been downloaded and the sets are filled."
 why = "A block list that never loaded blocks nothing."

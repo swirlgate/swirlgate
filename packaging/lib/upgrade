@@ -47,6 +47,10 @@
 # or unpacked package is configured once more (`dpkg --configure -a`, bounded), and what still remains is named in the
 # record (`left_unconfigured`, with `configure_tried`), where the Updates page and the doctor pick it up.
 #
+# The brain's agent (`swirlagent`, on the box while the brain is switched on) has the firewall's version, always: the
+# same run upgrades both. Before anything is changed the run asks apt what it would do, and when the two would end at
+# different versions, or their archives cannot both be fetched, it stops there and says so.
+#
 # apt is asked for `upgrade --with-new-pkgs`, never dist-upgrade/full-upgrade: an unattended run on
 # a firewall must not remove packages. DEBIAN_FRONTEND=noninteractive and the two conf options keep a
 # maintainer script from stopping to ask a question nobody is watching.
@@ -243,6 +247,33 @@ fi
 # What the box has before the upgrade (the record names what changed) and what the administrator holds.
 versions "$STATE/before.lst" || :
 LC_ALL=C.UTF-8 "$MARK" showhold 2>/dev/null | LC_ALL=C sort -u > "$STATE/held.lst" || : > "$STATE/held.lst"
+
+# The agent beside the firewall (see the top). dpkg-query also lists a removed package whose scripts it kept, so its
+# state is asked for.
+one_version() {
+    grep -q '^swirlagent ' "$STATE/before.lst" 2>/dev/null || return 0
+    [ "$(LC_ALL=C.UTF-8 "$DPKGQ" -W -f '${db:Status-Status}' swirlagent 2>/dev/null)" = installed ] || return 0
+    LC_ALL=C.UTF-8 "$APT" -s -q upgrade --with-new-pkgs > "$STATE/plan.lst" 2>&1 || {
+        cat "$STATE/plan.lst" >> "$STATE/apt.out"
+        finish "failed: apt could not say what it would do to swirlgate and swirlagent; nothing was changed" 1
+    }
+    # "Inst <name> [<from>] (<to> ...": what the run would install; a package without such a line keeps its version
+    ends_at() {
+        ea_to=$(sed -n "s/^Inst $1 [^(]*(\([^ )]*\).*/\1/p" "$STATE/plan.lst" | head -n 1)
+        [ -n "$ea_to" ] || ea_to=$(sed -n "s/^$1 //p" "$STATE/before.lst")
+        printf '%s' "$ea_to"
+    }
+    firewall=$(ends_at swirlgate) agent=$(ends_at swirlagent)
+    if [ "$firewall" != "$agent" ]; then
+        finish "failed: swirlgate would be at $firewall and the brain's agent (swirlagent) at $agent, and they must have one version; nothing was changed. Take back an apt-mark hold on either, or switch the brain off and run this again" 1
+    fi
+    grep -Eq '^Inst (swirlgate|swirlagent) ' "$STATE/plan.lst" || return 0
+    # apt goes on without an archive it cannot download, which could leave one of the two behind: both first
+    DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$APT" -q -y --download-only install \
+        "swirlgate=$firewall" "swirlagent=$agent" >> "$STATE/apt.out" 2>&1 ||
+        finish "failed: swirlgate and swirlagent $firewall could not both be downloaded; nothing was changed" 1
+}
+one_version
 
 # The add-on services that run now: after the run, those that are stopped get started again.
 $UNITS active > "$STATE/units.lst" 2>/dev/null || : > "$STATE/units.lst"
