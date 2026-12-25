@@ -309,7 +309,8 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
       2b. a connection to an address inside an uplink's own subnet (`nets`: uplink name → prefix) is that uplink's,
          whatever the weights say: the hosts on that subnet are reached on that line only;
       3. any other new connection that will leave by an uplink and has none yet gets one by weight (a counter that
-         cycles, so a transfer of 8 connections gets 4 and 4; a hash of client and destination with `sticky`);
+         cycles, so a transfer of 8 connections gets 4 and 4, a second one for DNS lookups; a hash of client and
+         destination with `sticky`);
       4. every packet of a connection that has an uplink carries its mark.
     output (type route: the kernel looks the route up again when the mark changes):
       1. a new connection the box starts is tagged with the uplink it leaves by, so its replies pass the
@@ -401,7 +402,17 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
         picker = f"jhash ip saddr . ip daddr mod {total}" if s.sticky else f"numgen inc mod {total}"
         # a verdict map, not an assignment from a map: the key of the map is the counter alone, and the mark's other
         # bits are never part of an expression with it
-        pre.append(f'{unmarked} {picker} vmap {{ {", ".join(entries)} }} comment "new connections by weight"')
+        # A broadcast or a multicast on a LAN has the default route's device here too and is new every time (it is never
+        # answered), so without the type the devices that announce themselves every few seconds would take turns.
+        shared = f"{unmarked} fib daddr type unicast"
+        vmap = f'{picker} vmap {{ {", ".join(entries)} }}'
+        if not s.sticky:
+            # Lookups take their turns from a counter of their own (each rule has one). A client asks for a name and then
+            # connects, again and again: with one counter for both, two equal uplinks would get all the lookups on one
+            # line and all the transfers on the other. A lookup that force_dns turns to the box counts here too, as
+            # this chain runs before the redirect.
+            pre.append(f'{shared} meta l4proto {{ tcp, udp }} th dport 53 {vmap} comment "lookups by weight"')
+        pre.append(f'{shared} {vmap} comment "new connections by weight"')
     # The packet's mark becomes the connection's uplink bits and nothing else. Keeping the packet mark's other bits
     # would need a bitwise operation on two registers (mark & ~mask | ct mark & mask), which Debian 13's kernel
     # (6.12) refuses when the table is loaded ("Operation not supported"), although `nft -c` accepts the text;

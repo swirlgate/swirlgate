@@ -20,6 +20,7 @@
 #   bench.sh pppoe        PPPoE against pppoe-server in the upstream netns: dial, route, MSS, redial, back; what
 #                pppd's sandbox refuses, what follows a session outside it (DNS, resolv.conf, chrony, upnp),
 #                sessions that flap, hostile notes, two sessions with [multiwan]
+#   bench.sh multiwan-share  two PPPoE uplinks in balance: how the clients' new connections are shared between them
 #   bench.sh pppoe-upgrade  a session started by an older package, upgraded under it: its next ip-down and ip-up
 #                leave DNS, resolv.conf and chrony right, and a remove gives Debian's hooks back. Needs
 #                SWIRLGATE_BENCH_OLD_DEB and SWIRLGATE_BENCH_NEW_DEB (paths on this machine); ends with the new one installed
@@ -1546,6 +1547,68 @@ cfg.networks.append(dataclasses.replace(cfg.network("wan"), name="wan2", ports=[
 cfg.multiwan = config.Multiwan()
 Path("$BENCH/multi.toml").write_text(config.dumps(cfg))
 PY
+}
+given() { in_ up nft list counter ip bench "$1" | awk '/packets/ { print $2 }'; }
+sharing() {   # what, least each line carries, then what to run: the connections to port 80 that reached the internet by each line
+    local what=$1 least=$2 a b; shift 2
+    in_ up nft -f - <<NFT
+table ip bench
+delete table ip bench
+table ip bench {
+    counter wan {}
+    counter wan2 {}
+    chain input {
+        type filter hook input priority 0;
+        ct state new tcp dport 80 ip saddr 10.64.0.0/16 counter name wan
+        ct state new tcp dport 80 ip saddr 10.65.0.0/16 counter name wan2
+    }
+}
+NFT
+    eval "$*"; a=$(given wan); b=$(given wan2)
+    ok "$what: wan carried $a, wan2 carried $b" "[ $a -ge $least ] && [ $b -ge $least ]"
+}
+fetches() {   # client, resolver, how many at once: each looks the name up first, then connects to the one address
+    local i
+    for i in $(seq "$3"); do
+        in_ "$1" sh -c "dig +short +time=2 +tries=1 @$2 nas.example.org >/dev/null 2>&1; nc -z -w3 198.51.100.1 80" 2>/dev/null &
+    done; wait
+}
+in_turn() { local i; for i in $(seq "$3"); do fetches "$1" "$2" 1; done; }
+multiwan_share_test() {
+    echo "== two PPPoE uplinks: new connections are shared, whatever else the clients ask the box"
+    teardown >/dev/null; setup >/dev/null; install_units
+    isp_up 10.64.0.1; pppoe_config; second_isp; multi_config; plain_resolver
+    local n
+    for n in wan wan2; do printf 'benchpass\n' | $CTL pppoe-password --network $n >/dev/null; done
+    python3 - <<PY
+import sys; sys.path.insert(0, "$REPO")
+from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("$BENCH/multi.toml"))
+cfg.zone("iot").force_dns = True
+cfg.multiwan.probe_targets = ["198.51.100.1", "10.9.0.2"]       # both answer in the upstream netns, on either line
+Path("$BENCH/share.toml").write_text(config.dumps(cfg))
+PY
+    $CTL apply --window 300 $BENCH/share.toml >/dev/null && $CTL confirm >/dev/null
+    # The VM's own default route would win over the uplinks' for a connection that has none yet
+    while ip route show default | grep -q 'dev eth0'; do ip route del default dev eth0; done
+    ok "both uplinks take new connections" "wait_for 90 'nft list chain ip swirlgate_multiwan prerouting | grep -q \"numgen inc mod 2\"'"
+    dhcp c_home >/dev/null; dhcp c_iot >/dev/null
+    wait_for 30 'in_ c_home nc -z -w3 198.51.100.1 80 && in_ c_iot nc -z -w3 198.51.100.1 80'
+    sharing "the control: 12 connections with no lookup" 6 'for i in $(seq 12); do in_ c_home nc -z -w3 198.51.100.1 80 2>/dev/null; done'
+    sharing "12 times a lookup at the box, then a connection" 6 'in_turn c_home 192.168.40.1 12'
+    sharing "12 times a lookup at an outside server, which force_dns answers, then a connection" 6 'in_turn c_iot 198.51.100.53 12'
+    # an announcement before every connection, as a television or a phone sends them
+    sharing "12 times a broadcast, then a connection" 6 \
+        'for i in $(seq 12); do in_ c_home python3 -c "import socket as s; u = s.socket(s.AF_INET, s.SOCK_DGRAM); u.setsockopt(s.SOL_SOCKET, s.SO_BROADCAST, 1); u.sendto(b\"x\", (\"255.255.255.255\", 6667))"; in_ c_home nc -z -w3 198.51.100.1 80 2>/dev/null; done'
+    sharing "two clients, 12 downloads each at the same moment, one with a lookup of either kind" 8 'fetches c_home 192.168.40.1 12 & fetches c_iot 198.51.100.53 12 & wait'
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    rm -f /etc/swirlgate/pppoe*.secret; ip link del lan7 2>/dev/null; restore_resolver
+    networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
+    chronyc online >/dev/null       # each source starts with a burst; the next suite wants them past it
+    ok "and its time sources" "wait_for 40 \"chronyc activity | grep -q '^[1-9][0-9]* sources online'\""
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 second_isp() {   # pppoe-server on u1 behind lan7
     ip link add lan7 address 02:00:00:00:00:07 type veth peer name u1 netns up
@@ -7901,6 +7964,7 @@ case "${1:-all}" in
     backup) backup_test ;;
     suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
+    multiwan-share) multiwan_share_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;
     reboot-arm) reboot_arm ;; reboot-check) reboot_check ;; pin-arm) pin_arm ;; pin-check) pin_check ;;
     setup) setup ;; apply) do_apply ;; check) check ;; rollback-test) rollback_test ;; teardown) teardown ;;

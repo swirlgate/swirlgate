@@ -242,7 +242,7 @@ def state(svc):
 def test_both_uplinks_up_balance_and_every_piece_is_written():
     svc, k, _, clock, notices = build()
     tick(svc, clock)
-    assert k.nft.count("numgen inc mod 2") == 1 and "own_subnet" in k.nft
+    assert k.nft.count("numgen inc mod 2") == 2 and "own_subnet" in k.nft
     assert k.tables[101] == [{"dst": "default", "dev": "ppp-wan1"}]            # a PPPoE uplink's table is the service's
     assert {"dst": "198.51.100.0/24", "dev": "up2", "metric": 1000} in k.main    # the connected prefix, whatever networkd did
     assert {"dst": "198.51.100.0/24", "dev": "up2"} in k.tables[102]

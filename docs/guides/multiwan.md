@@ -23,6 +23,8 @@ uplinks and no section behaves as it always did (the first default route wins, n
   for its whole life. A browser, a backup, a speed test that opens eight or sixteen connections at once puts about half
   of them on each line, so together they use both. A single download over one connection uses one line and runs at that
   line's speed; no setting changes that (that would be bonding, which needs the provider's help).
+  The uplinks take the new connections in turn; a device's DNS lookups have turns of their own, so a program that looks a
+  name up before each connection still has its connections on both lines.
 - **Failover is for new connections.** When an uplink stops answering, the connections that were on it end (they cannot
   go on from another address, and the box ends them at once, so clients reconnect instead of waiting for a timeout), and
   every new connection uses the other uplinks. When it answers again it takes new connections again; the ones that
