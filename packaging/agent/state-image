@@ -24,5 +24,8 @@ fallocate -l "$SIZE" "$tmp"
 # -m 0: no blocks kept back for root (root writes nothing there). root_owner: the top directory is the agent's.
 # nodiscard: mkfs would give the blocks just taken back to the disk.
 /sbin/mkfs.ext4 -q -F -m 0 -N "$FILES" -L swirlagent -E "root_owner=$uid:$gid,nodiscard" "$tmp"
+# Once more: where a file system cannot zero a range in place, mkfs zeroes by taking the blocks away again. Asking for
+# the whole size a second time takes back what is missing and leaves what mkfs wrote.
+fallocate -l "$SIZE" "$tmp"
 mv -fT "$tmp" "$IMG"
 trap - EXIT
