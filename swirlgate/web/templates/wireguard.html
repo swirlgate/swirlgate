@@ -3,7 +3,7 @@
 {% block main %}
 <h1>{% trans %}WireGuard{% endtrans %}</h1>
 <p class="muted">{% trans %}VPN interfaces on this box and the peers allowed to use them. An interface belongs to a zone: what its peers may reach is set on the <a href="/firewall">Firewall</a> page, like any other zone. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-<p class="help">{% trans %}Each interface's private key is made on this box by the first apply and never leaves it — it is not in the config, the history or a backup. Peers are added by their <em>public</em> key only.{% endtrans %}</p>
+<p class="help">{% trans %}Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it. Peers are added by their <em>public</em> key only.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% for r in rows %}

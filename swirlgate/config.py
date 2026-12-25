@@ -10,6 +10,7 @@ import contextvars
 import ipaddress
 import os
 import re
+import socket
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -583,6 +584,24 @@ CONSOLE_PORT = 8443         # where the console listens (packaging/systemd/swirl
 # the owner out of it. The firewall refuses the ones over it (modules/firewall.py).
 # A connection that both ends have closed no longer counts; one that is half closed counts until it times out.
 CONSOLE_CONNECTIONS_PER_ADDRESS = 64
+# DNS over TCP: dnsmasq answers each connection from a process of its own and has DNS_TCP_CONNECTIONS of them (its
+# own default is 20). A connection that sends half a question holds its process until dnsmasq gives up on it, so
+# without a cap one device holding that many keeps every other device from an answer over TCP (a long answer, a
+# DNSSEC one). The firewall refuses the ones over DNS_TCP_CONNECTIONS_PER_ADDRESS (modules/firewall.py); a resolver
+# asks over TCP one or two at a time. Questions over UDP are not touched by either figure.
+DNS_TCP_CONNECTIONS = 128
+DNS_TCP_CONNECTIONS_PER_ADDRESS = 16
+# DNS over UDP: dnsmasq keeps a record for every question it has passed on and not yet had answered, DNS_FORWARD_MAX
+# of them (its own default is 150), and holds one for DNS_FORWARD_HELD seconds when no answer comes. Past that
+# number it refuses every question it would have to pass on, from every device. So without a cap one device asking
+# for a few dozen names a second that nobody answers keeps the names of all the others from resolving. The firewall
+# drops the questions of one address over DNS_QUERIES_PER_ADDRESS a second, after a burst of DNS_QUERIES_BURST
+# (modules/firewall.py); an IPv6 /64 counts as one address, a device has all of it. The three figures go together:
+# the records one address can hold stay under DNS_FORWARD_MAX with room for everyone else (a test holds them to it).
+DNS_FORWARD_MAX = 3000
+DNS_FORWARD_HELD = 10
+DNS_QUERIES_PER_ADDRESS = 150
+DNS_QUERIES_BURST = 600
 BRAIN_PROXY_PORT = 3128     # the update proxy a direct-link brain's apt uses (swirlgate/modules/brain_proxy.py)
 # The host names a direct-link brain's apt may reach through the proxy by default: the distributions'
 # own archives, the project's repository apt.swirlgate.org (plain HTTP like them; its packages are
@@ -1035,6 +1054,44 @@ def _check_fetch_url(url, path: str, err) -> None:
             err(path, "http:// only to a private address (a box on your own network); otherwise https://")
 
 
+def names_this_box(url) -> bool:
+    """Does the host of `url` name the box itself: an address of the loopback, the unspecified address (a connect
+    to 0.0.0.0 or :: reaches the loopback on Linux), either one wrapped as an IPv4-mapped address, or
+    `localhost`? A name that only resolves to such an address is not seen here."""
+    m = re.match(r"^https?://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])", url if isinstance(url, str) else "")
+    if m is None:
+        return False
+    host = m["host"].strip("[]").lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    a = _ip(host, BOTH)
+    if a is None and re.fullmatch(r"[0-9a-fx.]+", host):
+        try:                        # the short and the hex forms the resolver reads as an address: 0, 127.1, 0x7f.1
+            a = ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            a = None
+    if a is None:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return a.is_loopback or a.is_unspecified
+
+
+def fetch_url_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:
+    """A URL the box fetches as root (a webhook channel, a block feed, a DNS feed) must not name the box itself:
+    the services that listen on the loopback only are not for whoever can set a URL in the console. Checked for
+    a new config only, with the other new-config checks and never in `validate`, which also runs at boot: a
+    running config that already has such a URL keeps booting, and that URL is let through."""
+    def urls(c):
+        if c is None:
+            return []
+        return ([(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
+                + [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
+                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)])
+    had = {u for _, u in urls(running)}
+    return [ConfigError(path, "the address is this box itself; a URL the box fetches names another machine")
+            for path, u in urls(cfg) if u not in had and names_this_box(u)]
+
+
 def argument_name_errors(cfg: "Config", running: "Config | None" = None) -> list["ConfigError"]:
     """A name the console hands the root helper as an argument must not start with `-`: the helper's socket
     refuses such an argument, so the channel's Test and secret buttons could never work. Only `[[notify]]`
@@ -1416,6 +1473,14 @@ def _collector_problem(value) -> str | None:
         return "not a valid host name"
     if host == "localhost" or host.endswith(".localhost"):
         return "the collector is another machine: not localhost"
+    if re.fullmatch(r"[0-9a-fx.]+", host):
+        # what looks like a name and the resolver reads as an address: 0x7f.1, 0x7f000001
+        try:
+            a = ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+        if a.is_loopback or a.is_unspecified:
+            return "the collector is another machine: not 127.0.0.0/8, not 0.0.0.0"
     return None
 
 

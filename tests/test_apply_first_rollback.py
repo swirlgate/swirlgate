@@ -35,7 +35,9 @@ def test_a_first_apply_that_is_not_confirmed_leaves_nothing_of_its_config(fresh)
     done = apply.rollback(fresh, run)
 
     assert done["state"] == "idle" and done["failures"] == []
-    assert swirlgate_files(fresh.root) <= {"/run/swirlgate/logs.json"}        # the rendered files are gone
+    # the rendered files are gone; the two that every config renders are the empty one's
+    assert swirlgate_files(fresh.root) <= {"/run/swirlgate/logs.json", "/run/swirlgate/console-names.json"}
+    assert '"addresses": []' in (fresh.root / "run/swirlgate/console-names.json").read_text()
     assert not fresh.running.exists() and not fresh.pending.exists() and apply.history_names(fresh) == []
     state = apply.read_state(fresh)
     assert state["state"] == "idle" and "rolled_back" in state and "confirmed" not in state

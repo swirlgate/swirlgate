@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -467,24 +466,8 @@ def save_known(checkup: Checkup, path: Path | None = None, now: float | None = N
                          **{f.code: {"severity": f.severity, "title": f.title} for f in checkup.findings}}}
     if first_step is not None:
         body["first_step"] = first_step
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(body, f)
-        if os.geteuid() == 0:                           # `sudo swirlagent checkup`: the daemon must keep it
-            try:
-                import pwd
-                os.chown(tmp, pwd.getpwnam(paths.USER).pw_uid, pwd.getpwnam(paths.USER).pw_gid)
-            except (KeyError, OSError):
-                pass
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    uid, gid = paths.agent_ids()                        # `sudo swirlagent checkup`: the daemon must keep it
+    paths.write_atomic(path, json.dumps(body), 0o640, uid=uid, gid=gid)
 
 
 @dataclass

@@ -358,3 +358,39 @@ def test_open_inodes_reads_this_process_own_open_files(tmp_path):
         st = f.stat()
         assert (st.st_dev, st.st_ino) in storage.open_inodes()
         fh.write("x")
+
+
+def test_trim_leaves_what_is_not_a_log_however_old(tmp_path):
+    # Zeek's spool is zeekctl's working directory too: each node's pid and status, its state and the installed
+    # scripts are older than any log. Deleted, zeekctl calls a running cluster stopped.
+    from swirlgate.modules.logs import ADDON_LOGS
+    now = 1_800_000_000.0
+    logs, spool = tmp_path / "logs", tmp_path / "spool"
+    keep = [spool / "worker-lan-1/.pid", spool / "worker-lan-1/.status", spool / "worker-lan-1/.cmdline",
+            spool / "state.db", spool / "zeekctl-config.sh", spool / "installed-scripts-do-not-touch/site/local.zeek",
+            spool / "logger-1/.rotated.conn"]
+    for p in keep:
+        _log(p, 1024, 30 * 86400, now)
+    gone = [logs / "2026-11-20/conn.10:00:00-11:00:00.log.gz", spool / "logger-1/conn.2026-11-21-10-00-00.log",
+            spool / "tmp/post-terminate-worker-lan-1-2026-11-21/core"]
+    for i, p in enumerate(gone):
+        _log(p, 60 * MIB, (5 - i) * 86400, now)
+    _log(spool / "logger-1/conn.log", 60 * MIB, 10, now)             # live
+    st = tmp_path / "storage.json"
+    st.write_text(json.dumps({"addon_mib": 64, "addons": [
+        {**ADDON_LOGS["zeek"], "name": "zeek", "dirs": [str(logs), str(spool)]}]}))
+    out = storage.trim(runner(), st, now)["zeek"]
+    assert sorted(out["deleted"]) == sorted(str(p) for p in gone)
+    assert all(p.exists() for p in keep)
+
+
+def test_a_dot_file_is_no_log_for_any_addon(tmp_path):
+    now = 1_800_000_000.0
+    d = tmp_path / "suricata"
+    _log(d / ".keep", 100 * MIB, 86400, now)
+    _log(d / "eve.json.1", 100 * MIB, 86400, now)
+    st = tmp_path / "storage.json"
+    st.write_text(json.dumps({"addon_mib": 64, "addons": [
+        {"name": "suricata", "dirs": [str(d)], "unit": "swirlgate-suricata.service", "reopen_on_hup": True}]}))
+    out = storage.trim(runner(), st, now)["suricata"]
+    assert out["deleted"] == [str(d / "eve.json.1")] and (d / ".keep").exists()

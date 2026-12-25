@@ -1,5 +1,6 @@
 """swirlgate doctor: console-cert and console-name, on a fake root with real openssl certificates."""
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -88,6 +89,83 @@ def test_file_mode_needs_no_token(tmp_path):
     cfg = '[console]\ntls = "file"\nname = "fw.example.net"\ncert = "/srv/c.pem"\nkey = "/srv/k.pem"\n'
     run = _tree(tmp_path, cfg, token=False)
     assert doctor.check_console_cert(tmp_path, run).level == "ok"
+
+
+# --- the addresses of the self-signed certificate ----------------------------------------------
+
+LAN = """
+[[port]]
+name = "lan1"
+mac = "02:00:5e:00:53:01"
+[[zone]]
+name = "lan"
+[[network]]
+name = "lan"
+ports = ["lan1"]
+address = "192.0.2.1/24"
+ipv6 = "static"
+address6 = "2001:db8:0:10::1/64"
+zone = "lan"
+"""
+APPLIED = 1_000_000
+
+
+def _self_signed(root: Path, san: str, config: str = LAN, handed_over: int = APPLIED) -> None:
+    """A box whose config was applied at APPLIED and which serves a self-signed certificate for `san`."""
+    cfg, names, crt = root / doctor.CONFIG_FILE, root / str(console_cert.NAMES).lstrip("/"), console_cert.paths_of(root)[0]
+    for f in (cfg, names, crt):
+        f.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(config)
+    names.write_text("{}")
+    os.utime(cfg, (APPLIED, APPLIED))
+    os.utime(names, (handed_over, handed_over))
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                    "-days", "90", "-subj", "/CN=gw", "-addext", f"subjectAltName={san}",
+                    "-keyout", str(crt.with_suffix(".key")), "-out", str(crt)], check=True, capture_output=True)
+
+
+def _openssl(argv):
+    return subprocess.run(argv, capture_output=True, text=True)
+
+
+def test_a_self_signed_certificate_that_names_every_address_is_nothing_to_look_after(tmp_path):
+    _self_signed(tmp_path, "DNS:gw,IP:192.0.2.1,IP:2001:db8:0:10::1")
+    assert doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 90_000).level == "skip"
+
+
+def test_an_address_that_is_not_named_warns_an_hour_after_the_last_apply(tmp_path):
+    _self_signed(tmp_path, "DNS:gw,IP:192.0.2.1")
+    assert doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 3500).level == "skip"
+    c = doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 3700)
+    assert c.level == "warn" and "does not name 2001:db8:0:10::1," in c.detail and "192.0.2.1" not in c.detail
+    assert "cert-renew" in c.fix and "failed" not in c.detail
+    # a change on trial has handed over its names and is not in the confirmed config yet
+    names = tmp_path / str(console_cert.NAMES).lstrip("/")
+    os.utime(names, (APPLIED + 3600, APPLIED + 3600))
+    assert doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 3700).level == "skip"
+
+
+def test_the_reason_the_certificate_was_not_made_again_is_said(tmp_path):
+    _self_signed(tmp_path, "DNS:gw")
+    (tmp_path / console_cert.STATE).write_text(json.dumps({"ok": False, "mode": "self-signed", "error": "no entropy"}))
+    c = doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 3700)
+    assert "192.0.2.1, 2001:db8:0:10::1" in c.detail and "failed: no entropy" in c.detail
+
+
+def test_addresses_beyond_the_most_a_certificate_names_are_said_at_once(tmp_path):
+    config = LAN + "".join(f'[[wireguard]]\nname = "wg{i}"\naddress = "198.51.100.{i}/32"\nzone = "lan"\n' for i in range(1, 68))
+    named = ["192.0.2.1", "2001:db8:0:10::1", *(f"198.51.100.{i}" for i in range(1, 63))]
+    _self_signed(tmp_path, "DNS:gw," + ",".join(f"IP:{a}" for a in named), config)
+    c = doctor.check_console_cert(tmp_path, _openssl, now=APPLIED + 10)
+    assert c.level == "warn" and "69 addresses" in c.detail and "the first 64" in c.detail
+    assert "not 198.51.100.63, 198.51.100.64, 198.51.100.65 and 2 more" in c.detail and "does not name" not in c.detail
+
+
+def test_a_certificate_the_box_did_not_make_is_not_judged_by_its_addresses(tmp_path):
+    """Self-signed mode with a certificate of somebody else's in the console's place: it is never made again."""
+    _self_signed(tmp_path, "DNS:gw")
+    other = lambda argv: subprocess.CompletedProcess(argv, 0, "issuer=CN=ca\nsubject=CN=gw\n", "")  # noqa: E731
+    assert doctor.check_console_cert(tmp_path, other, now=APPLIED + 90_000).level == "skip"
 
 
 # --- the name ----------------------------------------------------------------------------------

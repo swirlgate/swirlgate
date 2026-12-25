@@ -6,7 +6,7 @@
 <h1>{% trans %}Notifications{% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
-<p class="muted">{% trans %}Channels swirlgate notifies you through: a Telegram chat or a webhook of your own. A channel's secret (bot token or optional bearer token) is stored on this box, never in the config or a backup listing, and is never shown again. The channels are staged and start with the next apply.{% endtrans %}</p>
+<p class="muted">{% trans %}Channels swirlgate notifies you through: a Telegram chat or a webhook of your own. A channel's secret (bot token or optional bearer token) is stored on this box, never in the config, and is never shown again; a backup of the box holds it. The channels are staged and start with the next apply.{% endtrans %}</p>
 {% if state %}
 <p>{% trans waiting=state.spool %}The spool holds {{ waiting }} message(s) now.{% endtrans %}
 {% if state.spool_dropped %}{% trans dropped=state.spool_dropped %}{{ dropped }} message(s) were dropped because the spool was full.{% endtrans %}{% endif %}</p>
@@ -91,7 +91,7 @@
   <label>{% trans %}URL (webhook only){% endtrans %} <input name="url" placeholder="https://example.net/hook"></label>
   <label>{% trans %}Lowest severity{% endtrans %} <select name="min_severity">{% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>
   <label>{% trans %}Secret (bot token or bearer token, optional){% endtrans %} <input type="password" name="secret" autocomplete="new-password" maxlength="256"></label>
-  <p class="help">{% trans %}The secret is stored on this box as soon as you send this form (root only), never in the config, its history, a backup listing or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it.{% endtrans %}</p>
+  <p class="help">{% trans %}The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it.{% endtrans %}</p>
   <p class="help">{% trans %}Messages can contain device names and addresses, and they are delivered by Telegram's servers.{% endtrans %}</p>
   <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
   <p>{% trans %}Message classes:{% endtrans %}</p>

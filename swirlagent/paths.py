@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 
 USER = "swirlagent"
@@ -127,12 +128,49 @@ def pins(pairing: dict) -> tuple[str | None, str | None]:
     return (key, None) if key else (None, pairing.get("fingerprint"))
 
 
+def write_atomic(path: Path, text: str, mode: int = 0o640, *, uid: int | None = None, gid: int | None = None,
+                 sync: bool = False) -> None:
+    """Replace `path` with `text`, never through a link. The state directory belongs to the agent's user and root
+    writes there too (`sudo swirlagent checkup`, the doctor's timer), so the temporary file has a name nobody can
+    know beforehand, is created new (a link or a file waiting under that name is an error, not a target), and gets
+    its mode and owner by its descriptor. `uid`/`gid` are applied when given; raises OSError and leaves nothing."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
+    try:
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), mode)
+            if uid is not None or gid is not None:
+                os.fchown(f.fileno(), -1 if uid is None else uid, -1 if gid is None else gid)
+            f.write(text)
+            if sync:
+                f.flush()
+                os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def agent_ids() -> tuple[int | None, int | None]:
+    """The uid and gid of the agent's user when root is the one writing (the daemon must keep what `sudo
+    swirlagent …` wrote), else (None, None): nothing to hand over."""
+    if os.geteuid() != 0:
+        return None, None
+    try:
+        import pwd
+        pw = pwd.getpwnam(USER)
+        return pw.pw_uid, pw.pw_gid
+    except KeyError:
+        return None, None
+
+
 def save_key_pin(pin: str) -> None:
     path = pin_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"key_pin": normalize_fingerprint(pin)}) + "\n")
-    os.replace(tmp, path)
+    write_atomic(path, json.dumps({"key_pin": normalize_fingerprint(pin)}) + "\n", 0o644)
 
 
 def load_token() -> str:

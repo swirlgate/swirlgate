@@ -393,11 +393,11 @@ With `[brain] link = "direct"` and `updates = true`: the update proxy the brain'
 
 ## `console-cert`
 
-That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week, with what to do about a paired brain). With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
+That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week, with what to do about a paired brain). With the self-signed certificate: it names every address the running configuration gives the box, an hour after the last apply at the latest, and no address was left out because there are more than 64. With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
 
-**Why it matters:** An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it.
+**Why it matters:** An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it. A self-signed certificate that does not name an address is refused there by every client that checks, one that trusts the certificate included.
 
-**Usual fix:** System → Certificate: set the token, then Renew now; `journalctl -u swirlgate-cert` says what the DNS provider or Let's Encrypt answered. In file mode, renew the file you gave: it is read again every day.
+**Usual fix:** For an address that is not named, `sudo swirlgate-priv cert-renew` makes the self-signed certificate again and says why it could not. Otherwise System → Certificate: set the token, then Renew now; `journalctl -u swirlgate-cert` says what the DNS provider or Let's Encrypt answered. In file mode, renew the file you gave: it is read again every day.
 
 ## `console-name`
 

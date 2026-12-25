@@ -78,21 +78,10 @@ def _write(path: Path, text: str, mode: int, *, group: bool = False, owner: bool
     """Atomic write, created with its final mode (no byte lands in a file more open than that). When root:
     `group` gives it to root:swirlagent, `owner` to swirlagent:swirlagent."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    try:
-        with os.fdopen(fd, "w") as f:
-            os.fchmod(f.fileno(), mode)
-            f.write(text)
-        if os.geteuid() == 0 and (group or owner) and (gid := _group_id()) is not None:
-            os.chown(tmp, (_user_id() if owner else 0) or 0, gid)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    uid = gid = None
+    if os.geteuid() == 0 and (group or owner) and (gid := _group_id()) is not None:
+        uid = (_user_id() if owner else 0) or 0
+    paths.write_atomic(path, text, mode, uid=uid, gid=gid)
 
 
 def _remove(path: Path) -> None:

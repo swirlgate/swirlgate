@@ -1,13 +1,15 @@
 # The text on the box's own screen is written again when the running config is replaced (an apply, a confirm, a
-# rollback), when the setup code goes and when state.json changes (the line about a boot that runs a management
-# network or an earlier configuration comes from it), so it never names an old LAN port, keeps printing the setup
-# code after the first console account exists or keeps saying what a boot ran after the box has left that state.
+# rollback), when the console's certificate is replaced (the screen shows its fingerprint, and it is made in the
+# background after an apply), when the setup code goes and when state.json changes (the line about a boot that runs a
+# management network or an earlier configuration comes from it), so it never names an old LAN port, keeps printing the
+# setup code after the first console account exists or keeps saying what a boot ran after the box has left that state.
 [Unit]
-Description=swirlgate: rewrite the console address on the login screen when the config or the setup code changes
+Description=swirlgate: rewrite the console address on the login screen when the config, the certificate or the setup code changes
 
 [Path]
 PathChanged=/etc/swirlgate/swirlgate.toml
 PathChanged=/var/lib/swirlgate/console/setup-code
+PathChanged=/var/lib/swirlgate/console/tls.crt
 PathChanged=/var/lib/swirlgate/state.json
 Unit=swirlgate-issue.service
 

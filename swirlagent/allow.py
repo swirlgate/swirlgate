@@ -81,11 +81,7 @@ def write_request(entry: str, *, force: bool = False) -> bool:
     if read_request() == entry and not force:
         return False
     path = request_file()
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    with os.fdopen(fd, "w") as f:
-        f.write(entry + "\n")
-    os.replace(tmp, path)
+    paths.write_atomic(path, entry + "\n", 0o640)
     return True
 
 

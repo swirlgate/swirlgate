@@ -13,23 +13,32 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 
-LINE_RE = re.compile(r"query\[(?P<type>[A-Z0-9]+)\] (?P<name>\S{1,253}) from (?P<client>[0-9a-fA-F.:]+)$")
+# dnsmasq writes a name as it was asked: a space is written as a space and a control byte as two characters, so a
+# name can hold " from 192.0.2.1" and be longer than 253 characters in the log. The client is what follows the
+# last " from ", which dnsmasq itself wrote.
+LINE_RE = re.compile(r"query\[(?P<type>[A-Z0-9]+)\] (?P<name>.{1,2048}) from (?P<client>[0-9a-fA-F.:]+)$")
+QUERY_RE = re.compile(r" query\[[A-Z0-9]+\] ")
+NAME_MAX = 253                 # what is kept of a name
 MAX_LINES = 50000
 
 
 def parse(lines: list[str], client: str | None = None, top: int = 20) -> dict:
+    """`unread` counts the query lines whose shape this does not know: they are in the journal and not in the counts."""
     per: dict[str, Counter] = {}
-    total = 0
+    total = unread = 0
     for line in lines:
         m = LINE_RE.search(line)
-        if m is None or (client and m["client"] != client):
+        if m is None:
+            unread += QUERY_RE.search(line) is not None
+            continue
+        if client and m["client"] != client:
             continue
         total += 1
-        per.setdefault(m["client"], Counter())[(m["name"].lower(), m["type"])] += 1
+        per.setdefault(m["client"], Counter())[(m["name"][:NAME_MAX].lower(), m["type"])] += 1
     clients = [{"client": c, "queries": sum(n.values()),
                 "top": [{"name": name, "type": t, "count": k} for (name, t), k in n.most_common(top)]}
                for c, n in sorted(per.items(), key=lambda kv: -sum(kv[1].values()))]
-    return {"queries": total, "clients": clients, "untrusted": ["clients[].top[].name"]}
+    return {"queries": total, "unread": unread, "clients": clients, "untrusted": ["clients[].top[].name"]}
 
 
 def status(run: Callable[[list[str]], subprocess.CompletedProcess], minutes: int = 60,

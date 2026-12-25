@@ -5,9 +5,10 @@ Wants=network-online.target
 
 [Service]
 # Not sandboxed, like the root helper's unit: certbot writes /etc/letsencrypt, and the deployed pair
-# goes to the console's state directory. Started by the daily timer, by an apply that changed [console]
-# (without waiting for it) and by the console's "Renew now" (through the helper, the same code).
-# With [console] absent or self-signed it only makes sure the install-time certificate is the one served.
+# goes to the console's state directory. Started by the daily timer, by an apply that changed [console],
+# the host name or an address of the box (without waiting for it) and by the console's "Renew now" (through the helper,
+# the same code). With [console] absent or self-signed it makes sure the box's own certificate is the one served, and
+# makes it again from the same key when it does not name the host name and addresses of the applied config.
 Type=oneshot
 ExecStart=/usr/sbin/swirlgate-priv cert-renew
 # a DNS-01 challenge waits for the TXT record to spread (30 s) and for Let's Encrypt to look: a minute or two

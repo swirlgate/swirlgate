@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import calendar
 import json
-import os
 import time
 from collections.abc import Callable
 
@@ -110,12 +109,8 @@ def _write(**changes) -> None:
     body = {k: v for k, v in _stored().items() if k in ("day", "period", "held", "caught_at")}
     body.update(changes)
     body = {k: v for k, v in body.items() if v is not None}
-    tmp = path.with_name(path.name + ".tmp")
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-        with os.fdopen(fd, "w") as f:
-            json.dump(body, f)
-        os.replace(tmp, path)
+        paths.write_atomic(path, json.dumps(body), 0o640)
     except OSError as e:
         log.event("digest_marker_not_written", error=type(e).__name__)
 

@@ -50,7 +50,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import time
 from dataclasses import dataclass, field, replace
@@ -1016,26 +1015,8 @@ class Book:
 
     def save(self, path: Path | None = None) -> None:
         path = path or paths.incidents_file()
-        tmp = path.with_name(path.name + ".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-        try:
-            with os.fdopen(fd, "w") as f:
-                json.dump(self.as_dict(), f)
-            os.chmod(tmp, 0o640)                    # a leftover temp file may have had another mode
-            if os.geteuid() == 0:                   # `sudo swirlagent …`: the daemon must keep it
-                try:
-                    import pwd
-                    pw = pwd.getpwnam(paths.USER)
-                    os.chown(tmp, pw.pw_uid, pw.pw_gid)
-                except (KeyError, OSError):
-                    pass
-            os.replace(tmp, path)
-        except OSError:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        uid, gid = paths.agent_ids()                # `sudo swirlagent …`: the daemon must keep it
+        paths.write_atomic(path, json.dumps(self.as_dict()), 0o640, uid=uid, gid=gid)
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Book":

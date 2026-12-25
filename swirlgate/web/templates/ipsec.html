@@ -19,7 +19,7 @@
 <p>{% trans %}strongSwan is an add-on, and it is not on this box yet. <a href="/addons">Install the IPsec add-on first</a>; its tunnels appear here once it is installed.{% endtrans %}</p>
 {% else %}
 <p class="muted">{% trans %}Tunnels to another gateway. Each tunnel is an interface in a zone, like a <a href="/wireguard">WireGuard</a> one: what its peers may reach is set on the <a href="/firewall">Firewall</a> page. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-<p class="help">{% trans %}A tunnel's pre-shared key is <strong>not</strong> in the config, the history or a backup: it is kept in a root-only file on this box and never shown back. The one exception: a key you generate here is shown once, because the other end needs it. A tunnel with no key is skipped at apply.{% endtrans %}</p>
+<p class="help">{% trans %}A tunnel's pre-shared key is <strong>not</strong> in the config or the history: it is kept in a root-only file on this box and never shown back. A backup of the box holds it, as a restore needs it. The one exception: a key you generate here is shown once, because the other end needs it. A tunnel with no key is skipped at apply.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
 
@@ -93,7 +93,7 @@
     <label class="check"><input type="checkbox" name="generate" value="1"> {% trans %}Make a key for me and show it once{% endtrans %}</label>
     <button>{% trans %}Add tunnel{% endtrans %}</button>
   </form>
-  <p class="help">{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config, its history or a backup listing, and never shown back). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply.{% endtrans %}</p>
+  <p class="help">{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply.{% endtrans %}</p>
   {% else %}
   <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: a tunnel belongs to one.{% endtrans %}</p>
   {% endif %}

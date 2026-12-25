@@ -1,6 +1,6 @@
 """The DNS provider's API token for ACME: /etc/swirlgate/acme.secret, root 0600, one line in
 certbot's credentials format (`dns_cloudflare_api_token = <token>`) that `certbot --dns-<provider>-credentials`
-reads. Never in swirlgate.toml, the history, a backup listing, the audit log, a log line or a page: the
+reads. Never in swirlgate.toml, the history, the audit log, a log line or a page: the
 console can learn only *whether* it is set, and for which provider.
 
 write() takes the token from the caller (swirlgate-priv reads it from stdin, never argv, so it is not

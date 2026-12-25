@@ -220,3 +220,16 @@ def test_the_shell_lists_and_clears_a_waiting_address(env, clock, monkeypatch, c
     assert "1 entry cleared" in capsys.readouterr().out
     assert cli.main(["signin-wait"]) == 0
     assert "no address is waiting" in capsys.readouterr().out
+
+
+def test_a_full_table_of_longer_waits_does_not_forget_the_source_that_just_filled_its_burst(tmp_path):
+    c = Clock()
+    ladder = Ladder(tmp_path, lambda: c.wall, lambda: c.mono, lambda: c.boot)
+    for i in range(MAX_ROWS):                                     # every row on the second rung: 120 s
+        for _ in range(2):
+            ladder.round_filled(f"10.{i // 256}.{i % 256}.1", "login", {"x"})
+    assert ladder.round_filled("203.0.113.9", "login", {"x"}) == 60
+    assert ladder.remaining("203.0.113.9", "login") == 60
+    conn = db.connect(tmp_path)
+    assert conn.execute("SELECT COUNT(*) FROM signin_wait").fetchone()[0] == MAX_ROWS
+    conn.close()

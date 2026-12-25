@@ -6,7 +6,8 @@ permission groups (SCOPE_GROUPS); a wider scope includes the narrower ones:
   status   group health: version, uptime, load, memory, temperatures, links, rates, doctor, IPv6 state
   config   + group config: the running config (swirlgate.toml holds no secrets: PPPoE password,
            WireGuard keys and the setup code live elsewhere) and its history
-  traffic  + groups alerts, devices (DHCP leases: names the devices chose, untrusted; the neighbour table), dns, traffic
+  traffic  + groups alerts (with the audit trail: who signed in, who changed what), devices (DHCP leases: names
+           the devices chose, untrusted; the neighbour table), dns, traffic
 
 A token never holds the `brain` group or a say, draft or act group, whatever its scope.
 

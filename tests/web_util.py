@@ -171,6 +171,7 @@ class FakePriv:
         self.cert: dict = {"mode": "self-signed", "name": None, "provider": None, "staging": False,
                            "secret_set": False, "secret_provider": None, "missing": [], "last": None,
                            "cert": {"issuer": "CN=gw-test", "subject": "CN=gw-test", "names": ["gw-test"],
+                                    "addresses": ["192.0.2.1", "2001:db8:0:10::1"], "ca": False,
                                     "not_after": 1900000000, "days_left": 3650, "self_signed": True}}
         self.cert_fail: str | None = None
         self.cert_secret_silent = False      # the helper refuses without saying why
