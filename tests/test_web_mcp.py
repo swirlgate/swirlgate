@@ -196,3 +196,28 @@ def test_history_lists_versions_in_the_order_they_were_written(env, tmp_path):
         "20251119-120000.toml": 1, "20251119-130000.toml": 2, "20240101-000000.toml": 3}}))
     out = rpc(client, t, "tools/call", {"name": "history"}).json()["result"]["structuredContent"]
     assert out["versions"] == ["20240101-000000", "20251119-130000", "20251119-120000"]
+
+
+def test_the_config_and_its_history_give_no_client_the_rest_of_an_address(env, tmp_path):
+    """A feed's or a webhook's address may carry a token; the client may be a hosted model."""
+    client, csrf, stage, priv, running = env
+    secret = "FAKE-token"
+    plain = running.read_text()
+    urls = (f'\n[[block_feed]]\nname = "drop"\nurl = "https://lists.example:8443/{secret}?token={secret}"\n'
+            f'# was https://old.example/{secret}\n'
+            f'\n[[notify]]\nname = "hook"\nkind = "webhook"\nurl = "https://hooks.example/T000/{secret}"\n')
+    d = tmp_path / "var/lib/swirlgate/history"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "20260101-000000.toml").write_text(plain + urls.replace("T000", "T111"))
+    running.write_text(plain + urls)
+    token = make(client, csrf, "a", "config")
+    call = lambda tool, **a: rpc(client, token, "tools/call", {"name": tool, "arguments": a}).json()["result"]["structuredContent"]      # noqa: E731
+    cfg = call("config")
+    assert secret not in str(cfg) and cfg["errors"] == [] and "may carry a token" in cfg["note"]
+    assert 'url = "https://lists.example:8443"' in cfg["toml"] and "# was https://old.example\n" in cfg["toml"]
+    assert cfg["toml"].startswith(plain.split("url =")[0])                      # the rest is the file as it is written
+    out = call("history", version="20260101-000000")
+    assert out["diff_from_running"] == [] and "part of a URL that is not shown" in out["note"]
+    running.write_text(plain)
+    out = call("history", version="20260101-000000")
+    assert secret not in str(out) and any("hooks.example" in line for line in out["diff_from_running"])

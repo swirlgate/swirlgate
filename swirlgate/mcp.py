@@ -34,7 +34,7 @@ from pathlib import Path
 
 from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
-from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_egress, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
+from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_egress, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo, urltext
 from swirlgate.mcp_tokens import Client
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -102,11 +102,14 @@ def _ipv6(ctx: Context, args: dict) -> dict:
 
 
 def _config(ctx: Context, args: dict) -> dict:
+    """The address of a feed or a webhook may carry a token, so no client gets a URL whole: whatever its groups, none can
+    stage a configuration with it, and the client may be a hosted model."""
     text = ctx.running_text()
     _, errors = config.loads(text)
-    return {"path": str(config.DEFAULT_PATH), "toml": text, "errors": [str(e) for e in errors],
-            "note": "swirlgate.toml never holds secrets: the PPPoE password, WireGuard private keys and "
-                    "the console setup code live in other files and are not readable here"}
+    return {"path": str(config.DEFAULT_PATH), "toml": urltext.toml(text), "errors": [str(e) for e in errors],
+            "note": "URLs are cut to scheme, host and port, because the rest of an address (a feed's, a webhook's) may carry "
+                    "a token: the file has them whole. The PPPoE password, WireGuard private keys and the console setup "
+                    "code live in other files and are not readable here"}
 
 
 def _history(ctx: Context, args: dict) -> dict:
@@ -117,9 +120,14 @@ def _history(ctx: Context, args: dict) -> dict:
     if not isinstance(version, str) or version not in names:
         raise ToolError("no such version; call history without arguments for the list")
     old = (ctx.history_dir() / f"{version}.toml").read_text()
-    diff = list(difflib.unified_diff(ctx.running_text().splitlines(), old.splitlines(),
+    running = ctx.running_text()
+    now, then = urltext.toml(running), urltext.toml(old)
+    diff = list(difflib.unified_diff(now.splitlines(), then.splitlines(),
                                      fromfile="running", tofile=version, lineterm=""))
-    return {"version": version, "diff_from_running": diff}
+    out = {"version": version, "diff_from_running": diff}
+    if now == then and running != old:
+        out["note"] = "they differ only in the part of a URL that is not shown (path, query, user info)"
+    return out
 
 
 def _leases(ctx: Context, args: dict) -> dict:
@@ -1732,7 +1740,7 @@ TOOLS = (
          "totals since the counters were created, with the sample time. The tool keeps nothing: read twice and "
          "subtract.", _counters),
     Tool("config", "config", "The running configuration (/etc/swirlgate/swirlgate.toml, TOML) and any validation "
-         "errors in it. Read-only: changes are made by a person in the console.", _config),
+         "errors in it. URLs are cut to scheme, host and port. Read-only: changes are made by a person in the console.", _config),
     Tool("history", "config", "Earlier confirmed configurations: without arguments the list (newest first), "
          "with version=<name> its unified diff from the running config.", _history,
          {"version": {"type": "string", "description": "a name from the list, e.g. 20261122-140000"}}),

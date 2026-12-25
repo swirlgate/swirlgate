@@ -4,8 +4,8 @@ same reasoning as session tokens in users.py). Each has a data scope, which is a
 permission groups (SCOPE_GROUPS); a wider scope includes the narrower ones:
 
   status   group health: version, uptime, load, memory, temperatures, links, rates, doctor, IPv6 state
-  config   + group config: the running config (swirlgate.toml holds no secrets: PPPoE password,
-           WireGuard keys and the setup code live elsewhere) and its history
+  config   + group config: the running config (URLs cut to scheme, host and port; the PPPoE
+           password, WireGuard keys and the setup code live elsewhere) and its history
   traffic  + groups alerts (with the audit trail: who signed in, who changed what), devices (DHCP leases: names
            the devices chose, untrusted; the neighbour table), dns, traffic
 

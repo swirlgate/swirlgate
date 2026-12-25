@@ -114,3 +114,13 @@ def test_a_refused_config_names_the_key_and_not_the_address(tmp_path, capsys, ba
     printed = capsys.readouterr().err
     assert shown in printed and shown in str(sent)
     assert SECRET not in printed + str(sent) + p.state_file.read_text()
+
+
+def test_a_configurations_text_keeps_everything_but_the_rest_of_its_urls():
+    text = (f'# from https://wiki.example/{SECRET}\n[system]\nhostname = "fw"   # kept\n\n[brain.model]\n'
+            f'url = "http://192.0.2.7:8081/v1"\n[[dns.feed]]\nname = "ai"\nurl = "builtin:ai-services"\n')
+    assert urltext.toml(text) == text.replace(f"wiki.example/{SECRET}", "wiki.example").replace(":8081/v1", ":8081")
+    escaped = f'[[dns.feed]]\nname = "a"\nurl = "https:\\u002F\\u002Flists.example/{SECRET}"\n'       # no plain text to find
+    assert SECRET not in urltext.toml(escaped) and 'url = "https://lists.example"' in urltext.toml(escaped)
+    odd = f'[[dns.feed]]\nurl = "lists.example/{SECRET}"\n[[notify]]\nurl = ["https://h.example/{SECRET}", 5]\n'
+    assert SECRET not in urltext.toml(odd)
