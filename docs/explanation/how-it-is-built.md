@@ -66,6 +66,10 @@ place you would put the box, that is a reasonable conclusion. Trying it
 - **Where the packages come from.** The apt repository's key and its fingerprint are in `SECURITY.md`; the ISO
   has a `.sha256` next to it on the release page, and the source of every Debian package on it is published
   with it ([third-party licences](third-party.md)).
+- **How the repository is kept.** [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/swirlgate/swirlgate)'s
+  checks run in the repository's own workflow, on every change to `main` and every week, and OpenSSF publishes
+  the result: pinned build steps, token permissions, branch rules, signed releases. The checks and the scoring
+  are theirs, not the project's; the run is the project's.
 - **What the base is.** Debian stable, Debian's signed kernel, Debian's own security updates. swirlgate adds
   packages; it does not rebuild the distribution.
 
