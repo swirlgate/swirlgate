@@ -16,7 +16,7 @@ when it is called, so the tests replace them; nothing here is cached. The doctor
 console (a heartbeat): it never calls the model. It runs as root, outside the
 unit's address allow-list, and the model's URL is the firewall's choice, so a fetch here would make the brain box a
 root-run HTTP client for whoever controls the firewall. The `model` check reads what the sandboxed agent last saw
-instead (its probe in state.json, its allow-list word).
+instead (its probe and the model's host in state.json).
 
 The result is also written to /var/lib/swirlagent/doctor.json (root:swirlagent 0640) by the CLI, where the
 daemon's checkup, which cannot do any of this from its sandbox, reads it (checkup.brain_findings)."""
@@ -134,7 +134,7 @@ def proxy_refusal(site: str, scheme: str, pairing: dict | None) -> str | None:
     that opens is closed at once."""
     import socket
 
-    from .allow import firewall_address
+    from .aptproxy import firewall_address
     fw = firewall_address(pairing["url"]) if isinstance(pairing, dict) and isinstance(pairing.get("url"), str) else None
     if fw is None or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", site or ""):
         return None
@@ -208,8 +208,6 @@ def check_pairing(pairing: dict | None, error: str | None) -> Check:
             continue
         if got != want:
             wrong.append(f"{label} is {got[0]}:{got[1]} {got[2]:04o} (want {want[0]}:{want[1]} {want[2]:04o})")
-    if not paths.dropin_file().exists():
-        wrong.append("the unit's allow-list (10-addresses.conf) is missing")
     if wrong:
         return Check("pairing", "fail", "; ".join(wrong), "switch the brain off and on again under Add-ons")
     return Check("pairing", "ok", f"paired with {pairing['url']} as '{pairing['name']}'")
@@ -265,13 +263,14 @@ def check_unit() -> Check:
     deny = seen.get("IPAddressDeny", "").split()
     if not ({"0.0.0.0/0", "::/0"} <= set(deny) or "any" in deny):
         wrong.append(f"IPAddressDeny={' '.join(deny) or '(empty)'}")
-    if not seen.get("IPAddressAllow", "").strip():
-        wrong.append("no IPAddressAllow (the allow-list is missing)")
     if wrong:
         return Check("unit", "fail", "the sandbox is not in effect: " + ", ".join(wrong),
-                     "a drop-in in /etc/systemd/system/swirlagent.service.d/ (other than 10-addresses.conf) "
-                     "overrides it: remove it, then systemctl daemon-reload and restart swirlagent")
-    return Check("unit", "ok", f"active, sandboxed, may reach {seen['IPAddressAllow']} and nothing else")
+                     "a drop-in in /etc/systemd/system/swirlagent.service.d/ overrides it: "
+                     "remove it, then systemctl daemon-reload and restart swirlagent")
+    # The firewall writes what is allowed (10-model.conf), nothing when there is no model
+    allowed = seen.get("IPAddressAllow", "").strip()
+    return Check("unit", "ok", f"active, sandboxed, may reach {allowed} and nothing else" if allowed else
+                 "active, sandboxed, may reach no address")
 
 
 def parse_ss(text: str) -> list[tuple[str, str, int, str | None]]:
@@ -359,7 +358,7 @@ def _only_way_out(pairing: dict | None) -> bool:
     nowhere.)"""
     if pairing is None:
         return False
-    from .allow import firewall_address
+    from .aptproxy import firewall_address
     fw = firewall_address(pairing["url"])
     addrs = _json(["ip", "-j", "addr", "show"])
     route = _json(["ip", "-j", "route", "get", fw]) if fw else None
@@ -382,7 +381,7 @@ def check_routes(pairing: dict | None) -> Check:
     the only way out: the default route points at it and no other interface has an address."""
     if pairing is None:
         return Check("routes", "skip", "not paired")
-    from .allow import firewall_address
+    from .aptproxy import firewall_address
     fw = firewall_address(pairing["url"])
     addrs = _json(["ip", "-j", "addr", "show"])
     route = _json(["ip", "-j", "route", "get", fw]) if fw else None
@@ -617,10 +616,19 @@ def check_disk() -> Check:
                  "takes the disk otherwise has the brain's token")
 
 
+def _word(host: str | None) -> str | None:
+    """`localhost`, the address, or `any` for a name (it can resolve anywhere). None: no host is recorded."""
+    if not host or host == "localhost":
+        return host or None
+    try:
+        return str(ipaddress.ip_address(_bare(host)))
+    except ValueError:
+        return "any"
+
+
 def where_of(entry: str | None) -> str | None:
-    """The firewall's class of the model's host (swirlgate/config.py model_location), from the word the sandboxed
-    agent wrote for its allow-list (allow.py: `localhost`, an address, or `any` for a host name): on-brain, private
-    or external. None: no word. Text only: nothing is looked up or fetched."""
+    """The firewall's class of the model's host (swirlgate/config.py model_location), from the word for its host
+    (`_word`): on-brain, private or external. None: no word. Text only: nothing is looked up or fetched."""
     if not entry:
         return None
     if entry == "localhost":
@@ -681,7 +689,7 @@ def model_path(pairing: dict | None, entry: str | None, host: str | None) -> tup
         literal = found[0]
     if is_loopback(literal):
         return "local", ""
-    from .allow import firewall_address
+    from .aptproxy import firewall_address
     fw = firewall_address(pairing["url"])
     toward = _json(["ip", "-j", "route", "get", literal])
     if not isinstance(toward, list) or not toward or not isinstance(toward[0], dict) or not toward[0].get("dev"):
@@ -703,20 +711,20 @@ def model_path(pairing: dict | None, entry: str | None, host: str | None) -> tup
 def check_model(pairing: dict | None = None, routes: Check | None = None) -> Check:
     """What the agent itself last saw of its model, never a request of the doctor's own: the doctor runs as root,
     outside the unit's address allow-list, and the model's URL is the firewall's choice. Whether it answers is the
-    daemon's last probe (`model_ok` in state.json); where it is comes from the word the agent wrote for its
-    allow-list (`allow-request`). No probe result yet: skip. The way the kernel would send traffic to that address
+    daemon's last probe (`model_ok` in state.json); where it is comes from the host it recorded beside it
+    (`model_host`). No probe result yet: skip. The way the kernel would send traffic to that address
     (`ip route get`, a name through the resolver) is named in the line; on a direct link a model reached over
     another interface than the one toward the firewall is never OK."""
-    from .allow import dropin_allows, read_request
     st = agent_state()
     answers = st.get("model_ok")
     if not isinstance(answers, bool):
         return Check("model", "skip", "the agent has no probe result for a model (none is set, it has not probed "
                                       "yet, or the Anthropic API, which is never probed)")
-    entry = read_request()
+    recorded = st.get("model_host") if isinstance(st.get("model_host"), str) else None
+    entry = _word(recorded)
     where = where_of(entry)
     host = "a host name" if entry == "any" else (entry or "an unknown address")
-    kind, dev = model_path(pairing, entry, st.get("model_host") if isinstance(st.get("model_host"), str) else None)
+    kind, dev = model_path(pairing, entry, recorded)
 
     def done(level: str, detail: str, fix: str = "") -> Check:
         """The rating of what the probe and the address say, with the way it went: an answer over another interface
@@ -734,13 +742,6 @@ def check_model(pairing: dict | None = None, routes: Check | None = None) -> Che
             detail += f" (path not checked: {dev})"
         return Check("model", level, detail, fix)
 
-    if answers is False and entry and dropin_allows(entry) is False:
-        # Not the model's fault: the unit's allow-list does not let the agent reach it
-        return done("warn", f"the agent may not reach its model ({host}): the unit's allow-list "
-                                      "(10-addresses.conf) does not hold the model's address, so the brain runs "
-                                      "without words and acts only by rule",
-                     "sudo systemctl restart swirlagent (at its start the agent asks for the address again); if it "
-                     "stays: sudo rm /var/lib/swirlagent/allow-request, then sudo systemctl restart swirlagent")
     if answers is False:
         return done("warn", f"the model ({host}) did not answer the agent's last probe: the brain runs "
                                       "without words and acts only by rule",
@@ -764,7 +765,7 @@ def check_model(pairing: dict | None = None, routes: Check | None = None) -> Che
     if where == "private":
         return done("ok", f"the model is on your network ({host}) and answers: what the brain is shown stays "
                                     "on your network")
-    return done("ok", "the model answers (where it is: no allow-list request yet)")
+    return done("ok", "the model answers (where it is: not recorded yet)")
 
 
 def _firewall_time(answer: dict) -> float | None:

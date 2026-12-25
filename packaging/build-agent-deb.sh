@@ -24,7 +24,7 @@ from swirlagent.cli import main
 sys.exit(main())
 PY
 chmod 755 "$ROOT/usr/bin/swirlagent"
-install -m 644 packaging/agent/swirlagent.service packaging/agent/swirlagent-allow.service packaging/agent/swirlagent-allow.path \
+install -m 644 packaging/agent/swirlagent.service \
     packaging/agent/swirlagent-apt.service packaging/agent/swirlagent-apt.path \
     packaging/agent/swirlagent-doctor.service packaging/agent/swirlagent-doctor.timer \
     "$ROOT/usr/lib/systemd/system/"

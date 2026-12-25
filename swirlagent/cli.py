@@ -4,7 +4,6 @@
   swirlagent checkup      (sudo, with the service running) the first-contact health check now; exit 0/1/2 by the
                           worst finding
   swirlagent doctor       (root) is this box fit to be a brain; exit 0/1/2 by the worst check (doctor.py)
-  swirlagent apply-allow  (root, systemd) the unit's address allow-list from the agent's request
   swirlagent apply-apt    (root, systemd) apt's proxy through the firewall from the agent's request
   swirlagent run          what the systemd unit starts
 
@@ -28,7 +27,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import __version__, allow, aptproxy, channel, loop, modelcfg, paths, selfupgrade
+from . import __version__, aptproxy, channel, loop, modelcfg, paths, selfupgrade
 from . import words as _words
 
 UNIT_CREDENTIALS = f"/run/credentials/{paths.UNIT}"      # where systemd keeps them while the unit runs
@@ -236,31 +235,6 @@ def cmd_doctor(args, term: Terminal, ctl: Callable) -> int:
     return code
 
 
-def cmd_apply_allow(args, term: Terminal, ctl: Callable) -> int:
-    """(root, run by swirlagent-allow.service) the unit's drop-in from the firewall's address and the model entry
-    the agent asked for (allow.py): validated, written only when it changed, then the agent is restarted."""
-    entry = allow.read_request_untrusted(allow.request_file())
-    if entry is None:
-        term.say("No valid allow-list request: the drop-in is unchanged.")
-        return 1
-    try:
-        p = paths.load_pairing()
-    except paths.PairingError as e:
-        term.say(str(e))
-        return 1
-    text = allow.render(allow.firewall_address(p["url"]), entry)
-    try:
-        if paths.dropin_file().read_text() == text:
-            return 0
-    except OSError:
-        pass
-    _write(paths.dropin_file(), text, 0o644)
-    ctl("daemon-reload")
-    ctl("try-restart", paths.UNIT)
-    term.say(f"The agent may now reach the firewall and '{entry}'; it was restarted.")
-    return 0
-
-
 def cmd_apply_apt(args, term: Terminal, ctl: Callable) -> int:
     """(root, run by swirlagent-apt.service) apt's proxy file from the agent's request word (aptproxy.py): `off` removes
     it, a port writes it with the firewall's address from the root-owned pairing.json, never from the request. Then
@@ -322,8 +296,6 @@ def build_parser() -> argparse.ArgumentParser:
                                       "listeners, routes, SSH, sudo, updates, the disk, the model, the clock; exit 0 "
                                       "fine, 1 a warning, 2 a failure")
     p.add_argument("--json", action="store_true", help="print the checks as JSON")
-    sub.add_parser("apply-allow", help="(root, run by systemd) write the unit's address allow-list from the agent's "
-                                       "validated request and restart the agent")
     p = sub.add_parser("apply-apt", help="(root, run by systemd) point apt at the firewall's update proxy, or stop, "
                                          "from the agent's validated request; then swirlagent's own upgrade origin")
     p.add_argument("--origin-only", action="store_true", help="only swirlagent's upgrade origin for unattended-upgrades "
@@ -333,8 +305,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {"status": cmd_status, "run": cmd_run, "checkup": cmd_checkup,
-            "apply-allow": cmd_apply_allow, "apply-apt": cmd_apply_apt, "doctor": cmd_doctor}
-ROOT_ONLY = {"apply-allow", "apply-apt", "doctor"}
+            "apply-apt": cmd_apply_apt, "doctor": cmd_doctor}
+ROOT_ONLY = {"apply-apt", "doctor"}
 AS_AGENT = {"status", "checkup"}
 
 

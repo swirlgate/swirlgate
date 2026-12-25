@@ -338,14 +338,6 @@ swirlagent doctor [-h] [--json]
 
 - `--json`: Print the checks as JSON
 
-## `swirlagent apply-allow`
-
-(root, run by systemd) write the unit's address allow-list from the agent's validated request and restart the agent
-
-```
-swirlagent apply-allow [-h]
-```
-
 ## `swirlagent apply-apt`
 
 (root, run by systemd) point apt at the firewall's update proxy, or stop, from the agent's validated request; then swirlagent's own upgrade origin
