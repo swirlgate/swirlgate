@@ -14,14 +14,6 @@ class AiSwitch:
 AI = AiSwitch()
 
 
-class SquidSwitch:
-    """Whether squid is on the box (the `squid` fixture); the fake root helper's brain-proxy-install turns it on."""
-    on = True
-
-
-SQUID = SquidSwitch()
-from swirlgate.modules import brain_proxy as _bp  # noqa: E402
-REAL_SQUID_INSTALLED = _bp.squid_installed     # the file check itself, taken before the `squid` fixture replaces it
 REAL_INSTALLED = ai.installed           # the marker check itself, taken before any fixture replaces it
 
 

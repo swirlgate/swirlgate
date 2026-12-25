@@ -226,8 +226,7 @@ not touch `/dists/` or `/pool/`.
 8. `SWIRLGATE_APT_LIVE=true` set; the `apt-repo` workflow run by hand once, green.
 9. The release page `v0.0.60` public, with both `.deb`s, the ISO and its `.sha256` (and, for a release that is
    signed, `SHA256SUMS` and `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
-10. A paired brain on a direct link on `stable`: `apt-get update` clean through the proxy.
-11. `swirlgate.org/docs`: the brain and updates guides show `apt.swirlgate.org` and the fingerprint.
+10. `swirlgate.org/docs`: the brain and updates guides show `apt.swirlgate.org` and the fingerprint.
 
 ## Rollback
 

@@ -211,9 +211,8 @@ it, also when the box's addresses change. **Switching to Let's Encrypt, renewing
 never need a brain to pair again.**
 
 The one thing that does is a **certificate file of your own** with a key of its own: the console then
-has a different key. The page says so, and when a paired brain stops answering after the change,
-[doctor](../reference/doctor.md#brain-link) names that as the reason. Pair it again on the brain
-(`sudo swirlagent unpair`, then `sudo swirlagent pair`); or give the file the console's own key.
+has a different key. The page says so. Switch the brain off and on again under **Add-ons**, which pairs it with the
+new key; or give the file the console's own key.
 
 ## Back to the self-signed certificate
 

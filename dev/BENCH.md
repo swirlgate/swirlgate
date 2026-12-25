@@ -70,9 +70,9 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
   or apply path.
 - The feature suites: `hostname`, `builtins`, `vlan`, `records`, `blocklist`, `doh`, `ntp`, `pppoe`, `sqm`,
   `suricata`, `zeek`, `unbound` (the others, `openvpn`, `metrics`, `mac`, `wg`, `policy`, `mdns`, `counters`, …, are listed in the header of `tests/vm/bench.sh`).
-- `actions`, `brainlink` and `brain` (= `brainlink`, then the pairing, the brain's timed actions and the model
-  endpoint rules): see their lines in the header of `tests/vm/bench.sh`. `brainlink` and `brain` need a spare
-  port (`lan6`); `brain` needs the .deb and the console running, and takes more than ten minutes (the pairing part alone is about eight).
+- `actions` and `brain` (the pairing, the brain's timed actions and the model
+  endpoint rules): see their lines in the header of `tests/vm/bench.sh`. `brain` needs a spare
+  port (`lan6`), the .deb and the console running, and takes more than ten minutes (the pairing part alone is about eight).
 - `brain-agent`, `brain-drill` and `brain-caps`: the brain's agent on a second test machine (named by
   `SWIRLGATE_BENCH_BRAIN`, an ssh target the first machine's root reaches without a password), the drill on the
   same two machines, and the permission-group checks on one machine. Their lines in the header say what each

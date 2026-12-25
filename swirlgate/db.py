@@ -167,6 +167,16 @@ MIGRATIONS = [
     ALTER TABLE users DROP COLUMN theme;
     ALTER TABLE users RENAME COLUMN theme_wide TO theme;
     """,
+    # The brain runs on this box: a pairing made with a brain on another machine ends here, before anything can accept
+    # its token again. The name stays in `settings` for the one notice (swirlgate/brain.py `tell_ended`) and the page.
+    """
+    INSERT INTO settings (key, value) SELECT 'brain_ended', name FROM brain;
+    INSERT INTO audit (at, actor, action, detail)
+        SELECT CAST(strftime('%s', 'now') AS INTEGER), 'swirlgate', 'brain.unpair',
+               name || ': the brain now runs on this box, so the pairing with another machine has ended' FROM brain;
+    DELETE FROM brain;
+    DELETE FROM settings WHERE key IN ('brain_pair_code', 'brain_mac_seen', 'brain_mac_conflict', 'suricata_proposals');
+    """,
 ]
 
 

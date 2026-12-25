@@ -1,5 +1,5 @@
 """The console's gate. With the AI add-on off, every /mcp-tokens and /brain page goes back to
-Add-ons like a missing add-on's page, and POST /mcp and POST /brain/pair answer 404 before any token is
+Add-ons like a missing add-on's page, and POST /mcp answers 404 before any token is
 looked at (no brain.refused row). With it on, they are what they were (tests/test_web_mcp.py and the
 brain tests run with it on)."""
 import pytest
@@ -10,8 +10,8 @@ from tests.test_web_brain import peer_client
 from tests.web_util import env, viewer  # noqa: F401
 
 PAGES = ("/mcp-tokens", "/brain")
-POSTS = ("/mcp-tokens/add", "/mcp-tokens/1/revoke", "/brain/link", "/brain/mode", "/brain/grants",
-         "/brain/model", "/brain/model/remove", "/brain/model/key", "/brain/code", "/brain/unpair",
+POSTS = ("/mcp-tokens/add", "/mcp-tokens/1/revoke", "/brain/mode", "/brain/grants",
+         "/brain/model", "/brain/model/remove", "/brain/model/key", "/brain/unpair",
          "/brain/online", "/brain/schedule")                     # the switch and Schedule form too
 RPC = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 
@@ -52,18 +52,16 @@ def test_mcp_is_404_before_any_token_check_when_off(env, ai_addon):
     assert client.get("/mcp").status_code == 404
 
 
-def test_brain_pair_is_404_and_audits_nothing_when_off(env, ai_addon):
+def test_a_brain_token_is_404_and_audits_nothing_when_off(env, ai_addon):
     admin, csrf, stage, priv, running = env
     running.write_text(running.read_text() + LINK)
     bc = peer_client(admin, BRAIN_IP)
-    body = {"code": "AAAA-BBBB-CCCC", "name": "test", "agent_version": "0.1.0"}
-    assert bc.post("/brain/pair", json=body).status_code == 403  # on: a wrong code
+    assert bc.post("/mcp", json=RPC, headers={"Authorization": "Bearer swirlgate_brain_x"}).status_code == 401
     ai_addon.on = False
     conn = db.connect(running.parent.parent / "console")
     rows = conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
-    assert bc.post("/brain/pair", json=body).status_code == 404
     assert bc.post("/mcp", json=RPC, headers={"Authorization": "Bearer swirlgate_brain_x"}).status_code == 404
-    assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == rows   # no brain.refused, no pair try
+    assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == rows   # no brain.refused
     conn.close()
 
 
@@ -129,7 +127,7 @@ def test_the_marker_is_readable_by_the_console(tmp_path):
     other = tmp_path / "upgraded"
     p = other / "etc/swirlgate/swirlgate.toml"
     p.parent.mkdir(parents=True)
-    p.write_text('[brain]\nlink = "lan"\n')
+    p.write_text('[brain]\n')
     ai.upgrade(other)
     m = marker("ai", other)
     assert (m.parent.stat().st_mode & 0o777, m.stat().st_mode & 0o777) == (0o755, 0o644)

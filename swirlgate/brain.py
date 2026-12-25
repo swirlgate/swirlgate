@@ -1,15 +1,11 @@
 """The one paired brain.
 
-A brain is a second box with an agent. This module is the firewall's half of meeting it:
+The brain is an agent (`swirlagent`) that runs on this box. This module is the firewall's half of it:
 
-  make_code    an admin makes a pairing code on Add-ons → Brain: shown once, valid 10 minutes, single use,
-               dead after 5 wrong tries; only the hash is stored (`settings`). Only possible while `[brain]`
-               is in the running config and no brain is paired.
-  pair         the agent presents the code from `[brain] address` and gets a token of its own kind
-               (`swirlgate_brain_` + 256 random bits, stored as a SHA-256 hash like an MCP token).
-  client_for   /mcp's Bearer check for that token: it works only from `[brain] address`, and only while
-               `[brain]` is still in the running config (otherwise it is refused and the page says "paired,
-               but the link is gone from the config").
+  pair         makes the one brain row and its token, of a kind of its own (`swirlgate_brain_` + 256 random bits, stored
+               as a SHA-256 hash like an MCP token). Only one brain can be paired.
+  client_for   /mcp's Bearer check for that token: it works only for a caller on this box (`from_this_box`), and only
+               while `[brain]` is in the running config (otherwise it is refused and the page says so).
   heartbeat    the one tool only the brain has; it says "I am here" and is not written to the audit log.
   watch        `python3 -m swirlgate.brain watch`, every minute (swirlgate-brain-watch.timer): no heartbeat
                for 90 s turns `silent` on, once, with one urgent notification; the heartbeat that ends it
@@ -18,6 +14,8 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                of `[brain] window`, and it never calls a brain switched offline silent; one switched online that
                sends nothing within `start_minutes` "did not come up" (a warning, once).
   unpair       deletes the row: the token dies with it.
+  tell_ended   a pairing with a brain on another machine ends when the console's database is brought to this version
+               (swirlgate/db.py); the watch tells the owner so, once.
   set_online   an admin, the CLI or the daily window switches the brain online or offline. Offline
                the firewall acts as if there were no brain: the token answers `heartbeat` and nothing else, the
                mode is management, the watch raises no alarm. Online starts like a fresh connection.
@@ -25,17 +23,16 @@ A brain is a second box with an agent. This module is the firewall's half of mee
                and the CLI all ask it.
   wake         `python3 -m swirlgate.brain wake` (swirlgate-brain-wake.service, started by its .path unit when a
                switch online writes the request file): one Wake-on-LAN magic packet to `[brain] wake_mac`, sent to
-               the directed broadcast of `[brain] network`, three times.
+               the directed broadcast of the network the model's address is in, three times.
 
-Nothing secret is logged, audited or put in a notification: the code and the token exist in clear only in
-the answer that makes them. No brain paired means none of this does anything."""
+Nothing secret is logged, audited or put in a notification: the token exists in clear only in
+the answer that makes it. No brain paired means none of this does anything."""
 from __future__ import annotations
 
 import contextlib
 import hashlib
 import hmac
 import ipaddress
-import json
 import re
 import secrets
 import socket
@@ -48,15 +45,12 @@ from pathlib import Path
 
 from swirlgate import actions, audit, brain_reports, config, fsio, mcp_tokens, notify
 from swirlgate.mcp_tokens import Client
-from swirlgate.setup_code import ALPHABET
 
 PREFIX = "swirlgate_brain_"
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}\Z")
 VERSION_RE = re.compile(r"^[ -~]{0,32}\Z")
-CODE_KEY = "brain_pair_code"
-CODE_TTL = 10 * 60               # seconds
-MAX_TRIES = 5
-PAIR_PER_MINUTE = 10             # requests to /brain/pair, all callers together
+ENDED_KEY = "brain_ended"        # settings: the name of a brain on another machine whose pairing has ended (db.py writes it)
+ENDED_TOLD_KEY = "brain_ended_told"
 SILENT_AFTER = 90                # seconds without a heartbeat
 REFUSED_EVERY = 60               # one brain.refused audit row per minute at most
 START_MINUTES = 15               # the default of [brain] start_minutes: how long "starting" may last
@@ -72,17 +66,9 @@ class BrainError(ValueError):
     """A request an admin made that cannot be done; the message is a sentence."""
 
 
-class PairRefused(Exception):
-    """/brain/pair says 403 and nothing else: the reason stays here."""
-
-
-class BadRequest(ValueError):
-    pass
-
-
 class Throttle:
     """Per-key 'at most N in a window', in memory (one console process; a restart forgets, which only
-    ever lets a few more through, and the pairing code's own try limit lives in the database)."""
+    ever lets a few more through)."""
 
     def __init__(self) -> None:
         self._at: dict[str, list[float]] = {}
@@ -104,10 +90,6 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def _normalize(code: str) -> str:
-    return code.strip().upper().replace(" ", "").replace("-", "")
-
-
 def _emit(emit: Callable | None, *args) -> None:
     (emit or notify.emit)(*args, source=SOURCE)
 
@@ -116,120 +98,63 @@ def get(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM brain WHERE id = 1").fetchone()
 
 
-def same_address(peer: str | None, address: str | None) -> bool:
-    """Is the peer the configured brain? An IPv4-mapped IPv6 peer counts as its IPv4 address."""
+def from_this_box(peer: str | None) -> bool:
+    """Is the caller a program on this box: does the connection come from loopback? An IPv4-mapped IPv6 peer counts as
+    its IPv4 address."""
     try:
-        p = ipaddress.ip_address((peer or "").strip())
-        if isinstance(p, ipaddress.IPv6Address) and p.ipv4_mapped:
-            p = p.ipv4_mapped
-        return p == ipaddress.ip_address(address or "")
+        a = ipaddress.ip_address((peer or "").strip())
     except ValueError:
         return False
-
-
-
-def code_state(conn: sqlite3.Connection, now: float | None = None) -> dict | None:
-    """The live code's non-secret facts (`expires`, `by`, `tries`), or None when there is none (or it ran out)."""
-    now = time.time() if now is None else now
-    raw = _load_code(conn)
-    if raw is None or raw["expires"] <= now or raw["tries"] >= MAX_TRIES:
-        return None
-    return {"expires": raw["expires"], "by": raw["by"], "tries": raw["tries"]}
-
-
-def _load_code(conn: sqlite3.Connection) -> dict | None:
-    from swirlgate import db
-    try:
-        data = json.loads(db.get_setting(conn, CODE_KEY) or "")
-        if isinstance(data, dict) and isinstance(data["hash"], str) and isinstance(data["expires"], (int, float)) \
-                and isinstance(data["tries"], int) and isinstance(data["by"], str):
-            return data
-    except (ValueError, KeyError):
-        pass
-    return None
-
-
-def _store_code(conn: sqlite3.Connection, data: dict | None) -> None:
-    from swirlgate import db
-    db.set_setting(conn, CODE_KEY, json.dumps(data) if data else "")
-
-
-def make_code(conn: sqlite3.Connection, cfg: config.Config, *, actor: str, now: float | None = None) -> tuple[str, int]:
-    """A new pairing code (replacing an older one) and when it dies. The only time it exists in clear."""
-    now = time.time() if now is None else now
-    if cfg.brain is None:
-        raise BrainError("no [brain] link in the running configuration: set it up and apply it first")
-    if get(conn) is not None:
-        raise BrainError("a brain is already paired: unpair it first")
-    code = "-".join("".join(secrets.choice(ALPHABET) for _ in range(4)) for _ in range(3))
-    expires = int(now) + CODE_TTL
-    _store_code(conn, {"hash": _hash(_normalize(code)), "expires": expires, "tries": 0, "by": actor})
-    audit.record(conn, actor, "brain.code", f"a pairing code, valid until {time.strftime('%H:%M', time.localtime(expires))}")
-    return code, expires
-
+    return (getattr(a, "ipv4_mapped", None) or a).is_loopback
 
 
 def valid_name(name) -> bool:
     return isinstance(name, str) and bool(NAME_RE.fullmatch(name))
 
 
-def pair(conn: sqlite3.Connection, cfg: config.Config, peer: str | None, code, name, agent_version, *,
-         now: float | None = None, emit: Callable | None = None) -> str:
-    """The exchange: returns the token, or raises PairRefused (403, no detail) / BadRequest (400).
-
-    Order matters: who is asking comes first (any other address learns nothing and costs no try), then
-    the code (a wrong one counts, five kill it), only then the shape of the rest."""
-    now = time.time() if now is None else now
-    if cfg.brain is None or not same_address(peer, cfg.brain.address):
-        raise PairRefused()
-    live = _load_code(conn)
-    if live is None or live["expires"] <= now or live["tries"] >= MAX_TRIES:
-        raise PairRefused()
-    given = _hash(_normalize(code)) if isinstance(code, str) and len(code) <= 64 else ""
-    if not hmac.compare_digest(given, live["hash"]):
-        live["tries"] += 1
-        _store_code(conn, live if live["tries"] < MAX_TRIES else None)
-        raise PairRefused()
+def pair(conn: sqlite3.Connection, *, actor: str, name: str = "brain", now: float | None = None,
+         emit: Callable | None = None) -> str:
+    """Pair the brain: the row, and its token, which exists in clear only in this answer. It starts online and is
+    "starting" until the agent's first heartbeat. BrainError when one is paired already."""
+    now = int(time.time() if now is None else now)
     if not valid_name(name):
-        raise BadRequest("name: 1-32 letters, digits, '_', '.', '-'")
-    if agent_version is None:
-        agent_version = ""
-    if not isinstance(agent_version, str) or not VERSION_RE.fullmatch(agent_version):
-        raise BadRequest("agent_version: at most 32 printable characters")
+        raise BrainError("name: 1-32 letters, digits, '_', '.', '-'")
     token = PREFIX + secrets.token_urlsafe(32)
-    try:
-        # A new pairing starts online; the pair request is the brain speaking, so it has come up.
-        conn.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, agent_version, last_seen_at, "
-                     "online, online_since, online_by, came_up) VALUES (1, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1)",
-                     (name, _hash(token), int(now), live["by"], agent_version, int(now), int(now), live["by"]))
-    except sqlite3.IntegrityError:
-        raise PairRefused() from None
-    _store_code(conn, None)                                    # single use
-    audit.record(conn, f"brain:{name}", "brain.pair", f"code made by {live['by']}")
+    from swirlgate import db
+    with _txn(conn):
+        if get(conn) is not None:
+            raise BrainError("a brain is already paired: unpair it first")
+        conn.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, online, online_since, online_by, "
+                     "came_up) VALUES (1, ?, ?, ?, ?, 1, ?, ?, 0)", (name, _hash(token), now, actor, now, actor))
+        for key in (ENDED_KEY, ENDED_TOLD_KEY):              # what the owner was told to do is done
+            db.set_setting(conn, key, "")
+        audit.record(conn, actor, "brain.pair", name)
     _emit(emit, "brain", "warn", f"A brain was paired: {name}",
-          f"The brain '{name}' (agent {agent_version or 'unknown'}) paired from {peer}, with a code made by "
-          f"{live['by']}. If that was not you, unpair it on Add-ons → Brain.")
+          f"{actor} paired the brain '{name}'. If that was not you, unpair it on Add-ons → Brain.")
     return token
 
 
-def learn_mac(conn: sqlite3.Connection, cfg: config.Config, priv: Callable) -> str | None:
-    """Right after a pairing, the MAC behind `[brain] address` on the brain's network, from the root helper's
-    neighbour table (the console's sandbox has no netlink), kept in the brain row: from then on nothing isolates,
-    quarantines or feed-blocks it (swirlgate/brain_host.py). The TCP session that carried the one-time code has
-    just come from it. Not there (or the helper did not answer): NULL, and doctor `brain-host` says so. Audited."""
-    from swirlgate import brain_host
-    row = get(conn)
-    if row is None:
-        return None
-    try:
-        code, out = priv("neighbours")
-    except Exception:                       # noqa: BLE001 — a pairing that worked stands; the doctor tells the rest
-        code, out = 1, None
-    entries = out.get("neighbours") if code == 0 and isinstance(out, dict) else None
-    mac = brain_host.behind_address(cfg, entries if isinstance(entries, list) else [])
-    brain_host.record_mac(conn, mac)
-    audit.record(conn, f"brain:{row['name']}", "brain.mac", mac or "not in the neighbour table: not recorded")
-    return mac
+def ended(conn: sqlite3.Connection) -> str | None:
+    """The name of the brain on another machine whose pairing ended, until a brain is paired on this box."""
+    from swirlgate import db
+    return db.get_setting(conn, ENDED_KEY)
+
+
+def tell_ended(conn: sqlite3.Connection, emit: Callable | None = None) -> int:
+    """The one notification about it; 1 when it was sent now."""
+    from swirlgate import db
+    name = ended(conn)
+    if not name or db.get_setting(conn, ENDED_TOLD_KEY):
+        return 0
+    with _txn(conn):                          # two watches at once: one of them tells
+        if db.get_setting(conn, ENDED_TOLD_KEY):
+            return 0
+        db.set_setting(conn, ENDED_TOLD_KEY, "1")
+    _emit(emit, "brain", "warn", "The brain now runs on this box",
+          f"The pairing with the brain '{name}' on another machine has ended and its token no longer works. Switch the "
+          "brain on under Add-ons. Nothing is carried over from the other machine; to take the agent off it, run "
+          "there: sudo apt purge swirlagent.")
+    return 1
 
 
 def unpair(conn: sqlite3.Connection, *, actor: str, emit: Callable | None = None) -> None:
@@ -252,7 +177,7 @@ def is_brain_token(authorization: str | None) -> bool:
 def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | None,
                cfg: config.Config | None, emit: Callable | None = None) -> tuple[Client | None, str | None]:
     """(the brain's client, None) or (None, why not). The reason is for the audit row only; the caller
-    answers 401 either way. A good token from the wrong address, or after `[brain]` left the config,
+    answers 401 either way. A good token from another machine, or after `[brain]` left the config,
     is a refusal."""
     if not is_brain_token(authorization):
         return None, "not a brain token"
@@ -262,8 +187,8 @@ def client_for(conn: sqlite3.Connection, authorization: str | None, peer: str | 
     if row is None or not hmac.compare_digest(row["token_hash"], h):
         return None, "unknown token"
     if cfg is None or cfg.brain is None:
-        return None, "the [brain] link is not in the running configuration"
-    if not same_address(peer, cfg.brain.address):
+        return None, "[brain] is not in the running configuration"
+    if not from_this_box(peer):
         return None, f"a brain token from {str(peer)[:45]}"
     if follow_may_enter(conn, cfg, emit=emit):         # a lowered may_enter ends a higher mode at once
         row = get(conn)
@@ -608,13 +533,19 @@ def magic_packet(mac: str) -> bytes:
 
 
 def wake_destination(cfg: config.Config) -> str | None:
-    """The directed broadcast of `[brain] network` (for a /31, which has none, the brain's own address)."""
-    b = cfg.brain
-    net = cfg.network(b.network) if b is not None else None
-    if net is None or net.interface is None:
+    """The directed broadcast of the box's own network the model's address is in (for a /31, which has none, that
+    address). None with no model, a model named by a host name, or one on no network of this box."""
+    m = cfg.brain.model if cfg.brain is not None else None
+    ep = config.model_endpoint(m.url) if m is not None else None
+    try:
+        host = ipaddress.IPv4Address(ep[0] if ep is not None else "")
+    except ValueError:
         return None
-    n = net.interface.network
-    return str(n.broadcast_address) if n.prefixlen < 31 else b.address
+    for net in cfg.networks:
+        if net.interface is not None and host in net.interface.network:
+            n = net.interface.network
+            return str(n.broadcast_address) if n.prefixlen < 31 else str(host)
+    return None
 
 
 def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
@@ -639,7 +570,7 @@ def send_wake(mac: str, dest: str, *, sock_factory: Callable | None = None,
 def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path | None = None,
          sock_factory: Callable | None = None, sleep: Callable | None = None) -> int:
     """The service's one job: read and remove the request file, send the packet, audit `brain.wake`. 0 sent, 1 when
-    it could not (no request, a bad MAC, no [brain] network), 2 when every send failed."""
+    it could not (no request, a bad MAC, no network to send it on), 2 when every send failed."""
     path = wake_file(state_dir)
     try:
         mac = path.read_text().strip().lower()[:32]
@@ -652,7 +583,7 @@ def wake(conn: sqlite3.Connection, cfg: config.Config | None, *, state_dir: Path
         return 1
     dest = wake_destination(cfg) if cfg is not None else None
     if dest is None:
-        print("brain wake: no [brain] network with an address in the running configuration", file=sys.stderr)
+        print("brain wake: the model of the running configuration has no address on a network of this box", file=sys.stderr)
         return 1
     sent = send_wake(mac, dest, sock_factory=sock_factory, sleep=sleep)
     audit.record(conn, "swirlgate", "brain.wake", f"{mac} to {dest}:{WAKE_PORT}, {sent} of {WAKE_SENDS} sent")
@@ -734,10 +665,11 @@ def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable 
     silent, once. Offline it is never silent. `cfg` is the running config (`defense_minutes`, `window`,
     `start_minutes`); without it the defaults apply and there is no window."""
     now = time.time() if now is None else now
+    told = tell_ended(conn, emit)
     row = get(conn)
     if row is None:
-        return 0
-    sent = int(follow_may_enter(conn, cfg, now=now, emit=emit))
+        return told
+    sent = told + int(follow_may_enter(conn, cfg, now=now, emit=emit))
     row = get(conn)
     sent += _defense_clock(conn, row, cfg, now, emit)
     sent += _window(conn, cfg, now, emit)
@@ -750,15 +682,15 @@ def watch(conn: sqlite3.Connection, *, now: float | None = None, emit: Callable 
         audit.record(conn, "brain", "brain.silent", f"{row['name']}: did not come up (online since {since})")
         _emit(emit, "brain", "warn", "The brain did not come up",
               f"The brain '{row['name']}' was switched online at {since} and has not sent a heartbeat within "
-              f"{start_minutes(cfg)} minutes. Check that its box is on (and, with wake_mac, that Wake-on-LAN is on "
-              "in its BIOS and network card); the firewall works without it.")
+              f"{start_minutes(cfg)} minutes. Look at its service on this box (systemctl status swirlagent); the firewall "
+              "works without it.")
         return sent + 1
     since = row["last_seen_at"] or row["paired_at"]
     at = time.strftime("%H:%M", time.localtime(since))
     audit.record(conn, "brain", "brain.silent", f"{row['name']}: no heartbeat since {at}")
     _emit(emit, "brain", "urgent", f"The brain is silent since {at}",
-          f"The brain '{row['name']}' has not sent a heartbeat for {SILENT_AFTER} seconds. Check its box and "
-          "the link; the firewall works without it.")
+          f"The brain '{row['name']}' has not sent a heartbeat for {SILENT_AFTER} seconds. Look at its service "
+          "on this box (systemctl status swirlagent); the firewall works without it.")
     return sent + 1
 
 

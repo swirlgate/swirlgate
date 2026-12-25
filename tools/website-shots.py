@@ -42,9 +42,8 @@ from swirlgate import config, sysinfo  # noqa: E402
 # the venv says; SHOTS_VERSION=0.0.60 for pictures of a release not bumped yet.
 import tomllib  # noqa: E402
 import swirlgate.web.app as _webapp  # noqa: E402
-import swirlgate.web.pages_brain as _pages_brain  # noqa: E402
 VERSION = os.environ.get("SHOTS_VERSION") or tomllib.loads((dev.ROOT / "pyproject.toml").read_text())["project"]["version"]
-_webapp.__version__ = _pages_brain.__version__ = dev.__version__ = VERSION
+_webapp.__version__ = dev.__version__ = VERSION
 
 ROOT = dev.ROOT
 DOCS_OUT = ROOT / "docs/images/console"

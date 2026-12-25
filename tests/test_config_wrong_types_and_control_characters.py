@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate import apply, brain_host, config
+from swirlgate import apply, config
 from swirlgate.addons import ai
 from tests.conftest import EXAMPLE
 
@@ -36,7 +36,7 @@ def slot(data: dict, section: str) -> dict:
 
 def everything(data: dict) -> list:
     cfg, errors = config.parse(copy.deepcopy(data))
-    errors = list(errors) + ai.config_errors(cfg, running=None) + brain_host.config_errors(cfg, running=None)
+    errors = list(errors) + ai.config_errors(cfg, running=None)
     errors += [e for m in apply.all_modules() for e in m.validate(cfg)]
     if not errors:
         apply.render(cfg)

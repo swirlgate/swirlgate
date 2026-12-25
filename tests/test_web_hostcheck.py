@@ -78,7 +78,7 @@ def test_a_malformed_host_is_not_parsed(header):
 
 
 @pytest.mark.parametrize("path", ["/healthz", "/login", "/setup", "/", "/static/missing.css", "/docs/",
-                                  "/mcp", "/brain/pair", "/changes", "/nope"])
+                                  "/mcp", "/brain", "/changes", "/nope"])
 def test_every_route_refuses_a_foreign_host_before_any_page_logic(box, path):
     assert ask(box[0], "attacker.example", path).status_code == 421
     assert ask(box[0], "attacker.example", path, method="post", data={"a": "b"}).status_code == 421
@@ -225,11 +225,10 @@ def test_the_refusal_says_what_to_do_in_one_sentence(box):
     assert r.status_code == 421 and "[console] allowed_hosts" in r.text and "attacker.example" not in r.text
 
 
-def test_an_allowed_name_reaches_the_mcp_endpoint_and_the_pairing_instead_of_the_refusal(box):
+def test_an_allowed_name_reaches_the_mcp_endpoint_instead_of_the_refusal(box):
     mcp = ask(box[0], "fw.example.net", "/mcp", method="post", json={})
     assert mcp.status_code != 421
-    pair = ask(box[0], "console.proxy.example", "/brain/pair", method="post", json={"code": "x"})
-    assert pair.status_code != 421
+    assert ask(box[0], "console.proxy.example", "/mcp", method="post", json={}).status_code != 421
     assert ask(box[0], "attacker.example", "/mcp", method="post", json={}).status_code == 421
 
 

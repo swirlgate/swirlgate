@@ -92,7 +92,7 @@ def box(tmp_path, monkeypatch):
     (tmp_path / "var/lib/swirlgate").mkdir(parents=True)
     (tmp_path / "var/lib/swirlgate/dnsmasq.leases").write_text(
         "".join(f"0 {m} {ip} tv *\n" for m, ip in REAL + DECOYS))
-    text = (EXAMPLE.read_text() + LINK.replace("address", "actions_per_hour = 1\nmax_action_minutes = 10\naddress")
+    text = (EXAMPLE.read_text() + LINK + "actions_per_hour = 1\nmax_action_minutes = 10\n"
             + f'\n[actions]\nprotected = ["{PROT}"]\n' + GRANTS
             + '\n[[notify]]\nname = "phone"\nkind = "webhook"\nurl = "https://hooks.example.net/h"\n'
               'events = ["system", "actions", "brain"]\nmin_severity = "info"\n')

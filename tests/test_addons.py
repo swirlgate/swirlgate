@@ -202,7 +202,7 @@ def test_removing_ai_is_refused_while_a_token_a_brain_or_brain_section_uses_it(t
     conn.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by) VALUES (1, 'gpu-box', 'x', 1, 'admin')")
     running = tmp_path / "etc/swirlgate/swirlgate.toml"
     running.parent.mkdir(parents=True)
-    running.write_text('[brain]\nlink = "lan"\n')
+    running.write_text('[brain]\n')
     with pytest.raises(AddonError) as e:
         install.remove("ai", Runner(), root=tmp_path)
     msg = str(e.value)

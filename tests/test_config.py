@@ -527,9 +527,6 @@ mac = "02:00:00:00:00:01"
 [[port]]
 name = "lan1"
 mac = "02:00:00:00:00:02"
-[[port]]
-name = "bp"
-mac = "02:00:00:00:00:03"
 [[zone]]
 name = "wan"
 input = "drop"
@@ -537,9 +534,6 @@ forward = "drop"
 masquerade = true
 [[zone]]
 name = "lan"
-[[zone]]
-name = "brain"
-input = "reject"
 [[network]]
 name = "wan"
 ports = ["up"]
@@ -551,118 +545,29 @@ name = "lan"
 ports = ["lan1"]
 address = "192.0.2.1/24"
 zone = "lan"
-[[network]]
-name = "brain"
-ports = ["bp"]
-address = "198.51.100.1/30"
-zone = "brain"
 """
-BRAIN = '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.51.100.2"\n'
+BRAIN = '\n[brain]\n'
 
 
 def brain_errors(text: str = BRAIN, base: str = BRAIN_BASE) -> list[str]:
     return errors_of(base + text)
 
 
-def test_brain_direct_link_is_valid_and_round_trips():
+def test_brain_with_no_key_is_valid_and_round_trips():
     cfg, errors = config.loads(BRAIN_BASE + BRAIN)
-    assert errors == [], errors
-    assert cfg.brain == config.Brain(link="direct", network="brain", address="198.51.100.2")
-    again, errors = config.loads(config.dumps(cfg))
-    assert errors == [] and again.brain == cfg.brain
+    assert errors == [] and cfg.brain == config.Brain() and cfg.retired == {}
+    text = config.dumps(cfg)
+    again, errors = config.loads(text)
+    assert "[brain]" in text and errors == [] and again.brain == cfg.brain
 
 
-def test_brain_lan_link_is_valid_on_an_inside_network():
-    text = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n'
-    cfg, errors = config.loads(BRAIN_BASE + text)
-    assert errors == [], errors
-    assert config.loads(config.dumps(cfg))[0].brain == cfg.brain
+def test_brain_unknown_keys_are_refused():
+    assert any("brain.other" in e and "unknown key" in e for e in brain_errors(BRAIN + "other = 1\n"))
 
 
 def test_brain_absent_stays_out_of_the_file():
     cfg, errors = config.loads(BRAIN_BASE)
     assert errors == [] and cfg.brain is None and "[brain]" not in config.dumps(cfg)
-
-
-def test_brain_keys_are_required_and_known():
-    assert any("brain.address" in e and "required" in e for e in brain_errors('\n[brain]\nlink = "direct"\nnetwork = "brain"\n'))
-    assert any("brain.other" in e for e in brain_errors(BRAIN + "other = 1\n"))
-    assert any("brain.link" in e for e in brain_errors(BRAIN.replace("direct", "wifi")))
-
-
-def test_brain_network_must_exist_be_static_and_not_an_uplink():
-    assert any("brain.network" in e and "no network named" in e for e in brain_errors(BRAIN.replace('"brain"', '"nope"')))
-    dhcp = BRAIN_BASE.replace('address = "198.51.100.1/30"', 'proto = "dhcp"')
-    assert any("brain.network" in e and "static" in e for e in brain_errors(base=dhcp))
-    uplink = '\n[brain]\nlink = "lan"\nnetwork = "wan"\naddress = "100.64.0.1"\n'
-    assert any("brain.network" in e and "uplink" in e for e in brain_errors(uplink))
-    masq = BRAIN_BASE.replace('name = "brain"\ninput = "reject"', 'name = "brain"\ninput = "reject"\nmasquerade = true')
-    assert any("brain.network" in e and "uplink" in e for e in brain_errors(base=masq))
-
-
-def test_brain_address_inside_the_subnet_and_not_the_boxs_own():
-    assert any("brain.address" in e and "not inside" in e for e in brain_errors(BRAIN.replace("198.51.100.2", "198.51.100.9")))
-    assert any("brain.address" in e and "own address" in e for e in brain_errors(BRAIN.replace("198.51.100.2", "198.51.100.1")))
-    assert any("brain.address" in e for e in brain_errors(BRAIN.replace("198.51.100.2", "not-an-address")))
-    assert any("brain.address" in e for e in brain_errors(BRAIN.replace("198.51.100.2", "2001:db8::2")))
-
-
-def test_brain_direct_takes_one_port_without_vlans():
-    two = BRAIN_BASE.replace('ports = ["bp"]', 'ports = ["bp", "lan1"]').replace('ports = ["lan1"]', 'ports = ["lan1"]', 1)
-    assert any("brain.network" in e and "exactly one port" in e for e in brain_errors(base=two))
-    vlan = BRAIN_BASE.replace('ports = ["bp"]', 'ports = ["v5"]') + '[[vlan]]\nname = "v5"\nport = "bp"\nid = 5\n'
-    assert any("brain.network" in e and "VLAN" in e for e in brain_errors(base=vlan))
-    trunk = BRAIN_BASE + '[[vlan]]\nname = "v5"\nport = "bp"\nid = 5\n'
-    assert any("brain.network" in e and "VLAN" in e for e in brain_errors(base=trunk))
-
-
-def test_brain_direct_is_a_30_or_31():
-    wide = BRAIN_BASE.replace("198.51.100.1/30", "198.51.100.1/29")
-    assert any("brain.network" in e and "/30 or /31" in e for e in brain_errors(base=wide))
-    ok = BRAIN_BASE.replace("198.51.100.1/30", "198.51.100.0/31")
-    assert brain_errors(BRAIN.replace("198.51.100.2", "198.51.100.1"), ok) == []
-
-
-def test_brain_direct_zone_is_reserved():
-    shared = BRAIN_BASE.replace('name = "brain"\nports = ["bp"]\naddress = "198.51.100.1/30"\nzone = "brain"',
-                                'name = "brain"\nports = ["bp"]\naddress = "198.51.100.1/30"\nzone = "lan"')
-    assert any(e.startswith("zone[") and "holds other interfaces" in e for e in brain_errors(base=shared))
-    wg = BRAIN_BASE + '[[wireguard]]\nname = "wg0"\nzone = "brain"\nlisten_port = 51820\naddress = "10.9.9.1/24"\n'
-    assert any("holds other interfaces" in e for e in brain_errors(base=wg))
-    for attr in ("input", "forward"):
-        open_zone = BRAIN_BASE.replace('name = "brain"\ninput = "reject"', f'name = "brain"\ninput = "reject"\n{attr} = "accept"'
-                                       if attr == "forward" else 'name = "brain"\ninput = "accept"')
-        assert any(f"{attr}" in e and "cannot accept" in e for e in brain_errors(base=open_zone)), attr
-
-
-def test_brain_direct_zone_has_no_forwarding_or_rule():
-    fwd = BRAIN_BASE + '[[forwarding]]\nsrc = "lan"\ndest = "wan"\n[[forwarding]]\nsrc = "brain"\ndest = "wan"\n'
-    assert any(e.startswith("forwarding[1]") and "brain's zone" in e for e in brain_errors(base=fwd))
-    to = BRAIN_BASE + '[[forwarding]]\nsrc = "lan"\ndest = "brain"\n'
-    assert any(e.startswith("forwarding[0]") for e in brain_errors(base=to))
-    src = BRAIN_BASE + '[[rule]]\nname = "r"\nsrc = "brain"\ntarget = "accept"\n'
-    assert any(e.startswith("rule[0]") for e in brain_errors(base=src))
-    dest = BRAIN_BASE + '[[rule]]\nname = "r"\nsrc = "lan"\ndest = "brain"\ntarget = "accept"\n'
-    assert any(e.startswith("rule[0]") for e in brain_errors(base=dest))
-    # a lan link does not mind: the zone is an ordinary one
-    lan = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n'
-    assert brain_errors(lan, BRAIN_BASE + '[[forwarding]]\nsrc = "lan"\ndest = "wan"\n') == []
-
-
-def test_brain_direct_network_has_no_dhcp_mdns_netflow_or_watchers():
-    assert any(e.startswith("dhcp.brain") for e in brain_errors(BRAIN + '[dhcp.brain]\nstart = 2\nlimit = 1\n'))
-    assert any(e.startswith("mdns.networks") and "brain" in e
-               for e in brain_errors(BRAIN + '[mdns]\nnetworks = ["lan", "brain"]\n'))
-    assert any(e.startswith("netflow.networks") and "brain" in e
-               for e in brain_errors(BRAIN + '[netflow]\ncollector = "192.0.2.10:2055"\nnetworks = ["brain"]\n'))
-    for section in ("suricata", "zeek"):
-        assert any(e.startswith(f"{section}.networks") and "brain" in e
-                   for e in brain_errors(BRAIN + f'[{section}]\nenabled = true\nnetworks = ["brain"]\n')), section
-
-
-def test_brain_direct_link_has_no_ipv6():
-    v6 = BRAIN_BASE.replace('address = "198.51.100.1/30"', 'address = "198.51.100.1/30"\nipv6 = "static"\naddress6 = "2001:db8:5::1/64"')
-    assert any(e.startswith("network[2].ipv6") for e in brain_errors(base=v6))
 
 
 def test_the_console_unit_listens_on_the_console_port():
@@ -834,13 +739,12 @@ def test_brain_modes_and_grants_are_validated(text, expected):
 
 # --- [brain.model] ------------------------------------------------------------------------
 
-DHCP_LAN = '\n[dhcp.lan]\nstart = 100\nlimit = 50\nlease = "12h"\n'     # this box's DNS, for a host name
 MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "qwen-local"\n'
 
 
-def model_errors(url: str, extra: str = "", brain: str = BRAIN) -> list[str]:
+def model_errors(url: str, extra: str = "") -> list[str]:
     text = MODEL.replace("http://127.0.0.1:8081/v1", url) + extra
-    return brain_errors(brain + text, base=BRAIN_BASE + DHCP_LAN)
+    return brain_errors(BRAIN + text)
 
 
 def test_brain_model_defaults_round_trip_and_fallback_default():
@@ -854,16 +758,17 @@ def test_brain_model_defaults_round_trip_and_fallback_default():
 
 
 @pytest.mark.parametrize("url, where", [
-    ("http://127.0.0.1:8081/v1", "on-brain"),
-    ("http://localhost:11434/v1", "on-brain"),
-    ("http://[::1]:8081/v1", "on-brain"),
+    ("http://127.0.0.1:8081/v1", "on-box"),
+    ("http://localhost:11434/v1", "on-box"),
+    ("http://[::1]:8081/v1", "on-box"),
     ("http://10.20.30.40:8081/v1", "private"),
     ("http://172.20.0.5/v1", "private"),
     ("http://192.168.10.20:8080/v1", "private"),
     ("http://169.254.7.7/v1", "private"),
     ("http://[fd12:3456::5]:8081/v1", "private"),
     ("http://[fe80::1]/v1", "private"),
-    ("http://198.51.100.2:8081/v1", "private"),          # the brain's own address
+    ("http://198.18.0.2:8081/v1", "private"),            # the benchmarking range, not routed on the internet
+    ("http://198.20.0.1/v1", "external"),
     ("https://api.example.net/v1", "external"),
     ("http://llm.lan:8081/v1", "external"),              # a name can resolve anywhere
     ("http://localhost.example.net/v1", "external"),
@@ -872,7 +777,7 @@ def test_brain_model_defaults_round_trip_and_fallback_default():
     ("https://[2001:db8::7]/v1", "external"),
 ])
 def test_model_location_is_decided_from_the_host(url, where):
-    assert config.model_location(url, "198.51.100.2") == where
+    assert config.model_location(url) == where
 
 
 def test_model_location_of_a_bad_url_is_none():
@@ -884,7 +789,6 @@ def test_brain_model_local_and_private_endpoints_are_valid():
     for url in ("http://127.0.0.1:8081/v1", "http://localhost:8081/v1", "http://192.168.10.20:8080/v1",
                 "https://192.168.10.20/v1"):
         assert model_errors(url) == [], url
-    assert model_errors("http://192.168.10.20:8080/v1", brain='\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n') == []
 
 
 def test_brain_model_external_needs_allow_external_and_https():
@@ -899,11 +803,6 @@ def test_brain_model_a_host_name_is_external_even_on_the_lan():
     errs = model_errors("http://llm.lan:8081/v1")
     assert any("brain.model.allow_external" in e and "llm.lan" in e for e in errs), errs
     assert model_errors("https://llm.lan:8081/v1", "allow_external = true\n") == []
-
-
-def test_brain_model_external_is_allowed_on_a_lan_link_too():
-    lan = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n'
-    assert model_errors("https://api.example.net/v1", "allow_external = true\n", brain=lan) == []
 
 
 @pytest.mark.parametrize("old, new, expected", [
@@ -931,147 +830,7 @@ def test_brain_model_url_shapes():
         assert any("brain.model.url" in e for e in model_errors(url)), url
 
 
-def test_brain_model_ipv6_private_literal_is_refused_on_a_direct_link_only():
-    assert any("brain.model.url" in e and "IPv6" in e for e in model_errors("http://[fd12:3456::5]/v1"))
-    lan = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\n'
-    assert model_errors("http://[fd12:3456::5]/v1", brain=lan) == []
-
-
 def test_brain_fallback_is_act_or_notify():
     cfg, errors = config.loads(BRAIN_BASE + BRAIN + 'fallback = "notify"\n')
     assert errors == [] and cfg.brain.fallback == "notify" and 'fallback = "notify"' in config.dumps(cfg)
     assert any("brain.fallback" in e for e in brain_errors(BRAIN + 'fallback = "panic"\n'))
-
-
-def test_brain_model_external_ipv6_literal_is_refused_on_a_direct_link():
-    errs = model_errors("https://[2001:db8::7]/v1", "allow_external = true\n")
-    assert any("brain.model.url" in e and "IPv6" in e for e in errs), errs
-
-
-def test_brain_model_host_name_on_a_direct_link_needs_this_boxs_dns():
-    errs = brain_errors(BRAIN + MODEL.replace("http://127.0.0.1:8081/v1", "https://api.example.net/v1") + "allow_external = true\n")
-    assert any("brain.model.url" in e and "DNS" in e for e in errs), errs
-    # a literal address needs no DNS, and neither does a lan link (its brain asks its own resolver)
-    assert brain_errors(BRAIN + MODEL.replace("http://127.0.0.1:8081/v1", "https://203.0.113.9/v1") + "allow_external = true\n") == []
-
-
-# --- a direct-link brain's updates (updates, update_hosts) ---------------------------------------
-
-def test_brain_updates_default_on_with_the_distributions_hosts_and_stay_out_of_the_file():
-    cfg, errors = config.loads(BRAIN_BASE + BRAIN)
-    assert errors == [], errors
-    assert cfg.brain.updates is True
-    assert cfg.brain.update_hosts == ["deb.debian.org", "security.debian.org", "archive.ubuntu.com",
-                                      "security.ubuntu.com", "ports.ubuntu.com",
-                                      "apt.swirlgate.org",
-                                      "archive.raspberrypi.com"]
-    assert tuple(cfg.brain.update_hosts) == config.DEFAULT_UPDATE_HOSTS and config.BRAIN_PROXY_PORT == 3128
-    text = config.dumps(cfg)
-    assert "updates" not in text and "update_hosts" not in text
-
-
-def test_brain_update_hosts_round_trip():
-    text = BRAIN + 'updates = false\nupdate_hosts = ["deb.debian.org", "ftp.de.debian.org", "apt.example.org"]\n'
-    cfg, errors = config.loads(BRAIN_BASE + text)
-    assert errors == [], errors
-    assert cfg.brain.updates is False and cfg.brain.update_hosts[-1] == "apt.example.org"
-    again, errors = config.loads(config.dumps(cfg))
-    assert errors == [] and again.brain == cfg.brain
-
-
-@pytest.mark.parametrize("hosts, words", [
-    ('["198.51.100.7"]', "is an address"),
-    ('["[2001:db8::1]"]', "is an address"),
-    ('["2130706433"]', "is an address"),
-    ('["*.debian.org"]', "no wildcards"),
-    ('[".debian.org"]', "no wildcards"),
-    ('["Deb.Debian.org"]', "lower case"),
-    ('["localhost"]', "not a full host name"),
-    ('["deb.debian.org/debian"]', "not a full host name"),
-    ('["deb.debian.org:80"]', "not a full host name"),
-    ('["deb.debian.org\\n.example"]', "not a full host name"),
-    ('["deb.debian.org", "deb.debian.org"]', "listed twice"),
-    ('[]', "empty"),
-    ('"deb.debian.org"', "a list of host names"),
-    ('[' + ", ".join(f'"m{i}.example.org"' for i in range(33)) + ']', "at most 32"),
-])
-def test_brain_update_hosts_refusals(hosts, words):
-    errors = brain_errors(BRAIN + f"update_hosts = {hosts}\n")
-    assert any(e.startswith("brain.update_hosts") and words in e for e in errors), errors
-
-
-def test_brain_update_hosts_32_is_fine_and_empty_is_fine_with_updates_off():
-    hosts = "[" + ", ".join(f'"m{i}.example.org"' for i in range(32)) + "]"
-    assert brain_errors(BRAIN + f"update_hosts = {hosts}\n") == []
-    assert brain_errors(BRAIN + "updates = false\nupdate_hosts = []\n") == []
-    assert any(e.startswith("brain.updates") for e in brain_errors(BRAIN + 'updates = "yes"\n'))
-
-
-def test_brain_lan_link_accepts_both_update_keys():
-    text = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\nupdates = true\nupdate_hosts = ["deb.debian.org"]\n'
-    cfg, errors = config.loads(BRAIN_BASE + text)
-    assert errors == [], errors
-    assert config.loads(config.dumps(cfg))[0].brain == cfg.brain
-
-
-def test_brain_update_https_hosts_default_empty_round_trip_and_overlap():
-    cfg, errors = config.loads(BRAIN_BASE + BRAIN)
-    assert errors == [] and cfg.brain.update_https_hosts == [] and "update_https_hosts" not in config.dumps(cfg)
-    text = BRAIN + 'update_hosts = ["deb.debian.org", "apt.example.org"]\nupdate_https_hosts = ["apt.example.org"]\n'
-    cfg, errors = config.loads(BRAIN_BASE + text)
-    assert errors == [], errors                                  # a name may be in both lists
-    again, errors = config.loads(config.dumps(cfg))
-    assert errors == [] and again.brain == cfg.brain and again.brain.update_https_hosts == ["apt.example.org"]
-
-
-@pytest.mark.parametrize("hosts, words", [
-    ('["198.51.100.7"]', "is an address"), ('["*.example.org"]', "no wildcards"), ('["Apt.Example.org"]', "lower case"),
-    ('["apt.example.org\\nx"]', "not a full host name"), ('["apt.example.org", "apt.example.org"]', "listed twice"),
-    ('"apt.example.org"', "a list of host names"),
-    ('[' + ", ".join(f'"m{i}.example.org"' for i in range(33)) + ']', "at most 32"),
-])
-def test_brain_update_https_hosts_refusals(hosts, words):
-    errors = brain_errors(BRAIN + f"update_https_hosts = {hosts}\n")
-    assert any(e.startswith("brain.update_https_hosts") and words in e for e in errors), errors
-
-
-def test_brain_update_https_hosts_may_be_empty_and_is_accepted_on_lan():
-    assert brain_errors(BRAIN + "update_https_hosts = []\n") == []
-    text = '\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.0.2.9"\nupdate_https_hosts = ["apt.example.org"]\n'
-    assert config.loads(BRAIN_BASE + text)[1] == []
-
-
-# --- names that may resolve inside --------------------------------------
-
-def test_brain_update_inside_hosts_default_empty_round_trip():
-    cfg, errors = config.loads(BRAIN_BASE + BRAIN)
-    assert errors == [] and cfg.brain.update_inside_hosts == [] and "update_inside_hosts" not in config.dumps(cfg)
-    text = BRAIN + ('update_hosts = ["deb.debian.org", "apt.example.org"]\nupdate_https_hosts = ["reg.example.org"]\n'
-                    'update_inside_hosts = ["apt.example.org", "reg.example.org"]\n')
-    cfg, errors = config.loads(BRAIN_BASE + text)
-    assert errors == [], errors
-    again, errors = config.loads(config.dumps(cfg))
-    assert errors == [] and again.brain == cfg.brain and again.brain.update_inside_hosts == ["apt.example.org",
-                                                                                              "reg.example.org"]
-
-
-def test_brain_update_inside_hosts_must_also_say_how():
-    errors = brain_errors(BRAIN + 'update_inside_hosts = ["reg.example.org"]\n')
-    assert any(e.startswith("brain.update_inside_hosts") and "neither update_hosts nor update_https_hosts" in e
-               for e in errors), errors
-
-
-@pytest.mark.parametrize("hosts, words", [
-    ('["198.51.100.7"]', "is an address"), ('["*.example.org"]', "no wildcards"), ('["Apt.Example.org"]', "lower case"),
-    ('["deb.debian.org", "deb.debian.org"]', "listed twice"), ('"deb.debian.org"', "a list of host names"),
-])
-def test_brain_update_inside_hosts_refusals(hosts, words):
-    errors = brain_errors(BRAIN + f"update_inside_hosts = {hosts}\n")
-    assert any(e.startswith("brain.update_inside_hosts") and words in e for e in errors), errors
-
-
-@pytest.mark.parametrize("bad", ['update_hosts = [{a = 1}]\n', 'update_https_hosts = [["x"]]\n'])
-def test_a_malformed_host_list_is_an_error_not_a_crash(bad):
-    """An unhashable item in one list must not crash the inside list's membership check against the other two."""
-    errors = brain_errors(BRAIN + bad)
-    assert any("a list of" in e for e in errors), errors

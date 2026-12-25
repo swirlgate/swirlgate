@@ -433,14 +433,11 @@ def _deploy(root: Path | str, run: Run, st: dict | None, d: _Dirs) -> dict:
     have_crt, have_key = d.served("tls.crt"), d.served("tls.key")
     if have_crt == new_crt and have_key == new_key:
         return {"changed": False, "error": None}
-    key_changed = have_key is not None and have_key != new_key
     try:
         d.serve("tls.key", new_key, 0o600)
         d.serve("tls.crt", new_crt, 0o644)
     except OSError as e:
         return {"changed": False, "error": f"cannot write the console's certificate: {e.strerror or e}"}
-    if key_changed:
-        _record(root, key_changed_at=int(time.time()))    # a paired brain pins the key: doctor says so if it goes quiet
     schedule_web_restart(run)
     return {"changed": True, "error": None}
 
@@ -664,8 +661,8 @@ REMADE = "regenerated_at"           # state key: when ensure() made the pair aga
 REMADE_KEY = "regenerated_key"
 REMADE_HOW = "regenerated_how"
 REMADE_WHY = "regenerated_why"
-PAIR_AGAIN = ("a paired brain pins the console's old key and will refuse this one: pair it again "
-              "(`sudo swirlgate brain unpair` here, then `sudo swirlagent unpair` and `sudo swirlagent pair` on the brain)")
+PAIR_AGAIN = ("a paired brain pins the console's old key and will refuse this one: switch the brain off "
+              "and on again under Add-ons, which pairs it anew")
 
 
 ENSURE_FAILED = "ensure_failed"     # state key: {"at", "error"} while the last `ensure` could not make a usable pair
@@ -755,8 +752,6 @@ def ensure(root: Path | str, run: Run, host: str | None = None, now: float | Non
         d.serve("tls.crt", new_crt, 0o644)
     key_changed = how == "new"
     fields = {REMADE: t, REMADE_HOW: how, REMADE_WHY: why, REMADE_KEY: key_changed}
-    if key_changed:
-        fields["key_changed_at"] = t
     try:
         fsio.atomic_write(_p(root, STATE), json.dumps(read_state(root) | fields, sort_keys=True), mode=0o644)
     except OSError:

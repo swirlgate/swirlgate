@@ -466,16 +466,16 @@ def test_lookups_at_the_box_are_not_counted_in_the_scan_minutes():
 
 def test_the_box_service_ports_come_from_the_running_configuration(tmp_path):
     """The box's service ports are the ports every device uses at its gateway plus what the configuration
-    serves; a probe of a port the box does not serve (51820, 1194, 500/4500, 3128, 443 unless configured) gets
+    serves; a probe of a port the box does not serve (51820, 1194, 500/4500, 443 unless configured) gets
     a time."""
     assert A.box_service_ports(tmp_path) == A.BOX_SERVICE_PORTS            # no configuration: the fixed ones
-    assert not {443, 51820, 1194, 500, 4500, 3128} & A.BOX_SERVICE_PORTS
+    assert not {443, 51820, 1194, 500, 4500} & A.BOX_SERVICE_PORTS
     conf = tmp_path / "etc/swirlgate"
     conf.mkdir(parents=True)
     (conf / "swirlgate.toml").write_text('[[wireguard]]\nname = "wg0"\naddress = "10.8.0.1/24"\nzone = "vpn"\n'
-                                         'listen_port = 51999\n\n[openvpn]\nport = 1195\n\n[brain]\n')
+                                         'listen_port = 51999\n\n[openvpn]\nport = 1195\n')
     served = A.box_service_ports(tmp_path)
-    assert {51999, 1195, 3128} <= served and not {500, 4500, 1194, 9100, 10099} & served
+    assert {51999, 1195} <= served and not {500, 4500, 1194, 9100, 10099} & served
     from swirlgate.modules import metrics
     assert A.METRICS_PORTS == metrics.PORTS
     box = frozenset({"192.0.2.1"})

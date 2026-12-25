@@ -341,11 +341,6 @@ def register(app: FastAPI) -> None:
         def fn(cfg: Config):
             if any(q.mac.lower() == m for q in cfg.quarantine):
                 raise FormError(f"{m} is already quarantined")
-            from swirlgate import brain_host
-            if cfg.brain is not None and m == brain_host.paired_mac(conn):
-                raise FormError(f"{m} is the paired brain's own network card: quarantining it would cut the brain off "
-                                "in both directions. To take the brain out, switch it offline or unpair it on "
-                                "Add-ons \u2192 Brain.")
             cfg.quarantine.append(Quarantine(mac=m, **quarantine_fields(m, name, note)))
         return edit(request, session, conn, csrf, "firewall.quarantine.add", fn, url,
                     lambda e: quarantine_page(request, session, 400, e))

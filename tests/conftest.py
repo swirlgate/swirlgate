@@ -50,18 +50,6 @@ def _agent_apt_dir(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def squid(monkeypatch):
-    """The brain's update proxy needs squid on the box; the direct-link tests run with it there,
-    the tests of the refusal switch it off (`squid.on = False`)."""
-    from swirlgate.modules import brain_proxy
-    from tests.ai_switch import SQUID
-    SQUID.on = True
-    monkeypatch.setattr(brain_proxy, "squid_installed", lambda root=Path("/"): SQUID.on)
-    yield SQUID
-    SQUID.on = True
-
-
-@pytest.fixture(autouse=True)
 def addon_files(monkeypatch):
     """Suricata, Zeek, CrowdSec, OpenVPN and Unbound are on the box in every test; the tests of the refusal name what is
     missing (`addon_files.missing = {"zeek"}`)."""
@@ -71,14 +59,6 @@ def addon_files(monkeypatch):
     monkeypatch.setattr(needs, "installed", lambda name, root=Path("/"): name not in ADDON_FILES.missing)
     yield ADDON_FILES
     ADDON_FILES.missing = set()
-
-
-@pytest.fixture(autouse=True)
-def _no_dns_for_the_proxys_names(monkeypatch):
-    """The doctor and the upgrade notice resolve the update proxy's names; in tests nothing resolves unless a test
-    says what (monkeypatch brain_proxy.resolve_v4)."""
-    from swirlgate.modules import brain_proxy
-    monkeypatch.setattr(brain_proxy, "resolve_v4", lambda host: [])
 
 
 def pytest_configure(config):

@@ -137,14 +137,10 @@ def editor(app: FastAPI):
             running = None if bad else running
         except (OSError, ValueError):
             running = None
-        # And a new quarantine of the brain's own host, the neighbour table over the root helper
-        from swirlgate import brain_host
         after = config.validate(cfg, root) + ai.config_errors(cfg, root, running) + \
-            brain_host.config_errors(cfg, root, running, stage.priv) + \
             [e for m in all_modules() for e in m.validate(cfg)]
         staged = stage.load()[0]
         before_all = before + config.validate(staged, root) + ai.config_errors(staged, root, running) + \
-            brain_host.config_errors(staged, root, running, stage.priv) + \
             [e for m in all_modules() for e in m.validate(staged)]
         new = [e for e in after if str(e) not in {str(b) for b in before_all}]
         if new:

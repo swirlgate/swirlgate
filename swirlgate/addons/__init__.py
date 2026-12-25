@@ -214,28 +214,13 @@ REGISTRY: dict[str, Addon] = {
     "ai": Addon(
         name="ai",
         title="AI",
-        summary="MCP access for AI clients and the brain (a second box with a local model that watches and, "
+        summary="MCP access for AI clients and the brain (an agent on this box that watches with a model you choose and, "
                 "within limits, acts).",
         packages=(),
         builtin=True,
         page="/brain",
     ),
 }
-
-# The direct-link brain's update proxy. Not an add-on on the Install page (so not in REGISTRY): it is
-# installed for that one feature, from Add-ons → Brain or `swirlgate brain proxy-install`, through the same
-# path (Debian's squid.service masked before apt, so it never starts with /etc/squid), by its own root
-# verb `swirlgate-priv brain-proxy-install` that takes no argument. Not a Depends of swirlgate: squid's
-# postinst would start Debian's instance on every box, AI or not, before anything could mask it.
-BRAIN_PROXY = Addon(
-    name="brain-proxy",
-    title="Brain update proxy",
-    summary="squid, run by swirlgate on the brain's direct link only: the brain's apt reaches its update hosts.",
-    packages=("squid",),
-    mask=("squid.service",),
-    units=("swirlgate-brain-proxy.service",),
-    page="/brain",
-)
 
 # Config sections owned by add-on modules. A built-in add-on owns no config section of its own.
 SECTIONS = frozenset(n for n, a in REGISTRY.items() if not a.builtin and a.section)

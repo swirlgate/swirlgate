@@ -150,7 +150,7 @@ def test_the_ai_addon_goes_through_the_same_verbs_without_apt(tmp_path, capsys):
     assert ai["name"] == "ai" and ai["installed"] is True and ai["title"] == "AI" and ai["page"] == "/brain"
     running = tmp_path / "etc/swirlgate/swirlgate.toml"
     running.parent.mkdir(parents=True)
-    running.write_text('[brain]\nlink = "lan"\n')
+    running.write_text('[brain]\n')
     assert priv.main(["addon-remove", "ai"], Paths(tmp_path), run) == 2
     assert "the AI add-on is in use" in json.loads(capsys.readouterr().out)["error"]
     running.write_text("")

@@ -28,6 +28,10 @@ STARTED_BY_OTHERS = {
 }
 
 
+# Units an earlier version shipped, which the postinst stops and takes out of the boot.
+RETIRED = {"swirlgate-brain-proxy.service"}
+
+
 def shipped() -> set[str]:
     return {p.name for p in UNITS.glob("swirlgate-*")}
 
@@ -47,7 +51,7 @@ def normal(name: str) -> str:
 
 
 def test_every_unit_the_code_names_is_a_file_of_the_package():
-    have = shipped()
+    have = shipped() | RETIRED
     missing = {n: sorted(w) for n, w in named_in_code().items()
                if normal(n) not in have and n not in TRANSIENT}
     assert not missing, f"named as a package unit but not in packaging/systemd/: {missing}"
@@ -61,10 +65,10 @@ def test_the_allow_lists_name_real_things():
 
 def test_a_unit_that_starts_by_itself_is_enabled_somewhere():
     """A timer or path file, or a service with an [Install] section, that nothing enables never runs."""
-    from swirlgate.addons import BRAIN_PROXY, REGISTRY
+    from swirlgate.addons import REGISTRY
     from swirlgate.doctor import PACKAGE_TIMERS
     enabled = set(PACKAGE_TIMERS)
-    for a in [*REGISTRY.values(), BRAIN_PROXY]:
+    for a in REGISTRY.values():
         enabled |= {*a.units, *a.package_units}
     scripts = "\n".join((ROOT / "packaging" / "debian" / s).read_text() for s in SCRIPTS)
     # add-on timers are enabled by the add-on's own install, and the module code names the rest

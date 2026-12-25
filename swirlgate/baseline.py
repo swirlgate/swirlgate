@@ -13,10 +13,11 @@ from swirlgate import config
 
 def canonical(text: str) -> str:
     """`text` as swirlgate writes a config (`config.dumps`), so two files that say the same thing compare equal. A
-    file that does not parse is compared as it is."""
+    file that does not parse is compared as it is. A key the file holds and swirlgate no longer writes is part of what
+    it says, so taking it out shows as a change."""
     try:
         cfg, _ = config.loads(text)
-        return config.dumps(cfg)
+        return config.dumps(cfg, keep_retired=True)
     except Exception:
         return text
 

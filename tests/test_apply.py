@@ -882,9 +882,6 @@ MAC_RULE_CASES = {
     "protected multicast": ('\n[actions]\nprotected = ["33:33:00:00:00:01"]\n', "actions.protected"),
     "testers multicast": ('\n[actions]\ntesters = ["03:00:00:00:00:01"]\n', "actions.testers"),
     "port multicast": (None, "port[0].mac"),
-    "quarantine of wake_mac": ('\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.168.10.9"\n'
-                               'wake_mac = "02:00:00:00:b2:02"\n'
-                               '\n[[quarantine]]\nname = "q1"\nmac = "02:00:00:00:b2:02"\n', "quarantine[0].mac"),
 }
 
 

@@ -194,41 +194,11 @@ def framed_run(ch):
     return n
 
 
-def test_with_the_default_grants_the_firewall_names_the_impostor():
-    """Management with the guide's grants (health, alerts, notify): no leases, no neighbours. The firewall's own
-    `brain_host` says who answers for the brain's address, and the message names that MAC, in the isolate budget."""
-    ch = listing(Chan({"brain_host": {"address": BRAIN, "network": "srv", "answers_from": OTHER_MAC, "own": False},
-                       "actions": {"live": []}}), "alerts", "actions", "notify", "report", "brain_host")
-    n = framed_run(ch)
-    assert OTHER_MAC in n["text"] and n["about"] == {"isolate": OTHER_MAC}
-    assert ch.told("leases") == ch.told("neighbours") == []
-
-
-@pytest.mark.parametrize("answer", [{"answers_from": BRAIN_MAC, "own": True}, {"answers_from": OTHER_MAC, "own": None},
-                                    {"answers_from": None, "own": None},
-                                    {"answers_from": BRAIN_MAC, "own": False}])       # the brain's per brain_config
-def test_the_firewall_names_nobody_when_the_mac_is_the_brains_or_it_cannot_tell(answer):
-    ch = listing(Chan({"brain_host": answer, "actions": {"live": []},
-                       "neighbours": {"neighbours": [{"address": BRAIN, "mac": OTHER_MAC}]}}),
-                 "alerts", "notify", "report", "brain_host", "neighbours")
-    n = framed_run(ch)
-    assert "about" not in n and "isolate it on Firewall" not in n["text"]
-    assert ch.told("neighbours") == []                       # the firewall answered: its word, not a guess
-
-
-def test_an_older_firewall_a_leased_brain_the_neighbour_table_names_the_impostor():
-    """No `brain_host` (an older firewall) and `devices` granted, the brain's address DHCP-leased: the lease row
+def test_the_neighbour_table_names_the_impostor():
+    """With `devices` granted and the brain's address DHCP-leased: the lease row
     is the brain's own MAC (the legitimate owner), the neighbour table who answers now. The neighbour table wins."""
     ch = listing(Chan({"leases": {"leases": [{"ip": BRAIN, "mac": BRAIN_MAC}]}, "actions": {"live": []},
                        "neighbours": {"neighbours": [{"address": BRAIN, "mac": OTHER_MAC, "network": "srv"}]}}),
                  "alerts", "notify", "report", "leases", "neighbours")
     n = framed_run(ch)
     assert OTHER_MAC in n["text"] and n["about"] == {"isolate": OTHER_MAC}
-
-
-def test_a_firewall_whose_brain_host_fails_falls_back_to_the_neighbour_table():
-    from swirlagent.channel import ToolRefused
-    ch = listing(Chan({"brain_host": ToolRefused("the root helper did not answer"), "actions": {"live": []},
-                       "neighbours": {"neighbours": [{"address": BRAIN, "mac": OTHER_MAC}]}}),
-                 "alerts", "notify", "report", "brain_host", "neighbours")
-    assert framed_run(ch)["about"] == {"isolate": OTHER_MAC}

@@ -113,7 +113,7 @@ refused while its add-on is missing (apply says so); take the section out, or in
 
 ## AI
 
-**AI** is MCP access for AI clients and the brain (a second box with a local model that watches and,
+**AI** is MCP access for AI clients and the brain (an agent on this box that watches with a model you choose and,
 within limits, acts). The brain sees and cuts only traffic that passes through the firewall, not traffic
 between devices on the same switch or access point ([what isolation can and cannot
 cut](firewall.md#what-isolation-can-and-cannot-cut)). It is off on a new box: a person who wants only a firewall sees no AI page.

@@ -318,6 +318,6 @@ three runs each. **There is no line in this rig:** these are rates of virtual sw
 
 ## Where the brain fits
 
-A model server on the same node, or anywhere on the management segment, can run the [brain](brain-overview.md):
-it reads this firewall's own evidence over its MCP endpoint and writes what it sees to the console; what it
+The [brain](brain-overview.md) runs in the firewall VM. The model it uses can be a model server on the same node, or anywhere
+on your own network. The brain reads this firewall's own evidence over its MCP endpoint and writes what it sees to the console; what it
 may do about it is enforced by the firewall. Nothing about the VM changes for it.

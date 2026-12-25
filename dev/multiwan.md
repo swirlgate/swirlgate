@@ -58,7 +58,7 @@ Validation (each refusal names both settings): fewer than two uplinks; `weight`/
 itself; every weight 0 in balance mode; duplicate `priority`; uplinks in different zones; IPv6 on more than one
 uplink; `[upnp]` or `[ddns]` with several uplinks and no uplink named; fewer than two probe targets, a target
 that is not an IPv4 address or is inside the box's own networks; intervals out of range; `fallback` without
-`uplink`; a pinned network that is also the brain's link.
+`uplink`.
 SQM that covers only some uplinks is a doctor warning, not a refusal: it is a choice (an unshaped line is
 valid).
 
@@ -225,8 +225,8 @@ main's default (uplink 1) with uplink 2's address as source and be dropped by th
 
 **(d) Traffic the box originates.** No mark: rule 32766 → main → the best healthy uplink's `onlink` default, source
 chosen by that route, no NAT. DNS to a server learned from uplink *i* is bound to the device (`server=addr@ppp-wan1`):
-rule 160/161 sends it into table `100+i` whatever the main default is. DoH, NTP, apt, ACME, the brain's update
-proxy and DDNS' API call follow the main default (the best healthy line) and move on failover; DDNS still
+rule 160/161 sends it into table `100+i` whatever the main default is. DoH, NTP, apt, ACME
+and DDNS' API call follow the main default (the best healthy line) and move on failover; DDNS still
 publishes the named uplink's own address, read from its device. A WireGuard/IPsec **client** tunnel to an outside
 endpoint stays on the best healthy line and moves with it. WireGuard caches the source address it used for a peer;
 if the line fails without its address vanishing the tunnel can need its next handshake to pick a new source
@@ -595,8 +595,7 @@ queries are box-originated and follow the main default.
 
 See the table in the user-facing guide; in short: `[upnp]` needs `network = "<uplink>"` (mappings on that uplink
 only; refused otherwise); `[ddns]` already names its uplink and is refused when unnamed among several;
-`[canary]` is inside networks only; VPN server rules use every uplink device (already); the brain link is an inside
-network (not affected) and its update proxy follows the box's main default; GeoIP/block feeds/CrowdSec/portscan
+`[canary]` is inside networks only; VPN server rules use every uplink device (already); GeoIP/block feeds/CrowdSec/portscan
 are keyed on the zone, which holds all uplinks; Suricata/Zeek watch the networks named in their own sections;
 NetFlow's own-network filter lists inside networks; the wait-online drop-in already says `--any`; IPv6: the
 delegated prefix comes from one uplink named by its `ipv6` key (refused on two), no NAT66, IPv6 traffic follows that

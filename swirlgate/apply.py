@@ -1255,8 +1255,6 @@ def _apply_locked(text: str, paths: Paths, run: Run, window: int,
     except ApplyError:
         running = None
     errors += ai.config_errors(cfg, paths.root, running)  # a new config only (not boot, rollback, reactivate)
-    from swirlgate import brain_host                    # a new quarantine of the brain's own host
-    errors += brain_host.config_errors(cfg, paths.root, running)
     if errors:
         raise ApplyError("config is invalid:\n" + "\n".join(f"  {e}" for e in errors))
     if cfg.normalised:
@@ -1405,7 +1403,7 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
                  **clock)
     failures = activate(cfg, paths, run, modules, checked=True, progress=progress)
     # A newly quarantined MAC loses its neighbour entries at once, as an isolated one does
-    # (actions.forget_neighbours): otherwise an impersonator could keep the brain's address until the entry aged out.
+    # (actions.forget_neighbours): otherwise an impersonator could keep another device's address until the entry aged out.
     if quarantined:
         from swirlgate import actions
         for mac in quarantined:

@@ -142,18 +142,24 @@ class Staging:
     def text(self) -> str:
         """What the console edits: the staged copy if there is one, else the running config."""
         try:
-            return self.staged_path.read_text()
+            return self.staged_text()
         except FileNotFoundError:
             return self.running_text()
 
+    def staged_text(self) -> str:
+        """The staged copy without the keys swirlgate has retired: a copy staged under an earlier version may hold them."""
+        return config.without_retired_keys(self.staged_path.read_text())
+
     def load(self) -> tuple[config.Config, list[config.ConfigError]]:
-        return config.loads(self.text())
+        """The config to edit. A retired key of the running config is not carried into it: the next change that is
+        staged takes the key out, and the diff shows that."""
+        return config.loads(config.without_retired_keys(self.text()))
 
     def has_changes(self) -> bool:
         """A staged copy that means something else than the running config (not just a different
         layout of the same thing)."""
         return (self.staged_path.exists()
-                and canonical(self.staged_path.read_text()) != canonical(self.running_text()))
+                and canonical(self.staged_text()) != canonical(self.running_text()))
 
     def base_text(self) -> str | None:
         try:
@@ -179,6 +185,8 @@ class Staging:
         """Hand the staged copy to the helper, with the fingerprint of the config it was started from: the helper
         refuses, under its apply lock, when the running config is another one by then. The answer then has
         `moved: true`."""
+        if self.staged_path.exists() and self.staged_text() != self.staged_path.read_text():
+            fsio.atomic_write(self.staged_path, self.staged_text(), mode=0o640)
         return self.priv("apply", input=self.base_digest())
 
     def moved_diff(self) -> list[str]:
@@ -214,7 +222,7 @@ class Staging:
         `base` when the caller read it already (what it worked from), else the file as it is now."""
         if restart or not self.staged_path.exists() or not self.has_changes():
             fsio.atomic_write(self.base_path, self.running_text() if base is None else base, mode=0o640)
-        fsio.atomic_write(self.staged_path, text, mode=0o640)
+        fsio.atomic_write(self.staged_path, config.without_retired_keys(text), mode=0o640)
 
     def settle_after_confirm(self) -> bool:
         """A change was confirmed, so the running config is what was on trial. A staged copy that is that same

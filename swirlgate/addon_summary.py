@@ -581,10 +581,9 @@ def _addr(value) -> str | None:
 # a lookup the resolver dropped), not scan evidence. Any other port of the box is. These are the ones
 # every device uses towards its gateway whatever the configuration (DNS, DNS over TLS that a phone tries
 # at its resolver, DHCP, NTP, mDNS, SSH and the console); the rest come from the running configuration
-# (`box_service_ports`): a VPN's or the brain proxy's port only when the box serves it, so a probe of an
+# (`box_service_ports`): a VPN's port only when the box serves it, so a probe of an
 # unserved port is scan evidence with its time.
 BOX_SERVICE_PORTS = frozenset({53, 853, 67, 68, 546, 547, 123, 5353, 22, 8443})
-BRAIN_PROXY_PORT = 3128          # swirlgate.config.BRAIN_PROXY_PORT (this module reads the TOML, not Config)
 IPSEC_PORTS = (500, 4500)
 METRICS_PORTS = (9100, 10099)    # swirlgate/modules/metrics.py's
 OPENVPN_PORT = 1194              # swirlgate/modules/openvpn.py's default
@@ -592,8 +591,7 @@ OPENVPN_PORT = 1194              # swirlgate/modules/openvpn.py's default
 
 def box_service_ports(root: Path = Path("/")) -> frozenset:
     """The ports the box serves to its networks, from the running configuration: the fixed ones above,
-    every WireGuard `listen_port`, IKE/NAT-T with an `[[ipsec]]`, OpenVPN's port with `[openvpn]`, the brain
-    proxy's with `[brain]`, the exporters' two with `[metrics]` on. A configuration that cannot be read: the fixed ones."""
+    every WireGuard `listen_port`, IKE/NAT-T with an `[[ipsec]]`, OpenVPN's port with `[openvpn]`, the exporters' two with `[metrics]` on. A configuration that cannot be read: the fixed ones."""
     out = set(BOX_SERVICE_PORTS)
     try:
         data = tomllib.loads((root / RUNNING_CONFIG.relative_to("/")).read_text())
@@ -609,8 +607,6 @@ def box_service_ports(root: Path = Path("/")) -> frozenset:
     if isinstance(ovpn, dict):
         port = ovpn.get("port", OPENVPN_PORT)
         out.add(port if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535 else OPENVPN_PORT)
-    if isinstance(data.get("brain"), dict):
-        out.add(BRAIN_PROXY_PORT)
     if isinstance(data.get("metrics"), dict) and data["metrics"].get("enabled") is True:
         out.update(METRICS_PORTS)
     return frozenset(out)

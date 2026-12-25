@@ -96,36 +96,6 @@ def test_reload():
     assert m.name == "dhcp"
 
 
-# --- the brain's model host name -------------------------------------------------------------
-
-BRAIN_TOML = Path(__file__).resolve().parent / "golden" / "brain-external" / "swirlgate.toml"
-
-
-def test_the_model_host_name_fills_the_firewalls_set_and_the_brain_may_ask_dns():
-    cfg, errors = config.load(BRAIN_TOML)
-    assert errors == [], errors
-    text = dhcp.MODULE.render(cfg)[CONF]
-    assert "nftset=/api.example.net/4#inet#swirlgate#brain_model_v4\n" in text
-    assert text.count("nftset=") == 1 and "brain_model_v6" not in text
-    block = text.split("# the brain's model endpoint\n")[1].splitlines()[:3]
-    assert block == ["interface=lan6", "no-dhcp-interface=lan6", "nftset=/api.example.net/4#inet#swirlgate#brain_model_v4"]
-
-
-def test_no_nftset_line_for_a_literal_a_private_or_local_model_or_a_lan_link():
-    for url in ("https://203.0.113.9/v1", "http://192.168.40.20:8080/v1", "http://127.0.0.1:8081/v1"):
-        cfg, errors = config.loads(BRAIN_TOML.read_text().replace("https://api.example.net/v1", url))
-        assert errors == [], errors
-        assert "nftset" not in dhcp.MODULE.render(cfg)[CONF] and "interface=lan6" not in dhcp.MODULE.render(cfg)[CONF]
-
-
-def test_a_host_name_model_on_a_direct_link_needs_this_boxs_dns():
-    import re
-    no_dhcp = re.sub(r'\[dhcp\.\w+\]\nstart = 100\nlimit = 150\nlease = "12h"\n', "", BRAIN_TOML.read_text())
-    assert "[dhcp." not in no_dhcp
-    cfg, errors = config.loads(no_dhcp)
-    assert any("brain.model.url" in str(e) and "DNS" in str(e) for e in errors), errors
-
-
 def _dns_conf(dns_lines: str = "") -> list[str]:
     return _render('[dhcp.lan]\n[dns]\nupstream = ["192.0.2.53"]\n' + dns_lines)[CONF].splitlines()
 

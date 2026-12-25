@@ -379,11 +379,8 @@ email = "admin@example.net"
 [actions]
 protected = ["192.168.6.3", "02:00:00:00:10:03"]
 
-# The AI add-on's brain: a host on the server network (the demo has no free port for a direct link)
+# The AI add-on's brain
 [brain]
-link = "lan"
-network = "srv"
-address = "192.168.6.20"
 window = "06:00-23:30"
 
 [brain.grants]

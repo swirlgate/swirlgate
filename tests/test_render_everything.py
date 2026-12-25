@@ -1,5 +1,4 @@
-"""One config with several features that write into the same chains at once (a direct-link brain with updates,
-NTP serve and a private model, a multi-port bridged LAN and single-port LANs with a quarantine entry and a
+"""One config with several features that write into the same chains at once (NTP serve, a brain with a private model, a multi-port bridged LAN and single-port LANs with a quarantine entry and a
 MAC feed, OpenVPN), read for the order of each feature's lines against the others'."""
 import shutil
 import subprocess
@@ -7,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate import config, doctor
+from swirlgate import config
 from swirlgate.modules import firewall
 from tests.golden_util import chain_body
 
@@ -16,7 +15,7 @@ G = Path(__file__).resolve().parent / "golden"
 
 EXTRA = """
 [ntp]
-serve = ["brain"]
+serve = ["home"]
 
 [[quarantine]]
 mac = "02:00:00:00:66:01"
@@ -34,12 +33,13 @@ network = "10.8.0.0/24"
 clients = ["laptop"]
 """
 LINK = "198.51.100.1"
+MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.40.20:8080/v1"\nmodel = "m"\n'
 SETS = ("quarantine", "quarantine_feed", "act_isolate")
 
 
 @pytest.fixture
 def everything():
-    cfg, errors = config.loads((G / "brain-private" / "swirlgate.toml").read_text() + EXTRA)
+    cfg, errors = config.loads((G / "brain" / "swirlgate.toml").read_text() + MODEL + EXTRA)
     assert errors == [], errors
     assert len(next(n for n in cfg.networks if n.name == "srv").ports) > 1          # a bridge of the box's ports
     return cfg, firewall.MODULE.render(cfg)
@@ -49,38 +49,19 @@ def lines(text: str, chain: str) -> list[str]:
     return [line.strip() for line in chain_body(text, chain).splitlines()]
 
 
-def test_input_the_link_address_drop_follows_the_links_drop_and_precedes_every_dispatch(everything):
+def test_input_the_dhcp_only_accepts_come_before_every_dispatch(everything):
     _, out = everything
     ins = lines(out[NFT], "input")
-    link_drop = ins.index('iifname "lan6" drop comment "brain link"')
-    assert ins[link_drop + 1] == f'ip daddr {LINK} drop comment "brain link address"'
     first_jump = next(i for i, line in enumerate(ins) if " jump input_" in f" {line}")
-    assert link_drop + 1 < first_jump
-    # the isolate/quarantine DHCP-only accepts stay before the brain block: udp 67 only
     dhcp = [i for i, line in enumerate(ins) if "DHCP only" in line]
-    assert len(dhcp) == 3 and max(dhcp) < link_drop
+    assert len(dhcp) == 3 and max(dhcp) < ins.index('iifname "lan1" udp dport 1194 accept comment "openvpn"') < first_jump
     assert all(ins[i].endswith('udp dport 67 accept comment "' + ins[i].split('comment "')[1]) for i in dhcp)
-    # nothing accepts towards the link address before its drop, on any device
-    assert not any(f"ip daddr {LINK}" in line and line.endswith("accept") for line in ins[:link_drop + 1]
-                   if not line.startswith('iifname "lan6" '))
-    # OpenVPN's accept is a zone's business, after the link-address drop
-    assert ins.index('iifname "lan1" udp dport 1194 accept comment "openvpn"') > link_drop + 1
 
 
-def test_the_doctor_reads_this_input_chain_as_closed(everything):
-    """The live-chain check against the actual DHCP-only lines, as `nft list chain` prints them."""
-    cfg, out = everything
-    listing = "table inet swirlgate {\n\tchain input {\n" + chain_body(out[NFT], "input") + "\t}\n}\n"
-    run = lambda argv: subprocess.CompletedProcess(argv, 0, listing, "")
-    assert doctor._link_address_open(run, cfg.network("brain")) is None
-
-
-def test_output_the_proxys_rejects_come_first_before_lo(everything):
+def test_output_starts_with_lo(everything):
     _, out = everything
     o = lines(out[NFT], "output")
-    assert o[1].startswith("meta skuid 13 fib daddr type local tcp dport { 80, 443 } reject")
-    assert o[2].startswith("meta skuid 13 ip daddr {") and o[2].endswith('comment "brain updates inside"')
-    assert o[3] == 'oif "lo" accept'
+    assert o[1] == 'oif "lo" accept'
     assert not any("ether" in line for line in o)       # the device-side drops live in the bridge/netdev tables
 
 
@@ -98,7 +79,7 @@ def test_the_bridge_and_netdev_tables_carry_every_mac_set(everything):
     netdev = text.split("table netdev swirlgate {")[1]
     assert "chain" not in netdev and all(f"set {s} {{" in netdev for s in SETS)
     blocks = dict(firewall.egress_blocks(cfg, True))
-    # single-port inside networks, the brain's link included; not the uplink, not the bridge, not the tun
+    # single-port inside networks; not the uplink, not the bridge, not the tun
     assert sorted(blocks) == ["lan2", "lan3", "lan6"]
     every = out[firewall.EGRESS] + bridge + netdev
     assert "ovpn0" not in every and "br-srv" not in every and "lan1" not in out[firewall.EGRESS]

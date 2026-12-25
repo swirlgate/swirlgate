@@ -17,7 +17,7 @@ from swirlgate import privsock, setup_code, verbs  # noqa: E402
 from swirlgate.addons import REGISTRY  # noqa: E402
 from swirlgate.web.app import create_app  # noqa: E402
 from swirlgate.web.staging import Staging  # noqa: E402
-from tests.ai_switch import AI, SQUID  # noqa: E402
+from tests.ai_switch import AI  # noqa: E402
 from tests.conftest import EXAMPLE  # noqa: E402
 
 PASSWORD = "correct horse battery"
@@ -37,7 +37,6 @@ class FakePriv:
         self.refuse = None
         self.apply_answer = None         # (code, answer) for an apply that does not get as far as arming the timer
         self.installed: set[str] = set()
-        self.proxy_refuse: str | None = None     # what brain-proxy-install answers when it fails
         # the AI add-on's state is tests.ai_switch.AI (the `ai_addon` fixture), shared with the core
         self.ai_in_use: str | None = None        # what addon-remove ai answers when it refuses
         self.data_paths: list[str] = []          # what addon-data lists as existing
@@ -287,11 +286,6 @@ class FakePriv:
                                   # built in, no packages; its link is /brain
                                   {"name": "ai", "title": REGISTRY["ai"].title, "summary": REGISTRY["ai"].summary,
                                    "installed": AI.on, "versions": {}, "page": "/brain"}]}
-        if verb == "brain-proxy-install":
-            if self.proxy_refuse:
-                return 2, {"error": self.proxy_refuse}
-            SQUID.on = True
-            return 0, {"name": "brain-proxy", "installed": True, "versions": {"squid": "6.13-2+deb13u4"}}
         if verb == "addon-install":
             if args[0] not in ("suricata", "zeek", "crowdsec", "ai"):
                 return 2, {"error": f"no add-on named {args[0]!r}"}

@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from swirlgate import safefs
-from swirlgate.addons import BRAIN_PROXY, REGISTRY, Addon, Source, ai, marker
+from swirlgate.addons import REGISTRY, Addon, Source, ai, marker
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
 # A click in the console while apt-daily or unattended-upgrades runs must not fail on the lock. apt waits
@@ -290,56 +290,6 @@ def install(name: str, run: Run, root: Path = Path("/"), fetch_key: Callable[[st
     if warning:
         out["warning"] = warning
     return out
-
-
-def install_brain_proxy(run: Run, root: Path = Path("/")) -> dict:
-    """Squid for the direct-link brain's update proxy (`swirlgate-priv brain-proxy-install`, no argument):
-    the manifest's path exactly — squid.service masked first, then apt — and the unit enabled. Started by the
-    next apply (or now, when a rendered config is already waiting for squid)."""
-    a = BRAIN_PROXY
-    # An administrator's own squid on this box: masking its unit would stop it at the next boot. Refused, not masked.
-    if (root / "usr/sbin/squid").exists():
-        enabled = (run(["systemctl", "is-enabled", "squid.service"]).stdout or "").strip()
-        active = (run(["systemctl", "is-active", "squid.service"]).stdout or "").strip()
-        if enabled not in ("masked", "masked-runtime", "disabled", "not-found", "") or active == "active":
-            raise AddonError("squid is already installed and its own squid.service is enabled or running: the "
-                             "brain's update proxy would mask it. Stop and disable it first if this box's squid "
-                             "is not yours to keep (systemctl disable --now squid)")
-    warning = _install_packages(a, run, root, fetch)
-    _drop_dead_apparmor_line(root)
-    # A config applied before squid was here has its file in /run already: start the proxy now (its conditions
-    # make this a no-op without one). Not a refusal when it fails: squid is installed either way, and the
-    # doctor's brain-updates says why the unit is down (the link's address absent while its cable is out).
-    r = run(["systemctl", "restart", *a.units])
-    out = _status_of(a, run, root)
-    if r.returncode != 0:
-        out["warning"] = f"squid is installed, but the update proxy did not start: {(r.stderr or r.stdout).strip()[-400:]}"
-    if warning:
-        out["warning"] = "; ".join(x for x in (out.get("warning"), warning) if x)
-    return out
-
-
-SQUID_APPARMOR_LOCAL = Path("etc/apparmor.d/local/usr.sbin.squid")
-DEAD_APPARMOR_LINES = ("# swirlgate: the brain's update proxy reads its rendered config", "/run/swirlgate/brain-proxy.conf r,")
-
-
-def _drop_dead_apparmor_line(root: Path) -> None:
-    """An earlier version wrote a line into squid's AppArmor include in case Debian's profile attached. It
-    never does: Debian ships it disabled (/etc/apparmor.d/disable/usr.sbin.squid), and it names /usr/sbin/squid
-    while the program is squid-gnutls behind the alternatives link, so squid runs unconfined. The proxy is
-    confined by its unit's sandbox (packaging/systemd/swirlgate-brain-proxy.service). Take our own two
-    lines out again; nothing else."""
-    local = root / SQUID_APPARMOR_LOCAL
-    try:
-        text = local.read_text()
-    except OSError:
-        return
-    kept = [line for line in text.splitlines() if line not in DEAD_APPARMOR_LINES]
-    if len(kept) != len(text.splitlines()):
-        try:
-            local.write_text("\n".join(kept) + ("\n" if kept else ""))
-        except OSError:
-            pass
 
 
 def _install_packages(a: Addon, run: Run, root: Path, fetch_key: Callable[[str], bytes]) -> str | None:

@@ -111,12 +111,6 @@ def test_a_decoy_address_that_is_in_use_or_not_an_inside_address_is_refused(extr
     assert text in refused(extra)
 
 
-def test_the_brain_address_cannot_be_the_decoy():
-    brain = ('[brain]\nname = "b"\nlink = "lan"\naddress = "192.0.2.77"\nnetwork = "x"\n'
-             '[canary]\naddress = "192.0.2.77"\n')
-    assert "is the brain's address" in refused(brain)
-
-
 @pytest.mark.parametrize("extra, text", [
     ('[canary]\ntcp_ports = "23"\n', "needed with ports"),
     ('[canary]\naddress = "192.0.2.250"\nnetworks = ["x"]\n', "is for the decoy ports"),
@@ -136,7 +130,7 @@ def test_decoy_ports_that_are_malformed_or_on_the_wrong_network_are_refused(extr
 @pytest.mark.parametrize("port, what", [
     ("tcp_ports = \"8443\"", "the console"), ("tcp_ports = \"20-30\"", "SSH"), ("udp_ports = \"53\"", "DNS"),
     ("udp_ports = \"60-70\"", "DHCP"), ("udp_ports = \"123\"", "NTP"), ("udp_ports = \"5353\"", "mDNS"),
-    ("tcp_ports = \"3128\"", "update proxy"), ("tcp_ports = \"8080\"", "CrowdSec"),
+    ("tcp_ports = \"8080\"", "CrowdSec"),
 ])
 def test_a_port_the_box_really_serves_cannot_be_a_decoy(port, what):
     msg = refused(f'[canary]\n{port}\nnetworks = ["x"]\n')

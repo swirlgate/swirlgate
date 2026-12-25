@@ -14,8 +14,8 @@ after `nft -f`, the unit swirlgate-actions.service at boot), with the time they 
 
 Lifetime 1 minute to 24 hours, default 30; no permanent action exists (that is a [[quarantine]] or a
 [[block_feed]], through the config). What may never be a target is in `add`: the box's own addresses and
-ports, loopback and the like, a prefix wider than /16 (v4) or /32 (v6), `[actions] protected`, and the
-paired brain's own host (its address, and the MACs brain_host.macs names), for everyone and with `force` too.
+ports, loopback and the like, a prefix wider than /16 (v4) or /32 (v6), `[actions] protected`, and what `reserved_addresses` names, for
+everyone and with `force` too.
 
 An isolated MAC must also be cut off from the box's other bridged LAN ports, and bridged traffic never
 reaches the inet table. So every add, release and load of an `isolate_device` writes, in the same
@@ -169,15 +169,9 @@ def _text(net) -> str:
 
 
 def reserved_addresses(cfg: config.Config) -> list:
-    """Addresses (networks) that no action may touch beyond the box's own: `[brain] address`, so the
-    brain can never be cut off by a timed action."""
-    brain = cfg.brain
-    if brain is None:
-        return []
-    try:
-        return [ipaddress.ip_network(brain.address)]
-    except ValueError:
-        return []
+    """Networks that no action may touch beyond the box's own addresses, whoever asks. The one place for them: the
+    engine refuses a block of any, and `brain_config` hands them to the agent as hosts it never acts against. None now."""
+    return []
 
 
 def own_addresses(cfg: config.Config, run: Run) -> set:
@@ -283,11 +277,7 @@ def _refuse_block(net, cfg: config.Config, run: Run) -> None:
                               "blocking it would cut the box off")
     for res in reserved_addresses(cfg):
         if res.version == net.version and net.overlaps(res):
-            raise ActionError(f"{_text(net)} overlaps {res}, which swirlgate reserves for its own links: it is the "
-                              f"paired brain's address, and blocking it would cut the brain off. {BRAIN_INSTEAD}")
-
-
-BRAIN_INSTEAD = "To take the brain out, switch it offline or unpair it on Add-ons \u2192 Brain."
+            raise ActionError(f"{_text(net)} overlaps {res}, which swirlgate reserves for itself")
 
 
 def _refuse_isolate(mac: str, cfg: config.Config, root: Path, conn: sqlite3.Connection, run: Run) -> None:
@@ -297,37 +287,6 @@ def _refuse_isolate(mac: str, cfg: config.Config, root: Path, conn: sqlite3.Conn
         raise ActionError(f"{mac} is no device")
     if mac in own_macs(cfg, root):
         raise ActionError(f"{mac} is one of this box's own ports: isolating it would cut the box off")
-    _refuse_brain_host(mac, cfg, conn, run)
-
-
-def _refuse_brain_host(mac: str, cfg: config.Config, conn: sqlite3.Connection, run: Run) -> None:
-    """The brain's own host, like the box's own ports, whoever asks and with `force` too: an isolated MAC
-    loses the box's traffic towards it, so this would silence the brain both ways. Which MACs are the
-    brain's is brain_host.macs: the one it paired from, `[brain] wake_mac`, and on a direct link anything on that
-    wire, never merely the MAC that answers for the brain's address now (on a `lan` link that may be an attacker).
-    Two fail-closed cases: on a direct link a neighbour table that cannot be read refuses (the wire is
-    not known); on a `lan` link with no brain MAC known (paired before it was recorded, not learnt), the MAC
-    behind the brain's address is refused too, attacker or not, until the brain pairs again (doctor brain-host
-    warns meanwhile)."""
-    if cfg.brain is None:
-        return
-    from swirlgate import brain_host, neighbours
-    paired = brain_host.paired_mac(conn)
-    unknown = cfg.brain.link != "direct" and not brain_host.macs(cfg, paired)
-    entries: list[dict] = []
-    if cfg.brain.link == "direct" or unknown:
-        table = neighbours.status(run)
-        if table["error"] and cfg.brain.link == "direct":
-            raise ActionError(f"{mac}: the neighbour table could not be read, so whether it is the brain's own host on "
-                              "its direct link is not known: nothing was started (protected until it can be checked)")
-        entries = table["neighbours"]
-    if mac in brain_host.macs(cfg, paired, entries):
-        raise ActionError(f"{mac} is protected as the paired brain's own host: isolating it would cut the brain off "
-                          f"in both directions. {BRAIN_INSTEAD}")
-    if unknown and mac == brain_host.behind_address(cfg, entries):
-        raise ActionError(f"{mac} is protected as the paired brain's own host: it answers for the brain's address, and "
-                          "the MAC the brain paired from is not recorded (pair it again, or set [brain] wake_mac). "
-                          f"{BRAIN_INSTEAD}")
 
 
 def device_addresses(mac: str, cfg: config.Config, root: Path, run: Run) -> set[str]:
@@ -613,8 +572,8 @@ def add(conn: sqlite3.Connection, cfg: config.Config, kind: str, target, minutes
 def forget_neighbours(mac: str, run: Run = nft_run) -> list[str]:
     """Once a MAC is isolated, the box forgets every neighbour entry that points at it (not a permanent
     one), so it asks again for those addresses at their next use. A device that answered ARP for another
-    device's address (an impersonator; on a `lan` brain link, for the brain's address) would otherwise keep the box
-    sending that address's traffic to the isolated MAC, where it is dropped: the brain would go silent for minutes. On a
+    device's address (an impersonator) would otherwise keep the box
+    sending that address's traffic to the isolated MAC, where it is dropped. On a
     bridge of the box's ports its ARP to the box is dropped from now on (`table bridge swirlgate`, chain input), so
     the next answer is the real device's. Returns the entries removed ("<address> on <dev>"); never raises: the
     action stands either way."""

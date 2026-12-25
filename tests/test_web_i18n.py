@@ -510,19 +510,17 @@ def _history_pages(client, tmp_path):
 
 
 def _brain_pages(client, csrf, stage, priv, running):
-    """Add-ons → Brain in every state it has (no link with and without a free port, the link staged
-    and not applied, the link with a code, paired alive and silent, paired with the link gone) and the
-    messages its routes hand over, plus the Overview's Brain card."""
+    """Add-ons → Brain in every state it has (no brain, a pairing with another machine that ended, paired alive and
+    silent, paired with no [brain] in the config) and the messages its routes hand over, plus the Overview's Brain card."""
     from unittest import mock
     from swirlgate import notify
-    link = '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
-    spare = '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
+    link = '\n[brain]\n'
     bare = ('\n[[port]]\nname = "up"\nmac = "02:00:00:00:00:01"\n\n[[zone]]\nname = "wan"\ninput = "drop"\n'
             'forward = "drop"\nmasquerade = true\n\n[[network]]\nname = "wan"\nports = ["up"]\n'
             'address = "100.64.0.2/30"\ngateway = "100.64.0.1"\nzone = "wan"\n')
     texts = []
     with mock.patch.object(notify, "emit", lambda *a, **k: True):     # nothing may reach a real spool
-        texts = _brain_texts(client, csrf, priv, running, texts, bare, spare, link)
+        texts = _brain_texts(client, csrf, priv, running, texts, bare, link)
     from swirlgate import config
     from tests.conftest import EXAMPLE
     from tests.test_brain import GRANTS
@@ -543,13 +541,13 @@ def _brain_model_texts(client, csrf, priv, running, link):
     texts = [client.get("/brain").text]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
-    texts.append(post("/brain/model", **local).text)                 # staged, on the brain, not applied
+    texts.append(post("/brain/model", **local).text)                 # staged, on this box, not applied
     texts.append(post("/brain/model/key", key="x").text)             # not applied: no key yet
     texts.append(post("/brain/model", **{**local, "url": "http://192.168.50.20:8080/v1"}).text)   # on your network
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, with no grants
     texts.append(post("/brain/model", **hosted, key="k").text)       # the confirmation that asks for the key again
     post("/brain/grants", may_enter="defense", defense_minutes="60", g_management_health="on")
-    texts.append(post("/brain/model", **hosted).text)                # the confirmation, a lan link
+    texts.append(post("/brain/model", **hosted).text)                # the confirmation, with a grant
     texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network
     wide = {"may_enter": "defense", "defense_minutes": "60", "g_management_health": "on", "g_monitoring_devices": "on",
             "g_monitoring_dns": "on", "g_defense_traffic": "on", "g_defense_alerts": "on", "g_defense_config": "on",
@@ -574,69 +572,31 @@ def _brain_model_texts(client, csrf, priv, running, link):
     post("/brain/model", **{**local, "api": "openai", "url": "http://192.168.50.20:8080/v1"})
     texts.append(client.get("/brain").text)                          # openai: the key is optional
     client.post("/changes/discard", data={"csrf": csrf})
-    direct = (EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
-              '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
-              '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-              '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
-    for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.20:8080/v1"):
-        running.write_text(direct + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        texts.append(client.get("/brain").text)                      # no way out / one endpoint and nothing else
-    texts.append(post("/brain/model", **hosted).text)                # the confirmation on a direct link
-    client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
     return texts
 
 
-def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
-    import re
-    from swirlgate import brain, config, db
+def _brain_texts(client, csrf, priv, running, texts, bare, link):
+    from swirlgate import brain, db
     from tests.conftest import EXAMPLE
     client.post("/changes/discard", data={"csrf": csrf})            # the page reads the staged copy first
     running.write_text(bare)
-    texts.append(client.get("/brain").text)                         # no free port, no inside network
-    texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "60"}).text)   # no [brain] to put them in
-    texts.append(client.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}).text)   # nor the schedule
-    texts.append(client.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://127.0.0.1:8081/v1",
-                                                   "model": "m", "context_tokens": "8192"}).text)    # nor the model
-    running.write_text(EXAMPLE.read_text() + spare)
-    texts.append(client.get("/brain").text)                         # both forms
-    for form in ({"link": "wifi", "brain_address": "192.0.2.5"},
-                 {"link": "lan", "network": "wan", "brain_address": "100.64.0.9"},
-                 {"link": "lan", "network": "srv", "brain_address": "nope"},
-                 {"link": "direct", "port": "lan1", "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"},
-                 {"link": "direct", "port": "usb0", "box_address": "nope", "brain_address": "198.18.0.2"}):
-        texts.append(client.post("/brain/link", data={"csrf": csrf, **form}).text)
-    client.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0",
-                                     "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"})
-    texts.append(client.post("/brain/link", data={"csrf": csrf, "link": "lan", "network": "srv",
-                                                  "brain_address": "192.168.50.7"}).text)   # already staged
-    texts.append(client.get("/brain").text)                         # staged, not applied
-    client.post("/changes/discard", data={"csrf": csrf})
-    texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # no link in the running config
-    running.write_text(EXAMPLE.read_text() + spare + '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
-                       '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-                       '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
-    texts.append(client.get("/brain").text)                         # the direct link
+    texts.append(client.get("/brain").text)                         # no [brain] and no brain
     running.write_text(EXAMPLE.read_text() + link)
-    priv.doctor["checks"].append({"name": "brain-link", "level": "warn", "detail": "the brain shares srv",
-                                  "fix": "give it a port of its own"})
-    from tests.test_web_brain_page import write_cert
-    write_cert(client.app.state.state_dir)
-    texts.append(client.get("/brain").text)                         # the link, no code yet
+    conn = db.connect(client.app.state.state_dir)
+    db.set_setting(conn, brain.ENDED_KEY, "rack")
+    texts.append(client.get("/brain").text)                         # a pairing with another machine ended
+    conn.close()
     texts += _brain_model_texts(client, csrf, priv, running, link)
-    shown = client.post("/brain/code", data={"csrf": csrf}).text      # a new code, once
-    texts.append(shown)
-    texts.append(client.get("/brain").text)                         # "a code is waiting"
-    code = re.search(r"<code>([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})</code>", shown).group(1)
     conn = db.connect(client.app.state.state_dir)
     try:
-        cfg, _ = config.loads(running.read_text())
-        brain.pair(conn, cfg, "192.168.50.7", code, "test", "0.1.0", emit=lambda *a, **k: True)
+        brain.pair(conn, actor="admin", name="test", emit=lambda *a, **k: True)
+        conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?", (int(__import__("time").time()),))
         texts.append(client.get("/brain").text)                     # paired, alive
-        # offline (its box on, then off), the refused mode, a bad switch, starting, the Schedule with a window
+        # offline (its agent running), the refused mode, a bad switch, starting, the Schedule with a window
         texts.append(client.post("/brain/online", data={"csrf": csrf, "online": "x"}).text)
         client.post("/brain/online", data={"csrf": csrf, "online": "0"})
-        texts.append(client.get("/brain").text)                     # offline, its box is on
+        texts.append(client.get("/brain").text)                     # offline, its agent is running
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "x"}).text)
         texts.append(client.get("/").text)                          # the card, offline
         client.post("/brain/online", data={"csrf": csrf, "online": "1"})
@@ -661,12 +621,11 @@ def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
         texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "soon"}).text)
         client.post("/brain/mode", data={"csrf": csrf, "mode": "management", "reason": "calm"})
         texts.append(client.get("/").text)                          # the Overview card
-        texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # one is paired already
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
         texts.append(client.get("/brain").text)                     # silent
         texts.append(client.get("/").text)
         running.write_text(EXAMPLE.read_text())
-        texts.append(client.get("/brain").text)                     # paired, the link gone
+        texts.append(client.get("/brain").text)                     # paired, no [brain]
         client.post("/brain/unpair", data={"csrf": csrf})
         texts.append(client.post("/brain/unpair", data={"csrf": csrf}).text)  # nobody to unpair
     finally:
@@ -808,23 +767,12 @@ def _tr_coverage_pages(client, csrf, stage, priv, running):
     post("/brain/model/key", key="k")
     post("/certificate/settings", tls="self-signed", name="", token="abc")
     texts.append(client.get("/history/nosuchversion").text)
-    # Brain: a direct link whose update proxy waits for squid, one with a name opted in to resolve inside,
-    # and a box with a free port that has no link yet
-    from tests.ai_switch import SQUID
-    golden = (ROOT / "tests" / "golden" / "brain" / "swirlgate.toml").read_text().replace(
-        'address = "198.51.100.2"\n', 'address = "198.51.100.2"\nupdates = true\n')
-    running_was, squid_was = running.read_text(), SQUID.on
-    SQUID.on = False
-    stage.write_text(golden)
-    texts.append(client.get("/brain").text)
-    running.write_text(golden.replace('updates = true\n', 'updates = true\nupdate_hosts = ["apt.example.org"]\n'
-                                      'update_inside_hosts = ["apt.example.org"]\n'))
-    texts.append(client.get("/brain").text)
+    # Brain: a box with no [brain] section yet
+    running_was = running.read_text()
     from tests.conftest import EXAMPLE
-    running.write_text(EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n')
+    running.write_text(EXAMPLE.read_text())
     stage.write_text(running.read_text())
-    texts.append(client.get("/brain").text)           # no link yet, a free port, squid not on the box
-    SQUID.on = squid_was
+    texts.append(client.get("/brain").text)
     running.write_text(running_was)
     stage.write_text(saved)
     return texts
@@ -2397,10 +2345,10 @@ def test_a_tr_user_reads_the_brain_page_in_turkish(env, real_tr):
     client, csrf, stage, priv, running = env
     set_language(client, csrf, "tr")
     page = client.get("/brain").text
-    assert "<h1>Beyin</h1>" in page and "Bağlantıyı kur" in page and "Doğrudan bağlantı (önerilir)" in page
-    assert "Set up the link" not in page and "A brain is a second box" not in page
-    bad = client.post("/brain/link", data={"csrf": csrf, "link": "wifi", "brain_address": "192.0.2.5"}).text
-    assert "bir bağlantı seçin: direct ya da lan" in bad
+    assert "<h1>Beyin</h1>" in page and "Beyin, bu kutuda çalışan bir ajandır." in page and "Eşleştirilmiş beyin yok." in page
+    assert "The brain is an agent" not in page
+    bad = client.post("/brain/unpair", data={"csrf": csrf}).text
+    assert "no brain is paired" not in bad
 
 
 def test_a_tr_user_reads_the_networks_page_in_turkish(env, real_tr):

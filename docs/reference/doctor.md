@@ -143,14 +143,6 @@ Each running service that reads what the network sends (PPPoE, DNS and DHCP, the
 
 **Usual fix:** `systemctl cat <unit>` shows the drop-ins: one under `/etc/systemd/system/<unit>.d/` that widens swirlgate's unit is the usual cause. Remove it, then `sudo systemctl daemon-reload` and `sudo systemctl restart <unit>`. After an upgrade a PPPoE session shows here until it is restarted or the box reboots: the upgrade does not restart it, because that drops the internet connection for a few seconds.
 
-## `brain-link`
-
-With `[brain]` configured: a `direct` link (a port of its own, nobody else on the wire) is fine; a `lan` link puts the brain on an inside network with other hosts, and the zone must let it reach the console's port (tcp 8443). It also says so when a paired brain has gone quiet since the console was given a different key (a certificate file of your own), and warns when a brain is paired but `[brain]` is not in the running configuration (its token is refused until the section is applied again). On a direct link, run as root, it also reads the live input chain: the drop of the link's own address from every other zone must be there, before any zone's rules, or the check fails. On a `lan` link it also warns when `[ntp] serve` still names a two-address network in a zone of its own (an old direct link, it seems) but not the brain's network: the brain then gets no time from this box.
-
-**Why it matters:** A brain among other hosts is exposed to everything else on that network, and the firewall cannot hold it to one destination. A brain the zone does not let through cannot pair or report at all. A brain pins the console's public key: a new key means it has to pair again. The link's address carries the update proxy, the console's port, ping and NTP for the brain alone: reachable from a zone whose input accepts, the proxy's parser would face your whole network.
-
-**Usual fix:** Give the brain a port of its own: `[brain] link = "direct"`. The link's address open to other zones: apply the configuration again (`sudo swirlgate apply /etc/swirlgate/swirlgate.toml`). On a `lan` link, add the `[[rule]]` the check names. After a key change, on the brain: `sudo swirlagent unpair`, then `sudo swirlagent pair`. A paired brain without `[brain]`: apply the section again (the same pairing works again), or unpair it on Add-ons > Brain. An old direct link left behind on a `lan` link: add the brain's network to `[ntp] serve` and remove the old link's `[[network]]` and `[[zone]]` (the brain guide, Moving the brain between link types).
-
 ## `user-names`
 
 No console user has a name the firewall writes for itself: `swirlgate` (its own clocks, such as the end of defense), `brain`, `root`, `cli`, `console` and `sshd` (in the audit trail). Such a name cannot be created; a user made by an older version keeps signing in, and this check warns.
@@ -158,14 +150,6 @@ No console user has a name the firewall writes for itself: `swirlgate` (its own 
 **Why it matters:** The brain reads a mode set by `swirlgate` as the firewall's own change, not a person's decision, so a model's verdict may lower a mode that user set by hand. In the audit trail that user's rows look like the firewall's.
 
 **Usual fix:** Create an admin with another name, sign in as it, and remove the old user on System > Users.
-
-## `brain-host`
-
-With a paired brain: its own host is not cut off by a MAC entry. The brain's MACs are the one it paired from (the firewall records it when the pairing succeeds), `[brain] wake_mac`, and on a direct link anything on that wire. A warning when one of them is in a `[[quarantine]]`, in a MAC block feed's list (the feed's set leaves it out), or, run as root, isolated by a timed action now; when the MAC is not known on a `lan` link (paired before the firewall recorded it); and when the brain's address answers from another MAC. Skipped without `[brain]` or a paired brain.
-
-**Why it matters:** An isolated or quarantined MAC loses what the box sends towards it as well as what it sends: the brain's host in such a set is silenced both ways, and nothing defends. On a `lan` link any inside host can claim the brain's address (ARP spoofing): an address that answers from a MAC that is not the brain's may be someone impersonating the brain or framing it, so that it gets isolated by its own hand.
-
-**Usual fix:** Remove the `[[quarantine]]` or stop using the feed; release the action on Firewall > Actions. To take the brain out, switch it offline or unpair it on Add-ons > Brain. A MAC that is not known: unpair and pair again, or set `[brain] wake_mac`. Another MAC behind the brain's address: find that device; if the brain's network card changed, unpair and pair again.
 
 ## `suricata-ips`
 
@@ -369,11 +353,11 @@ With a notification channel configured: every enabled Telegram channel has its b
 
 ## `brain-model`
 
-With `[brain.model]` configured: a model on the brain or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails.
+With `[brain.model]` configured: a model on this box or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails.
 
 **Why it matters:** A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run without it.
 
-**Usual fix:** Run the model on the brain or on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** Run the model on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
 
 ## `brain-limits`
 
@@ -383,13 +367,13 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 **Usual fix:** Set `[brain] max_action_minutes` to 30 or more (the default is 240), or accept the shorter isolations knowingly.
 
-## `brain-updates`
+## `squid`
 
-With `[brain] link = "direct"` and `updates = true`: the update proxy the brain's apt goes through is up — squid installed, `swirlgate-brain-proxy.service` active, listening on the link's own address and nowhere else, and `/run/swirlgate/brain-proxy.conf` exactly what the running configuration renders. OK says how many update hosts the brain reaches, and names each opted-in name that resolves inside your network (`[brain] update_inside_hosts`). A warning names a listed host that resolves inside your network without the opt-in, or to this box, loopback or link-local even with it: the proxy refuses it. Skipped without `[brain]` and on a `lan` link (the brain has its own way out); a warning with `updates = false` on a direct link (the brain then gets no OS security updates and no new swirlagent at all).
+Whether Debian's squid is still on the box with its own service masked: an earlier version of swirlgate installed it that way, as the update proxy of a brain on another machine. Skipped when there is none, or when its service is not masked (a squid of your own).
 
-**Why it matters:** On a direct link the brain's only route is this box: without the proxy it gets no OS security fixes and no new swirlagent, and the box that holds the brain's credential falls behind. A proxy listening anywhere else would offer the brain's allow-list to other networks.
+**Why it matters:** Nothing in swirlgate uses it any more. An upgrade does not remove a package on its own, and a program nobody runs is still one more thing to keep updated.
 
-**Usual fix:** squid missing: Add-ons → Brain → *Install the update proxy*, or `sudo swirlgate brain proxy-install`. The unit down: `systemctl status swirlgate-brain-proxy` (it binds the link's address, so the brain's port must be up). A file that differs: apply the configuration again. Something else on port 3128: stop it. A listed host resolving inside: your own registry on your LAN goes into `[brain] update_inside_hosts` (not one behind a reverse proxy shared with other services); a distribution's mirror resolving inside means this box's DNS answers wrongly.
+**Usual fix:** `sudo apt purge squid squid-common`, then `sudo systemctl unmask squid.service`. To keep squid for a use of your own, unmask it only.
 
 ## `console-cert`
 

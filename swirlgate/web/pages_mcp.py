@@ -7,7 +7,7 @@ answers 405: this server sends no server-initiated messages (no SSE). The token 
 a token is a key to the box's data; a new token is shown once, on the page that answers. Tool calls go to
 the audit log as `mcp:<token name>`; read tools once per hour per token and tool.
 
-The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from `[brain] address` and
+The paired brain's token (`swirlgate_brain_…`) is accepted here too, but only from this box and
 only while `[brain]` is in the running config (swirlgate/brain.py); its calls are audited as `brain:<name>`:
 a read tool as one counted row an hour (`×N`), anything else on every call, except `heartbeat`, which is
 every few seconds and would drown the log.
@@ -144,7 +144,7 @@ def register(app: FastAPI) -> None:
                 brain.audit_offline(conn, app.state.brain_throttle, client.name, tool)
             return
         if tool == "brain_config":                     # a secret may have left: every call, no detail
-            # Only when it did. A refused call (offline, above; an error: no [brain] link, not this
+            # Only when it did. A refused call (offline, above; an error: no [brain] section, not this
             # client's) handed nothing out, and `brain.config` is the row that says the key may have left
             if not failed:
                 audit.record(conn, actor, "brain.config", "")
@@ -220,7 +220,7 @@ def register(app: FastAPI) -> None:
         if isinstance(message, list):
             return JSONResponse(mcp._error(None, -32600, "batches are not supported"), status_code=400)
         ctx = mcp.Context(running_text=stage.running_text, priv=stage.priv, sys_root=app.state.sys_root,
-                          sampler=app.state.sampler, conn=conn, client=client, peer=peer)
+                          sampler=app.state.sampler, conn=conn, client=client)
         # a thread of its own: `maintain` waits for a root helper that can take minutes (a block list refresh), and the
         # console must keep answering meanwhile (as the pages do: their handlers are plain `def`)
         response, tool = await run_in_threadpool(mcp.handle, message, client, ctx)

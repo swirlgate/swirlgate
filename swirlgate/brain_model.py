@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 from swirlgate import config, fsio
@@ -85,34 +84,3 @@ def prune(root: Path | str, cfg: config.Config, keep: bool = False) -> bool:
         p.unlink()
         return True
     return False
-
-
-# The brain's way out on a direct link.
-
-SET_V4 = "brain_model_v4"      # the nft set dnsmasq fills while it resolves the model's host name for the brain
-
-
-@dataclass(frozen=True)
-class Egress:
-    """What the firewall lets the brain reach on a direct link: one host and one TCP port. `by_name`: the
-    host is a name, so its addresses come from the set `SET_V4`, which the main dnsmasq fills as the brain
-    resolves it; otherwise `host` is the literal address."""
-    where: str              # private | external
-    host: str
-    port: int
-    by_name: bool
-
-
-def egress(cfg: config.Config) -> Egress | None:
-    """None whenever the firewall renders nothing for the model: no model, a `lan` link (the firewall cannot
-    hold a host on a shared network to one destination), a model on the brain itself or at its own address
-    (those packets never cross the link), or an IPv6 literal (a direct link carries none; validation says so)."""
-    b = cfg.brain
-    if b is None or b.model is None or b.link != "direct":
-        return None
-    where = config.model_location(b.model.url, b.address)
-    ep = config.model_endpoint(b.model.url)
-    if where in (None, "on-brain") or ep is None or ep[0] == b.address or ":" in ep[0]:
-        return None
-    host, port, _ = ep
-    return Egress(where, host, port, by_name=config._ip(host, config.BOTH) is None)

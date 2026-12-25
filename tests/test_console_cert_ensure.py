@@ -49,7 +49,7 @@ def test_both_files_gone_a_new_self_signed_pair_is_made_for_the_host_name(tmp_pa
     info = console_cert.cert_info(crt, real)
     assert info["self_signed"] and info["names"] == ["gw.example.net"] and info["subject"].endswith("gw.example.net")
     st = console_cert.read_state(tmp_path)
-    assert st[console_cert.REMADE_KEY] is True and st["key_changed_at"] == st[console_cert.REMADE]
+    assert st[console_cert.REMADE_KEY] is True
 
 
 def test_a_key_that_does_not_belong_to_the_certificate_is_replaced(tmp_path):
@@ -76,7 +76,6 @@ def test_the_saved_install_pair_comes_back_with_its_key_and_says_no_new_key(tmp_
     crt, key = served(tmp_path)
     assert out["made"] == "restored" and out["key_changed"] is False
     assert key.read_bytes() == ss_key.read_bytes() and crt.read_bytes() == ss_crt.read_bytes()
-    assert "key_changed_at" not in console_cert.read_state(tmp_path)
 
 
 def test_an_unusable_saved_pair_is_not_trusted(tmp_path):
@@ -95,7 +94,7 @@ def test_an_openssl_that_fails_raises_and_writes_nothing(tmp_path):
 def test_the_command_prints_what_the_owner_has_to_do_and_never_blocks_the_start(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(console_cert, "ensure", lambda root, run: {"made": "new", "key_changed": True, "why": "gone"})
     assert console_cert.main(["ensure"]) == 0
-    assert "pair it again" in capsys.readouterr().out
+    assert "off and on again" in capsys.readouterr().out
 
     def broken(root, run):
         raise console_cert.CertError("cannot make a certificate: x")
@@ -122,7 +121,7 @@ def test_the_doctor_says_a_new_key_needs_pairing_again_for_a_week_and_then_stops
     root = doctor_root(tmp_path)
     console_cert.ensure(root, real, host="gw.example.net", now=1_000_000)
     c = doctor.check_console_cert(root, real, now=1_000_000 + 3600)
-    assert c.level == "warn" and "new self-signed certificate" in c.detail and "pair it again" in c.detail
+    assert c.level == "warn" and "new self-signed certificate" in c.detail and "off and on again" in c.detail
     assert doctor.check_console_cert(root, real, now=1_000_000 + 8 * 86400).level == "skip"
 
 
@@ -131,7 +130,7 @@ def test_the_doctor_says_a_restored_pair_keeps_the_key(tmp_path):
     pair(console_cert._selfsigned_of(root)[0])
     console_cert.ensure(root, real, now=1_000_000)
     c = doctor.check_console_cert(root, real, now=1_000_100)
-    assert c.level == "warn" and "same key" in c.detail and "pair it again" not in c.detail
+    assert c.level == "warn" and "same key" in c.detail and "off and on again" not in c.detail
 
 
 def test_a_box_that_never_lost_its_files_is_not_warned(tmp_path):
@@ -334,7 +333,6 @@ def test_a_certificate_without_the_addresses_is_made_again_from_the_same_key(nam
     assert oct(named.crt.stat().st_mode & 0o777) == "0o644" and named.restarts() == 1
     state = console_cert.read_state(named.root)
     assert (state["ok"], state["action"], state["mode"]) == (True, "renamed", "self-signed")
-    assert "key_changed_at" not in state                                # a paired brain has nothing to do
     assert list((named.root / console_cert.KEEP_DIR).iterdir()) == []   # no copy of the key is left behind
 
 
