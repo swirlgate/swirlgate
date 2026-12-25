@@ -210,3 +210,38 @@ def test_the_release_key_is_not_the_apt_key(tmp_path, keys):
                        capture_output=True, text=True, env=env)
     assert r.returncode != 0 and "apt repository's key" in r.stderr
     assert not rel.sig.exists()
+
+
+# --- the committed key --------------------------------------------------------------------------------
+KEY_FILE = ROOT / "packaging" / "release" / "swirlgate-release.gpg"
+APT_KEY_FILE = ROOT / "packaging" / "apt" / "swirlgate.gpg"
+
+
+def _fingerprints(path, tmp_path):
+    """(primary, [subkeys]) of a key file, read in an empty GnuPG home."""
+    home = tmp_path / f"show-{path.stem}"
+    home.mkdir(mode=0o700)
+    rows = _gpg(home, "--with-colons", "--with-subkey-fingerprint", "--show-keys", str(path), text=True).stdout
+    fprs = [r.split(":")[9] for r in rows.splitlines() if r.startswith("fpr:")]
+    assert sum(r.startswith("pub:") for r in rows.splitlines()) == 1
+    return fprs[0], fprs[1:]
+
+
+def test_the_committed_release_key_is_one_binary_key_and_not_the_apt_key(tmp_path):
+    assert KEY_FILE.read_bytes()[:5] != b"-----"
+    primary, subkeys = _fingerprints(KEY_FILE, tmp_path)
+    assert subkeys, "a signing subkey: the primary only certifies"
+    assert primary != _fingerprints(APT_KEY_FILE, tmp_path)[0]
+
+
+def test_the_pages_print_the_fingerprint_of_the_committed_key(tmp_path):
+    primary, subkeys = _fingerprints(KEY_FILE, tmp_path)
+
+    def spaced(fpr):
+        groups = [fpr[i:i + 4] for i in range(0, 40, 4)]
+        return " ".join(groups[:5]) + "  " + " ".join(groups[5:])
+
+    security = (ROOT / "SECURITY.md").read_text()
+    assert spaced(primary) in security
+    assert any(spaced(s) in security for s in subkeys)
+    assert primary in (ROOT / "docs" / "install-quick.md").read_text()
