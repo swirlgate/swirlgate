@@ -57,8 +57,13 @@ def _forget_hold():
 
 
 def _forget_clock():
+    """A test that puts its own clock in the place of `time.time` means one clock that never stepped. Against the
+    kernel's boot time it would look like a step of years, and what the agent dates or drops by it would be wrong; a test
+    of a step brings a BoxClock of its own."""
+    import time
+
     from swirlagent import boxclock
-    boxclock.CLOCK.resume(0)
+    boxclock.CLOCK = boxclock.BoxClock(steady=lambda: time.time())
 
 
 OTHER = {

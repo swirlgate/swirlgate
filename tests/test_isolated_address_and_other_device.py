@@ -792,7 +792,7 @@ def test_the_report_packets_say_whose_the_evidence_is(conn, sent, tmp_path, monk
     assert line and MAC in line and "action 1" in line and "sent nothing that counted" in line, line
     assert f"{MAC_B} holds the address now" in line or "may be another" in line, line
     rows = [r for r in digest.told_incidents(D + 200, b.p.book) if r["incident"] == inc.id]
-    assert all(r.get("evidence_of") == line for r in rows), rows
+    assert rows and all(r.get("evidence_of") == line for r in rows), rows
 
 
 def test_no_line_when_the_evidence_is_bs(conn, sent, tmp_path, monkeypatch):  # noqa: F811

@@ -248,7 +248,8 @@ TOLD_WITHIN_S = 24 * 3600
 
 def told_incidents(now: float, book=None) -> list[dict]:
     """The incidents of the last day the owner has already heard of (a verdict that was told, the
-    no-verdict notice, a rule's message, an action), newest first: {incident, host}."""
+    no-verdict notice, a rule's message, an action), newest first: {incident, host}. `now`: the box's clock, as in all of
+    this module; the book's times are on the agent's (boxclock.py)."""
     from . import incidents
     book, now = incidents.Book.load() if book is None else book, boxclock.CLOCK.from_wall(now)
     out = []

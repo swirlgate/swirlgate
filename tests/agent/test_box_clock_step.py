@@ -10,7 +10,7 @@ from test_clock_step_band_rule import EVERY, acted, alert, first_acted, pipe, re
 from test_decision_and_clock_cases import owner_ms
 from test_decision_table import D, NOW, OTHER, SRC, WARN, ByHost, Fw
 
-from swirlagent import boxclock, incident_report, incidents, log, modelcfg, monitor, pipeline, reports
+from swirlagent import boxclock, digest, incident_report, incidents, log, modelcfg, monitor, pipeline, reports
 
 BACK = [-60, -200, -600, -1800, -10800]
 STEPS = [*BACK, 600, 10800]
@@ -70,6 +70,13 @@ def test_the_agents_clock_runs_on_when_the_boxs_clock_is_set():
     again = boxclock.BoxClock(wall=lambda: wall[0], steady=lambda: steady[0])      # the agent starts again
     again.resume(-3600)
     assert (again.now(), again.offset()) == (1_000_010.0, -3600)
+
+
+def test_the_agents_real_clock_keeps_the_boxs_pace():
+    c = boxclock.BoxClock()
+    a, wall = c.now(), time.time()
+    time.sleep(0.05)
+    assert abs(a - wall) < 0.5 and 0.04 < c.now() - a < 5 and abs(c.offset()) < 0.5
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -142,6 +149,22 @@ def test_what_a_person_reads_is_the_boxs_time(monkeypatch):
     assert incident_report.stamp(NOW) == time.strftime("%Y-%m-%d %H:%M", time.localtime(NOW - 3600))
     ch.skew = -86400
     assert incidents._day(NOW) == time.strftime("%Y%m%d", time.localtime(NOW - 86400))
+
+
+@pytest.mark.parametrize("step", [-3 * 86400, 3 * 86400])
+def test_the_digest_finds_the_days_incidents_after_a_step_of_days(step, monkeypatch):
+    """The digest asks with the box's time; the book's are the agent's."""
+    ch = Box("management", monkeypatch)
+    ch.clock, ch.skew = NOW, step
+    book = incidents.Book()
+    inc = incidents.Incident("20251118-001", SRC, NOW - 600, NOW - 300)
+    inc.told, inc.tester, inc.repeats, inc.repeat_at = True, True, 1, NOW - 300
+    book.incidents[inc.id] = inc
+    wall = NOW + step                                      # what time.time() says, which is what digest.run passes on
+    assert [r["host"] for r in digest.told_incidents(wall, book)] == [SRC]
+    assert digest.tester_lines(wall, book) == [{"host": SRC, "incidents": 1}]
+    assert [r["last_seen"] for r in digest.repeat_lines(wall, book)] == [digest._local(wall - 300)]
+    assert digest.told_incidents(wall + 2 * 86400, book) == []
 
 
 def test_the_monitor_runs_on_the_agents_clock_and_measures_the_boxs(monkeypatch):
