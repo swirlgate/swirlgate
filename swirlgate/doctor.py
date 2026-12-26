@@ -2375,6 +2375,11 @@ def check_brain_agent(root: Path, run: Run, is_root: bool, now: float | None = N
     enabled = _run(run, ["systemctl", "is-enabled", brain_unit.UNIT])
     enabled = (enabled.stdout or "").strip() if enabled is not None else ""
     runs = brain_unit.kind(unit) == "running"
+    if is_root and row is None and broken is None and not runs and enabled != "enabled":
+        # The package without a switch-on (installed by hand, or left by a version that ran it elsewhere): nothing of
+        # it runs, starts with the box or holds a token
+        return Check("brain-agent", "skip", f"the brain is switched off (swirlagent {agent} is installed and does nothing)",
+                     f"to use it: {BRAIN_ON}; to take the package off: sudo apt purge swirlagent")
     if not runs:
         problems.append(brain_unit.explain(unit))
         fixes.append(f"what the line above says; if that does not help, {BRAIN_ON}")

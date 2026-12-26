@@ -378,6 +378,15 @@ def test_doctor_skips_with_the_brain_off(box_root):
     assert look(box_root, Box()).level == "skip"
 
 
+def test_doctor_skips_for_the_package_alone_and_not_for_one_that_runs_unpaired(box_root):
+    idle = dict(enabled="disabled", ActiveState="inactive", SubState="dead")
+    c = look(box_root, Box(agent="1.2.0"), **idle)
+    assert (c.level, c.detail) == ("skip", "the brain is switched off (swirlagent 1.2.0 is installed and does nothing)")
+    assert doctor.BRAIN_ON in c.fix and "apt purge swirlagent" in c.fix
+    assert look(box_root, Box(agent="1.2.0"), **(idle | {"enabled": "enabled"})).level == "fail"
+    assert "not paired" in look(box_root, Box(agent="1.2.0")).detail                 # it runs, and the console knows of no pairing
+
+
 def test_doctor_says_when_the_agent_is_gone_and_the_pairing_is_not(switched_on):
     root_, box = switched_on
     box.installed["swirlagent"] = None

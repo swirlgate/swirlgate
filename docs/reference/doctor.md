@@ -385,7 +385,7 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 ## `brain-agent`
 
-With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off.
+With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
 
 **Why it matters:** An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it.
 
