@@ -7588,7 +7588,7 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.bind("\0bench-abstract"
     unanswered() { "$@" | awk '{ print ($0 == "closed" || $0 == "ECONNRESET" || $0 == "EPIPE") ? "no answer" : $0 }'; }
     eq "a second local user with the agent's token gets no answer, not even a refusal" "unanswered with_token stranger python3 -c \"\$PROBE\" mcp-unix $SOCK" "no answer"
     eq "root with the agent's token: the same" "unanswered with_token R mcp-unix $SOCK" "no answer"
-    # The audit log takes one refusal a minute, whatever its kind: each of the two is tried until its row is there
+    # The audit log takes one refusal a minute of each kind from each caller: each of the two is tried until its row is there
     local a0; a0=$(last_audit)
     eq "the agent's socket without a token" "A mcp-unix $SOCK </dev/null" "401"
     no_token() { A mcp-unix $SOCK </dev/null; audited "$a0" "no brain token on the agent's socket (from uid:$(id -u swirlagent))"; }
