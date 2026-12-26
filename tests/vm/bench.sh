@@ -194,13 +194,13 @@
 #                a stop during a shutdown; the agent's process stopped with SIGSTOP is killed and started again by its
 #                watchdog, and the console hears it again; the unit masked: one urgent message at the suite's webhook
 #                that says so, and "back" once it runs. About ten minutes.
-#   bench.sh brain-caps   one VM, c_spare plays the brain on lan6 (no agent): `validate` and doctor `brain-limits`
+#   bench.sh brain-caps   the suite asks in the agent's place: `validate` and doctor `brain-limits`
 #                warn about max_action_minutes = 10; then the webhook channel's 30, the brain's 20 notifications and
 #                its 30 reports are filled first, and still: a 30-minute block refused (lifetime), the 10-minute one
 #                taken and announced urgent by the firewall, its incident's report stored (reserve), the next block
 #                refused at the limit with "NOT blocked <address>: …" at the webhook, the brain's NOT-done (isolate
 #                budget) and kept-busy (class busy) messages and the held-back notice delivered past the 30, and
-#                the heartbeat's incident_seq covering the refused report's id. About five minutes.
+#                the heartbeat's incident_seq covering the refused report's id. About three minutes.
 #   bench.sh brain-addon  the brain switched on, upgraded and switched off by the root helper, with the agent on this machine and
 #                a package source of its own under $BENCH. Without `ai`, without [brain], from a source without the agent and with a second source that offers
 #                it, it is refused and nothing is installed; then: the package at the version the source has (another than
@@ -5949,88 +5949,19 @@ brain_addon_test() {   # on, upgrade and off through the root helper; the agent 
 }
 
 brain_caps_test() {   # every cap pre-filled first (the shape), then what the owner must still get; and a short ceiling
-    echo "== brain caps (c_spare plays the brain; defense with block; 1 action an hour; max_action_minutes = 10)"
-    [ -f /usr/lib/systemd/system/swirlgate-notify.timer ] || { echo "FAIL  install the .deb first (swirlgate-notify.timer)"; return 1; }
-    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console (swirlgate-web.service) must run"; return 1; }
+    echo "== brain caps (defense with block; 1 action an hour; max_action_minutes = 10; the suite asks in the agent's place)"
+    brain_needs || return 1
     teardown >/dev/null; setup >/dev/null; install_units
-    rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json
-    # no pairing left from earlier: a row would make the pair POST answer no token
-    python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db", timeout=10); c.execute("DELETE FROM brain"); c.commit()'
-    local PORT=18084 LOG=$BENCH/brain-caps-hook.jsonl API=https://203.0.113.1:8443
-    { cat $BENCH/bench.toml; cat <<'TOML'
-
-[[zone]]
-name = "brain"
-
-[[network]]
-name = "brain"
-ports = ["lan6"]
-address = "203.0.113.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "203.0.113.2"
-updates = false
-actions_per_hour = 1
-max_action_minutes = 10
-
-[brain.grants]
-management = ["health", "notify"]
-defense = ["health", "notify", "block"]
-
-[[notify]]
-name = "bench"
-kind = "webhook"
-url = "http://192.168.40.1:18084/hook"
-min_severity = "info"
-enabled = true
-TOML
-    } > $BENCH/braincaps.toml
+    local LOG=$BENCH/brain-caps-hook.jsonl i n DAY
+    { cat $BENCH/bench.toml
+      printf '\n[brain]\nactions_per_hour = 1\nmax_action_minutes = 10\n'
+      printf '\n[brain.grants]\nmanagement = ["health", "notify"]\ndefense = ["health", "notify", "block"]\n'; hook_toml 18084; } > $BENCH/braincaps.toml
     echo "-- the ceiling below 30 is said before it is applied"
     ok "validate accepts it and warns in an owner's words" \
        "$CTL validate $BENCH/braincaps.toml 2>&1 | grep -q 'warning: brain.max_action_minutes: 10 is below the 30 minutes'"
-    $CTL apply --window 300 $BENCH/braincaps.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/braincaps.toml; return 1; }
+    bench_toml_apply $BENCH/braincaps.toml || return 1
     ok "doctor brain-limits warns" "swirlgate doctor 2>/dev/null | grep -E '^WARN +brain-limits'"
-    in_ c_spare ip addr add 203.0.113.2/30 dev c0
-    in_ c_spare ip route add default via 203.0.113.1
-    cat > $BENCH/brain-caps-hook.py <<'PY'
-import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-class Hook(BaseHTTPRequestHandler):
-    def do_POST(self):
-        n = int(self.headers.get("content-length") or 0)
-        body = self.rfile.read(n).decode("utf-8", "replace")
-        with open(self.server.out, "a") as f:
-            f.write(json.dumps({"path": self.path, "body": body}) + "\n")
-        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-    def log_message(self, *a):
-        pass
-
-httpd = HTTPServer((sys.argv[1], int(sys.argv[2])), Hook)
-httpd.out = sys.argv[3]
-httpd.serve_forever()
-PY
-    rm -f "$LOG"; python3 $BENCH/brain-caps-hook.py 192.168.40.1 $PORT "$LOG" >/dev/null 2>&1 &
-    echo $! > $BENCH/brain-caps-hook.pid
-    trap '[ -f $BENCH/brain-caps-hook.pid ] && kill "$(cat $BENCH/brain-caps-hook.pid)" 2>/dev/null' EXIT
-    wait_for 10 "ss -ltn | grep -q 192.168.40.1:$PORT"
-    systemctl start swirlgate-notify.timer 2>/dev/null
-    brain_curl() { in_ c_spare curl -sk -m 10 --interface 203.0.113.2 "$@"; }
-    local HDR=$BENCH/brain-caps.hdr
-    rpc() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{%s}}}' "$1" "$2" \
-            | brain_curl -H @$HDR -H 'content-type: application/json' --data-binary @- $API/mcp; }
-    verdict() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("refused" if "error" in d or d["result"].get("isError") else "done")'; }
-    try() { rpc "$@" | verdict; }
-    dbq() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute(sys.argv[1]).fetchone()[0])
-PY
-    }
+    brain_hook 18084 $LOG
     hook_has() { python3 - "$LOG" "$1" <<'PY'
 import json, sys
 for line in open(sys.argv[1]):
@@ -6040,44 +5971,42 @@ for line in open(sys.argv[1]):
 sys.exit(1)
 PY
     }
-    ok "the console answers the brain on the link" "wait_for 30 'brain_curl -o /dev/null $API/login'"
-    local CODE; CODE=$($CTL brain pair-code 2>/dev/null)
-    printf '{"code":"%s","name":"bench","agent_version":"0.0.1"}' "$CODE" \
-        | brain_curl -X POST -H 'content-type: application/json' --data-binary @- $API/brain/pair > $BENCH/brain-caps-pair.json
-    python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(open(sys.argv[1]))["token"])' $BENCH/brain-caps-pair.json > $HDR
-    chmod 600 $HDR; rm -f $BENCH/brain-caps-pair.json
-    eq "defense" "rpc mode_set '\"mode\":\"defense\",\"reason\":\"bench\"' | grep -q defense && dbq 'SELECT mode FROM brain'" defense
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    ok "its agent has come up; its service stops, the suite asks in its place" "brain_beats 60 && systemctl stop swirlagent.service"
+    brain_fresh_hour                     # the agent's first checkup has reported and notified: not in the hour that is filled here
+    eq "defense" "brain_call mode_set '\"mode\":\"defense\",\"reason\":\"bench\"' | grep -q defense && brain_mode" defense
 
     echo "-- fill every cap first: the channel's 30, the brain's 20, its 30 reports"
     python3 -c 'from swirlgate import notify
 for i in range(30): notify.emit("system", "warn", f"bench noise {i}", "a noisy hour")'
     # single quotes, so wait_for counts again each second (in double quotes `ok`'s eval counted once)
     ok "the channel carried its 30" "wait_for 150 '[ \$(wc -l < $LOG) -ge 30 ]'"
-    local i
-    for i in $(seq 1 20); do rpc notify "\"severity\":\"warn\",\"title\":\"decoy $i\"" >/dev/null; done
-    eq "the brain's 21st notification is refused" "try notify '\"severity\":\"warn\",\"title\":\"decoy 21\"'" refused
-    eq "audited as a refusal, cap" "dbq \"SELECT substr(detail, 1, 3) FROM audit WHERE action = 'mcp.refused.notify' ORDER BY id DESC LIMIT 1\"" cap
-    for i in $(seq 1 30); do rpc report "\"kind\":\"incident\",\"severity\":\"warn\",\"title\":\"decoy $i\",\"body\":\"signals only\",\"incident\":\"20251128-$(printf %03d $i)\"" >/dev/null; done
-    eq "the 31st report is refused" "try report '\"kind\":\"note\",\"severity\":\"info\",\"title\":\"t\",\"body\":\"b\"'" refused
+    n=0; for i in $(seq 1 20); do [ "$(brain_try notify "\"severity\":\"warn\",\"title\":\"decoy $i\"")" = done ] && n=$((n + 1)); done
+    eq "the brain's 20 notifications are taken" "echo $n" 20
+    eq "the 21st is refused" "brain_try notify '\"severity\":\"warn\",\"title\":\"decoy 21\"'" refused
+    eq "audited as a refusal, cap" "brain_db \"SELECT substr(detail, 1, 3) FROM audit WHERE action = 'mcp.refused.notify' ORDER BY id DESC LIMIT 1\"" cap
+    n=0; for i in $(seq 1 30); do [ "$(brain_try report "\"kind\":\"incident\",\"severity\":\"warn\",\"title\":\"decoy $i\",\"body\":\"signals only\",\"incident\":\"20251128-$(printf %03d $i)\"")" = done ] && n=$((n + 1)); done
+    eq "its 30 reports are taken" "echo $n" 30
+    eq "the 31st is refused" "brain_try report '\"kind\":\"note\",\"severity\":\"info\",\"title\":\"t\",\"body\":\"b\"'" refused
 
     echo "-- the real one: a block at the ceiling, the next refused at the limit"
-    local DAY; DAY=$(date -u +%Y%m%d)
+    DAY=$(date -u +%Y%m%d)
     eq "30 minutes is refused (lifetime): the ceiling is 10" \
-       "try block_ip '\"address\":\"192.0.2.77\",\"minutes\":30,\"reason\":\"$DAY-901: rule: bench\"'" refused
-    eq "10 minutes is taken" "try block_ip '\"address\":\"192.0.2.77\",\"minutes\":10,\"reason\":\"$DAY-901: rule: bench\"'" done
+       "brain_try block_ip '\"address\":\"192.0.2.77\",\"minutes\":30,\"reason\":\"$DAY-901: rule: bench\"'" refused
+    eq "10 minutes is taken" "brain_try block_ip '\"address\":\"192.0.2.77\",\"minutes\":10,\"reason\":\"$DAY-901: rule: bench\"'" done
     eq "its incident's report gets in through the reserve" \
-       "try report '\"kind\":\"incident\",\"severity\":\"urgent\",\"title\":\"t\",\"body\":\"b\",\"incident\":\"$DAY-901\"'" done
+       "brain_try report '\"kind\":\"incident\",\"severity\":\"urgent\",\"title\":\"t\",\"body\":\"b\",\"incident\":\"$DAY-901\"'" done
     eq "the next block is refused at the limit" \
-       "try block_ip '\"address\":\"192.0.2.78\",\"minutes\":10,\"reason\":\"$DAY-902: real\"'" refused
+       "brain_try block_ip '\"address\":\"192.0.2.78\",\"minutes\":10,\"reason\":\"$DAY-902: real\"'" refused
     # the firewall's own "NOT blocked 192.0.2.78" notice took that target's hour (mcp.py: "the
     # firewall's own NOT-done notice counts too"): the brain's message about it is refused, one message per target.
     # The isolate budget past the 20 is shown with a host nothing has been said about yet
     ok "the brain's own NOT-done message for 192.0.2.78 is refused: the firewall already said it" \
-       "rpc notify '\"severity\":\"urgent\",\"title\":\"Incident $DAY-902: NOT blocked 192.0.2.78\",\"about\":{\"isolate\":\"192.0.2.78\"}' | grep -q 'has had such a message in the last hour'"
+       "brain_call notify '\"severity\":\"urgent\",\"title\":\"Incident $DAY-902: NOT blocked 192.0.2.78\",\"about\":{\"isolate\":\"192.0.2.78\"}' | grep -q 'has had such a message in the last hour'"
     eq "a person should isolate another host: in the isolate budget, past the 20" \
-       "try notify '\"severity\":\"urgent\",\"title\":\"Incident $DAY-903: a person should isolate 192.0.2.79\",\"about\":{\"isolate\":\"192.0.2.79\"}'" done
+       "brain_try notify '\"severity\":\"urgent\",\"title\":\"Incident $DAY-903: a person should isolate 192.0.2.79\",\"about\":{\"isolate\":\"192.0.2.79\"}'" done
     eq "the brain is kept busy: its own class, past the 20" \
-       "try notify '\"severity\":\"warn\",\"title\":\"The brain is being kept busy\",\"class\":\"busy\"'" done
+       "brain_try notify '\"severity\":\"warn\",\"title\":\"The brain is being kept busy\",\"class\":\"busy\"'" done
 
     echo "-- what the phone got, with every cap spent"
     ok "the action, by the firewall, urgent" "wait_for 150 \"hook_has 'Blocked 192.0.2.77 for 10 min (the brain)' | grep -q urgent\""
@@ -6088,17 +6017,10 @@ for i in range(30): notify.emit("system", "warn", f"bench noise {i}", "a noisy h
     ok "kept busy, past the channel's 30" "wait_for 150 \"hook_has '[brain] The brain is being kept busy'\""
     ok "held back, past the channel's 30" "wait_for 150 \"hook_has 'Brain notifications are being held back'\""
     eq "the heartbeat's incident_seq knows the refused report's id too" \
-       "rpc heartbeat '' | python3 -c 'import json,sys; d=json.load(sys.stdin)[\"result\"][\"structuredContent\"]; print(d[\"incident_seq\"].get(\"$DAY\", 0) >= 902)'" True
+       "brain_call heartbeat '' | python3 -c 'import json,sys; d=json.load(sys.stdin)[\"result\"][\"structuredContent\"]; print(d[\"incident_seq\"].get(\"$DAY\", 0) >= 902)'" True
 
-    echo "-- back to the plain config (the bench leaves no brain paired)"
-    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("DELETE FROM brain")
-c.commit()
-PY
-    [ -f $BENCH/brain-caps-hook.pid ] && kill "$(cat $BENCH/brain-caps-hook.pid)" 2>/dev/null; rm -f $BENCH/brain-caps-hook.pid $HDR
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    bench_toml_apply $BENCH/bench.toml
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
