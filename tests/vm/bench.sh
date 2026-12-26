@@ -111,6 +111,12 @@
 #                lan3 deleted while home is isolated leaves its chain without a device; with udev held
 #                the doctor fails naming lan3; udev's add binds it again, nothing reaches home on the new lan3,
 #                the doctor is ok; the same after networkctl reload, a networkd restart and a second re-create
+#   The brain suites (brain, brain-agent, brain-drill, brain-caps, brain-watchdog, brain-addon) need the .deb of swirlgate
+#                installed, the console running and both .debs of that version in dist/ (swirlagent's is built when it is
+#                missing). The agent runs on this machine: each suite switches the brain on through the root helper, as the
+#                console's button does, from a package source under $BENCH, and off again at its end. A scripted model runs
+#                on c_spare, 192.168.70.6 on lan6. Where a suite counts what the brain does, it stops the agent's service
+#                and asks the console in its place: on the agent's socket, as its user, with its token.
 #   bench.sh brain        pairing with c_spare as the brain and the real console on the link:
 #                `swirlgate brain pair-code`, a wrong code (403), the exchange with curl (code and token never in
 #                argv), a heartbeat and a status call (only the status call is audited, as brain:bench), then
@@ -186,12 +192,12 @@
 #                time, no silent; the isolated srv1 cannot reach srv2 on the other port of br-srv; a checkup, then a catch-up digest naming the drill's isolate);
 #                a lenient verdict (real / warn / stay) on severe + spread still gets the fallback rule's isolate,
 #                and with the model stopped severe alerts at the protected address get the protected-host rule's. About 50 minutes.
-#   bench.sh brain-watchdog   the agent installed, switched on and sending heartbeats on this box (the brain-addon suite
-#                calls this function when it is): systemd feeds the hardware watchdog of a VM that has one (60 s, 240 s
-#                for a reboot), a drop-in that turns it off makes the doctor warn; the boot record says orderly only for
+#   bench.sh brain-watchdog  the brain switched on, then (the brain-addon suite runs this part too): systemd feeds the
+#                hardware watchdog of a VM that has one (60 s, 240 s for a reboot), a drop-in that turns it off makes the
+#                doctor warn; the boot record says orderly only for
 #                a stop during a shutdown; the agent's process stopped with SIGSTOP is killed and started again by its
 #                watchdog, and the console hears it again; the unit masked: one urgent message at the suite's webhook
-#                (python3 on 192.168.40.1:18085) that says so, and "back" once it runs. About fifteen minutes.
+#                that says so, and "back" once it runs. About ten minutes.
 #   bench.sh brain-caps   one VM, c_spare plays the brain on lan6 (no agent): `validate` and doctor `brain-limits`
 #                warn about max_action_minutes = 10; then the webhook channel's 30, the brain's 20 notifications and
 #                its 30 reports are filled first, and still: a 30-minute block refused (lifetime), the 10-minute one
@@ -200,14 +206,13 @@
 #                budget) and kept-busy (class busy) messages and the held-back notice delivered past the 30, and
 #                the heartbeat's incident_seq covering the refused report's id. About five minutes.
 #   bench.sh brain-addon  the brain switched on, upgraded and switched off by the root helper, with the agent on this machine and
-#                a package source of its own under $BENCH. Needs `setup` first and, in dist/, both .debs of the installed
-#                version. Without `ai`, without [brain], from a source without the agent and with a second source that offers
+#                a package source of its own under $BENCH. Without `ai`, without [brain], from a source without the agent and with a second source that offers
 #                it, it is refused and nothing is installed; then: the package at the version the source has (another than
 #                the firewall's, and the doctor is content), the unit as its own user, a heartbeat within a minute, the
 #                token root's file alone, in no journal line and in no backup; a model key stored or removed gives the
 #                agent a new process; the agent upgrades while swirlgate is held, and swirlgate while the agent is held;
-#                the brain-watchdog suite with the brain on; off leaves no package, no unit, no token that works, and the
-#                state image; its data deleted, not that either. Puts the installed version back. About twenty-five minutes.
+#                the checks of brain-watchdog; off leaves no package, no unit, no token that works, and the
+#                state image; its data deleted, not that either. Puts the installed version back. About fifteen minutes.
 #   bench.sh policy       [[dns.policy]] — a second dnsmasq for iot with its own list, home unchanged, force_dns
 #                into the policy, DHCP still from the main instance, stopped when the policy goes
 #   bench.sh mdns         [mdns] iot+home — an announcement from iot is reflected to home, not to srv; Debian's
@@ -311,6 +316,7 @@ CTL="python3 -m swirlgate.cli"
 apt-get() { env -u PYTHONPATH apt-get "$@"; }
 apt() { env -u PYTHONPATH apt "$@"; }
 dpkg() { env -u PYTHONPATH dpkg "$@"; }
+swirlagent() { env -u PYTHONPATH swirlagent "$@"; }      # the installed agent's own command, which runs the installed agent's code
 BENCH=/run/swirlgate-bench
 PASS=0; FAILS=0; SKIPS=0
 
@@ -532,6 +538,7 @@ restore_resolver() {
 
 teardown() {
     restore_resolver
+    brain_clean
     for ns in up c_iot c_home c_srv1 c_srv2 c_spare; do ip netns pids $ns 2>/dev/null | xargs -r kill; ip netns del $ns 2>/dev/null; done
     for l in lan1 lan2 lan3 lan4 lan5 lan6; do ip link del $l 2>/dev/null; done
     # two sessions of an interrupted run dial on, and take the next suite's slots at the fake ISP
@@ -549,14 +556,8 @@ teardown() {
     pkill -f "[n]otify-hook.py" 2>/dev/null      # a notify run interrupted before its trap left it
     [ -f $BENCH/nfrecv.pid ] && kill "$(cat $BENCH/nfrecv.pid)" 2>/dev/null
     pkill -f "[n]frecv.py" 2>/dev/null
-    # the alerts a killed brain-agent or drill replayed into eve.json, read by the next pairing as a
-    # live incident, and the brain VM's scripted models (transient units) an interrupted run left holding port 8081
+    # the alerts a killed brain-agent or drill replayed into eve.json, read by the next pairing as a live incident
     [ -f /var/log/suricata/eve.json ] && : > /var/log/suricata/eve.json
-    if [ -n "${SWIRLGATE_BENCH_BRAIN:-}" ]; then
-        ssh -o BatchMode=yes -o ConnectTimeout=10 "$SWIRLGATE_BENCH_BRAIN" \
-            "sudo -n systemctl stop 'bench-model*' 2>/dev/null; sudo -n systemctl reset-failed 'bench-model*' 2>/dev/null; true" \
-            </dev/null >/dev/null 2>&1 || echo "teardown: the brain VM did not answer (its bench-model units may still run)"
-    fi
     # a runner that died leaves its cores and plugins. Match on comm rather than -x: a copy of the
     # binary keeps its own name (pmacctd-cap) and would be missed.
     pkill pmacct 2>/dev/null
@@ -5473,6 +5474,169 @@ while time.time() < end: s.sendto(b'r', peer); time.sleep(0.2)" >/dev/null 2>&1 
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+# --- the brain on this box: what the brain suites share ---------------------------------------------------------------
+BRAIN_TOKEN=/etc/swirlgate/brain-agent/token BRAIN_SOCK=/run/swirlgate-console/agent.sock BRAIN_STATE=/var/lib/swirlagent
+BRAIN_SRC=$BENCH/brain-src BRAIN_LIST=/etc/apt/sources.list.d/swirlgate-bench-brain.list
+BRAIN_TESTCONF=/run/systemd/system/swirlagent.service.d/50-bench.conf BRAIN_FAILCONF=/run/systemd/system/swirlgate-logtrim.service.d/50-bench-fail.conf
+MODEL_BOX=192.168.70.1 MODEL_IP=192.168.70.6 MODEL_URL=http://192.168.70.6:8081/v1     # the spare client: the model's machine
+
+console_serves() {   # no restart of the console waits or runs, and it answers
+    [ -z "$(systemctl list-units --no-legend 'swirlgate-web-cert-reload*')" ] && curl -sk -m 3 -o /dev/null https://127.0.0.1:8443/login
+}
+brain_needs() {   # what every brain suite asks of the box
+    [ -f /usr/lib/systemd/system/swirlgate-brain-watch.timer ] || { echo "FAIL  install the .deb first (swirlgate-brain-watch.timer)"; FAILS=$((FAILS+1)); return 1; }
+    wait_for 30 console_serves || { echo "FAIL  the console (swirlgate-web.service) must run"; FAILS=$((FAILS+1)); return 1; }
+}
+model_lan() {   # the network the model's machine is in; its zone may reach the console, as an admin's machine does
+    cat <<'TOML'
+
+[[zone]]
+name = "model"
+input = "accept"
+
+[[network]]
+name = "model"
+ports = ["lan6"]
+address = "192.168.70.1/24"
+zone = "model"
+TOML
+}
+model_host() { in_ c_spare ip addr add $MODEL_IP/24 dev c0; in_ c_spare ip route add default via $MODEL_BOX; }     # after the apply that has model_lan
+model_start() {   # unit (bench-model…), script, its arguments: a scripted model on the spare client, until model_stop
+    local unit=$1; shift
+    model_stop "$unit"
+    systemd-run --unit="$unit" --collect --quiet -p NetworkNamespacePath=/run/netns/c_spare python3 "$@" \
+        && wait_for 20 "curl -fsS -m 3 $MODEL_URL/models"
+}
+model_stop() { systemctl stop "$1" 2>/dev/null; systemctl reset-failed "$1" 2>/dev/null; ! systemctl is-active -q "$1"; }
+bench_toml_apply() {   # file: applied and confirmed, or the reason on the screen and a FAIL
+    if $CTL apply --window 300 "$1" >/dev/null && $CTL confirm >/dev/null; then
+        # an apply that changes an address makes the console a new certificate and, seconds later, restarts it for that:
+        # over before a check asks the console something
+        names_settle; wait_for 30 console_serves
+        return 0
+    fi
+    echo "FAIL  apply refused ($1)"; FAILS=$((FAILS+1)); $CTL validate "$1"; return 1
+}
+brain_index() { (cd "$1" && apt-ftparchive packages . > Packages) && apt-get -q update >/dev/null 2>&1; }     # a directory of .debs as a package source
+brain_source() {   # the box takes swirlgate and swirlagent from a source under $BENCH; the project's own source, when there is one, waits aside
+    command -v apt-ftparchive >/dev/null || apt-get -q -y install apt-utils >/dev/null 2>&1
+    [ ! -f /etc/apt/sources.list.d/swirlgate.sources ] || mv /etc/apt/sources.list.d/swirlgate.sources $BENCH/swirlgate.sources.kept
+    mkdir -p $BRAIN_SRC; rm -f ${BRAIN_SRC:?}/*
+    echo "deb [trusted=yes] file:$BRAIN_SRC ./" > $BRAIN_LIST
+}
+brain_switch_on() {   # the console's button: the agent's package from the box's source, its pairing, its service. [brain] must be applied
+    local v d; v=$(dpkg-query -W -f='${Version}' swirlgate) || return 1
+    brain_source
+    [ -f "$REPO/dist/swirlagent_${v}_all.deb" ] || bash $REPO/packaging/build-agent-deb.sh >/dev/null
+    for d in swirlgate swirlagent; do cp "$REPO/dist/${d}_${v}_all.deb" $BRAIN_SRC/ || return 1; done
+    brain_index $BRAIN_SRC
+    env -u PYTHONPATH swirlgate-priv addon-install brain </dev/null > $BENCH/brain-on.json 2>&1
+    grep -q '"installed": true' $BENCH/brain-on.json
+}
+brain_switch_off() { env -u PYTHONPATH swirlgate-priv addon-remove-data brain </dev/null > $BENCH/brain-off.json 2>&1; grep -q '"installed": false' $BENCH/brain-off.json; }
+spare_unit_fails() {   # something urgent for a checkup to find: a unit the bench can spare, made to fail through a transient drop-in
+    mkdir -p "$(dirname $BRAIN_FAILCONF)"
+    printf '[Service]\nExecStart=\nExecStart=/bin/false\n' > $BRAIN_FAILCONF
+    systemctl daemon-reload; systemctl start swirlgate-logtrim.service 2>/dev/null
+    [ "$(systemctl is-failed swirlgate-logtrim.service)" = failed ]
+}
+spare_unit_heals() { rm -rf "$(dirname $BRAIN_FAILCONF)"; systemctl daemon-reload; systemctl reset-failed swirlgate-logtrim.service 2>/dev/null; }
+brain_clean() {   # what the brain suites put on the box; teardown calls it, so a run that was cut off leaves nothing either
+    local pid
+    for pid in $(cat $BENCH/brain-pids 2>/dev/null); do kill "$pid" 2>/dev/null; done
+    rm -f $BENCH/brain-pids
+    systemctl stop 'bench-model*' 2>/dev/null; systemctl reset-failed 'bench-model*' 2>/dev/null
+    systemctl unmask --runtime swirlagent.service >/dev/null 2>&1
+    if [ -e $BRAIN_TESTCONF ]; then rm -f $BRAIN_TESTCONF; systemctl daemon-reload; fi
+    # what brain-agent and brain-drill made outside the agent: the spare unit that fails, the page's admin, the rule
+    [ ! -e $BRAIN_FAILCONF ] || spare_unit_heals
+    [ ! -e $BENCH/proposals.session ] || python3 $REPO/tests/vm/proposals_page.py $BENCH/proposals.session cleanup
+    ! grep -qs 'swirlgate bench drill scan' /etc/swirlgate/suricata.local.rules || rm -f /etc/swirlgate/suricata.local.rules
+    if [ -e $BRAIN_TOKEN ] || [ -n "$(dpkg-query -W -f='${db:Status-Status}' swirlagent 2>/dev/null)" ]; then
+        env -u PYTHONPATH swirlgate-priv addon-remove-data brain </dev/null >/dev/null 2>&1
+        apt-get -q -y -o DPkg::Lock::Timeout=120 purge swirlagent >/dev/null 2>&1       # when the box could not
+    fi
+    [ ! -f $BENCH/swirlgate.sources.kept ] || mv $BENCH/swirlgate.sources.kept /etc/apt/sources.list.d/swirlgate.sources
+    [ ! -f $BRAIN_LIST ] || { rm -f $BRAIN_LIST; apt-get -q update >/dev/null 2>&1; }
+}
+brain_db() {   # one value of the console's database
+    python3 - "$1" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True, timeout=10)
+r = c.execute(sys.argv[1]).fetchone()
+print("" if r is None or r[0] is None else r[0])
+PY
+}
+brain_alive() { [ "$(brain_db "SELECT CASE WHEN CAST(strftime('%s','now') AS INTEGER) - last_seen_at <= 90 THEN 1 ELSE 0 END FROM brain")" = 1 ]; }
+brain_beats() { local n; n=$(date +%s); wait_for "${1:-60}" "[ \"\$(brain_db 'SELECT last_seen_at FROM brain')\" -ge $n ]"; }     # seconds: a heartbeat from now on
+brain_silent() { [ "$(brain_db 'SELECT silent FROM brain')" = 1 ]; }
+brain_mode() { brain_db 'SELECT mode FROM brain'; }
+brain_set_mode() {   # the console's row, without the audit row and the message of a real change
+    python3 - "$1" <<'PY'
+import sqlite3, sys, time
+c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db", timeout=10)
+c.execute("UPDATE brain SET mode = ?, mode_since = ?, mode_by = 'bench', mode_reason = 'bench reset'", (sys.argv[1], int(time.time())))
+c.commit()
+PY
+}
+brain_fresh_hour() {   # the hour's reports, notifications and their budgets counted from now: the rows move an hour back, their ids stay
+    python3 - <<'PY'
+import sqlite3
+c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db", timeout=10)
+c.execute("UPDATE brain_reports SET at = at - 3600")
+c.execute("UPDATE audit SET at = at - 3600 WHERE action = 'brain.notify' OR action LIKE 'brain.notify.%'")
+c.commit()
+PY
+}
+# The console is asked as the agent asks: on its socket, as its user, with its token (from its file through a pipe, never
+# in a command line). The suites that count what the agent does stop its service first and ask in its place.
+brain_curl() {   # a JSON-RPC body, more curl arguments; $BRAIN_ASK: another token
+    local body=$1; shift
+    printf 'Authorization: Bearer %s\n' "${BRAIN_ASK:-$(cat $BRAIN_TOKEN)}" | setpriv --reuid=swirlagent --regid=swirlagent --clear-groups \
+        curl -s -m 30 --unix-socket $BRAIN_SOCK -H @- -H 'content-type: application/json' --data "$body" "$@" http://localhost/mcp
+}
+brain_code() { brain_curl '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' -o /dev/null -w '%{http_code}'; }
+brain_tools() { brain_curl '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'; }
+brain_call() { brain_curl "$(printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{%s}}}' "$1" "$2")"; }     # tool, the arguments' JSON without its braces
+# the call, as the verdict: "done" (a result, isError false) or "refused" (isError true or a JSON-RPC error)
+brain_try() { brain_call "$@" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("refused" if "error" in d or d["result"].get("isError") else "done")'; }
+brain_hook() {   # port, log: a webhook on the box's home address, one JSON line per POST
+    cat > $BENCH/brain-hook.py <<'PY'
+import json, sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Hook(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
+        with open(sys.argv[3], "a") as f:
+            f.write(json.dumps({"at": time.time(), "path": self.path, "body": body}) + "\n")
+        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+    def log_message(self, *a):
+        pass
+
+HTTPServer((sys.argv[1], int(sys.argv[2])), Hook).serve_forever()
+PY
+    rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json; : > "$2"
+    python3 $BENCH/brain-hook.py 192.168.40.1 "$1" "$2" >/dev/null 2>&1 &
+    echo $! >> $BENCH/brain-pids
+    trap 'kill $(cat $BENCH/brain-pids 2>/dev/null) 2>/dev/null' EXIT
+    systemctl start swirlgate-notify.timer swirlgate-brain-watch.timer 2>/dev/null      # a teardown stopped them
+    ok "the suite's webhook listens" "wait_for 10 'ss -ltn | grep -q 192.168.40.1:$1'"
+}
+hook_toml() {   # port, more lines of the table: the [[notify]] of that webhook
+    printf '\n[[notify]]\nname = "bench"\nkind = "webhook"\nurl = "http://192.168.40.1:%s/hook"\nmin_severity = "info"\nenabled = true\n' "$1"
+    [ -z "${2:-}" ] || printf '%s\n' "$2"
+}
+in_unit() (   # user, group, command…: run it where the agent's main process is — its mounts, its control group — without a capability
+    # The control group is joined by hand: `nsenter --join-cgroup` (util-linux 2.41) puts another file in the place of
+    # standard input, and a check whose question comes on stdin (ports, socket names, the token) then asks nothing.
+    u=$1 g=$2; shift 2
+    echo $BASHPID > /sys/fs/cgroup/system.slice/swirlagent.service/cgroup.procs || exit 125
+    exec env -u PYTHONPATH nsenter -t "$(systemctl show -p MainPID --value swirlagent.service)" -a \
+        setpriv --reuid="$u" --regid="$g" --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
+)
+
 brain_pair_test() {   # pairing, the brain's token, the heartbeat, silent and back at the fake webhook
     echo "== brain pairing (c_spare plays the brain; the real console answers on the link)"
     [ -f /usr/lib/systemd/system/swirlgate-brain-watch.timer ] || { echo "FAIL  install the .deb first (swirlgate-brain-watch.timer)"; return 1; }
@@ -5812,8 +5976,8 @@ PY
 
 brain_addon_test() {   # on, upgrade and off through the root helper; the agent runs on this machine
     echo "== brain add-on"
-    local V V2 V3 SRC=$BENCH/brain-src ELSEWHERE=$BENCH/brain-elsewhere LIST=/etc/apt/sources.list.d/swirlgate-bench-brain.list
-    local TOKEN HAD_AI PID d TOKENFILE=/etc/swirlgate/brain-agent/token SOCK=/run/swirlgate-console/agent.sock IMG=/var/lib/swirlagent.img
+    local V V2 V3 SRC=$BRAIN_SRC ELSEWHERE=$BENCH/brain-elsewhere LIST=$BRAIN_LIST
+    local TOKEN HAD_AI PID d TOKENFILE=$BRAIN_TOKEN IMG=/var/lib/swirlagent.img
     local PRIV="env -u PYTHONPATH swirlgate-priv"
     V=$(dpkg-query -W -f='${Version}' swirlgate 2>/dev/null) || { echo "FAIL  the swirlgate package is not installed"; FAILS=$((FAILS+1)); return 1; }
     for d in swirlgate swirlagent; do
@@ -5823,7 +5987,6 @@ brain_addon_test() {   # on, upgrade and off through the root helper; the agent 
     firewall_version() { dpkg-query -W -f='${Version}' swirlgate; }
     agent_version() { dpkg-query -W -f='${db:Status-Status} ${Version}' swirlagent 2>/dev/null; }
     agent_pid() { systemctl show -p MainPID --value swirlagent.service; }
-    index() { (cd "${1:-$SRC}" && apt-ftparchive packages . > Packages) && apt-get -q update >/dev/null 2>&1; }
     raise() {   # package version directory: the same files under another version
         local t=$BENCH/raise-$1; rm -rf "${t:?}"
         dpkg-deb -R "$REPO/dist/$1_${V}_all.deb" "$t" && sed -i "s/^Version: .*/Version: $2/" "$t/DEBIAN/control" \
@@ -5831,43 +5994,31 @@ brain_addon_test() {   # on, upgrade and off through the root helper; the agent 
             && dpkg-deb --root-owner-group -b "$t" "$3/$1_$2_all.deb" >/dev/null
         rm -rf "${t:?}"
     }
-    dbq() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute(sys.argv[1]).fetchone()[0])
-PY
-    }
-    rpc_code() {   # the HTTP status of a tools/list with $TOKEN over the agent's socket, as the agent's user
-        printf 'Authorization: Bearer %s\n' "$TOKEN" | setpriv --reuid=swirlagent --regid=swirlagent --clear-groups \
-            curl -s -m 10 -o /dev/null -w '%{http_code}' --unix-socket $SOCK -H @- -H 'content-type: application/json' \
-            --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' http://localhost/mcp; }
+    rpc_code() { BRAIN_ASK=$TOKEN brain_code; }     # with the token as it was, also when its file is gone
     doctor_agent() { $CTL doctor --json | python3 -c 'import json,sys; c=next(x for x in json.load(sys.stdin) if x["name"] == "brain-agent"); print(c["level"], c["detail"])'; }
-    command -v apt-ftparchive >/dev/null || apt-get -q -y install apt-utils >/dev/null 2>&1
     HAD_AI=; [ -f /var/lib/swirlgate/addons/ai ] && HAD_AI=1
-    # the project's own source, when this machine has it, would offer the packages too
-    [ ! -f /etc/apt/sources.list.d/swirlgate.sources ] || mv /etc/apt/sources.list.d/swirlgate.sources $BENCH/swirlgate.sources.kept
-    mkdir -p "$SRC" "$ELSEWHERE"; rm -f "${SRC:?}"/* "${ELSEWHERE:?}"/*
+    teardown >/dev/null; setup >/dev/null
+    brain_source; mkdir -p "$ELSEWHERE"
     bench_config > $BENCH/bench.toml; do_apply >/dev/null
     [ -z "$HAD_AI" ] || $PRIV addon-remove ai >/dev/null
 
     echo "-- refused, and nothing installed"
-    echo "deb [trusted=yes] file:$SRC ./" > $LIST
-    cp "$REPO/dist/swirlgate_${V}_all.deb" $SRC/; index
+    cp "$REPO/dist/swirlgate_${V}_all.deb" $SRC/; brain_index $SRC
     ok "without the AI add-on: refused with both named" "$PRIV addon-install brain </dev/null | grep -q 'the Brain add-on needs the AI add-on'"
     $PRIV addon-install ai >/dev/null
     ok "without [brain]: refused with the way out" "$PRIV addon-install brain </dev/null | grep -q 'has no \[brain\] section'"
     { bench_config; printf '\n[brain]\nmay_enter = "defense"\n\n[brain.grants]\nmanagement = ["health"]\n\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.6:8081/v1"\nmodel = "bench"\n'; } > $BENCH/bench.toml
     do_apply >/dev/null
     ok "a source without the agent: refused, with where it comes from" "$PRIV addon-install brain </dev/null | grep -q 'takes swirlgate from no package source'"
-    raise swirlagent $V2 $SRC; index
-    raise swirlagent $V3 $ELSEWHERE; echo "deb [trusted=yes] file:$ELSEWHERE ./" >> $LIST; index $ELSEWHERE
+    raise swirlagent $V2 $SRC; brain_index $SRC
+    raise swirlagent $V3 $ELSEWHERE; echo "deb [trusted=yes] file:$ELSEWHERE ./" >> $LIST; brain_index $ELSEWHERE
     ok "a second source that offers the agent and not swirlgate: refused, and named" "$PRIV addon-install brain </dev/null | grep -q 'also offered by a source that does not offer swirlgate (file:$ELSEWHERE'"
     no "nothing of the agent is installed after four refusals" "agent_version | grep -q ^installed"
     no "and no token was made" "test -e $TOKENFILE"
     ok "the AI add-on stays while [brain] is configured" "$PRIV addon-remove ai </dev/null | grep -q 'in use'"
 
     echo "-- on, with an agent of another version than the firewall"
-    echo "deb [trusted=yes] file:$SRC ./" > $LIST; index
+    echo "deb [trusted=yes] file:$SRC ./" > $LIST; brain_index $SRC
     local SINCE; SINCE=$(date +%s)
     $PRIV addon-install brain > $BENCH/brain-on.json </dev/null
     ok_saw "the helper says it is installed" "grep -q '\"installed\": true' $BENCH/brain-on.json" "cat $BENCH/brain-on.json"
@@ -5875,8 +6026,8 @@ PY
     eq "and the firewall its own" firewall_version "$V"
     eq "the unit is enabled" "systemctl is-enabled swirlagent.service" enabled
     eq "it runs as its own user" "stat -c %U /proc/\$(agent_pid)" swirlagent
-    ok "a heartbeat arrives within a minute" "wait_for 60 '[ \"\$(dbq \"SELECT came_up FROM brain\")\" = 1 ]'"
-    eq "the agent's version reached the console" "dbq 'SELECT agent_version FROM brain'" "$V2"
+    ok "a heartbeat arrives within a minute" "wait_for 60 '[ \"\$(brain_db \"SELECT came_up FROM brain\")\" = 1 ]'"
+    eq "the agent's version reached the console" "brain_db 'SELECT agent_version FROM brain'" "$V2"
     TOKEN=$(cat $TOKENFILE)
     eq "the token is root's file alone" "stat -c '%a %U' $TOKENFILE" "600 root"
     no "the token is in no journal line" "journalctl --since @$SINCE --no-pager | grep -qF '$TOKEN'"
@@ -5896,18 +6047,18 @@ PY
     no "which was handed none" "grep -q . /run/credentials/swirlagent.service/model.key"
 
     echo "-- upgrades: each without the other"
-    raise swirlagent $V3 $SRC; raise swirlgate $V2 $SRC; index
+    raise swirlagent $V3 $SRC; raise swirlgate $V2 $SRC; brain_index $SRC
     apt-mark hold swirlgate >/dev/null; PID=$(agent_pid)
     env -u PYTHONPATH swirlgate upgrade > $BENCH/brain-up.txt 2>&1
     ok_saw "with swirlgate held the agent goes to its new version" "[ \"\$(agent_version)\" = 'installed $V3' ] && [ \"\$(firewall_version)\" = $V ]" "cat $BENCH/brain-up.txt"
     ok "and runs again, as a new process" "wait_for 30 'systemctl is-active -q swirlagent.service' && [ \"\$(agent_pid)\" != $PID ]"
-    ok "a heartbeat of the new version arrives within a minute" "wait_for 60 '[ \"\$(dbq \"SELECT agent_version FROM brain\")\" = $V3 ]'"
+    ok "a heartbeat of the new version arrives within a minute" "wait_for 60 '[ \"\$(brain_db \"SELECT agent_version FROM brain\")\" = $V3 ]'"
     apt-mark unhold swirlgate >/dev/null; apt-mark hold swirlagent >/dev/null
     env -u PYTHONPATH swirlgate upgrade > $BENCH/brain-up.txt 2>&1
     ok_saw "with the agent held swirlgate goes to its new version" "[ \"\$(firewall_version)\" = $V2 ] && [ \"\$(agent_version)\" = 'installed $V3' ]" "cat $BENCH/brain-up.txt"
     apt-mark unhold swirlagent >/dev/null
     SINCE=$(date +%s)
-    ok "the agent's heartbeats go on beside the new console" "wait_for 120 '[ \"\$(dbq \"SELECT last_seen_at FROM brain\")\" -gt $((SINCE + 5)) ]'"
+    ok "the agent's heartbeats go on beside the new console" "wait_for 120 '[ \"\$(brain_db \"SELECT last_seen_at FROM brain\")\" -gt $((SINCE + 5)) ]'"
 
     brain_watchdog_test
 
@@ -5933,8 +6084,7 @@ PY
     dpkg --purge swirlagent >/dev/null 2>&1
     bench_config > $BENCH/bench.toml; do_apply >/dev/null
     [ -n "$HAD_AI" ] || $PRIV addon-remove ai >/dev/null
-    rm -rf "${SRC:?}" "${ELSEWHERE:?}"
-    rm -f $BENCH/brain-on.json $BENCH/brain-off.json $BENCH/brain-up.txt $BENCH/brain-addon.tgz
+    teardown >/dev/null
     echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
 }
 
@@ -7287,6 +7437,20 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+brain_watchdog_alone() {   # brain_watchdog_test on a box where nothing is set up: the brain on, the checks, the brain off
+    brain_needs || return 1
+    teardown >/dev/null; setup >/dev/null; install_units
+    { cat $BENCH/bench.toml; printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n'; } > $BENCH/brain-alone.toml
+    bench_toml_apply $BENCH/brain-alone.toml || return 1
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    ok "a heartbeat within a minute" "brain_beats 60"
+    brain_watchdog_test
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    bench_toml_apply $BENCH/bench.toml
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
+}
+
 brain_watchdog_test() {   # the watchdogs: the box's own, and systemd's over the agent on this box
     echo "== watchdogs (the box's hardware watchdog, the boot record, the agent under systemd's)"
     local DEV=/sys/class/watchdog/watchdog0 OFF=/run/systemd/system.conf.d/90-bench-off.conf REC=/var/lib/swirlgate/boot.json
@@ -7318,34 +7482,12 @@ brain_watchdog_test() {   # the watchdogs: the box's own, and systemd's over the
     echo "-- the agent"
     systemctl is-active -q swirlagent.service || { echo "FAIL  swirlagent.service must run (the brain switched on)"; FAILS=$((FAILS+1)); return 1; }
     local PORT=18085 LOG=$BENCH/brain-watchdog.jsonl WAS=$BENCH/brain-watchdog.was.toml OLD NEW AT
-    seen() { python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute("SELECT last_seen_at FROM brain").fetchone()[0] or 0)
-PY
-    }
+    seen() { brain_db 'SELECT COALESCE(last_seen_at, 0) FROM brain'; }
     cp /etc/swirlgate/swirlgate.toml "$WAS"
-    { cat "$WAS"; printf '\n[[notify]]\nname = "watchdog-bench"\nkind = "webhook"\nurl = "http://192.168.40.1:%s/hook"\nmin_severity = "info"\nevents = ["brain"]\nenabled = true\n' $PORT; } > $BENCH/brain-watchdog.toml
+    { cat "$WAS"; hook_toml $PORT 'events = ["brain"]' | sed 's/"bench"/"watchdog-bench"/'; } > $BENCH/brain-watchdog.toml
     $CTL apply --window 300 $BENCH/brain-watchdog.toml >/dev/null && $CTL confirm >/dev/null \
         || { echo "FAIL  apply refused"; FAILS=$((FAILS+1)); $CTL validate $BENCH/brain-watchdog.toml; return 1; }
-    cat > $BENCH/brain-watchdog-hook.py <<'PY'
-import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-class Hook(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
-        with open(sys.argv[3], "a") as f:
-            f.write(json.dumps({"body": body}) + "\n")
-        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-    def log_message(self, *a):
-        pass
-
-HTTPServer((sys.argv[1], int(sys.argv[2])), Hook).serve_forever()
-PY
-    : > "$LOG"; python3 $BENCH/brain-watchdog-hook.py 192.168.40.1 $PORT "$LOG" >/dev/null 2>&1 &
-    local HOOK=$!
-    ok "the suite's webhook listens" "wait_for 10 'ss -ltn | grep -q 192.168.40.1:$PORT'"
+    brain_hook $PORT "$LOG"
     eq "systemd watches the agent" "systemctl show -p WatchdogUSec --value swirlagent.service" "3min"
     ok "the agent has said it is alive" "systemctl show -p WatchdogTimestampMonotonic --value swirlagent.service | grep -q '^[1-9]'"
 
@@ -7373,9 +7515,8 @@ PY
     ok "'The brain is back' reaches the webhook" "wait_for 240 \"grep -q 'The brain is back' $LOG\""
 
     echo "-- as it was"
-    kill $HOOK 2>/dev/null
     $CTL apply --window 300 "$WAS" >/dev/null && $CTL confirm >/dev/null || { echo "FAIL  the config could not be put back"; FAILS=$((FAILS+1)); }
-    rm -f "$LOG" "$WAS" $BENCH/brain-watchdog.toml $BENCH/brain-watchdog-hook.py
+    rm -f "$LOG" "$WAS" $BENCH/brain-watchdog.toml
     echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
 }
 
@@ -7536,14 +7677,6 @@ PY
     # Who tries. `in_unit` puts a process where the agent's main process is: its mounts, its control group (the unit's
     # address filter and its limits) and no capability, as the given user. Its system call filter and its per-process
     # limits belong to the processes the unit starts: those are read from the main process further down.
-    # The control group is joined by hand: `nsenter --join-cgroup` (util-linux 2.41) puts another file in the place of
-    # standard input, and a check whose question comes on stdin (ports, socket names, the token) then asks nothing.
-    in_unit() (   # user, group, command…
-        u=$1 g=$2; shift 2
-        echo $BASHPID > $CG/cgroup.procs || exit 125
-        exec env -u PYTHONPATH nsenter -t "$(systemctl show -p MainPID --value $UNIT)" -a \
-            setpriv --reuid="$u" --regid="$g" --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
-    )
     A() { in_unit swirlagent swirlagent python3 -c "$PROBE" "$@"; }                       # the agent: its unit and its user
     A_unit() { in_unit nobody nogroup python3 -c "$PROBE" "$@"; }                         # its unit alone: another user inside it
     A_user() { env -u PYTHONPATH setpriv --reuid=swirlagent --regid=swirlagent --clear-groups python3 -c "$PROBE" "$@"; }   # the ruleset alone: its user outside the unit
@@ -7856,7 +7989,7 @@ case "${1:-all}" in
     brain-agent) brain_agent_test ;;
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
-    brain-watchdog) brain_watchdog_test ;;
+    brain-watchdog) brain_watchdog_alone ;;
     agent-sandbox) agent_sandbox_test ;; agent-sandbox-clean) agent_sandbox_clean ;;
     brain-addon) brain_addon_test ;;
     actions) actions_test ;;
