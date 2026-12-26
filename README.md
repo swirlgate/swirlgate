@@ -33,6 +33,7 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 
 <p align="center">
   <a href="https://github.com/swirlgate/swirlgate/actions/workflows/test.yml"><img alt="test" src="https://github.com/swirlgate/swirlgate/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://www.bestpractices.dev/projects/18716"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18716/badge"></a>
 </p>
 
 <br>
