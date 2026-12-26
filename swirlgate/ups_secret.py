@@ -24,7 +24,7 @@ MONITOR = "monitor.secret"
 SERVER = "server.secret"
 # What NUT can carry: its files and its network protocol split a line at spaces and give " \ # and = a meaning, and
 # upsmon sends the password as it is, without quoting.
-SECRET_RE = re.compile(r"[!$-<>-\[\]-~]{1,128}\Z")
+SECRET_RE = re.compile(r"(?:(?![\"#=\\])[!-~]){1,128}\Z")
 MESSAGE = "1-128 printable characters without a space, a quote (\"), a backslash, # or = (NUT cannot carry those)"
 
 
