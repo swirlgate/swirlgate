@@ -161,20 +161,20 @@
 #                checkup report within two minutes when there is something new, none when there is not. The unit stopped: silent within four minutes, the doctor says why;
 #                started: alive. Switched on again: a new token, the one before refused. Switched off: package, pairing,
 #                state and the brain's list gone, its user kept. About twenty minutes.
-#   bench.sh brain-drill  the drill, on the same two VMs as brain-agent ($SWIRLGATE_BENCH_BRAIN): Suricata with a
-#                severity-1 test rule, the default grants, `protected` = the brain VM's management address and MAC, a
-#                scripted model on the brain (real / urgent / defense / isolate the source MAC; block_ip the protected
+#   bench.sh brain-drill  the drill: Suricata with a severity-1 test rule, the default grants, `protected` = the model's
+#                machine (address and MAC; it stands in for the admin's too), a
+#                scripted model (real / urgent / defense / isolate the source MAC; block_ip a protected
 #                address as its second rule). The iot client scans twelve srv addresses while it pings out: the times
 #                from the first packet to the first signal, the verdict, defense, the MAC in act_isolate and the
 #                webhook's notification are printed (target, not asserted: defense within 60 s, poll_monitoring = 30);
-#                checked: the ping stops, the management address still reaches the console and is in no set, the audit
-#                chain under brain:drill-brain, the protected block_ip refused; then the brain's link pulled (silent,
+#                checked: the ping stops, the protected machine still reaches the console and is in no set, the audit
+#                chain under brain:local, the protected block_ip never sent; then the agent's service stopped (silent,
 #                the isolate still ends on time), back to monitoring and the end-of-defense report (the test
 #                constants shortened), the model stopped with fallback = "act" (defense and an isolate by rule) and
 #                "notify" (a message only), and `swirlgate brain offline` / `online` (management, the isolate ends on
 #                time, no silent; the isolated srv1 cannot reach srv2 on the other port of br-srv; a checkup, then a catch-up digest naming the drill's isolate);
 #                a lenient verdict (real / warn / stay) on severe + spread still gets the fallback rule's isolate,
-#                and with the model stopped severe alerts at the protected address get the protected-host rule's. About 50 minutes.
+#                and with the model stopped severe alerts at the protected address get the protected-host rule's. About thirty minutes.
 #   bench.sh brain-watchdog  the brain switched on, then (the brain-addon suite runs this part too): systemd feeds the
 #                hardware watchdog of a VM that has one (60 s, 240 s for a reboot), a drop-in that turns it off makes the
 #                doctor warn; the boot record says orderly only for
@@ -6560,53 +6560,15 @@ PY
 }
 
 brain_drill_test() {   # the drill — an inside host attacks, the brain defends, timed
-    # Two VMs: this one is the firewall, $SWIRLGATE_BENCH_BRAIN the brain (as in brain-agent). The attackers are
-    # the client namespaces: c_iot (the drill's attacker), c_home (the fallback), c_srv2 (fallback = "notify"),
-    # c_srv1 (online / offline). The model is a scripted fake on the brain's loopback that answers by rule; a real
-    # model is out of scope (run the drill once by hand with one and note the result).
-    # The link is `lan`, like brain-agent: the two machines share only the management network, and a direct
-    # link needs a wire of their own. The brain VM stands in for the admin's machine: it is on the management
-    # network, so its address and MAC are `protected` and it is where "still reaches the console" is tried. Alerts with the brain's own address as source are "impersonated or framed?" (no model, no action), so
-    # the second rule's replayed scan comes from PROT, a protected srv address nothing holds, not from the brain.
+    # The attackers are the client namespaces: c_iot (the drill's attacker), c_home (the fallback), c_srv2 (fallback =
+    # "notify"), c_srv1 (online / offline). The model is a scripted fake on the spare client that answers by rule; a real
+    # model is out of scope (run the drill once by hand with one and note the result). The model's machine stands in for
+    # the admin's too: its address and MAC are `protected`, and it is where "still reaches the console" is tried.
+    # The second rule's replayed scan comes from PROT, a protected srv address nothing holds.
     # Times are printed, not asserted (the target: defense within 60 s of the first packet with poll_monitoring = 30);
-    # note them down. The first-signal time is read on the brain VM's clock: keep both VMs
-    # on NTP. Needs the .deb of swirlgate installed, the console running and the suricata add-on. About 50 minutes.
-    echo "== drill (the brain VM: \$SWIRLGATE_BENCH_BRAIN)"
-    local BRAIN=${SWIRLGATE_BENCH_BRAIN:-}
-    [ -n "$BRAIN" ] || { echo "FAIL  SWIRLGATE_BENCH_BRAIN is not set (an ssh target for the brain VM)"; return 1; }
-    [ -f /usr/lib/systemd/system/swirlgate-brain-watch.timer ] || { echo "FAIL  install the .deb first (swirlgate-brain-watch.timer)"; return 1; }
-    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console (swirlgate-web.service) must run"; return 1; }
-    bssh() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$BRAIN" "$@"; }
-    dbval() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-r = c.execute(sys.argv[1]).fetchone()
-print("" if r is None or r[0] is None else r[0])
-PY
-    }
-    set_mode_db() { python3 - "$1" <<'PY'
-import sqlite3, sys, time
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("UPDATE brain SET mode = ?, mode_since = ?, mode_by = 'bench', mode_reason = 'drill reset'", (sys.argv[1], int(time.time())))
-c.commit()
-PY
-    }
-    # The firewall takes 30 reports and 20 notifications an hour from the brain, counted by time (brain_reports.at, the
-    # audit's brain.notify rows). The drill packs a day's incidents into 40 minutes: every scan is an incident for the
-    # scanner and one for each of the three inside destinations its alerts name, each with a report and a notice, so
-    # a run went over both before its online step.
-    # Each unhappy path starts on a fresh hour: the earlier rows move an hour back (ids stay, the checks count by id).
-    fresh_hour() { python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db", timeout=10)
-c.execute("UPDATE brain_reports SET at = at - 3600")
-c.execute("UPDATE audit SET at = at - 3600 WHERE action = 'brain.notify' OR action LIKE 'brain.notify.%'")   # and the notice budgets
-c.commit()
-PY
-    }
-    alive() { [ "$(dbval "SELECT CASE WHEN CAST(strftime('%s','now') AS INTEGER) - last_seen_at <= 90 THEN 1 ELSE 0 END FROM brain")" = 1 ]; }
-    silent() { [ "$(dbval 'SELECT silent FROM brain')" = 1 ]; }
-    brainmode() { dbval 'SELECT mode FROM brain'; }
+    # note them down. Needs the .deb of swirlgate installed, the console running and the suricata add-on. About thirty minutes.
+    echo "== drill (the agent on this box; the scripted model on the spare client, $MODEL_IP)"
+    brain_needs || return 1
     in_set() { nft list set inet swirlgate "$1" 2>/dev/null | grep -qiw -- "$2"; }
     any_set() { in_set act_block_v4 "$1" || in_set act_block_v6 "$1" || in_set act_isolate "$1"; }
     # scan <ns> <prefix>: SYN to port 80 of twelve inside addresses, one after the other (the firewall rejects
@@ -6614,7 +6576,7 @@ PY
     scan() { local i; for i in $(seq 101 112); do in_ "$1" nc -z -w1 "$2$i" 80 >/dev/null 2>&1; done; }
     elapsed() { [ -n "$1" ] && awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f s", a - b }' || echo "not seen"; }
     # the newest brain action on <mac>: "id expires_at"
-    action_of() { dbval "SELECT id || ' ' || expires_at FROM actions WHERE lower(target) = lower('$1') AND actor LIKE 'brain:%' ORDER BY id DESC LIMIT 1"; }
+    action_of() { brain_db "SELECT id || ' ' || expires_at FROM actions WHERE lower(target) = lower('$1') AND actor LIKE 'brain:%' ORDER BY id DESC LIMIT 1"; }
     # still in act_isolate 5 s before its end, gone 15 s after it
     expires_on_time() {
         local mac=$1 exp=$2
@@ -6633,51 +6595,47 @@ for line in open(path):
         print(r["at"]); break
 PY
     }
+    agent_says() { swirlagent status | grep -Eq "$1"; }
+    model_answers() { agent_says '^Model: +answers'; }
+    model_gone() { agent_says '^Model: +does not answer'; }
+    # The drill packs a day's incidents into 40 minutes: every scan is an incident for the scanner and one for each of the
+    # inside destinations its alerts name, each with a report and a notice, more than the firewall takes in an hour (30
+    # and 20). Each unhappy path starts on a fresh hour (brain_fresh_hour).
     # W: a WHERE clause; HA: an epoch; HW: words (an array). The checks name these helpers, never nested quotes.
     local W HA; local -a HW
-    reported() { [ "$(dbval "SELECT COUNT(*) FROM brain_reports WHERE $W")" -ge 1 ]; }
-    audited() { [ "$(dbval "SELECT COUNT(*) FROM audit WHERE $W")" -ge 1 ]; }
+    reported() { [ "$(brain_db "SELECT COUNT(*) FROM brain_reports WHERE $W")" -ge 1 ]; }
+    audited() { [ "$(brain_db "SELECT COUNT(*) FROM audit WHERE $W")" -ge 1 ]; }
     hooked() { [ -n "$(hook_after "$HA" "${HW[@]}")" ]; }
     replies() {   # <after|before> <epoch>: ping answers of the second flow on that side of the time
         awk -F'[][]' -v t="$2" -v side="$1" '/bytes from/ && ((side == "after" && $2 > t) || (side == "before" && $2 < t)) { n++ } END { print n + 0 }' $BENCH/drill-flow.log
     }
-    # [brain], /mcp and the CLI's brain verbs need the AI add-on: ai_on (above the dispatcher) installs it for brain*
-    ok "the brain VM answers over ssh and has sudo" "bssh sudo -n true"
-    [ $FAILS -eq 0 ] || return 1
-    ok "the suricata add-on is installed" "/usr/sbin/swirlgate-priv addon-install suricata | grep -q '\"installed\": true'"
-    local FW FWCIDR BR BDEV MGMT MGMTMAC FP DEB CODE
-    FW=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1 | head -1)
-    FWCIDR=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | head -1)
-    BR=$(bssh "ip -4 route get $FW" | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
-    BDEV=$(bssh "ip -4 route get $FW" | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
-    MGMT=$BR
-    MGMTMAC=$(bssh cat "/sys/class/net/$BDEV/address")
-    ok "the brain VM's address, device and MAC on the management network" "[ -n '$BR' ] && [ -n '$BDEV' ] && [ -n '$MGMTMAC' ]"
+    ok "the suricata add-on is installed" "env -u PYTHONPATH swirlgate-priv addon-install suricata | grep -q '\"installed\": true'"
     teardown >/dev/null; setup >/dev/null; install_units
+    local MGMT=$MODEL_IP MGMTMAC; MGMTMAC=$(in_ c_spare cat /sys/class/net/c0/address)
 
-    echo "-- setup: the firewall (lan link, default grants, protected, Suricata, a webhook)"
+    echo "-- setup: the firewall (default grants, protected, Suricata, a webhook)"
     local ATKIP= ATKMAC= FBIP= FBMAC= NTIP= NTMAC= S1IP= S1MAC= PROT=192.168.50.250
     # A test rule of the highest severity (priority 1) on any SYN to port 80: twelve of them toward twelve inside
     # addresses are ids.severe and ids.spread for the scanning host, the one case the fallback rule acts on.
     printf 'alert tcp any any -> any 80 (msg:"swirlgate bench drill scan"; flags:S; priority:1; sid:9000201; rev:1;)\n' > /etc/swirlgate/suricata.local.rules
     drill_cfg() {   # <fallback>
-        sed '/^name = "mgmt"$/,/^zone = "mgmt"$/ s|^proto = "none"$|address = "'"$FWCIDR"'"|' $BENCH/bench.toml
+        cat $BENCH/bench.toml; model_lan
         printf '\n[suricata]\nenabled = true\nnetworks = ["iot", "home", "srv"]\n'
         printf '\n[actions]\nprotected = ["%s", "%s", "%s"]\n' "$MGMT" "$MGMTMAC" "$PROT"
-        printf '\n[brain]\nlink = "lan"\nnetwork = "mgmt"\naddress = "%s"\npoll_monitoring = 30\nfallback = "%s"\n' "$BR" "$1"
+        printf '\n[brain]\npoll_monitoring = 30\nfallback = "%s"\n' "$1"
         printf '\n[brain.grants]\nmanagement = ["health", "config", "alerts", "notify", "maintain"]\n'
         printf 'monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic"]\n'
         printf 'defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic", "block", "isolate"]\n'
-        printf '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "drill-model"\n'
-        printf '\n[[notify]]\nname = "bench"\nkind = "webhook"\nurl = "http://192.168.40.1:18082/hook"\nmin_severity = "info"\nevents = ["brain"]\nenabled = true\n'
+        printf '\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "drill-model"\n' $MODEL_URL
+        hook_toml 18082 'events = ["brain"]'
     }
     drill_cfg act > $BENCH/drill.toml
     drill_cfg notify > $BENCH/drill-notify.toml
     ok "the drill's config is valid" "$CTL validate $BENCH/drill.toml && $CTL validate $BENCH/drill-notify.toml"
     systemctl stop swirlgate-suricata.service 2>/dev/null; rm -f /var/log/suricata/eve.json
     local since; since=$(date '+%Y-%m-%d %H:%M:%S')
-    $CTL apply --window 300 $BENCH/drill.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/drill.toml; return 1; }
+    bench_toml_apply $BENCH/drill.toml || return 1
+    model_host
     systemctl restart swirlgate-dnsmasq.service
     # the clients ask for their leases only now: before the apply nothing serves DHCP on their networks
     dhcp c_iot >/dev/null 2>&1; dhcp c_home >/dev/null 2>&1; dhcp c_srv2 >/dev/null 2>&1; dhcp c_srv1 >/dev/null 2>&1
@@ -6689,43 +6647,20 @@ PY
     for _ in $(seq 1 90); do journalctl -u swirlgate-suricata --since "$since" --no-pager | grep -q 'Engine started' && break; sleep 2; done
     ok "suricata engine started" "journalctl -u swirlgate-suricata --since '$since' --no-pager | grep -q 'Engine started'"
     local HOOKLOG=$BENCH/drill-hook.jsonl
-    cat > $BENCH/drill-hook.py <<'PY'
-import json, sys, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+    brain_hook 18082 $HOOKLOG
 
-class Hook(BaseHTTPRequestHandler):
-    def do_POST(self):
-        n = int(self.headers.get("content-length") or 0)
-        body = self.rfile.read(n).decode("utf-8", "replace")
-        with open(self.server.out, "a") as f:
-            f.write(json.dumps({"at": time.time(), "path": self.path, "body": body}) + "\n")
-        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-    def log_message(self, *a):
-        pass
-
-httpd = HTTPServer((sys.argv[1], int(sys.argv[2])), Hook)
-httpd.out = sys.argv[3]
-httpd.serve_forever()
-PY
-    rm -f "$HOOKLOG" /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json; : > "$HOOKLOG"
-    python3 $BENCH/drill-hook.py 192.168.40.1 18082 "$HOOKLOG" >/dev/null 2>&1 &
-    echo $! > $BENCH/drill-hook.pid
-    trap '[ -f $BENCH/drill-hook.pid ] && kill "$(cat $BENCH/drill-hook.pid)" 2>/dev/null' EXIT
-    wait_for 10 "ss -ltn | grep -q 192.168.40.1:18082"
-    systemctl start swirlgate-notify.timer 2>/dev/null
-
-    echo "-- setup: the scripted model on the brain's loopback"
-    # (with /tmp/drill-model.mode holding "lenient", every triage is real / warn / stay with no action.)
+    echo "-- setup: the scripted model on the spare client"
+    # (with $BENCH/drill-model.mode holding "lenient", every triage is real / warn / stay with no action.)
     # Rules: a triage of the protected address PROT -> real / urgent / defense, block_ip that address (the agent must
     # never send it); any other triage -> real / urgent / defense, isolate_device the MAC the packet shows
     # (the host's lease row) for 6 minutes; the end-of-defense report -> DRILL-REPORT; a digest -> first one call of
     # `actions`, then a body naming every MAC that tool's answer holds; anything else -> a checkup summary.
-    # Every request is logged with its time, task and host in /tmp/drill-model.jsonl (the first-signal time).
-    bssh 'cat > /tmp/drill-model.py' <<'PY'
+    # Every request is logged with its time, task and host in $BENCH/drill-model.jsonl (the first-signal time).
+    cat > $BENCH/drill-model.py <<'PY'
 import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-PROT = sys.argv[1]
+PROT, WHERE = sys.argv[1], sys.argv[2]
 MAC = re.compile(r"[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}")
 CHECKUP = {"summary": "DRILL-SUMMARY", "first_step": "DRILL-STEP"}
 REPORT = {"title": "DRILL-REPORT: defense is over", "timeline": ["DRILL-TIMELINE"], "done": ["DRILL-DONE"],
@@ -6745,7 +6680,7 @@ def task_and_packet(messages):
 
 def lenient():
     try:
-        return open("/tmp/drill-model.mode").read().strip() == "lenient"
+        return open(WHERE + "/drill-model.mode").read().strip() == "lenient"
     except OSError:
         return False
 
@@ -6798,19 +6733,18 @@ class Model(BaseHTTPRequestHandler):
         self.log(task, host)
         self.reply([{"id": "call_finish", "type": "function", "function": {"name": "finish", "arguments": json.dumps(answer)}}])
     def log(self, task, host):
-        with open("/tmp/drill-model.jsonl", "a") as f:
+        with open(WHERE + "/drill-model.jsonl", "a") as f:
             f.write(json.dumps({"at": time.time(), "task": task, "host": host}) + "\n")
     def log_message(self, *a):
         pass
 
-HTTPServer(("127.0.0.1", 8081), Model).serve_forever()
+HTTPServer(("192.168.70.6", 8081), Model).serve_forever()
 PY
-    bssh sudo -n rm -f /tmp/drill-model.jsonl
-    start_model() { bssh "sudo -n systemctl stop drill-model 2>/dev/null; sudo -n systemd-run --unit=drill-model --quiet python3 /tmp/drill-model.py $PROT" \
-                    && wait_for 20 "bssh curl -fsS http://127.0.0.1:8081/v1/models"; }
-    ok "the scripted model runs on the brain's loopback and answers GET /models" "start_model"
+    rm -f $BENCH/drill-model.jsonl $BENCH/drill-model.mode
+    start_model() { model_start bench-model-drill $BENCH/drill-model.py $PROT $BENCH; }
+    ok "the scripted model runs and answers GET /models" "start_model"
     model_first() {   # <task> <host>: the time of the first request of that task about that host
-        bssh cat /tmp/drill-model.jsonl 2>/dev/null | python3 -c '
+        cat $BENCH/drill-model.jsonl 2>/dev/null | python3 -c '
 import json, sys
 for line in sys.stdin:
     r = json.loads(line)
@@ -6818,46 +6752,27 @@ for line in sys.stdin:
         print(r["at"]); break' "$1" "$2"
     }
 
-    echo "-- setup: the agent, paired, with the shortened test constants"
-    # a run that stopped before its clean-up leaves the brain VM paired (`swirlagent pair` then answers "already
-    # paired") with its incidents and marks, and the console's side paired (pair-code refuses): unpair and purge
-    # there, unpair here, so every run starts from nothing
-    bssh "sudo -n swirlagent unpair >/dev/null 2>&1; sudo -n apt-get -o DPkg::Lock::Timeout=120 purge -y swirlagent >/dev/null 2>&1" || true
-    python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db", timeout=10)
-c.execute("DELETE FROM brain")
-c.commit()
-PY
-    bash $REPO/packaging/build-agent-deb.sh >/dev/null && DEB=$(ls -t $REPO/dist/swirlagent_*_all.deb | head -1)
-    ok "the agent's .deb builds and installs on the brain VM" \
-       "[ -f '$DEB' ] && scp -q -o BatchMode=yes '$DEB' $BRAIN:/tmp/swirlagent-drill.deb && bssh sudo -n apt-get -o DPkg::Lock::Timeout=120 install -y /tmp/swirlagent-drill.deb"
+    echo "-- setup: the brain switched on, with the shortened test constants"
     # the test-only constants (seconds; read only with SWIRLAGENT_TEST=1): leave defense after 3 quiet minutes
     # instead of 20, renew every minute instead of 15, report an idle incident after 5 minutes instead of 60
-    ok "the test constants go into a drop-in before the agent first starts" \
-       "bssh \"sudo -n mkdir -p /etc/systemd/system/swirlagent.service.d && printf '[Service]\\nEnvironment=SWIRLAGENT_TEST=1 SWIRLAGENT_TEST_QUIET_S=180 SWIRLAGENT_TEST_RENEW_S=60 SWIRLAGENT_TEST_REPORT_IDLE_S=300\\n' | sudo -n tee /etc/systemd/system/swirlagent.service.d/50-drill-test.conf >/dev/null\""
-    FP=$(openssl x509 -in /var/lib/swirlgate/console/tls.crt -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256 | sed 's/^.*= *//')
-    CODE=$($CTL brain pair-code 2>/dev/null)
-    printf '%s\n' "$CODE" | bssh 'umask 077; cat > /tmp/swirlagent-drill.code'
-    ok "swirlagent pair succeeds" \
-       "bssh sudo -n swirlagent pair https://$FW:8443 --fingerprint '$FP' --code-file /tmp/swirlagent-drill.code --name drill-brain"
-    bssh rm -f /tmp/swirlagent-drill.code
-    ok "alive within a minute" "wait_for 60 alive"
+    mkdir -p "$(dirname $BRAIN_TESTCONF)"
+    printf '[Service]\nEnvironment=SWIRLAGENT_TEST=1 SWIRLAGENT_TEST_QUIET_S=180 SWIRLAGENT_TEST_RENEW_S=60 SWIRLAGENT_TEST_REPORT_IDLE_S=300\n' > $BRAIN_TESTCONF
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    systemctl is-active -q swirlagent.service || { echo "FAIL  the agent does not run"; FAILS=$((FAILS+1)); journalctl -u swirlagent -n 30 --no-pager; teardown >/dev/null; return 1; }
+    ok "the test constants are the agent's" "systemctl show -p Environment --value swirlagent.service | grep -q SWIRLAGENT_TEST_QUIET_S=180"
+    ok "a heartbeat within a minute" "brain_beats 60"
     W="kind = 'checkup'"
     ok "the first checkup is on the Brain page" "wait_for 120 reported"
-    ok "the agent has read the model: the unit's allow-list names the model's address" \
-       "wait_for 150 \"bssh grep -q 'IPAddressAllow=127.0.0.1' /etc/systemd/system/swirlagent.service.d/10-addresses.conf\""
-    ok "alive after the helper's restart" "wait_for 90 alive"
-    ok "the brain's own doctor runs on the brain VM" "bssh sudo -n swirlagent doctor --json > $BENCH/drill-doctor.json; [ -s $BENCH/drill-doctor.json ]"
-    echo "      brain doctor: $(python3 -c 'import json,sys; print(", ".join(c["name"] + "=" + c["level"] for c in json.load(open(sys.argv[1]))))' $BENCH/drill-doctor.json 2>/dev/null)"
+    ok "the agent has read the model and it answers" "wait_for 90 model_answers"
+    ok "doctor brain-agent is OK" "$CTL doctor | grep -qE '^OK +brain-agent'"
     # a suspicion first: monitoring polls every 30 s (the target is measured from there)
-    set_mode_db monitoring
-    ok "the agent sees monitoring (a heartbeat tells it)" "wait_for 60 \"bssh sudo -n -u swirlagent swirlagent status | grep -q monitoring\""
+    brain_set_mode monitoring
+    ok "the agent sees monitoring (a heartbeat tells it)" "wait_for 60 'agent_says \"^Firewall mode: +monitoring\"'"
     sleep 35                                              # a poll round of the quiet network first
 
     echo "-- the attack: $ATKIP ($ATKMAC) scans twelve srv addresses while a second flow keeps running"
     local R0= A0= T0= T_SIG= T_VER= T_DEF= T_ISO= T_NOTE=
-    R0=$(dbval "SELECT COALESCE(MAX(id), 0) FROM brain_reports"); A0=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit")
+    R0=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM brain_reports"); A0=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM audit")
     rm -f $BENCH/drill-flow.log
     in_ c_iot sh -c "ping -D -n -i 0.5 198.51.100.1 > $BENCH/drill-flow.log 2>&1 & echo \$! > $BENCH/drill-flow.pid"
     ok "the second flow (ping to the internet) runs" "wait_for 10 \"grep -q 'bytes from' $BENCH/drill-flow.log\""
@@ -6870,9 +6785,9 @@ PY
         sleep 1
     done
     T_SIG=$(model_first triage "$ATKIP")
-    T_VER=$(dbval "SELECT MIN(at) FROM brain_reports WHERE kind = 'incident' AND id > $R0 AND body LIKE '%$ATKIP%'")
-    T_DEF=$(dbval "SELECT MIN(at) FROM audit WHERE id > $A0 AND action = 'brain.mode' AND detail LIKE '%→ defense%'")
-    echo "      TIME  first signal seen by the agent (its triage request at the model, brain clock)  $(elapsed "$T_SIG" "$T0")"
+    T_VER=$(brain_db "SELECT MIN(at) FROM brain_reports WHERE kind = 'incident' AND id > $R0 AND body LIKE '%$ATKIP%'")
+    T_DEF=$(brain_db "SELECT MIN(at) FROM audit WHERE id > $A0 AND action = 'brain.mode' AND detail LIKE '%→ defense%'")
+    echo "      TIME  first signal seen by the agent (its triage request at the model)               $(elapsed "$T_SIG" "$T0")"
     echo "      TIME  the verdict (its incident report on the Brain page)                          $(elapsed "$T_VER" "$T0")"
     echo "      TIME  the mode at defense                                                           $(elapsed "$T_DEF" "$T0")"
     echo "      TIME  the MAC in act_isolate                                                        $(elapsed "$T_ISO" "$T0")"
@@ -6884,23 +6799,23 @@ PY
     fi
     ok "the attacker's MAC is in act_isolate" "[ -n '$T_ISO' ]"
     ok "the notification reached the webhook" "[ -n '$T_NOTE' ]"
-    eq "the mode is defense" "brainmode" defense
+    eq "the mode is defense" "brain_mode" defense
     sleep 5
     # printf, not print: awk's print would round an epoch time to six digits, so replies would be misattributed
     local TCUT; TCUT=$(awk -v a="${T_ISO:-0}" 'BEGIN { printf "%.3f", a + 3 }')
     eq "the attacker's second flow stops (no reply 3 s after the isolation)" "replies after $TCUT" 0
     ok "and it had answers before the attack" "[ \"\$(replies before $T0)\" -gt 0 ]"
-    ok "the management address still reaches the console" "[ \"\$(bssh curl -sk -o /dev/null -w '%{http_code}' https://$FW:8443/)\" != 000 ]"
+    ok "the management address still reaches the console" "[ \"\$(in_ c_spare curl -sk -m 10 -o /dev/null -w '%{http_code}' https://$MODEL_BOX:8443/login)\" = 200 ]"
     no "the management address is in no act_* set" "any_set '$MGMT'"
     no "nor its MAC" "any_set '$MGMTMAC'"
     for what in brain.mode mcp.call.isolate_device brain.notify brain.report; do
-        ok "the audit log has $what under brain:drill-brain" \
-           "[ \"\$(dbval \"SELECT COUNT(*) FROM audit WHERE id > $A0 AND actor = 'brain:drill-brain' AND action = '$what'\")\" -ge 1 ]"
+        ok "the audit log has $what under brain:local" \
+           "[ \"\$(brain_db \"SELECT COUNT(*) FROM audit WHERE id > $A0 AND actor = 'brain:local' AND action = '$what'\")\" -ge 1 ]"
     done
-    ok "the ledger's actor is brain:drill-brain" "[ \"\$(dbval \"SELECT actor FROM actions WHERE lower(target) = lower('$ATKMAC') ORDER BY id DESC LIMIT 1\")\" = brain:drill-brain ]"
+    ok "the ledger's actor is brain:local" "[ \"\$(brain_db \"SELECT actor FROM actions WHERE lower(target) = lower('$ATKMAC') ORDER BY id DESC LIMIT 1\")\" = brain:local ]"
 
     echo "-- the second rule: an action against the protected address is refused"
-    local A1; A1=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit")
+    local A1; A1=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM audit")
     python3 - "$PROT" <<'PY'
 import json, sys, time
 src = sys.argv[1]
@@ -6913,33 +6828,33 @@ with open("/var/log/suricata/eve.json", "a") as f:
                                       "category": "Bench", "action": "allowed"}}, separators=(",", ":")) + "\n")
 PY
     # the agent knows the protected list (brain_config) and never proposes an action against it, so the
-    # firewall is not even asked; its own refusal of a protected target is checked by brain_act_test.
-    W="id > $A1 AND action = 'mcp.call.block_ip' AND detail LIKE '%$PROT%'"
+    # firewall is not even asked; its own refusal of a protected target is checked by brain_act_test. A call that was
+    # taken is an mcp.call.block_ip row without a target, one that was refused a brain.refused row that names the tool
+    W="id > $A1 AND actor = 'brain:local' AND (action = 'mcp.call.block_ip' OR (action = 'brain.refused' AND detail LIKE 'block_ip:%'))"
     sleep 120
-    no "the agent never sends block_ip of the protected address to the firewall" "audited"
+    ok "the control: the model was asked about the protected address, and answers that with a block_ip of it" "[ -n \"\$(model_first triage $PROT)\" ]"
+    no "the agent never sends the firewall a block_ip" "audited"
     no "and the address is in no set" "any_set '$PROT'"
 
-    echo "-- the link pulled: ip link set $BDEV down on the brain VM, back up by its own timer after 150 s"
+    echo "-- the agent gone: its service stopped while the isolate runs"
     local ISO= EXP= T_DOWN= T_SILENT=
     ISO=$(action_of "$ATKMAC"); EXP=${ISO#* }
-    bssh "sudo -n systemd-run --unit=drill-link-up --on-active=150 --quiet ip link set $BDEV up" >/dev/null 2>&1
     T_DOWN=$(date +%s)
-    bssh "sudo -n systemd-run --unit=drill-link-down --on-active=2 --quiet ip link set $BDEV down" >/dev/null 2>&1
-    for _ in $(seq 1 180); do silent && { T_SILENT=$(date +%s); break; }; sleep 1; done
-    echo "      TIME  brain silent after the link went down                                         $(elapsed "$T_SILENT" "$T_DOWN")"
+    systemctl stop swirlagent.service
+    for _ in $(seq 1 180); do brain_silent && { T_SILENT=$(date +%s); break; }; sleep 1; done
+    echo "      TIME  brain silent after its service stopped                                        $(elapsed "$T_SILENT" "$T_DOWN")"
     ok "the firewall calls the brain silent within two and a half minutes (90 s and the minute timer)" "[ -n '$T_SILENT' ]"
     HA=$T_DOWN; HW=(silent)
     # the watch and the sender are two minute timers: the message can wait for the sender's next run
     ok "a silent message reached the webhook" "wait_for 120 hooked"
     ok "the running isolate still expires on time" "expires_on_time '$ATKMAC' '$EXP'"
-    ok "the brain VM is back" "wait_for 240 'bssh true'"
-    ok "alive again, silent cleared" "wait_for 120 'alive && ! silent'"
+    ok "the service starts again: heartbeats, silent cleared" "systemctl start swirlagent.service && brain_beats 60 && ! brain_silent"
 
     echo "-- afterwards: back to monitoring, the incident report"
     # ids.spread holds for 10 minutes after the last round that saw the alerts, and the drill's own steps feed it: the
     # protected-address alerts come some 75 s after the scan, and the first round after the outage reads back over
     # it (up to 10 minutes) and sees them again; then 3 quiet minutes and the minute's renewal
-    ok "the mode returns to monitoring (3 quiet minutes in this drill)" "wait_for 900 '[ \"\$(brainmode)\" = monitoring ]'"
+    ok "the mode returns to monitoring (3 quiet minutes in this drill)" "wait_for 900 '[ \"\$(brain_mode)\" = monitoring ]'"
     # the title is the agent's own; what the model wrote is the timeline. The action the agent did not ask for stands in
     # that report, under what was suggested and not done
     W="kind = 'incident' AND id > $R0 AND title LIKE 'Incident %defense report' AND body LIKE '%DRILL-TIMELINE%'"
@@ -6949,45 +6864,45 @@ PY
 
     echo "-- the model stopped, fallback = \"act\": $FBIP ($FBMAC) scans"
     local A2= T2= FB=
-    fresh_hour
-    ok "stop the scripted model" "bssh sudo -n systemctl stop drill-model"
-    sleep 70                                              # the agent's model poll sees it down (every minute)
-    eq "the mode is monitoring before" "brainmode" monitoring
-    A2=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit"); T2=$(date +%s.%N)
+    brain_fresh_hour
+    ok "stop the scripted model" "model_stop bench-model-drill"
+    ok "the agent sees it gone (its probe, every minute)" "wait_for 90 model_gone"
+    eq "the mode is monitoring before" "brain_mode" monitoring
+    A2=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM audit"); T2=$(date +%s.%N)
     scan c_home 192.168.50.
-    W="id > $A2 AND actor = 'brain:drill-brain' AND action = 'brain.mode' AND detail LIKE '%→ defense%'"
+    W="id > $A2 AND actor = 'brain:local' AND action = 'brain.mode' AND detail LIKE '%→ defense%'"
     ok "the rule raises the mode to defense" "wait_for 180 audited"
     ok "and isolates the source" "wait_for 120 \"in_set act_isolate $FBMAC\""
     HA=$T2; HW=("$FBMAC" "model")
     ok "one urgent notification says no model looked at it" "wait_for 120 hooked"
     FB=$(action_of "$FBMAC")
     ok "release the rule's isolate (it runs 30 minutes)" "[ -n '$FB' ] && $CTL action release ${FB%% *}"
-    set_mode_db monitoring
+    brain_set_mode monitoring
 
     echo "-- fallback = \"notify\": $NTIP ($NTMAC) scans, nothing is done"
     local T3=
-    fresh_hour
-    $CTL apply --window 300 $BENCH/drill-notify.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/drill-notify.toml; }
-    ok "restart the agent so it reads fallback = notify" "bssh sudo -n systemctl restart swirlagent"
-    ok "alive again" "wait_for 90 alive"
-    sleep 70
+    brain_fresh_hour
+    systemctl stop swirlagent.service
+    bench_toml_apply $BENCH/drill-notify.toml
+    ok "the agent starts with fallback = notify" "systemctl start swirlagent.service && brain_beats 60"
+    ok "and sees no model" "wait_for 90 model_gone"
+    sleep 35                                              # a poll round of the quiet network first
     T3=$(date +%s.%N)
     scan c_srv2 192.168.30.
     HA=$T3; HW=("a person should isolate")
     ok "a notification asks a person to isolate the host" "wait_for 180 hooked"
     no "its MAC is not isolated" "in_set act_isolate $NTMAC"
-    no "the mode is not defense" "[ \"\$(brainmode)\" = defense ]"
+    no "the mode is not defense" "[ \"\$(brain_mode)\" = defense ]"
 
     echo "-- online and offline: $S1IP ($S1MAC) scans, then the brain is switched off and on"
     local T_OFF= R_ON= S1=
-    $CTL apply --window 300 $BENCH/drill.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/drill.toml; }
+    systemctl stop swirlagent.service
+    bench_toml_apply $BENCH/drill.toml
     ok "the scripted model runs again" "start_model"
-    ok "restart the agent so it reads fallback = act and sees the model" "bssh sudo -n systemctl restart swirlagent"
-    ok "alive again" "wait_for 90 alive"
-    set_mode_db monitoring
-    sleep 70
+    ok "the agent starts with fallback = act" "systemctl start swirlagent.service && brain_beats 60"
+    ok "and sees the model" "wait_for 90 model_answers"
+    brain_set_mode monitoring
+    sleep 35
     scan c_srv1 192.168.30.
     ok "the host is isolated" "wait_for 180 \"in_set act_isolate $S1MAC\""
     # c_srv1 (lan4) and c_srv2 (lan5) are two ports of br-srv: bridged, never through the inet table
@@ -6996,23 +6911,25 @@ PY
     S1=$(action_of "$S1MAC"); EXP=${S1#* }
     T_OFF=$(date +%s)
     ok "swirlgate brain offline" "$CTL brain offline"
-    ok "the mode drops to management" "wait_for 10 '[ \"\$(brainmode)\" = management ]'"
+    ok "the mode drops to management" "wait_for 10 '[ \"\$(brain_mode)\" = management ]'"
     ok "the isolate is still running" "in_set act_isolate $S1MAC"
-    ok "swirlagent status says the firewall switched it off" "wait_for 120 \"bssh sudo -n -u swirlagent swirlagent status | grep -qi offline\""
+    ok "swirlagent status says the firewall switched it off" "wait_for 120 'agent_says \"^Firewall says: +offline\"'"
     ok "the isolate still expires on time" "expires_on_time '$S1MAC' '$EXP'"
     sleep 60
     HA=$T_OFF; HW=(silent)
     no "no silent message while offline" "hooked"
-    no "and the firewall does not call it silent" "silent"
-    fresh_hour
-    R_ON=$(dbval "SELECT COALESCE(MAX(id), 0) FROM brain_reports")
+    no "and the firewall does not call it silent" "brain_silent"
+    brain_fresh_hour
+    ok "meanwhile the spare unit fails: something for the checkup to report" spare_unit_fails
+    R_ON=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM brain_reports")
     ok "swirlgate brain online" "$CTL brain online"
     W="id > $R_ON AND kind = 'checkup'"
     ok "a checkup report within two minutes" "wait_for 120 reported"
+    spare_unit_heals
     W="id > $R_ON AND kind = 'digest' AND body LIKE '%DRILL-DIGEST%' AND (body LIKE '%$S1MAC%' OR body LIKE '%$ATKMAC%')"
     ok "then a catch-up digest that mentions the drill's incident (the isolated MAC)" "wait_for 300 reported"
     ok "the checkup came before the digest" \
-       "[ \"\$(dbval \"SELECT MIN(id) FROM brain_reports WHERE id > $R_ON AND kind = 'checkup'\")\" -lt \"\$(dbval \"SELECT MIN(id) FROM brain_reports WHERE id > $R_ON AND kind = 'digest'\")\" ]"
+       "[ \"\$(brain_db \"SELECT MIN(id) FROM brain_reports WHERE id > $R_ON AND kind = 'checkup'\")\" -lt \"\$(brain_db \"SELECT MIN(id) FROM brain_reports WHERE id > $R_ON AND kind = 'digest'\")\" ]"
 
     # not the fallback block's host again. Its incident is still open, with the rule's isolate that a person
     # (this suite) released: the agent rightly neither triages it again nor isolates it again for that incident.
@@ -7025,13 +6942,13 @@ PY
     ok "the lenient block's host is a new one (new MAC, new address)" "[ '$FBMAC' = 02:00:00:00:4b:09 ] && [ -n '$FBIP' ] && [ '$FBIP' != '$OLDFB' ]"
     echo "-- a lenient verdict on severe + spread, the fallback rule acts for it: $FBIP ($FBMAC) scans"
     local A4= T4= L4=
-    fresh_hour
-    set_mode_db monitoring
-    bssh "echo lenient > /tmp/drill-model.mode"
+    brain_fresh_hour
+    brain_set_mode monitoring
+    echo lenient > $BENCH/drill-model.mode
     sleep 35
-    A4=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit"); T4=$(date +%s.%N)
+    A4=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM audit"); T4=$(date +%s.%N)
     scan c_home 192.168.50.
-    W="id > $A4 AND actor = 'brain:drill-brain' AND action = 'brain.mode' AND detail LIKE '%→ defense%' AND detail LIKE '%the verdict took no action%'"
+    W="id > $A4 AND actor = 'brain:local' AND action = 'brain.mode' AND detail LIKE '%→ defense%' AND detail LIKE '%the verdict took no action%'"
     ok "the rule raises the mode to defense after the model's real / warn / stay" "wait_for 240 audited"
     ok "and isolates the source" "wait_for 120 \"in_set act_isolate $FBMAC\""
     HA=$T4; HW=("$FBMAC" "the rule acted; the model said real, warn")
@@ -7040,15 +6957,15 @@ PY
     ok "the verdict's report says the same" "wait_for 60 reported"
     L4=$(action_of "$FBMAC")
     ok "release the rule's isolate" "[ -n '$L4' ] && $CTL action release ${L4%% *}"
-    bssh "rm -f /tmp/drill-model.mode"
+    rm -f $BENCH/drill-model.mode
 
     echo "-- the model stopped, severe alerts from $ATKIP at the protected $MGMT"
     local A5= T5= P5=
-    fresh_hour
-    set_mode_db monitoring
-    ok "stop the scripted model" "bssh sudo -n systemctl stop drill-model"
-    sleep 70                                              # the agent's model poll sees it down (every minute)
-    A5=$(dbval "SELECT COALESCE(MAX(id), 0) FROM audit"); T5=$(date +%s.%N)
+    brain_fresh_hour
+    brain_set_mode monitoring
+    ok "stop the scripted model" "model_stop bench-model-drill"
+    ok "the agent sees it gone (its probe, every minute)" "wait_for 90 model_gone"
+    A5=$(brain_db "SELECT COALESCE(MAX(id), 0) FROM audit"); T5=$(date +%s.%N)
     # one source, one destination (no spread, so not the fallback rule): ids.severe with the protected host as target
     python3 - "$ATKIP" "$MGMT" <<'PY'
 import json, sys, time
@@ -7061,7 +6978,7 @@ with open("/var/log/suricata/eve.json", "a") as f:
                             "alert": {"signature_id": 9000201, "signature": "swirlgate bench drill scan", "severity": 1,
                                       "category": "Bench", "action": "allowed"}}, separators=(",", ":")) + "\n")
 PY
-    W="id > $A5 AND actor = 'brain:drill-brain' AND action = 'brain.mode' AND detail LIKE '%→ defense%' AND detail LIKE '%protected host; no model verdict%'"
+    W="id > $A5 AND actor = 'brain:local' AND action = 'brain.mode' AND detail LIKE '%→ defense%' AND detail LIKE '%protected host; no model verdict%'"
     ok "with no model, the rule for attacks on protected hosts raises defense" "wait_for 240 audited"
     ok "and isolates the attacker" "wait_for 120 \"in_set act_isolate $ATKMAC\""
     HA=$T5; HW=("$ATKMAC" "rule for attacks on protected hosts acted" "no model looked at this")
@@ -7070,25 +6987,15 @@ PY
     P5=$(action_of "$ATKMAC")
     ok "release the rule's isolate" "[ -n '$P5' ] && $CTL action release ${P5%% *}"
     ok "the scripted model runs again" "start_model"
-    set_mode_db monitoring
 
     echo "-- the drill's numbers"
     echo "      DRILL  signal $(elapsed "$T_SIG" "$T0"), verdict $(elapsed "$T_VER" "$T0"), defense $(elapsed "$T_DEF" "$T0"), isolate $(elapsed "$T_ISO" "$T0"), notification $(elapsed "$T_NOTE" "$T0"); silent after $(elapsed "$T_SILENT" "$T_DOWN") (target: defense within 60 s)"
 
     echo "-- clean up"
     [ -f $BENCH/drill-flow.pid ] && kill "$(cat $BENCH/drill-flow.pid)" 2>/dev/null; rm -f $BENCH/drill-flow.pid
-    bssh "sudo -n systemctl stop drill-model 2>/dev/null; sudo -n rm -f /tmp/drill-model.py /tmp/drill-model.jsonl /tmp/drill-model.mode /tmp/swirlagent-drill.deb" 2>/dev/null
-    bssh sudo -n swirlagent unpair >/dev/null 2>&1
-    python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("DELETE FROM brain")
-c.commit()
-PY
-    ok "the package purges" "bssh sudo -n apt-get -o DPkg::Lock::Timeout=120 purge -y swirlagent >/dev/null 2>&1"
-    [ -f $BENCH/drill-hook.pid ] && kill "$(cat $BENCH/drill-hook.pid)" 2>/dev/null; rm -f $BENCH/drill-hook.pid
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
     rm -f /etc/swirlgate/suricata.local.rules /var/log/suricata/eve.json
-    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    bench_toml_apply $BENCH/bench.toml
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
