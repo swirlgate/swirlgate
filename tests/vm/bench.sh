@@ -117,28 +117,24 @@
 #                console's button does, from a package source under $BENCH, and off again at its end. A scripted model runs
 #                on c_spare, 192.168.70.6 on lan6. Where a suite counts what the brain does, it stops the agent's service
 #                and asks the console in its place: on the agent's socket, as its user, with its token.
-#   bench.sh brain        pairing with c_spare as the brain and the real console on the link:
-#                `swirlgate brain pair-code`, a wrong code (403), the exchange with curl (code and token never in
-#                argv), a heartbeat and a status call (only the status call is audited, as brain:bench), then
-#                no heartbeat: `silent` and the urgent message at the suite's fake webhook (python3 on
-#                192.168.40.1:18081) within about four minutes, once; a heartbeat again: "back". Needs the
-#                .deb (the brain-watch timer) and the console running. About eight minutes.
-#                `swirlgate brain offline` -> tools/list from the brain's address has
-#                only heartbeat, a call is refused, no "silent" after three minutes without a heartbeat; with
-#                [brain] start_minutes = 1, `brain online` and no heartbeat -> "The brain did not come up" at the
-#                webhook, once; online again and a heartbeat -> came_up = 1 and the tools are back.
-#                then the brain_act_test (about three minutes): the brain paired again, defense mode with `block` granted
-#                and [brain] actions_per_hour = 2, [actions] protected = ["192.0.2.10"], a webhook on 192.168.40.1:18083.
-#                In management tools/list has no block_ip (and a call is refused); after mode_set defense it has
-#                block_ip and action_release, not isolate_device or maintain. block_ip on 192.0.2.77 for one minute
-#                is in act_block_v4 with the ledger actor brain:bench and gone after 75 s; a protected address, 241
-#                minutes, a `force` argument and a missing reason are refused and start nothing; a second block_ip
-#                works; action_release of a person's action is refused; the third and fourth block_ip are refused,
-#                brain.refused rows exist and the urgent "action limit" message reaches the webhook once; back in
+#   bench.sh brain        three parts (brain-pair, brain-act, brain-model run one alone), about twenty-five minutes. The
+#                pairing: the brain switched on, its token in no database column and no audit row, the message about it; a heartbeat; status allowed, config not; three reads
+#                are one counted audit row; the service stopped: `silent` and the urgent message that says so, once; started:
+#                "back". `swirlgate brain offline`: only heartbeat is listed, a call is refused, no "silent" after three
+#                minutes; `online` with no agent: starting, then silent, told once; the model's machine gets a Wake-on-LAN
+#                packet, and with start_minutes = 1 and no model "The model did not come up" is told once.
+#                The act tools (brain_act_test): defense mode with `block` granted and [brain] actions_per_hour = 2,
+#                [actions] protected = ["192.0.2.10"]. In management tools/list has no block_ip (and a call is refused);
+#                after mode_set defense it has block_ip and action_release, not isolate_device or maintain. block_ip on
+#                192.0.2.77 for one minute is in act_block_v4 with the ledger actor brain:local and gone after 75 s; a
+#                protected address, 241 minutes, a `force` argument and a missing reason are refused and start nothing; a
+#                second block_ip works; action_release of a person's action is refused; the third and fourth block_ip are
+#                refused, brain.refused rows exist and the urgent "action limit" message comes once per device; back in
 #                management block_ip is not listed.
-#                then the brain_model_test: with a private model endpoint (c_srv1) the brain reaches that host and
-#                port and nothing else (masqueraded behind the box), with a model on the brain it reaches nothing, and an
-#                external address is one rule for that address and port (doctor says OK, OK, WARN)
+#                The way out (brain_model_test): with a private model the running agent reaches that host and port and
+#                nothing else, by both layers and by the ruleset alone; a model on this box is refused; without a model it
+#                reaches nothing; an external address is one rule for that address and port (doctor says OK, then WARN); the
+#                model's key stays through a trial and a rollback and goes with a confirmed removal.
 #   bench.sh brain-agent  the second test machine, named by $SWIRLGATE_BENCH_BRAIN (an ssh target the test machine's root
 #                reaches without a password, as the other VM is named by $SWIRLGATE_BENCH; sudo works there):
 #                builds swirlagent_<version>_all.deb on the test machine, installs it on the brain VM (nothing
@@ -5637,317 +5633,188 @@ in_unit() (   # user, group, command…: run it where the agent's main process i
         setpriv --reuid="$u" --regid="$g" --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
 )
 
-brain_pair_test() {   # pairing, the brain's token, the heartbeat, silent and back at the fake webhook
-    echo "== brain pairing (c_spare plays the brain; the real console answers on the link)"
-    [ -f /usr/lib/systemd/system/swirlgate-brain-watch.timer ] || { echo "FAIL  install the .deb first (swirlgate-brain-watch.timer)"; return 1; }
-    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console (swirlgate-web.service) must run"; return 1; }
+brain_pair_test() {   # switched on: the token, the heartbeat, silent and back at the fake webhook, offline and online, the model's start
+    echo "== brain pairing (the agent on this box)"
+    brain_needs || return 1
     teardown >/dev/null; setup >/dev/null; install_units
-    rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json
-    local PORT=18081 LOG=$BENCH/brain-hook.jsonl API=https://203.0.113.1:8443
-    # the link, plus one webhook channel that wants the brain's messages
-    { cat $BENCH/bench.toml; cat <<'TOML'
+    local LOG=$BENCH/brain-hook.jsonl A SEEN
+    # health only: config stays refused
+    { cat $BENCH/bench.toml; model_lan; printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n'; hook_toml 18081 'events = ["brain"]'; } > $BENCH/brainpair.toml
+    bench_toml_apply $BENCH/brainpair.toml || return 1
+    model_host; brain_hook 18081 $LOG
 
-[[zone]]
-name = "brain"
-
-[[network]]
-name = "brain"
-ports = ["lan6"]
-address = "203.0.113.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "203.0.113.2"
-
-# no [brain.grants] grants the brain nothing beyond its own group; health only, so config stays refused
-[brain.grants]
-management = ["health"]
-
-[[notify]]
-name = "bench"
-kind = "webhook"
-url = "http://192.168.40.1:18081/hook"
-min_severity = "info"
-events = ["brain"]
-enabled = true
-TOML
-    } > $BENCH/brainpair.toml
-    $CTL apply --window 300 $BENCH/brainpair.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainpair.toml; return 1; }
-    in_ c_spare ip addr add 203.0.113.2/30 dev c0
-    in_ c_spare ip route add default via 203.0.113.1
-    # the fake webhook: one JSON line per POST (the notify suite's listener)
-    cat > $BENCH/brain-hook.py <<'PY'
-import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-class Hook(BaseHTTPRequestHandler):
-    def do_POST(self):
-        n = int(self.headers.get("content-length") or 0)
-        body = self.rfile.read(n).decode("utf-8", "replace")
-        with open(self.server.out, "a") as f:
-            f.write(json.dumps({"path": self.path, "body": body}) + "\n")
-        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-    def log_message(self, *a):
-        pass
-
-httpd = HTTPServer((sys.argv[1], int(sys.argv[2])), Hook)
-httpd.out = sys.argv[3]
-httpd.serve_forever()
-PY
-    rm -f "$LOG"; python3 $BENCH/brain-hook.py 192.168.40.1 $PORT "$LOG" >/dev/null 2>&1 &
-    echo $! > $BENCH/brain-hook.pid
-    trap '[ -f $BENCH/brain-hook.pid ] && kill "$(cat $BENCH/brain-hook.pid)" 2>/dev/null' EXIT
-    wait_for 10 "ss -ltn | grep -q 192.168.40.1:$PORT"
-    systemctl start swirlgate-notify.timer swirlgate-brain-watch.timer 2>/dev/null
-    # curl as the brain, from its address; the code and the token travel on stdin / in a header file, never in argv
-    brain_curl() { in_ c_spare curl -sk -m 10 --interface 203.0.113.2 "$@"; }
-    local HDR=$BENCH/brain.hdr
-    rpc() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{%s}}}' "$1" "$2" \
-            | brain_curl -H @$HDR -H 'content-type: application/json' --data-binary @- $API/mcp; }
-    dbq() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute(sys.argv[1]).fetchone()[0])
-PY
-    }
-    brain_silent() { [ "$(dbq 'SELECT silent FROM brain')" = 1 ]; }
-    ok "the console answers the brain on the link" "wait_for 30 'brain_curl -o /dev/null $API/login'"
-
-    echo "-- the code"
-    ok "no brain is paired yet" "[ \"\$(dbq 'SELECT COUNT(*) FROM brain')\" = 0 ]"
-    local CODE; CODE=$($CTL brain pair-code 2>/dev/null)
-    ok "swirlgate brain pair-code prints a code" "echo '$CODE' | grep -Eq '^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$'"
-    no "the code is not in the audit log" "dbq 'SELECT group_concat(detail, char(10)) FROM audit' | grep -qF -f <(printf '%s\\n' \"\$CODE\")"
-    eq "a wrong code is a bare 403" \
-       "printf '{\"code\":\"AAAA-AAAA-AAAA\",\"name\":\"bench\",\"agent_version\":\"0.0.1\"}' | brain_curl -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' --data-binary @- $API/brain/pair" 403
-
-    echo "-- pairing"
-    printf '{"code":"%s","name":"bench","agent_version":"0.0.1"}' "$CODE" \
-        | brain_curl -X POST -H 'content-type: application/json' --data-binary @- $API/brain/pair > $BENCH/brain-pair.json
-    ok "the answer holds a token, the hostname and the version" \
-       "python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (d[\"token\"].startswith(\"swirlgate_brain_\") and d[\"hostname\"] and d[\"version\"]))' $BENCH/brain-pair.json"
-    python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(open(sys.argv[1]))["token"])' $BENCH/brain-pair.json > $HDR
-    chmod 600 $HDR; rm -f $BENCH/brain-pair.json
-    no "the same code does not work twice" \
-       "printf '{\"code\":\"%s\",\"name\":\"two\",\"agent_version\":\"0\"}' '$CODE' | brain_curl -f -X POST -H 'content-type: application/json' --data-binary @- $API/brain/pair"
-    eq "one brain, named bench" "dbq 'SELECT name FROM brain'" bench
-    no "the token is not in the database" "[ \"\$(dbq \"SELECT COUNT(*) FROM brain WHERE token_hash LIKE 'swirlgate_brain_%'\")\" != 0 ]"
-    ok "a 'brain was paired' message reaches the webhook within 2 minutes" "wait_for 120 \"grep -q 'A brain was paired: bench' $LOG\""
+    echo "-- switched on"
+    eq "no brain is paired yet" "brain_db 'SELECT COUNT(*) FROM brain'" 0
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    [ -e $BRAIN_TOKEN ] || { echo "FAIL  no token: the checks with it cannot be made"; FAILS=$((FAILS+1)); teardown >/dev/null; return 1; }
+    eq "one brain, this box's" "brain_db 'SELECT name FROM brain'" local
+    eq "the token is not in the database" "brain_db \"SELECT COUNT(*) FROM brain WHERE token_hash LIKE 'swirlgate_brain_%'\"" 0
+    no "nor in the audit log" "brain_db 'SELECT group_concat(detail, char(10)) FROM audit' | grep -qF -f $BRAIN_TOKEN"
+    ok "a 'brain was paired' message reaches the webhook within 2 minutes" "wait_for 120 \"grep -q 'A brain was paired: local' $LOG\""
 
     echo "-- the heartbeat"
-    ok "heartbeat answers the mode" "rpc heartbeat '\"agent_version\":\"0.0.1\",\"model_ok\":null' | grep -q management"
-    ok "the brain reads status" "rpc status '' | grep -q hostname"
-    ok "but not the config (its mode does not grant the group)" "rpc config '' | grep -q \"needs the group 'config'\""
-    eq "heartbeat is not in the audit log" "dbq \"SELECT COUNT(*) FROM audit WHERE action = 'mcp.call.heartbeat'\"" 0
-    # a brain's reads are counted, one row an hour, written when the hour turns or the console stops
+    ok "the agent's heartbeat arrives within a minute" "wait_for 60 '[ \"\$(brain_db \"SELECT came_up FROM brain\")\" = 1 ]'"
+    eq "alive: silent is 0" "brain_db 'SELECT silent FROM brain'" 0
+    eq "the tool answers the mode" "brain_call heartbeat '\"agent_version\":\"0.0.1\",\"model_ok\":null' | grep -o '\"mode\":\"[a-z]*\"' | head -1" '"mode":"management"'
+    ok "the brain reads status" "brain_call status '' | grep -q hostname"
+    ok "but not the config (its mode does not grant the group)" "brain_call config '' | grep -q \"needs the group 'config'\""
+    eq "a heartbeat is not in the audit log" "brain_db \"SELECT COUNT(*) FROM audit WHERE action LIKE 'mcp.%.heartbeat'\"" 0
+    # a brain's reads are counted, one row an hour, written when the hour turns or the console stops. The first restart
+    # writes the agent's own, so that the row after the second one is this suite's three
+    ok "the agent's service stops: from here the suite asks in its place" "systemctl stop swirlagent.service"
     systemctl restart swirlgate-web.service
-    ok "the console is back on the link" "wait_for 30 'brain_curl -o /dev/null $API/login'"
-    ok "status is, as brain:bench, counted (×N) once the console stopped" "[ \"\$(dbq \"SELECT COUNT(*) FROM audit WHERE actor = 'brain:bench' AND action = 'mcp.call.status' AND detail LIKE '×%'\")\" != 0 ]"
-    eq "alive: silent is 0" "dbq 'SELECT silent FROM brain'" 0
+    ok "the console is back on the agent's socket" "wait_for 30 '[ \"\$(brain_code)\" = 200 ]'"
+    A=$(brain_db 'SELECT COALESCE(MAX(id), 0) FROM audit')
+    for _ in 1 2 3; do brain_call status '' >/dev/null; done
+    systemctl restart swirlgate-web.service
+    ok "and once more" "wait_for 30 '[ \"\$(brain_code)\" = 200 ]'"
+    eq "three reads of status are one row, counted, as brain:local" \
+       "brain_db \"SELECT group_concat(actor || ' ' || detail) FROM audit WHERE id > $A AND action = 'mcp.call.status'\"" "brain:local ×3"
 
-    echo "-- silence (no heartbeat from here on)"
+    echo "-- silence (the service is stopped)"
     ok "silent within 4 minutes (90 s of nothing, then the minute timer)" "wait_for 240 brain_silent"
-    ok "the urgent message reaches the webhook" "wait_for 150 \"grep -q 'The brain is silent since' $LOG\""
+    ok "the urgent message reaches the webhook, and says that the service was stopped" \
+       "wait_for 150 \"grep 'The brain is silent since' $LOG | grep -q 'is not running: it was stopped'\""
     eq "once, not once a minute" "sleep 130; grep -c 'The brain is silent since' $LOG" 1
 
     echo "-- back"
-    ok "a heartbeat answers again" "rpc heartbeat '' | grep -q management"
-    ok "silent is 0" "[ \"\$(dbq 'SELECT silent FROM brain')\" = 0 ]"
+    ok "the service starts and its heartbeat arrives" "systemctl start swirlagent.service && brain_beats 60"
+    eq "silent is 0" "brain_db 'SELECT silent FROM brain'" 0
     ok "'The brain is back' reaches the webhook" "wait_for 150 \"grep -q 'The brain is back' $LOG\""
 
-    echo "-- offline (the brain box may be off: no tools, no alarm)"
+    echo "-- offline (no tools, no alarm)"
     ok "the .deb enabled swirlgate-brain-wake.path (it waits for a wake request)" "systemctl is-active -q swirlgate-brain-wake.path"
     ok "swirlgate brain offline" "$CTL brain offline"
     ok "brain status says offline" "$CTL brain status | grep -q ': offline since '"
-    eq "offline: tools/list from the brain's address holds only heartbeat" \
-       "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}' | brain_curl -H @$HDR -H 'content-type: application/json' --data-binary @- $API/mcp | python3 -c 'import json,sys; print(\",\".join(t[\"name\"] for t in json.load(sys.stdin)[\"result\"][\"tools\"]))'" \
-       heartbeat
-    ok "a call while offline is refused: the brain is offline" "rpc status '' | grep -q 'the brain is offline'"
-    ok "a heartbeat while offline says offline" "rpc heartbeat '' | grep -q '\"state\":\"offline\"'"
-    local SILENT_SEEN; SILENT_SEEN=$(grep -c 'The brain is silent since' "$LOG")
-    sleep 180
-    eq "no silent after three minutes without a heartbeat" "dbq 'SELECT silent FROM brain'" 0
-    eq "and no new silent message at the webhook" "sleep 30; grep -c 'The brain is silent since' $LOG" "$SILENT_SEEN"
+    eq "offline: tools/list holds only heartbeat" \
+       "brain_tools | python3 -c 'import json,sys; print(\",\".join(t[\"name\"] for t in json.load(sys.stdin)[\"result\"][\"tools\"]))'" heartbeat
+    ok "a call while offline is refused: the brain is offline" "brain_call status '' | grep -q 'the brain is offline'"
+    ok "a heartbeat while offline says offline" "brain_call heartbeat '' | grep -q '\"state\":\"offline\"'"
+    systemctl stop swirlagent.service
+    SEEN=$(grep -c 'The brain is silent since' "$LOG")
+    eq "no silent after three minutes without a heartbeat" "sleep 180; brain_db 'SELECT silent FROM brain'" 0
+    eq "and no new silent message at the webhook" "sleep 30; grep -c 'The brain is silent since' $LOG" "$SEEN"
 
-    echo "-- online with start_minutes = 1 and no heartbeat: did not come up"
-    sed 's/^address = "203.0.113.2"$/address = "203.0.113.2"\nstart_minutes = 1/' $BENCH/brainpair.toml > $BENCH/brainstart.toml
-    $CTL apply --window 300 $BENCH/brainstart.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused (start_minutes)"; FAILS=$((FAILS+1)); $CTL validate $BENCH/brainstart.toml; }
+    echo "-- online, and the agent does not come up"
     ok "swirlgate brain online" "$CTL brain online"
-    eq "came_up is 0 until a heartbeat" "dbq 'SELECT came_up FROM brain'" 0
+    eq "came_up is 0 until a heartbeat" "brain_db 'SELECT came_up FROM brain'" 0
     ok "brain status says starting" "$CTL brain status | grep -q ': starting since '"
-    ok "'The brain did not come up' reaches the webhook within 4 minutes" \
-       "wait_for 240 \"grep -q 'The brain did not come up' $LOG\""
-    eq "told once" "sleep 90; grep -c 'The brain did not come up' $LOG" 1
+    ok "an agent that never came up is called silent as well, within 4 minutes" "wait_for 240 brain_silent"
+    ok "and told" "wait_for 150 '[ \"\$(grep -c \"The brain is silent since\" $LOG)\" = $((SEEN + 1)) ]'"
+    eq "told once" "sleep 90; grep -c 'The brain is silent since' $LOG" "$((SEEN + 1))"
 
     echo "-- online and a heartbeat: came_up"
-    $CTL brain offline >/dev/null; $CTL brain online >/dev/null
-    ok "the heartbeat says online" "rpc heartbeat '' | grep -q '\"state\":\"online\"'"
-    eq "came_up is 1" "dbq 'SELECT came_up FROM brain'" 1
+    $CTL brain offline >/dev/null; $CTL brain online >/dev/null; systemctl start swirlagent.service
+    ok "came_up is 1 within a minute" "wait_for 60 '[ \"\$(brain_db \"SELECT came_up FROM brain\")\" = 1 ]'"
+    ok "the heartbeat says online" "brain_call heartbeat '' | grep -q '\"state\":\"online\"'"
     ok "brain status says online" "$CTL brain status | grep -q ': online since '"
-    ok "the brain has its tools again" "rpc status '' | grep -q hostname"
+    ok "the brain has its tools again" "brain_call status '' | grep -q hostname"
 
-    echo "-- back to the plain config (the bench leaves no brain paired)"
-    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("DELETE FROM brain")
-c.commit()
+    echo "-- the model's machine: woken at the switch online, and told when no model answers (start_minutes = 1)"
+    local MMAC; MMAC=$(in_ c_spare cat /sys/class/net/c0/address)
+    { sed "s/^\[brain\]\$/[brain]\nstart_minutes = 1\nwake_mac = \"$MMAC\"/" $BENCH/brainpair.toml
+      printf '\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "bench-model"\n' $MODEL_URL; } > $BENCH/brainstart.toml
+    bench_toml_apply $BENCH/brainstart.toml
+    $CTL brain offline >/dev/null
+    ok "brain online sends the Wake-on-LAN packet to the network of the model's machine" \
+       "reaches c_spare 'udp dst port 9 and dst host 192.168.70.255' $CTL brain online"
+    ok "'The model did not come up' reaches the webhook within 5 minutes, with its address" \
+       "wait_for 300 \"grep 'The model did not come up' $LOG | grep -q '$MODEL_IP:8081'\""
+    ok "brain status says that the model does not answer" "$CTL brain status | grep -q 'the model does not answer'"
+    eq "told once" "sleep 90; grep -c 'The model did not come up' $LOG" 1
+    cat > $BENCH/bench-model-plain.py <<'PY'
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        data = json.dumps({"object": "list", "data": [{"id": "bench-model", "object": "model"}]}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a):
+        pass
+
+HTTPServer(("192.168.70.6", 8081), Model).serve_forever()
 PY
-    [ -f $BENCH/brain-hook.pid ] && kill "$(cat $BENCH/brain-hook.pid)" 2>/dev/null; rm -f $BENCH/brain-hook.pid $HDR
+    ok "the model's server starts" "model_start bench-model $BENCH/bench-model-plain.py"
+    ok "brain status says that the model answers, within two minutes" "wait_for 120 \"$CTL brain status | grep -q 'the model answers'\""
+
+    echo "-- switched off"
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    eq "no brain is paired" "brain_db 'SELECT COUNT(*) FROM brain'" 0
+    ok "the message says so" "wait_for 150 \"grep -q 'The brain was unpaired: local' $LOG\""
+    bench_toml_apply $BENCH/bench.toml
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
 brain_act_test() {   # the brain's act tools — block_ip with the hourly limit, the ceiling, the protected list, the modes
-    echo "== brain act tools (c_spare plays the brain; defense mode with the block group)"
-    [ -f /usr/lib/systemd/system/swirlgate-notify.timer ] || { echo "FAIL  install the .deb first (swirlgate-notify.timer)"; return 1; }
-    systemctl is-active -q swirlgate-web.service || { echo "FAIL  the console (swirlgate-web.service) must run"; return 1; }
+    echo "== brain act tools (defense mode with the block group; the suite asks in the agent's place)"
+    brain_needs || return 1
     teardown >/dev/null; setup >/dev/null; install_units
-    rm -f /var/lib/swirlgate/notify/spool/*.json /var/lib/swirlgate/notify/state.json
-    local PORT=18083 LOG=$BENCH/brain-act-hook.jsonl API=https://203.0.113.1:8443
-    # the brain's link, one webhook channel (every event), [actions] protected, two actions an hour, and a
-    # defense mode that holds the block group (management holds neither it nor any other act group)
-    { cat $BENCH/bench.toml; cat <<'TOML'
-
-[[zone]]
-name = "brain"
-
-[[network]]
-name = "brain"
-ports = ["lan6"]
-address = "203.0.113.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "203.0.113.2"
-actions_per_hour = 2
-
-[brain.grants]
-management = ["health"]
-defense = ["health", "block"]
-
-[actions]
-protected = ["192.0.2.10"]
-
-[[notify]]
-name = "bench"
-kind = "webhook"
-url = "http://192.168.40.1:18083/hook"
-min_severity = "info"
-enabled = true
-TOML
-    } > $BENCH/brainact.toml
-    $CTL apply --window 300 $BENCH/brainact.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainact.toml; return 1; }
-    in_ c_spare ip addr add 203.0.113.2/30 dev c0
-    in_ c_spare ip route add default via 203.0.113.1
-    # the fake webhook of the pairing test: one JSON line per POST
-    cat > $BENCH/brain-act-hook.py <<'PY'
-import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-class Hook(BaseHTTPRequestHandler):
-    def do_POST(self):
-        n = int(self.headers.get("content-length") or 0)
-        body = self.rfile.read(n).decode("utf-8", "replace")
-        with open(self.server.out, "a") as f:
-            f.write(json.dumps({"path": self.path, "body": body}) + "\n")
-        self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-    def log_message(self, *a):
-        pass
-
-httpd = HTTPServer((sys.argv[1], int(sys.argv[2])), Hook)
-httpd.out = sys.argv[3]
-httpd.serve_forever()
-PY
-    rm -f "$LOG"; python3 $BENCH/brain-act-hook.py 192.168.40.1 $PORT "$LOG" >/dev/null 2>&1 &
-    echo $! > $BENCH/brain-act-hook.pid
-    trap '[ -f $BENCH/brain-act-hook.pid ] && kill "$(cat $BENCH/brain-act-hook.pid)" 2>/dev/null' EXIT
-    wait_for 10 "ss -ltn | grep -q 192.168.40.1:$PORT"
-    systemctl start swirlgate-notify.timer 2>/dev/null
-    brain_curl() { in_ c_spare curl -sk -m 10 --interface 203.0.113.2 "$@"; }
-    local HDR=$BENCH/brain-act.hdr
-    rpc() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{%s}}}' "$1" "$2" \
-            | brain_curl -H @$HDR -H 'content-type: application/json' --data-binary @- $API/mcp; }
-    tools() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-            | brain_curl -H @$HDR -H 'content-type: application/json' --data-binary @- $API/mcp; }
-    # the verdict on a tools/call answer: "done" (a result, isError false) or "refused" (isError true or a JSON-RPC error)
-    verdict() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("refused" if "error" in d or d["result"].get("isError") else "done")'; }
-    # the call, as the verdict
-    try() { rpc "$@" | verdict; }
-    listed() { tools | grep -Eq "\"name\": ?\"$1\""; }
-    dbq() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute(sys.argv[1]).fetchone()[0])
-PY
-    }
-    ok "the console answers the brain on the link" "wait_for 30 'brain_curl -o /dev/null $API/login'"
-
-    echo "-- pair, as the bench brain"
-    local CODE; CODE=$($CTL brain pair-code 2>/dev/null)
-    printf '{"code":"%s","name":"bench","agent_version":"0.0.1"}' "$CODE" \
-        | brain_curl -X POST -H 'content-type: application/json' --data-binary @- $API/brain/pair > $BENCH/brain-act-pair.json
-    python3 -c 'import json,sys; print("Authorization: Bearer " + json.load(open(sys.argv[1]))["token"])' $BENCH/brain-act-pair.json > $HDR
-    chmod 600 $HDR; rm -f $BENCH/brain-act-pair.json
-    eq "one brain, named bench, in management" "dbq 'SELECT name || \" \" || mode FROM brain'" "bench management"
+    local LOG=$BENCH/brain-act-hook.jsonl A PERSON
+    # one webhook channel (every event), [actions] protected, two actions an hour, and a defense mode that holds the
+    # block group (management holds neither it nor any other act group)
+    { cat $BENCH/bench.toml
+      printf '\n[brain]\nactions_per_hour = 2\n\n[brain.grants]\nmanagement = ["health"]\ndefense = ["health", "block"]\n'
+      printf '\n[actions]\nprotected = ["192.0.2.10"]\n'; hook_toml 18083; } > $BENCH/brainact.toml
+    bench_toml_apply $BENCH/brainact.toml || return 1
+    brain_hook 18083 $LOG
+    listed() { brain_tools | grep -Eq "\"name\": ?\"$1\""; }
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    ok "its agent has come up; its service stops, the suite asks in its place" "brain_beats 60 && systemctl stop swirlagent.service"
+    eq "one brain, in management" "brain_db 'SELECT name || \" \" || mode FROM brain'" "local management"
 
     echo "-- management: no act tool listed, none callable"
-    ok "tools/list answers" "tools | grep -q heartbeat"
+    ok "tools/list answers" "brain_tools | grep -q heartbeat"
     no "block_ip is not listed" "listed block_ip"
     no "isolate_device is not listed" "listed isolate_device"
     no "action_release is not listed" "listed action_release"
     no "maintain is not listed" "listed maintain"
-    eq "a call to block_ip is refused" "try block_ip '\"address\":\"192.0.2.77\",\"minutes\":1,\"reason\":\"bench\"'" refused
-    eq "and nothing was started" "dbq 'SELECT COUNT(*) FROM actions'" 0
+    eq "a call to block_ip is refused" "brain_try block_ip '\"address\":\"192.0.2.77\",\"minutes\":1,\"reason\":\"bench\"'" refused
+    eq "and nothing was started" "brain_db 'SELECT COUNT(*) FROM actions'" 0
 
     echo "-- defense, with the block group"
+    A=$(brain_db 'SELECT COALESCE(MAX(id), 0) FROM audit')
     eq "the brain raises its own mode (may_enter defaults to defense)" \
-       "rpc mode_set '\"mode\":\"defense\",\"reason\":\"bench\"' | grep -q defense && dbq 'SELECT mode FROM brain'" defense
+       "brain_call mode_set '\"mode\":\"defense\",\"reason\":\"bench\"' | grep -q defense && brain_mode" defense
     ok "block_ip is listed" "listed block_ip"
     ok "action_release is listed" "listed action_release"
     no "isolate_device is not (that group is not ticked)" "listed isolate_device"
     no "maintain is not" "listed maintain"
-    eq "isolate_device is refused" "try isolate_device '\"mac\":\"02:00:00:00:77:77\",\"minutes\":1,\"reason\":\"bench\"'" refused
+    eq "isolate_device is refused" "brain_try isolate_device '\"mac\":\"02:00:00:00:77:77\",\"minutes\":1,\"reason\":\"bench\"'" refused
 
     echo "-- block_ip: the first of two an hour, for one minute"
-    eq "block_ip on a documentation address works" "try block_ip '\"address\":\"192.0.2.77\",\"minutes\":1,\"reason\":\"bench: first\"'" done
+    eq "block_ip on a documentation address works" "brain_try block_ip '\"address\":\"192.0.2.77\",\"minutes\":1,\"reason\":\"bench: first\"'" done
     ok "the address is in the kernel's set, with a timeout" "nft list set inet swirlgate act_block_v4 | grep -q '192\.0\.2\.77 timeout'"
-    eq "the ledger's actor is brain:bench" "dbq \"SELECT actor FROM actions WHERE target = '192.0.2.77'\"" brain:bench
-    eq "the reason is kept" "dbq \"SELECT reason FROM actions WHERE target = '192.0.2.77'\"" "bench: first"
+    eq "the ledger's actor is brain:local" "brain_db \"SELECT actor FROM actions WHERE target = '192.0.2.77'\"" brain:local
+    eq "the reason is kept" "brain_db \"SELECT reason FROM actions WHERE target = '192.0.2.77'\"" "bench: first"
     ok "swirlgate action list shows it" "$CTL action list | grep -q 192.0.2.77"
 
     echo "-- refused before the engine, or by it"
-    eq "a protected address is refused" "try block_ip '\"address\":\"192.0.2.10\",\"minutes\":5,\"reason\":\"bench\"'" refused
+    eq "a protected address is refused" "brain_try block_ip '\"address\":\"192.0.2.10\",\"minutes\":5,\"reason\":\"bench\"'" refused
     no "and is not in the set" "nft list set inet swirlgate act_block_v4 | grep -q '192\.0\.2\.10'"
     eq "minutes above max_action_minutes (240 by default) are refused, not clamped" \
-       "try block_ip '\"address\":\"192.0.2.79\",\"minutes\":241,\"reason\":\"bench\"'" refused
-    eq "force is not an argument" "try block_ip '\"address\":\"192.0.2.10\",\"minutes\":5,\"reason\":\"bench\",\"force\":true'" refused
-    eq "a reason is required" "try block_ip '\"address\":\"192.0.2.79\",\"minutes\":5'" refused
-    eq "none of those started anything (one action so far)" "dbq 'SELECT COUNT(*) FROM actions'" 1
+       "brain_try block_ip '\"address\":\"192.0.2.79\",\"minutes\":241,\"reason\":\"bench\"'" refused
+    eq "force is not an argument" "brain_try block_ip '\"address\":\"192.0.2.10\",\"minutes\":5,\"reason\":\"bench\",\"force\":true'" refused
+    eq "a reason is required" "brain_try block_ip '\"address\":\"192.0.2.79\",\"minutes\":5'" refused
+    eq "none of those started anything (one action so far)" "brain_db 'SELECT COUNT(*) FROM actions'" 1
 
     echo "-- the second, and a person's action"
-    eq "the second block_ip works" "try block_ip '\"address\":\"192.0.2.78\",\"minutes\":5,\"reason\":\"bench: second\"'" done
+    eq "the second block_ip works" "brain_try block_ip '\"address\":\"192.0.2.78\",\"minutes\":5,\"reason\":\"bench: second\"'" done
     ok "a person starts an action of their own" "$CTL action block 192.0.2.90 --minutes 5 --reason bench-person"
-    local PERSON; PERSON=$(dbq "SELECT id FROM actions WHERE target = '192.0.2.90'")
-    eq "action_release of the person's action is refused" "try action_release '\"id\":$PERSON,\"reason\":\"bench\"'" refused
+    PERSON=$(brain_db "SELECT id FROM actions WHERE target = '192.0.2.90'")
+    eq "action_release of the person's action is refused" "brain_try action_release '\"id\":$PERSON,\"reason\":\"bench\"'" refused
     ok "it is still in the set" "nft list set inet swirlgate act_block_v4 | grep -q '192\.0\.2\.90'"
 
     echo "-- the third within the hour"
-    eq "the third block_ip is refused" "try block_ip '\"address\":\"192.0.2.80\",\"minutes\":5,\"reason\":\"bench: third\"'" refused
+    eq "the third block_ip is refused" "brain_try block_ip '\"address\":\"192.0.2.80\",\"minutes\":5,\"reason\":\"bench: third\"'" refused
     no "and is not in the set" "nft list set inet swirlgate act_block_v4 | grep -q '192\.0\.2\.80'"
-    eq "a fourth is refused too" "try block_ip '\"address\":\"192.0.2.81\",\"minutes\":5,\"reason\":\"bench: fourth\"'" refused
-    eq "only the brain's two are counted, plus the person's one" "dbq \"SELECT COUNT(*) FROM actions\"" 3
+    eq "a fourth is refused too" "brain_try block_ip '\"address\":\"192.0.2.81\",\"minutes\":5,\"reason\":\"bench: fourth\"'" refused
+    eq "only the brain's two are counted, plus the person's one" "brain_db 'SELECT COUNT(*) FROM actions'" 3
     ok "the limit's urgent message reaches the webhook within 2 minutes, naming the device" \
        "wait_for 120 \"grep -q 'NOT blocked 192.0.2.80: the brain reached its action limit' $LOG\""
-    ok "refusals are audited as brain.refused" "[ \"\$(dbq \"SELECT COUNT(*) FROM audit WHERE action = 'brain.refused'\")\" -ge 3 ]"
+    ok "refusals are audited as brain.refused" "[ \"\$(brain_db \"SELECT COUNT(*) FROM audit WHERE id > $A AND action = 'brain.refused'\")\" -ge 3 ]"
 
     echo "-- the one-minute block ends by itself, and the message came once"
     sleep 75
@@ -5957,19 +5824,12 @@ PY
     eq "the limit's message went out once per refused device (.80, .81), not per refusal or per minute" "grep -c 'reached its action limit' $LOG" 2
 
     echo "-- back down to management"
-    eq "mode_set lowers it" "rpc mode_set '\"mode\":\"management\",\"reason\":\"bench\"' | grep -q management && dbq 'SELECT mode FROM brain'" management
+    eq "mode_set lowers it" "brain_call mode_set '\"mode\":\"management\",\"reason\":\"bench\"' | grep -q management && brain_mode" management
     no "block_ip is not listed again" "listed block_ip"
-    eq "and is refused" "try block_ip '\"address\":\"192.0.2.82\",\"minutes\":1,\"reason\":\"bench\"'" refused
+    eq "and is refused" "brain_try block_ip '\"address\":\"192.0.2.82\",\"minutes\":1,\"reason\":\"bench\"'" refused
 
-    echo "-- back to the plain config (the bench leaves no brain paired)"
-    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect("/var/lib/swirlgate/console/swirlgate.db")
-c.execute("DELETE FROM brain")
-c.commit()
-PY
-    [ -f $BENCH/brain-act-hook.pid ] && kill "$(cat $BENCH/brain-act-hook.pid)" 2>/dev/null; rm -f $BENCH/brain-act-hook.pid $HDR
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    bench_toml_apply $BENCH/bench.toml
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -6793,112 +6653,109 @@ PY
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
-brain_model_test() {   # the brain's one way out — c_spare on lan6 is the brain, c_srv1 (192.168.50.6) the model's host
-    echo "== brain model egress"
+brain_model_test() {   # the brain's one way out: the running agent, its unit and the ruleset, as the model's place changes
+    echo "== brain model egress (the model on the spare client, $MODEL_IP)"
+    brain_needs || return 1
     teardown >/dev/null; setup >/dev/null; install_units
-    local BRAIN=203.0.113.2 BOX=203.0.113.1 MODEL=192.168.50.6
-    { cat $BENCH/bench.toml; cat <<'TOML'
+    local f KSUM KA BRAIN_UID; BRAIN_UID=$(id -u swirlagent)
+    { cat $BENCH/bench.toml; model_lan; printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n'; } > $BENCH/brainmodel-base.toml
+    with_model() { cat $BENCH/brainmodel-base.toml; printf '\n[brain.model]\napi = "openai"\nurl = "%s"\nmodel = "bench-model"\n' "$1"; [ -z "${2:-}" ] || printf '%s\n' "$2"; }
+    allowed() { systemctl show -p IPAddressAllow --value swirlagent.service; }
+    out_chain() { nft list chain inet swirlgate output; }
+    agent_nc() { in_unit swirlagent swirlagent nc -z -w3 "$@"; }                              # both layers: from inside the agent's unit, as its user
+    ruleset_nc() { setpriv --reuid=swirlagent --regid=swirlagent --clear-groups nc -z -w3 "$@"; }     # the ruleset alone: its user outside the unit
+    cat > $BENCH/bench-model-peer.py <<'PY'
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
-[[zone]]
-name = "brain"
+class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        with open(sys.argv[1], "a") as f:
+            f.write(f"{self.client_address[0]} {self.headers.get('user-agent')}\n")
+        data = json.dumps({"object": "list", "data": [{"id": "bench-model", "object": "model"}]}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a):
+        pass
 
-[[network]]
-name = "brain"
-ports = ["lan6"]
-address = "203.0.113.1/30"
-zone = "brain"
-
-[brain]
-link = "direct"
-network = "brain"
-address = "203.0.113.2"
-TOML
-    } > $BENCH/brainmodel-base.toml
-    brain_up() {
-        in_ c_spare ip addr add $BRAIN/30 dev c0
-        in_ c_spare ip addr add 203.0.113.5/32 dev c0       # the other host on the wire
-        ip route replace 203.0.113.5/32 dev lan6
-        in_ c_spare ip route add default via $BOX
-    }
-    ss -ltn | grep -q ":8443 " || { nc -lk 0.0.0.0 8443 </dev/null >/dev/null 2>&1 & echo $! > $BENCH/brain-nc.pid; }
+HTTPServer(("192.168.70.6", 8081), Model).serve_forever()
+PY
 
     echo "-- a model on your network (private): that host and port, and nothing else"
-    { cat $BENCH/brainmodel-base.toml; printf '\n[brain.model]\napi = "openai"\nurl = "http://%s:8080/v1"\nmodel = "bench"\n' $MODEL; } > $BENCH/brainmodel-private.toml
-    $CTL apply --window 120 $BENCH/brainmodel-private.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainmodel-private.toml; return 1; }
-    # leases only now: before this apply nothing serves DHCP on srv/home, and the model host had no address
+    with_model $MODEL_URL > $BENCH/brainmodel-private.toml
+    bench_toml_apply $BENCH/brainmodel-private.toml || return 1
+    model_host
+    # leases only now: before this apply nothing serves DHCP on srv/home
     dhcp c_srv1 >/dev/null 2>&1; dhcp c_home >/dev/null 2>&1
-    # a stand-in model on srv (8080) and something else on the same host (8082) that must stay out of reach
-    in_ c_srv1 sh -c "nc -lk $MODEL 8080 </dev/null >/dev/null 2>&1 &"
-    in_ c_srv1 sh -c "nc -lk $MODEL 8082 </dev/null >/dev/null 2>&1 &"
-    ok "the model host has its lease" "[ \"\$(addr c_srv1)\" = $MODEL ]"
-    brain_up
-    ok "the box would answer .5 on the link" "ip route get 203.0.113.5 | grep -q 'dev lan6'"
-    sleep 1
-    ok "the rule is in forward" "nft list chain inet swirlgate forward | grep -q 'ip daddr $MODEL tcp dport 8080 accept comment \"brain model\"'"
-    ok "and the masquerade for that flow in srcnat" "nft list chain inet swirlgate srcnat | grep -q 'ip saddr $BRAIN ip daddr $MODEL tcp dport 8080 masquerade'"
-    ok "the brain reaches the model's host and port" "in_ c_spare nc -z -w3 -s $BRAIN $MODEL 8080"
-    ok "the model's host sees this box, not the brain's address" \
-       "in_ c_spare sh -c 'sleep 4 | nc -s $BRAIN $MODEL 8080 >/dev/null 2>&1 &' ; sleep 1; in_ c_srv1 ss -tn | grep ':8080' | grep -q 192.168.50.1"
-    no "another port of the same host" "in_ c_spare nc -z -w2 -s $BRAIN $MODEL 8082"
-    no "the host's web port" "in_ c_spare nc -z -w2 -s $BRAIN $MODEL 443"
-    no "another srv host" "in_ c_spare ping -c1 -W2 -I $BRAIN 192.168.50.1"
-    no "a home client" "in_ c_spare ping -c1 -W2 -I $BRAIN $(addr c_home)"
-    no "the internet host" "in_ c_spare nc -z -w2 -s $BRAIN 198.51.100.1 80"
-    no "DNS from the box (a private model needs none)" "in_ c_spare dig +short +time=2 +tries=1 -b $BRAIN @$BOX pub.test | grep -qv '^;'"
-    no "the model from another address on the wire" "in_ c_spare nc -z -w2 -s 203.0.113.5 $MODEL 8080"
-    ok "the console's port still answers the brain" "in_ c_spare nc -z -w3 -s $BRAIN $BOX 8443"
-    no "ssh to the box is still closed" "in_ c_spare nc -z -w2 -s $BRAIN $BOX 22"
-    no "nobody reaches the brain from srv" "in_ c_srv1 nc -z -w2 $BRAIN 22"
-    ok "doctor says the model stays on your network" "$CTL doctor | grep -E '^OK +brain-model'"
+    ok "the model's server starts" "model_start bench-model $BENCH/bench-model-peer.py $BENCH/model-peers"
+    : > $BENCH/model-peers
+    in_ c_spare sh -c "nc -lk $MODEL_IP 8082 </dev/null >/dev/null 2>&1 & nc -lk $MODEL_IP 443 </dev/null >/dev/null 2>&1 &"
+    in_ c_home sh -c "nc -lk 0.0.0.0 8081 </dev/null >/dev/null 2>&1 &"
+    in_ up sh -c "nc -lk 198.51.100.1 8443 </dev/null >/dev/null 2>&1 & nc -lk 198.51.100.1 8444 </dev/null >/dev/null 2>&1 &"
+    ok_saw "the brain is switched on" brain_switch_on "cat $BENCH/brain-on.json"
+    ok "the agent's own probe finds the model within two minutes" "wait_for 120 \"swirlagent status | grep -Eq '^Model: +answers\$'\""
+    ok "the model's host sees this box's address on its network, and no other" "[ \"\$(cut -d' ' -f1 $BENCH/model-peers | sort -u)\" = $MODEL_BOX ]"
+    ok "the rule for the model is in output, by the agent's user" "out_chain | grep -q 'meta skuid $BRAIN_UID ip daddr $MODEL_IP tcp dport 8081 accept comment \"brain agent: model\"'"
+    eq "and the unit allows that address and no other" allowed "$MODEL_IP/32"
+    ok "the agent reaches the model's host and port" "agent_nc $MODEL_IP 8081"
+    for f in "$MODEL_IP 8082|another port of the same host" "$MODEL_IP 443|the host's web port" "$(addr c_srv1) 443|a server on another network" \
+             "$(addr c_home) 8081|a home client" "198.51.100.1 80|the internet host" "$MODEL_BOX 8443|the console's port" "$MODEL_BOX 22|ssh on the box"; do
+        ok "the control: root reaches ${f#*|}" "nc -z -w3 ${f%|*}"
+        no "the agent does not" "agent_nc ${f%|*}"
+        no "nor its user outside the unit, by the ruleset alone" "ruleset_nc ${f%|*}"
+    done
+    # the resolver listens where the box serves DHCP, so not on the model's network
+    ok "the control: the box's resolver answers root" "dig +short +time=2 +tries=1 @192.168.50.1 pub.test | grep -q 9.9.9.9"
+    no "and not the agent" "in_unit swirlagent swirlagent dig +short +time=2 +tries=1 @192.168.50.1 pub.test | grep -qv '^;'"
+    eq "the console answers it on its socket" brain_code 200
+    ok "doctor says the model stays on your network" "$CTL doctor | grep -E '^OK +brain-model.*stays on your network'"
 
-    echo "-- a model on the brain itself (on-brain): the brain reaches nothing"
-    { cat $BENCH/brainmodel-base.toml; printf '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "bench"\n'; } > $BENCH/brainmodel-local.toml
-    $CTL apply --window 120 $BENCH/brainmodel-local.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainmodel-local.toml; return 1; }
-    sleep 1
-    no "no model rule in forward" "nft list chain inet swirlgate forward | grep -q 'brain model'"
-    no "no masquerade for the brain" "nft list chain inet swirlgate srcnat 2>/dev/null | grep -q 'brain'"
-    no "the former model host and port" "in_ c_spare nc -z -w2 -s $BRAIN $MODEL 8080"
-    no "any other host of srv" "in_ c_spare ping -c1 -W2 -I $BRAIN 192.168.50.1"
-    no "the internet host" "in_ c_spare nc -z -w2 -s $BRAIN 198.51.100.1 80"
-    no "DNS" "in_ c_spare dig +short +time=2 +tries=1 -b $BRAIN @$BOX pub.test | grep -qv '^;'"
-    ok "the console's port is all that answers" "in_ c_spare nc -z -w3 -s $BRAIN $BOX 8443"
-    ok "doctor says the model stays on your network" "$CTL doctor | grep -E '^OK +brain-model'"
+    echo "-- no model on this box: refused as a setting; without a model the agent reaches nothing"
+    with_model http://127.0.0.1:8081/v1 > $BENCH/brainmodel-local.toml
+    ok "a model on the box itself is refused" "! $CTL validate $BENCH/brainmodel-local.toml >/dev/null 2>&1 && $CTL validate $BENCH/brainmodel-local.toml 2>&1 | grep -q 'brain.model.url: .*the loopback addresses'"
+    bench_toml_apply $BENCH/brainmodel-base.toml
+    no "no model rule in output" "out_chain | grep -q 'brain agent: model'"
+    ok "the agent's user is still held, to nowhere" "out_chain | grep -Eq 'meta skuid $BRAIN_UID counter .*comment \"brain agent\"'"
+    eq "the unit allows no address" allowed ""
+    ok "the control: a process can be put inside the unit" "in_unit swirlagent swirlagent true"
+    ok "the control: root still reaches the former model" "nc -z -w3 $MODEL_IP 8081"
+    no "the agent does not" "agent_nc $MODEL_IP 8081"
+    no "nor its user outside the unit" "ruleset_nc $MODEL_IP 8081"
+    no "nor the internet host" "agent_nc 198.51.100.1 80"
+    eq "the console still answers it on its socket" brain_code 200
+    ok "the agent runs on" "brain_beats 60"
 
     echo "-- a model outside your network by a literal address (external): that address and port, after the confirmation's flag"
-    { cat $BENCH/brainmodel-base.toml; printf '\n[brain.model]\napi = "openai"\nurl = "https://198.51.100.1:8443/v1"\nmodel = "bench"\nallow_external = true\n'; } > $BENCH/brainmodel-external.toml
-    $CTL apply --window 120 $BENCH/brainmodel-external.toml >/dev/null && $CTL confirm >/dev/null \
-        || { echo "FAIL  apply refused"; $CTL validate $BENCH/brainmodel-external.toml; return 1; }
-    sleep 1
-    ok "the rule names the address and the port" "nft list chain inet swirlgate forward | grep -q 'ip daddr 198.51.100.1 tcp dport 8443 accept comment \"brain model\"'"
-    no "no set and no DNS for an address" "nft list table inet swirlgate | grep -q 'brain_model_v4'"
-    no "the private host is closed again" "in_ c_spare nc -z -w2 -s $BRAIN $MODEL 8080"
+    with_model https://198.51.100.1:8443/v1 > $BENCH/brainmodel-external.toml
+    ok "without the flag it is refused" "! $CTL validate $BENCH/brainmodel-external.toml >/dev/null 2>&1"
+    with_model https://198.51.100.1:8443/v1 'allow_external = true' > $BENCH/brainmodel-external.toml
+    bench_toml_apply $BENCH/brainmodel-external.toml
+    ok "the rule names the address and the port" "out_chain | grep -q 'ip daddr 198.51.100.1 tcp dport 8443 accept comment \"brain agent: model\"'"
+    no "no set for an address" "nft list table inet swirlgate | grep -q agent_model_v4"
+    ok "the agent reaches it" "agent_nc 198.51.100.1 8443"
+    ok "the control: root reaches its neighbour port" "nc -z -w3 198.51.100.1 8444"
+    no "the agent does not" "agent_nc 198.51.100.1 8444"
+    no "the private host is closed again" "agent_nc $MODEL_IP 8081"
     ok "doctor warns the model is outside your network" "$CTL doctor | grep -E '^WARN +brain-model'"
 
     echo "-- the model's key and a change on trial: nothing goes until the change is confirmed"
-    printf 'bench-key-NOT-a-secret\n' | /usr/sbin/swirlgate-priv brain-model-key >/dev/null
-    keyrows() { python3 - "$1" <<'PY'
-import sqlite3, sys
-c = sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True)
-print(c.execute("SELECT COUNT(*) FROM audit WHERE id > ? AND action = 'brain.model.key' AND detail LIKE 'removed%'",
-                (int(sys.argv[1]),)).fetchone()[0])
-PY
-    }
-    local KSUM KA; KSUM=$(md5sum < /etc/swirlgate/brain-model.secret)
-    KA=$(python3 -c 'import sqlite3; print(sqlite3.connect("file:/var/lib/swirlgate/console/swirlgate.db?mode=ro", uri=True).execute("SELECT COALESCE(MAX(id), 0) FROM audit").fetchone()[0])')
+    printf 'bench-key-NOT-a-secret\n' | env -u PYTHONPATH swirlgate-priv brain-model-key >/dev/null
+    handed() { grep -qx bench-key-NOT-a-secret /run/credentials/swirlagent.service/model.key; }
+    ok "the agent is handed the key" "wait_for 30 handed"
+    keyrows() { brain_db "SELECT COUNT(*) FROM audit WHERE id > $1 AND action = 'brain.model.key' AND detail LIKE 'removed%'"; }
+    KSUM=$(md5sum < /etc/swirlgate/brain-model.secret); KA=$(brain_db 'SELECT COALESCE(MAX(id), 0) FROM audit')
     $CTL apply --window 120 $BENCH/brainmodel-base.toml >/dev/null; sleep 1
     eq "a trial without [brain.model] keeps the key" "md5sum < /etc/swirlgate/brain-model.secret" "$KSUM"
     $CTL rollback >/dev/null; sleep 1
     eq "the rollback finds it byte for byte" "md5sum < /etc/swirlgate/brain-model.secret" "$KSUM"
-    $CTL apply --window 120 $BENCH/brainmodel-base.toml >/dev/null && $CTL confirm >/dev/null; sleep 1
+    ok "and the agent its way to the model" "agent_nc 198.51.100.1 8443"
+    bench_toml_apply $BENCH/brainmodel-base.toml; sleep 1
     no "a confirmed removal takes it" "test -e /etc/swirlgate/brain-model.secret"
-    eq "and writes an audit row" "keyrows $KA" "1"
+    eq "and writes an audit row" "keyrows $KA" 1
+    ok "the agent runs without it" "wait_for 30 'systemctl is-active -q swirlagent.service && ! handed'"
 
-    echo "-- back to the plain config"
-    $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    [ -f $BENCH/brain-nc.pid ] && kill "$(cat $BENCH/brain-nc.pid)" 2>/dev/null
-    ip route del 203.0.113.5/32 2>/dev/null
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    bench_toml_apply $BENCH/bench.toml
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -7986,6 +7843,7 @@ esac
 
 case "${1:-all}" in
     brain) brain_pair_test; r=$?; brain_act_test; r=$((r + $?)); brain_model_test; exit $((r + $?)) ;;
+    brain-pair) brain_pair_test ;; brain-act) brain_act_test ;; brain-model) brain_model_test ;;      # the parts of `brain`
     brain-agent) brain_agent_test ;;
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
