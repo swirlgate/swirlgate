@@ -3461,7 +3461,9 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     no "the old sudoers file is gone" "test -e /etc/sudoers.d/swirlgate"
     no "the console user cannot sudo" "sudo -u swirlgate sudo -n true"
     echo "-- the console's sandbox"
-    systemctl restart swirlgate-web.service; sleep 3
+    # The unit counts as started before the console listens (about 3 s later, more on a busy box): wait for its answer
+    systemctl restart swirlgate-web.service
+    wait_for 30 "python3 -c 'import ssl,urllib.request as u; u.urlopen(\"https://127.0.0.1:8443/healthz\", context=ssl._create_unverified_context())'"
     local pid; pid=$(systemctl show -p MainPID --value swirlgate-web.service)
     ok "the console is up" "[ \"$pid\" -gt 0 ] && python3 -c 'import ssl,urllib.request as u; u.urlopen(\"https://127.0.0.1:8443/healthz\", context=ssl._create_unverified_context())'"
     echo "-- the request-body guard in front of /login (python-multipart's open CVEs never reach the parser)"
