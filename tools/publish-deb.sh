@@ -13,6 +13,8 @@ set -eu
 cd "$(dirname "$0")/.."
 ENV=${PUBLISH_ENV:-$HOME/.config/swirlgate/publish.env}
 [ -r "$ENV" ] || { echo "no $ENV (REGISTRY=…, DIST=…, COMPONENT=…)" >&2; exit 1; }
+# ShellCheck cannot follow per-user config files outside the repo.
+# shellcheck source=/dev/null
 . "$ENV"
 : "${REGISTRY:?}" "${DIST:=trixie}" "${COMPONENT:=main}"
 VERSION=$(python3 -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
