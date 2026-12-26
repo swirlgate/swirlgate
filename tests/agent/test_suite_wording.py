@@ -56,8 +56,8 @@ def test_the_mode_s_reason():
 
 def test_the_isolation_s_reason_and_the_end_report():
     fw, model, inc = play("management", "urgent", "defense")
-    line = "brain:bench-brain " + fw.told("isolate_device")[0]["reason"]
-    assert re.search(used(r"^brain:bench-brain [0-9]{8}-[0-9]{3}: the model.s verdict$"), line)
+    line = "brain:local " + fw.told("isolate_device")[0]["reason"]
+    assert re.search(used(r"^brain:local [0-9]{8}-[0-9]{3}: the model.s verdict$"), line)
     incident_report.run(fw, model, inc, NOW + 900)
     used("title LIKE 'Incident %: $IOTIP, defense report' AND body LIKE '%BENCH-TIMELINE%'")
     end = fw.told("report")[-1]
