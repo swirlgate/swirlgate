@@ -23,6 +23,8 @@ uplinks and no section behaves as it always did (the first default route wins, n
   for its whole life. A browser, a backup, a speed test that opens eight or sixteen connections at once puts about half
   of them on each line, so together they use both. A single download over one connection uses one line and runs at that
   line's speed; no setting changes that (that would be bonding, which needs the provider's help).
+  The uplinks take the new connections in turn; a device's DNS lookups have turns of their own, so a program that looks a
+  name up before each connection still has its connections on both lines.
 - **Failover is for new connections.** When an uplink stops answering, the connections that were on it end (they cannot
   go on from another address, and the box ends them at once, so clients reconnect instead of waiting for a timeout), and
   every new connection uses the other uplinks. When it answers again it takes new connections again; the ones that
@@ -81,7 +83,22 @@ sudo swirlgate pppoe-password --network wan1
 sudo swirlgate pppoe-password --network wan2
 ```
 
-With one PPPoE uplink the command needs no `--network`. The same section works with any mix: a PPPoE and a DHCP
+**On the console** the same takes one form. Name the second port on the **Ports** page, then on **Network → Networks** open
+**Add a network**, pick the zone of the first uplink and how the line gets its address, and tick **Use it together with
+wan (Multi-WAN)** (the form shows your first uplink's name). That stages the network and an empty `[multiwan]` section in one
+change; the PPPoE password goes in the same form. Without the tick a second PPPoE line or a second gateway is refused, and
+the page says why. Set the mode, the weights and the rest on **Network → Multi-WAN** before or after you apply it. To go back
+to one line, tick **Switch Multi-WAN off with it** beside the uplink on the same page and delete it: the rules, weights and pins go too.
+
+With one PPPoE uplink the command needs no `--network`. A line that already runs keeps its password when the second one
+is added: the Apply gives it to the line's new session, a rollback puts everything back as it was, and after
+**Confirm** the file nothing reads any more is removed. Going back to one PPPoE uplink works the same way, and so does
+renaming a network (a line is recognised by its login). So on a box that already dials its first line, only the second one's
+password has to be stored. An Apply that would leave a PPPoE uplink without a password names it, with the command to
+run, on the **Changes** page, on the page where you confirm and in the output of `swirlgate apply`. It is a warning: the
+other lines work, and the session dials as soon as the password is stored.
+
+The same section works with any mix: a PPPoE and a DHCP
 uplink, two DHCP uplinks, a static address with a gateway.
 
 ### The keys
@@ -356,5 +373,5 @@ doctor` warns when only some lines are shaped, because a speed test over both is
 
 IPv4 only (a pin, a rule or a restricted uplink does not cover IPv6). At most eight uplinks. Pinned networks stay on their uplink only for new connections. A WireGuard or IPsec tunnel
 the box dials out moves with the box's own route; after a failover it may need its next handshake. The first-login wizard
-sets up one uplink: add the second one on the Networks page. A 4G or 5G modem as an uplink, a time-limited stickiness and
+sets up one uplink: add the second one on the Networks page, with **Use it together with …** ticked. A 4G or 5G modem as an uplink, a time-limited stickiness and
 per-tunnel uplinks are not built.

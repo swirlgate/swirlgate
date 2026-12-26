@@ -140,3 +140,38 @@ def test_the_password_in_the_add_form_of_a_second_session_is_stored_under_its_ne
                                            "username": "b@isp.example", "password": "pw-for-b"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     assert ("pppoe-network-password", "wanb") in priv.calls and "pppoe-password" not in priv.calls
+
+
+# ---- a password that is missing ----------------------------------------------------------------------------------------
+
+LACKING = [{"network": "wanb", "command": "sudo swirlgate pppoe-password --network wanb"}]
+
+
+def test_the_changes_page_names_an_uplink_without_a_password_before_the_apply(env):
+    client, csrf, stage, priv = _two_sessions(env)
+    priv.pppoe["staged_without"] = LACKING
+    assert LACKING[0]["command"] not in client.get("/changes").text                # nothing is staged
+    cfg = stage.load()[0]
+    cfg.system.hostname = "mine"
+    stage.save(cfg)
+    page = client.get("/changes").text
+    assert "No PPPoE password is stored" in page and LACKING[0]["command"] in page and 'action="/changes/apply"' in page
+    priv.pppoe["staged_without"] = []
+    assert "No PPPoE password is stored" not in client.get("/changes").text
+
+
+def test_the_confirm_page_names_it_too(env):
+    client, csrf, stage, priv, _ = env
+    priv.state = {"state": "pending", "deadline": 10**10, "started": 1, "pppoe_silent": LACKING}
+    page = client.get("/changes/pending").text
+    assert LACKING[0]["command"] in page and 'action="/changes/confirm"' in page
+
+
+def test_the_networks_page_shows_the_password_a_staged_session_will_have(env):
+    """The running box has one session, so the helper has no row for the staged ones; its answer about the staged copy counts."""
+    client, csrf, stage, priv = _two_sessions(env)
+    priv.pppoe = {"password_set": True, "device": "ppp-wana", "up": True, "address": "203.0.113.17", "peer": None,
+                  "staged_without": LACKING}
+    page = client.get("/networks").text
+    assert "stored" in page.split("PPPoE (wana)")[1].split("PPPoE (wanb)")[0].split("<form")[0]
+    assert "not set" in page.split("PPPoE (wanb)")[1]

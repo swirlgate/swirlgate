@@ -1242,9 +1242,15 @@ def _unmatched_texts(client, csrf, stage, priv) -> str:
                                                                 "nics": nics}})
             out += client.post("/changes/apply", data={"csrf": csrf}).text
         priv.state = {"state": "pending", "deadline": 10 ** 10, "started": 1,
-                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}]}
+                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}],
+                      "pppoe_silent": [{"network": "wan", "command": "sudo swirlgate pppoe-password"}]}
         out += client.get("/changes/pending").text
+        cfg.network("wan").proto = "pppoe"
+        stage.save(cfg)
+        priv.pppoe["staged_without"] = priv.state["pppoe_silent"]
+        out += client.get("/changes").text
     finally:
+        priv.pppoe.pop("staged_without", None)
         priv.apply_answer = None
         priv.state = {"state": "idle"}
         stage.discard()
@@ -1599,6 +1605,11 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
     """The Multi-WAN page with one uplink, with two (off, then on), every state the table shows, and the UPnP page that
     asks which uplink the ports are opened on."""
     pages = client.get("/multiwan").text
+    second = {"csrf": csrf, "name": "wan2", "zone": "wan", "port": "lan6", "proto": "pppoe", "username": "u", "password": "x"}
+    pages += client.post("/networks/add", data=second).text                  # a second uplink, the tick left out
+    pages += client.post("/networks/add", data={**second, "proto": "none", "password": "", "together": "on"}).text
+    client.post("/networks/add", data={**second, "together": "on"})
+    pages += client.post("/networks/wan2/delete", data={"csrf": csrf}).text
     stage.staged_path.unlink(missing_ok=True)                                # the pages show the staged config, if any
     running.write_text(running.read_text() + '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n')
     pages += client.get("/multiwan").text                                    # off, the helper says so

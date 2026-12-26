@@ -204,6 +204,16 @@ def test_equal_weights_reduce_to_one_share_each(tmp_path):
     assert "numgen inc mod 2 vmap { 0 : jump pick_wan1, 1 : jump pick_wan2 }" in multiwan.ruleset(s, {"wan1", "wan2"})
 
 
+def test_lookups_are_shared_by_a_counter_of_their_own(tmp_path):
+    """A client that looks a name up before every connection, at a server outside, takes two turns each time: from one
+    counter all its connections would get the same line."""
+    text = multiwan.ruleset(settings_of(TWO), {"wan1", "wan2"})
+    lookups, rest = [ln for ln in text.splitlines() if "numgen" in ln]
+    assert "meta l4proto { tcp, udp } th dport 53 numgen inc mod 2 vmap" in lookups and "dport" not in rest
+    assert all("fib daddr type unicast" in ln for ln in (lookups, rest))       # an announcement on a LAN takes no turn
+    check(text, tmp_path)
+
+
 def test_sticky_hashes_client_and_destination(tmp_path):
     s = settings_of(TWO + "sticky = true\n")
     text = multiwan.ruleset(s, {"wan1", "wan2"})
@@ -345,7 +355,7 @@ def test_only_connections_that_leave_by_an_uplink_are_given_one(tmp_path):
     text = multiwan.ruleset(settings_of(net(TWO, "iot", 'uplink = "wan2"')), {"wan1", "wan2"})
     guard = 'fib daddr oifname { "ppp-wan1", "up2" }'
     pick = [ln for ln in text.splitlines() if "numgen" in ln or "pinned" in ln]
-    assert len(pick) == 2 and all(guard in ln for ln in pick)
+    assert len(pick) == 3 and all(guard in ln for ln in pick)
     assert not any(guard in ln for ln in text.splitlines() if "arrived on" in ln or "left by" in ln)
     check(text, tmp_path)
 

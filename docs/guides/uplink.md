@@ -41,6 +41,7 @@ The wizard's internet step and the Networks page ask for it too: the form that a
 password in the same step as the network (stored as soon as you send the form, while the network waits for
 **Apply**; an empty field keeps the stored one, and a password stored for a network that is discarded or rolled back
 before it was ever applied is removed with it, see [how this works](../explanation/how-it-works.md#a-secret-typed-with-its-record)).
+An Apply that leaves the uplink without a password says so, with the command above.
 The PPP MTU is 1492 unless you set `mtu`.
 
 ### Something of your own when the session comes up
@@ -224,7 +225,8 @@ A second line (a second provider, or the same one twice) is a second `[[network]
 `[multiwan]` section and swirlgate uses them together: new connections are shared by weight, or the second line stands by
 for the first, and a line that stops answering is left out until it answers again. Without the section a box with two
 default routes keeps the first one and nothing watches the other. See
-[Several uplinks](multiwan.md). The wizard sets up one uplink; add the second on the Networks page.
+[Several uplinks](multiwan.md). The wizard sets up one uplink; add the second on the **Networks** page and tick
+**Use it together with …** in its form, which adds the `[multiwan]` section in the same change.
 
 ## Check it
 
