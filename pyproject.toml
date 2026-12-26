@@ -1,6 +1,6 @@
 [project]
 name = "swirlgate"
-version = "0.0.64"
+version = "0.0.65"
 description = "A Debian-based firewall with one declarative config and a web console"
 requires-python = ">=3.13"
 license = "GPL-3.0-or-later"
