@@ -4,12 +4,12 @@
 <p class="admonition-title"><strong>New in 0.0.62</strong></p>
 
 Multi-WAN is new, and it has been run on hardware only so far in these forms. **Run:** a DHCP uplink with a PPPoE uplink,
-in balance and in failover mode; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
+in balance and in failover mode; two PPPoE uplinks of two providers in balance mode, the second on a USB network card, each
+with its own shaper; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
 by device; a restricted uplink (a fibre line marked restricted stood in for a mobile one); a pinned network; removing the section;
 a port forward, a WireGuard server and an OpenVPN server (UDP) reached from outside on each uplink's address.
-**Not yet run:** two PPPoE uplinks together; a mobile modem as the restricted uplink; an IPsec server reached on
-the second uplink; more than two uplinks; per-uplink SQM with measured rates beyond one evening's runs. Start with a form from the
-first list, and tell us what the second one does.
+**Not yet run:** two PPPoE uplinks in failover mode; a mobile modem as the restricted uplink; an IPsec server reached on
+the second uplink; more than two uplinks. Start with a form from the first list, and tell us what the second one does.
 
 </div>
 
@@ -334,6 +334,9 @@ all rebuild it from the settings and the probes, so there is nothing to confirm 
    after consecutive good rounds, and why `swirlgate uplinks` may show "answering again (n of 5 rounds)" for a while. The way back
    after a cable pull is therefore the session's own time, plus that silence if the provider has it, plus the good rounds (two for a
    line that came back from a cause the box could see, with the first probe sent as soon as the session has its address).
+   A line that is new to a running box, added while another uplink carries the traffic, takes its share after `up_after` good
+   rounds in a row from its first probe, so the same silence does not cost it the connections it was just given; at boot, with
+   no uplink up yet, the first answer decides.
 4. **Block the probe's answers** (or the line's upstream) with the cable in: the uplink goes down at the third failed
    round (`down_after`), every `probe_interval` seconds: nine seconds with the defaults, and up to a second and a half more
    for the last round. Until then about half of the new connections still go to the dead line. A line that went down because

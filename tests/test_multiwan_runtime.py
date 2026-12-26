@@ -64,6 +64,20 @@ def test_a_missing_device_address_or_route_is_down_at_once_without_counting():
     assert run_rounds(h, [GOOD], start=200.0) == [True] and h.up is True
 
 
+def test_a_new_uplink_beside_one_that_is_up_waits_for_the_full_run_of_good_rounds():
+    """A line added to a running box answers once after its login and then carries nothing for a while: taken at
+    its first answer it would get its share of the new connections and lose them. Alone (the boot) it is taken at once."""
+    h = Health()
+    assert h.step(None, GOOD, 0.0, 3, 5, alone=False) is True and h.up is False and "1 of 5 rounds" in h.reason
+    assert not any(h.step(None, BAD, 10.0 * i, 3, 5, alone=False) for i in range(1, 4)) and h.up is False
+    assert [h.step(None, GOOD, 100.0 + i, 3, 5, alone=False) for i in range(5)] == [False] * 4 + [True] and h.up is True
+    # nothing answered in between: five good rounds from the first probe on
+    n = Health()
+    assert [n.step(None, GOOD, float(i), 3, 5, alone=False) for i in range(5)][1:] == [False] * 3 + [True] and n.up is True
+    alone = Health()
+    assert alone.step(None, GOOD, 0.0, 3, 5) is True and alone.up is True
+
+
 def test_no_probe_no_change():
     h = Health()
     h.step(None, GOOD, 0.0, 3, 5)
