@@ -58,8 +58,9 @@ Sharing each row with other people is part of the way above.
   project.
 - **swirlgate versions** arrive through the apt repository. There is no fixed release calendar before 1.0,
   and only the latest release is supported ([`SECURITY.md`](SECURITY.md)).
-- **A vulnerability in swirlgate** is fixed in a new version on the usual update path, and the advisory is
-  published with it.
+- **A vulnerability in swirlgate** is fixed in a new version on the usual update path. One that was reported gets
+  an advisory with the fix; one the project's own tests found is named in the release note and, for an attack test,
+  on that round's page.
 
 ## Licence and money
 
