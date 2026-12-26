@@ -322,7 +322,7 @@ def test_no_mcp_tool_offers_the_archive(tmp_path):
             pass
     assert all(call[0] != "backup-download" for call in priv_.calls)
     # and no code path in the MCP, brain or action modules names the verb
-    for mod in ("mcp.py", "brain.py", "brain_act.py", "brain_host.py", "actions.py"):
+    for mod in ("mcp.py", "brain.py", "brain_act.py", "actions.py"):
         assert "backup-download" not in (Path(mcp.__file__).parent / mod).read_text()
 
 

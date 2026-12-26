@@ -1,5 +1,8 @@
 """The clocks.
 
+There are two scales on one box: the box's clock, on which the firewall stamps (here: the firewall's clock) and which can
+be set, and the agent's own, which never steps (boxclock.py). They differ by nothing until the box's clock is set.
+
 The firewall stamps what it gives the brain on its own clock: an alert's or a scan's newest second, a scan's
 per-minute counts, a person's mode change (`mode_get`'s `since`), a release (`actions`' `released_at`), when defense
 runs out. These stay on the firewall's clock in the agent's book, as the firewall gave them, and are compared with
@@ -15,12 +18,11 @@ quiet), the retries and the hourly guards: they are measured against the agent's
 places, each converted once with `to_agent`: when defense runs out (`mode_get`'s `defense_ends_at`) and when the
 firewall began a defense the agent did not see begin (`_seed_defense`).
 
-The offset (firewall minus agent) is measured from the firewall's own answers: the heartbeat (`time`, and `clock`,
-the firewall's clock with its fraction) and `mode_get` (`now`, `clock`), each against the midpoint of the agent's
-clock before the call and after the reply; a whole-second time is taken as its middle (+0.5 s). The samples are
+The offset (firewall minus agent) is measured at each round (boxclock `offset`) and from each answer of `mode_get`
+(`now`, and `clock` with the fraction) against the midpoint of the agent's clock before the call and after the reply; a
+whole-second time is taken as its middle (+0.5 s). The samples are
 smoothed (the median of the last SAMPLES) and the offset in use changes only once per round (`begin_round`), by
-whole seconds, and only when the median moved by HYSTERESIS or more: two clocks NTP keeps together measure 0 and
-stay 0. A firewall that says nothing about its clock (an older one, the tests' fakes) has offset 0.
+whole seconds, and only when the median moved by HYSTERESIS or more: a clock that NTP slews measures 0 and stays 0.
 
 What a wrong clock can still do is bounded: a firewall time more than FUTURE_S ahead of the firewall's own `now` (as
 the agent reckons it) is not believed (an evidence time is then no time, `incidents.Book.add`; a decision's time is
@@ -36,7 +38,7 @@ RTT_MAX = 3.0           # a sample with a longer round trip is none (its error u
 HYSTERESIS = 1.5        # seconds: the offset in use changes only when the median moved this far from it
 SAMPLES = 7
 FUTURE_S = 300          # a time this far ahead of the firewall's now is not believed (as incidents.Book.add's bound)
-FRESH_S = 30            # a measure older than this (two heartbeats of the daemon's 15 s) says nothing about the clock of now
+FRESH_S = 30            # a measure older than this says nothing about the clock of now
 
 
 def sample(fw_time, sent: float, received: float, whole_seconds: bool = True):
@@ -73,7 +75,10 @@ class FwClock:
     def begin_round(self) -> int:
         """The offset for this round (one per round, never changed inside it)."""
         if self._samples:
-            med = statistics.median(self._samples)
+            # the middle sample; of an even number, the one of the middle two nearer to the offset in use: their mean, half
+            # old and half new right after a step, is an offset the clock never had
+            med = min(statistics.median_low(self._samples), statistics.median_high(self._samples),
+                      key=lambda x: abs(x - self.offset))
             last = self._samples[-3:]
             if len(last) == 3 and max(last) - min(last) < 1.0:
                 # Three samples in a row that agree are a step of the firewall's clock: followed now,

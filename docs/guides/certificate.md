@@ -4,8 +4,7 @@ The console answers on port 8443 with a certificate the box made for itself. It 
 self-signed, so every browser warns about it, and you click through once per device
 ([what it names, and how a client can trust it](#the-self-signed-certificate)). This page is
 for the day you would rather open `https://swirlgate.example.net:8443` and see a padlock. The
-[MCP endpoint](mcp.md) and the [brain](brain.md)'s channel are on the same port and use the same
-certificate, so they get it too.
+[MCP endpoint](mcp.md) is on the same port and uses the same certificate, so it gets it too.
 
 There are three ways, set in `[console]` or on **System → Certificate**:
 
@@ -32,7 +31,7 @@ When an apply changes the host name or one of these addresses, the box makes the
 and the console restarts onto it (you stay signed in). An apply that changes neither leaves the certificate as it is. A
 box upgraded from a version whose certificate names the host name only gets a new one once, after the upgrade.
 
-- **The key stays**, so a [paired brain](#the-brains-pairing) stays paired.
+- **The key stays** ([why](#the-key-stays-the-same)).
 - **The fingerprint changes**, so a browser that stored an exception for the old certificate warns once more. Compare
   the fingerprint with the one on the box's own screen, which shows the new one.
 
@@ -173,10 +172,9 @@ The console reads `tls.crt` and `tls.key` from `/var/lib/swirlgate/console/` whe
 `swirlgate-web.service` checks that the two are a matching pair and does nothing if they are, whoever made them (the
 install, Let's Encrypt or a file of your own). If they are not (both deleted, one deleted or cut short, a key that
 does not belong to the certificate, a link or anything else that is not a plain file), it puts the self-signed pair made at
-install back when that copy is intact (the same key, so nothing has to be paired again), and otherwise makes a new self-signed certificate and key for the box's
+install back when that copy is intact (the same key), and otherwise makes a new self-signed certificate and key for the box's
 host name; the `swirlgate-cert` run that starts beside the console adds the addresses and restarts the console onto the result a few seconds later (a fresh install gets its addresses the same way, at its first boot). It says so in the journal (`journalctl -u swirlgate-web`) and in `swirlgate doctor` for a week. A new key
-means browsers ask to trust the certificate again and **a paired brain has to pair again**: it pins the old key and
-refuses this one. With Let's Encrypt or a file of your own configured, the next `swirlgate-cert` run (daily, or
+means browsers ask to trust the certificate again. With Let's Encrypt or a file of your own configured, the next `swirlgate-cert` run (daily, or
 **Renew now**) puts that certificate back in front of the console.
 
 The copy of the install-time pair is kept in `/var/lib/swirlgate/console-keys/`, a directory only root can write: the
@@ -201,19 +199,14 @@ addresses an hour after the last apply (or there are more than 64 of them), and,
 certificate files again at its start. [`console-name`](../reference/doctor.md#console-name)
 warns when the name does not lead to the box.
 
-## The brain's pairing
+## The key stays the same
 
-A [brain](brain.md) pins the console's **public key** when it pairs, not its certificate, so a renewed
-certificate with the same key changes nothing for it. That is why swirlgate keeps the console's own
-private key through everything it does here: Let's Encrypt signs a certificate request made from that key
-(`certbot certonly --csr`), a renewal is another request from the same key, and the self-signed certificate is always made from
-it, also when the box's addresses change. **Switching to Let's Encrypt, renewing and switching back
-never need a brain to pair again.**
+swirlgate keeps the console's own private key through everything it does here: Let's Encrypt signs a certificate
+request made from that key (`certbot certonly --csr`), a renewal is another request from the same key, and the
+self-signed certificate is always made from it, also when the box's addresses change. A program that pinned the
+console's **public key** goes on trusting it. Only a **certificate file of your own** with a key of its own changes it.
 
-The one thing that does is a **certificate file of your own** with a key of its own: the console then
-has a different key. The page says so, and when a paired brain stops answering after the change,
-[doctor](../reference/doctor.md#brain-link) names that as the reason. Pair it again on the brain
-(`sudo swirlagent unpair`, then `sudo swirlagent pair`); or give the file the console's own key.
+The [brain](brain.md) does not depend on the certificate: its agent runs on this box and reaches the console without one.
 
 ## Back to the self-signed certificate
 

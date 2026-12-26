@@ -55,7 +55,7 @@ import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import log, paths
+from . import boxclock, log, paths
 from .loop import shorten as _short
 from .signals import Signal
 
@@ -111,7 +111,6 @@ class Incident:
     told: bool = False                              # its one "no model verdict" notification went out
     protected_rule: bool = False                    # the rule for attacks on protected hosts acted without a verdict
     defense_score: int | None = None                # the score when it was last looked at in defense
-    framed_told: bool = False                       # the one "impersonated or framed?" message went out
     # When its newest evidence happened (the firewall's time of the alert or scan when it gives one,
     # else the poll's), and whether an urgent message about it went out: evidence from before a person's (or the
     # firewall's) mode change raises nothing and repeats no urgent (pipeline.py `_old_evidence`)
@@ -719,11 +718,11 @@ def clean_verdict(verdict: dict | None) -> dict:
 
 
 def _day(now: float) -> str:
-    """The date in an incident's id: the calendar day on the brain box's own clock, which is the day the owner reads
+    """The date in an incident's id: the calendar day on the box's clock, which is the day the owner reads
     in every time the brain writes (the digest, the reports). An id opened at 02:29 on the 5th reads `…0205-…`, not
     the UTC day before. Ids already stored keep the date they were given; a counter is per date label, so the two
     kinds never collide."""
-    return time.strftime("%Y%m%d", time.localtime(now))
+    return time.strftime("%Y%m%d", time.localtime(boxclock.CLOCK.to_wall(now)))
 
 
 class Book:
@@ -744,7 +743,7 @@ class Book:
         self.steps: list = []
         # The rules' retries (defense.Defense.retries, the same dict), kept with the book so
         # an agent restart does not lose them: {incident id: {kind, target, minutes, reason, by, at, tries,
-        # refused_at}}; `at` and `refused_at` are the agent's wall-clock times (time.time), meaningful after a restart
+        # refused_at}}; `at` and `refused_at` are times of the agent's clock (boxclock), meaningful after a restart
         self.retries: dict = {}
         self.big: list = []                         # steps beyond a band: [agent time sensed, offset]
         self.uncertain: list = []
@@ -989,7 +988,7 @@ class Book:
                                "failures": i.failures, "failed_at": i.failed_at,
                                "first_failed_at": i.first_failed_at, "told": i.told,
                                "protected_rule": i.protected_rule, "defense_score": i.defense_score,
-                               "framed_told": i.framed_told, "evidence_at": i.evidence_at,
+                               "evidence_at": i.evidence_at,
                                "urgent_told": i.urgent_told, "isolate_told": i.isolate_told,
                                "isolate_told_ev": i.isolate_told_ev, "offered_change": i.offered_change,
                                "code_at": dict(i.code_at),
@@ -1156,7 +1155,7 @@ def _from_row(row) -> Incident | None:
         inc.verdict_pending = (dict(vp) if isinstance(vp, dict) and isinstance(vp.get("cause"), str)
                                and all(_num(vp.get(k)) for k in ("at", "seen")) else None)
         inc.verdict_owed = owed_of(row.get("verdict_owed"))
-        for flag in ("defense", "fallback", "reported", "told", "protected_rule", "framed_told", "urgent_told",
+        for flag in ("defense", "fallback", "reported", "told", "protected_rule", "urgent_told",
                      "held_told", "tester", "timed", "protected_src", "until_lifted", "was_spared"):
             setattr(inc, flag, row.get(flag) is True)
         ev = row.get("evidence_at")

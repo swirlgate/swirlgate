@@ -136,7 +136,6 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "doctor-accept", "doctor-withdraw",       # an accepted warning: one JSON object as input, the audit row is the helper's
         "secrets-sweep",                          # settles the secrets stored for records that never became real; no argument, no input
         "brain-model-key",                        # the model's API key, as input only
-        "brain-proxy-install",                    # squid for a direct link's update proxy, no argument (admin, audited)
         "actions-status", "action-add", "action-release",   # timed actions (the helper validates again)
         "wg-status", "ntp-status", "doh-status", "unbound-status", "netflow-status", "journal-status",
         "multiwan-status",                         # the uplinks used together: each one's state (read-only)
@@ -204,7 +203,7 @@ def test_swirlgate_priv_goes_through_the_socket(monkeypatch, capsys):
         return 3, "{}\n", "why\n"
     monkeypatch.setattr(privsock, "request", fake)
     assert cli.main(["priv", "addon-remove", "zeek"]) == 3
-    assert asked == [(["addon-remove", "zeek"], "")]
+    assert asked == [(["addon-remove", "zeek"], cli._who() + "\n")]        # who asked, for the audit rows
     out = capsys.readouterr()
     assert out.out == "{}\n" and out.err == "why\n"
 

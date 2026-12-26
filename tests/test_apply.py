@@ -476,7 +476,11 @@ def test_suricata_is_tested_once_per_change_of_what_it_reads(tmp_path, monkeypat
     assert tests() == 1
     apply.check({suricata.PATH: "b"}, run, stamp=stamp)           # the rendered file changed
     assert tests() == 2
-    (rules / "suricata.rules").write_text("alert ip any any -> any any (sid:2;)\n")   # an update
+    updated = rules / "suricata.rules"
+    before = updated.stat().st_mtime_ns
+    updated.write_text("alert ip any any -> any any (sid:2;)\n")   # an update: the same size, written later
+    # The file system's clock ticks every few milliseconds, and a fast machine writes twice within one tick
+    os.utime(updated, ns=(before + 1_000_000_000, before + 1_000_000_000))
     apply.check({suricata.PATH: "b"}, run, stamp=stamp)
     assert tests() == 3
     local = Path(suricata.LOCAL_RULES)
@@ -882,9 +886,6 @@ MAC_RULE_CASES = {
     "protected multicast": ('\n[actions]\nprotected = ["33:33:00:00:00:01"]\n', "actions.protected"),
     "testers multicast": ('\n[actions]\ntesters = ["03:00:00:00:00:01"]\n', "actions.testers"),
     "port multicast": (None, "port[0].mac"),
-    "quarantine of wake_mac": ('\n[brain]\nlink = "lan"\nnetwork = "lan"\naddress = "192.168.10.9"\n'
-                               'wake_mac = "02:00:00:00:b2:02"\n'
-                               '\n[[quarantine]]\nname = "q1"\nmac = "02:00:00:00:b2:02"\n', "quarantine[0].mac"),
 }
 
 

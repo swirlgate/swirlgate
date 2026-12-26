@@ -178,7 +178,7 @@ def test_validate_warns_when_the_ceiling_would_shorten_every_isolation(tmp_path,
     """Valid (rc 0), but said in words an owner understands."""
     from tests.conftest import EXAMPLE
     f = tmp_path / "s.toml"
-    f.write_text(EXAMPLE.read_text() + '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
+    f.write_text(EXAMPLE.read_text() + '\n[brain]\n'
                  'max_action_minutes = 10\n\n[brain.grants]\ndefense = ["health", "block", "isolate"]\n')
     assert cli.main(["validate", str(f)]) == 0
     err = capsys.readouterr().err

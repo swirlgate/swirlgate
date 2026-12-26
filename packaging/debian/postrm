@@ -157,6 +157,10 @@ if [ "$1" = purge ]; then
     fi
     rm -f /etc/ssh/sshd_config.d/10-swirlgate.conf
     getent passwd swirlgate >/dev/null && deluser --system swirlgate >/dev/null 2>&1 || true
+    # The agent's user came with this package for the rules that are gone now. An agent that is still installed keeps it.
+    if [ "$(dpkg-query -W -f '${db:Status-Status}' swirlagent 2>/dev/null)" != installed ]; then
+        getent passwd swirlagent >/dev/null && deluser --system swirlagent >/dev/null 2>&1 || true
+    fi
     systemctl unmask dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service >/dev/null 2>&1 || true
     systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # same for pmacct: swirlgate masked Debian's units, an admin who installed pmacct for other reasons
@@ -181,10 +185,6 @@ if [ "$1" = purge ]; then
     systemctl disable swirlgate-upnp.service >/dev/null 2>&1 || true
     systemctl disable swirlgate-multiwan.service swirlgate-pppoe-sessions.service >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-upnp.service
-    # The brain's update proxy. Debian's squid.service stays masked: squid was installed for this proxy
-    # alone, and unmasked it would come up at the next boot with /etc/squid's own config on every address.
-    systemctl disable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
-    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-brain-proxy.service
 fi
 systemctl daemon-reload >/dev/null 2>&1 || true
 exit 0

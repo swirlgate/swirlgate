@@ -1,7 +1,7 @@
 #!/bin/sh
 # Upload dist/swirlgate_<version>_all.deb and dist/swirlagent_<version>_all.deb to a Debian package
 # registry (Forgejo/Gitea API), so boxes whose apt knows that registry see both releases on the
-# console's Updates page, and a brain box can `apt install swirlagent` at the firewall's version.
+# console's Updates page, and `swirlagent` is there at the firewall's version.
 #
 # Where to is not in the repo: ~/.config/swirlgate/publish.env (REGISTRY=…/api/packages/<owner>/debian,
 # DIST=trixie, COMPONENT=main). Token: ~/.config/forgejo/package-token (package: write), else

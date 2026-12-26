@@ -156,7 +156,8 @@ def test_the_units_and_udev_attach_the_chains():
     lines = [line for line in unit.splitlines() if line.startswith("ExecStart=")]
     assert lines == ["ExecStart=/usr/sbin/nft -f /run/swirlgate/nftables.nft",
                      "ExecStart=-/usr/bin/python3 -m swirlgate.egress attach",     # after the ruleset, never instead of it
-                     "ExecStart=-/usr/bin/python3 -m swirlgate.canary load"]
+                     "ExecStart=-/usr/bin/python3 -m swirlgate.canary load",
+                     "ExecStart=-/usr/bin/python3 -m swirlgate.brain_egress load"]
     rule = (root / "packaging/udev/90-swirlgate-egress.rules").read_text()
     assert 'ACTION=="add|move", SUBSYSTEM=="net", RUN+="/usr/bin/python3 -m swirlgate.egress attach"' in rule
     assert "90-swirlgate-egress.rules" in (root / "packaging/build-deb.sh").read_text()

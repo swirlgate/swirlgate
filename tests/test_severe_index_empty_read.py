@@ -62,7 +62,11 @@ def test_a_copytruncate_after_an_empty_read_is_not_taken_for_new_bytes(tmp_path)
     eve, index = start_empty(tmp_path, now)
     with open(eve, "a") as f:
         f.write(line(now - 250, ATTACKER, VICTIM, SEVERE, 1))
-    shutil.copyfile(eve, eve.with_name("eve.json.1"))             # copytruncate by hand: the copy, the same inode
+    # copytruncate by hand, as logrotate does it: the copy before moves on to .2, and eve.json.1 is a new file. Written
+    # over the one that was there it would keep its inode, and with a line of the same length inside one tick of the
+    # file system's clock nothing would tell it from the file the last read saw.
+    os.replace(eve.with_name("eve.json.1"), eve.with_name("eve.json.2"))
+    shutil.copyfile(eve, eve.with_name("eve.json.1"))             # eve.json itself keeps its inode
     with open(eve, "r+b") as f:
         f.truncate(0)
     with open(eve, "a") as f:

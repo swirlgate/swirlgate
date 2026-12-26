@@ -34,9 +34,8 @@ from pathlib import Path
 
 from swirlgate import actions as actions_mod
 from swirlgate import backup as backup_files
-from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_host, brain_model, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo
+from swirlgate import __version__, addon_summary, apply, audit, brain, brain_act, brain_egress, brain_proposals, brain_reports, config, db, mcp_tokens, netparse, notify, status, sysinfo, urltext
 from swirlgate.mcp_tokens import Client
-from swirlgate.modules import brain_proxy
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
@@ -55,7 +54,6 @@ class Context:
     # a tool that does not exist.
     refused: tuple[bool, str] | None = None
     unknown: str | None = None
-    peer: str | None = None                     # the connection's source address (the brain's, checked)
 
     def running(self) -> config.Config:
         return config.loads(self.running_text())[0]
@@ -104,11 +102,14 @@ def _ipv6(ctx: Context, args: dict) -> dict:
 
 
 def _config(ctx: Context, args: dict) -> dict:
+    """The address of a feed or a webhook may carry a token, so no client gets a URL whole: whatever its groups, none can
+    stage a configuration with it, and the client may be a hosted model."""
     text = ctx.running_text()
     _, errors = config.loads(text)
-    return {"path": str(config.DEFAULT_PATH), "toml": text, "errors": [str(e) for e in errors],
-            "note": "swirlgate.toml never holds secrets: the PPPoE password, WireGuard private keys and "
-                    "the console setup code live in other files and are not readable here"}
+    return {"path": str(config.DEFAULT_PATH), "toml": urltext.toml(text), "errors": [str(e) for e in errors],
+            "note": "URLs are cut to scheme, host and port, because the rest of an address (a feed's, a webhook's) may carry "
+                    "a token: the file has them whole. The PPPoE password, WireGuard private keys and the console setup "
+                    "code live in other files and are not readable here"}
 
 
 def _history(ctx: Context, args: dict) -> dict:
@@ -119,9 +120,14 @@ def _history(ctx: Context, args: dict) -> dict:
     if not isinstance(version, str) or version not in names:
         raise ToolError("no such version; call history without arguments for the list")
     old = (ctx.history_dir() / f"{version}.toml").read_text()
-    diff = list(difflib.unified_diff(ctx.running_text().splitlines(), old.splitlines(),
+    running = ctx.running_text()
+    now, then = urltext.toml(running), urltext.toml(old)
+    diff = list(difflib.unified_diff(now.splitlines(), then.splitlines(),
                                      fromfile="running", tofile=version, lineterm=""))
-    return {"version": version, "diff_from_running": diff}
+    out = {"version": version, "diff_from_running": diff}
+    if now == then and running != old:
+        out["note"] = "they differ only in the part of a URL that is not shown (path, query, user info)"
+    return out
 
 
 def _leases(ctx: Context, args: dict) -> dict:
@@ -236,21 +242,6 @@ def _dns_queries(ctx: Context, args: dict) -> dict:
 def _heartbeat(ctx: Context, args: dict) -> dict:
     if ctx.conn is None or ctx.client is None:
         raise ToolError("no brain is paired")
-    # A brain paired on a direct link before its MAC was recorded gets the MAC recorded now
-    # (brain_host.py says why only there). It comes from the authenticated connection's own source
-    # address, read before and after the heartbeat (an entry that changed meanwhile is not learnt); a
-    # failure never costs the heartbeat.
-    before = learn = None
-    try:
-        from swirlgate import brain_host
-        cfg = ctx.running()
-        if (ctx.client.kind == "brain" and cfg.brain is not None and cfg.brain.link == "direct"
-                and brain_host.paired_mac(ctx.conn) is None):
-            learn = brain_host
-            table = brain_host._table_of(ctx.priv)()
-            before = None if table.get("error") else table["neighbours"]
-    except Exception:                       # noqa: BLE001
-        learn = None
     try:
         out = brain.heartbeat(ctx.conn, ctx.client, args)
     except brain.HeartbeatError as e:
@@ -268,11 +259,6 @@ def _heartbeat(ctx: Context, args: dict) -> dict:
             out["silence_request"] = waiting
     except Exception:                       # noqa: BLE001 — nor does this hint
         pass
-    if learn is not None and before is not None:
-        try:
-            learn.learn_on_direct_link(ctx.conn, ctx.running(), ctx.priv, peer=ctx.peer, before=before)
-        except Exception:                   # noqa: BLE001
-            pass
     return out
 
 
@@ -1580,62 +1566,36 @@ def _near_mac(near: dict | None) -> str | None:
 
 
 def _brain_config(ctx: Context, args: dict) -> dict:
-    """The owner's model settings, and the one place the model's API key leaves the box: to the paired
-    brain, over the console's TLS. The audit row (`brain.config`, no detail) is written by the HTTP side."""
+    """The owner's model settings, without the API key: the console does not know it, and the agent has it from
+    systemd as a credential of its unit. For a model by name, `addresses`: what this box resolved the name to, because
+    the agent has no DNS (absent until it is resolved). The audit row (`brain.config`, no detail) is written by the HTTP side."""
     if ctx.client is None or ctx.client.kind != "brain":
         raise ToolError("no brain is paired")
     b = ctx.running().brain
     if b is None:
-        raise ToolError("the [brain] link is not in the running configuration")
+        raise ToolError("[brain] is not in the running configuration")
     m = b.model
     model = None if m is None else {"api": m.api, "url": m.url, "model": m.model,
-                                    "context_tokens": m.context_tokens, "key": brain_model.read(ctx.sys_root),
+                                    "context_tokens": m.context_tokens,
                                     # only when it is not the default: an agent that is sent none asks with 0.2
                                     **({"temperature": m.temperature} if m.temperature != 0.2 else {})}
+    if model is not None and (found := brain_egress.addresses(ctx.running(), ctx.sys_root)):
+        model["addresses"] = found
     a = ctx.running().actions
     # The owner's protected list and declared testers, so the agent can tell an attack on a protected
     # host and never act against a tester. The firewall still refuses a protected target by itself.
-    owner = {"protected": list(a.protected) if a else [], "testers": list(a.testers) if a else [],
-             # The brain's own host, which it never acts against and whose alerts mean someone framed it.
-             "brain": [b.address, *sorted(brain_host.macs(ctx.running(), brain_host.paired_mac(ctx.conn)))]}
+    owner = {"protected": list(a.protected) if a else [], "testers": list(a.testers) if a else []}
     # The limits, so the agent asks for what it may have (min(30, ceiling)) and the rules still act
     # under a short ceiling; the firewall still refuses anything above it.
     limits = {"max_action_minutes": b.max_action_minutes, "actions_per_hour": b.actions_per_hour}
     out = {"model": model, "fallback": b.fallback, "actions": owner, "limits": limits,
            "poll": {"digest_hour": b.digest_hour, "poll_management": b.poll_management,
-                    "poll_monitoring": b.poll_monitoring, "poll_defense": b.poll_defense},
-           "updates": brain_proxy.answer(ctx.running())}
+                    "poll_monitoring": b.poll_monitoring, "poll_defense": b.poll_defense}}
     # The counts behind the scan and failed-sign-in signals, all of them, only when one is not its default: a brain
     # that is sent none uses the defaults it knows
     if b.thresholds is not None and b.thresholds != config.BrainThresholds():
         out["thresholds"] = {k: getattr(b.thresholds, k) for k in config.BRAIN_THRESHOLDS}
     return out
-
-
-def _brain_host(ctx: Context, args: dict) -> dict:
-    """Who answers for the brain's own address now. The agent's "impersonated or framed?" message names the
-    device behind that address when it is not the brain's own network card. The agent could only learn that
-    through `neighbours`/`leases` (the `devices` group, which the default management grants leave out), and a
-    lease row names the legitimate owner, not who answers now. This reports the neighbour entry for `[brain]
-    address` and whether its MAC is one of the brain's (`own`: true if paired, wake_mac or a direct link's
-    wire; false if not; null when nothing answers or a lan brain's MAC is not known). Only that one address,
-    so it widens no grant."""
-    if ctx.client is None or ctx.client.kind != "brain":
-        raise ToolError("no brain is paired")
-    cfg = ctx.running()
-    b = cfg.brain
-    if b is None:
-        raise ToolError("the [brain] link is not in the running configuration")
-    out = _helper(ctx, "neighbours")
-    if out.get("error"):
-        raise ToolError("the root helper did not answer")
-    entries = [e for e in out.get("neighbours") or [] if isinstance(e, dict) and e.get("state") in NEIGHBOUR_STATES]
-    paired = brain_host.paired_mac(ctx.conn) if ctx.conn is not None else None
-    now = brain_host.behind_address(cfg, entries)
-    own = None
-    if now is not None and (b.link == "direct" or brain_host.macs(cfg, paired)):
-        own = now in brain_host.macs(cfg, paired, entries)
-    return {"address": b.address, "network": b.network, "answers_from": now, "own": own}
 
 
 # The one draft: rules to silence, for a person to pick from (swirlgate/brain_proposals.py has the guard).
@@ -1780,7 +1740,7 @@ TOOLS = (
          "totals since the counters were created, with the sample time. The tool keeps nothing: read twice and "
          "subtract.", _counters),
     Tool("config", "config", "The running configuration (/etc/swirlgate/swirlgate.toml, TOML) and any validation "
-         "errors in it. Read-only: changes are made by a person in the console.", _config),
+         "errors in it. URLs are cut to scheme, host and port. Read-only: changes are made by a person in the console.", _config),
     Tool("history", "config", "Earlier confirmed configurations: without arguments the list (newest first), "
          "with version=<name> its unified diff from the running config.", _history,
          {"version": {"type": "string", "description": "a name from the list, e.g. 20261122-140000"}}),
@@ -1846,7 +1806,7 @@ TOOLS = (
     Tool("block_ip", "block", "Block an IPv4/IPv6 address (or a small prefix) for a while: dropped both ways, in the "
          "firewall's kernel sets, so it ends by itself when the time is up even if everything else is down. "
          f"`minutes` (default {actions_mod.DEFAULT_MINUTES}) cannot exceed the owner's ceiling for the brain; you may start only so many "
-         "actions an hour. The box's own addresses, the owner's protected list and the brain's own address are "
+         "actions an hour. The box's own addresses and the owner's protected list are "
          f"refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} characters, one line) is kept and shown to "
          "the owner. Release it early with `action_release`.", _block_ip,
          {"address": {"type": "string", "maxLength": 64, "description": f"an IPv4 or IPv6 address, or a prefix no wider than /{actions_mod.MIN_PREFIX_V4} (IPv4) or /{actions_mod.MIN_PREFIX_V6} (IPv6)"},
@@ -1857,8 +1817,8 @@ TOOLS = (
          writes=True, act=True, required=("address", "reason")),
     Tool("isolate_device", "isolate", "Cut one device off the network for a while: its MAC may get an address from "
          f"DHCP and nothing else. It ends by itself when the time is up. `minutes` (default {actions_mod.DEFAULT_MINUTES}) cannot exceed the "
-         "owner's ceiling for the brain; you may start only so many actions an hour. The box's own ports, the "
-         f"brain's own network card and the owner's protected devices are refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} "
+         "owner's ceiling for the brain; you may start only so many actions an hour. The box's own ports "
+         f"and the owner's protected devices are refused, and there is no way around that. `reason` (1-{brain_act.REASON_MAX} "
          "characters, one line) is kept and shown to the owner.", _isolate_device,
          {"mac": {"type": "string", "maxLength": 64, "description": "the device's MAC address, aa:bb:cc:dd:ee:ff"},
           "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "default": 30,
@@ -1894,15 +1854,10 @@ TOOLS = (
                              "reason": {"type": "string", "minLength": 1, "maxLength": brain_proposals.REASON_MAX}}}},
           "cannot": {"type": "string", "enum": list(brain_proposals.CANNOT)}},
          writes=True, required=("request",)),
-    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and the API key or "
-         "null), what to do when the model does not answer ('fallback'), the owner's protected hosts, declared "
-         f"testers and the brain's own host ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default), and 'updates': {{\"port\": {config.BRAIN_PROXY_PORT}}} when this firewall runs the update "
-         "proxy for a direct-link brain's apt, else null (the address is the firewall's, from pairing). Keep the key "
-         "in memory only: never write it to a file or a log.", _brain_config),
-    Tool("brain_host", "brain", "Who answers for the brain's own address now: `answers_from`, the MAC the firewall's "
-         "neighbour table holds for `[brain] address` on the brain's network (null: none), and `own`: true when that "
-         "MAC is the brain's own network card, false when it is another device (one may be impersonating the "
-         "brain), null when the firewall cannot tell. Only that one address.", _brain_host),
+    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and for a model given "
+         "by name the `addresses` this box resolved it to), what to do when the model does not answer ('fallback'), the owner's protected hosts and declared "
+         "testers ('actions'), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default). The model's API "
+         "key is not here: the agent has it as a credential of its systemd unit.", _brain_config),
     Tool("mode_get", "brain", "The brain's current mode: since when, set by whom and why, the highest mode it may enter on "
          "its own, when defense runs out, the permission groups it has now, the mode before the last change ('from'), "
          "and the firewall's time now ('now', 'clock' with the fraction).", _mode_get),

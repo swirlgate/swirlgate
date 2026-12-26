@@ -98,15 +98,15 @@ def test_while_the_firewalls_clock_is_not_measured_steadily_nothing_is_dropped(q
 # --- the guard acts only on a measure it can trust ------------------------------------------------------------------
 
 class Beats:
-    """The heartbeat's measure of the firewall's clock: a new one on each call (a real measure is never exactly the
-    last), or the very same stale one."""
+    """The round's measure of the firewall's clock: a new one on each call, or none."""
 
     def __init__(self, skew=0.0):
         self.skew, self.n, self.fresh = skew, 0, True
 
     def __call__(self):
-        if self.fresh:
-            self.n += 1
+        if not self.fresh:
+            return None
+        self.n += 1
         return self.skew + self.n * 1e-6
 
 
@@ -150,12 +150,12 @@ def test_evidence_that_stays_in_the_future_is_dropped_for_good_after_the_one_rou
 
 
 def test_measures_that_are_not_fresh_hold_back_nothing(quiet):
-    """The newest measure is older than a heartbeat or two: whatever it says about the firewall's clock is not
+    """The newest measure is old: whatever it says about the firewall's clock is not
     what the clock reads now."""
     p, ch, beats = stepped_box()
     for k in range(3):
         round_(p, ch, NOW + 30 * k, {})
-    beats.fresh = False                                       # no heartbeat since
+    beats.fresh = False                                       # no measure since
     ch.skew = YEAR
     round_(p, ch, NOW + 600, {HOSTS[0]: NOW + 595 + YEAR})
     assert [i.host for i in p.book.incidents.values()] == [HOSTS[0]]

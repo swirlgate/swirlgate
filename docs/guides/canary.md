@@ -143,7 +143,7 @@ The decoy **address** has no internet side.
 - an address that is not inside one of the box's networks with devices behind it (a static network that is not an
   uplink), that is the network or broadcast address, the box's own address, a static lease, an address in a DHCP
   pool, a port forwarding's target or a DNS record's address;
-- a port that the box serves on that network's zone: the console, SSH, DNS, DHCP, NTP, mDNS, the update proxy,
+- a port that the box serves on that network's zone: the console, SSH, DNS, DHCP, NTP, mDNS,
   CrowdSec's local API, a VPN listener, a port forwarding, or a rule that accepts it from that zone. A port in a
   range counts.
 

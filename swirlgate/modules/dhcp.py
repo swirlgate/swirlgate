@@ -276,16 +276,6 @@ class Dhcp:
             for dev in wg_dns:
                 L += [f"interface={dev}", f"no-dhcp-interface={dev}"]
 
-        from swirlgate import brain_model
-        eg = brain_model.egress(cfg)
-        if eg is not None and eg.by_name:
-            # The brain finds its model's host name through this box, and every address dnsmasq
-            # answers for that name lands in the set the firewall lets the brain reach (DNS only: the
-            # brain's address is fixed). Only this one name feeds the set.
-            dev = cfg.network(cfg.brain.network).device
-            L += ["", "# the brain's model endpoint", f"interface={dev}", f"no-dhcp-interface={dev}",
-                  f"nftset=/{eg.host}/4#inet#swirlgate#{brain_model.SET_V4}"]
-
         from swirlgate.modules import openvpn
         ovpn = openvpn.settings(cfg)
         if ovpn is not None and ovpn.dns:

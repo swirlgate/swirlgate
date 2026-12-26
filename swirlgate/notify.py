@@ -16,7 +16,6 @@ import socket
 import sys
 import time
 import tomllib
-import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -24,7 +23,7 @@ from pathlib import Path
 
 import tomli_w
 
-from swirlgate import bootclock, config, fsio
+from swirlgate import bootclock, config, fsio, urltext
 
 SPOOL_DIR = Path("/var/lib/swirlgate/notify/spool")
 STATE_PATH = Path("/var/lib/swirlgate/notify/state.json")
@@ -64,7 +63,6 @@ TOLD_MAX = 100                     # keys per channel; past it the oldest go
 
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")     # everything but \t and \n
 _CTRL_LINE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_URL = re.compile(r"https?://[^\s'\"<>]+")
 
 
 
@@ -210,16 +208,12 @@ def _secret(name: str, secrets_dir: Path) -> str | None:
 
 
 def _scrub(text: str, hide: list[str]) -> str:
-    """An error line for state.json: no secret, and no URL query (a webhook URL may carry a key there)."""
+    """An error line for state.json: no secret, and of a URL its scheme and host (a webhook's address may carry a key
+    in its path or its query)."""
     for h in hide:
         if h:
             text = text.replace(h, "***")
-
-    def bare(m: re.Match) -> str:
-        u = urllib.parse.urlsplit(m.group(0))
-        return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, "", ""))
-    text = _URL.sub(bare, text)
-    return _CTRL_LINE.sub(" ", text)[:ERROR_MAX]
+    return _CTRL_LINE.sub(" ", urltext.scrub(text))[:ERROR_MAX]
 
 
 def _request(ch: config.Notify, msg: dict, token: str | None, host: str) -> urllib.request.Request:
@@ -419,8 +413,8 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
         try:
             _post(ch, msg, secrets_dir, opener, host)
         except Exception as e:                         # noqa: BLE001 — any failure keeps the message
-            hide = [_secret(ch.name, secrets_dir) or "", ch.url or ""]
-            r["last_error"] = _scrub(f"{type(e).__name__}: {e}", hide)
+            hide = [_secret(ch.name, secrets_dir) or ""]
+            r["last_error"] = _scrub(f"{type(e).__name__}: {urltext.reason(e, ch.url or '')}", hide)
             r["last_error_at"] = _iso(t)
             failed.add(ch.name)
             return False

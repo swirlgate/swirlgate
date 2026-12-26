@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
@@ -23,7 +24,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import addon_summary, config, mounts, safefs, snapshots, updates
+from swirlgate import addon_summary, config, mounts, private_files, safefs, snapshots, updates
 from swirlgate.modules import suricata
 
 SYSCTL_FILE = "usr/lib/sysctl.d/90-swirlgate.conf"
@@ -66,7 +67,6 @@ EXPECTED_LISTEN = {
     ("tcp", 5000): {"miniupnpd"},              # its description and control port,
     ("udp", 5351): {"miniupnpd"},              # and NAT-PMP / PCP
     ("tcp", 8080): {"crowdsec"},               # CrowdSec's local API (loopback unless [crowdsec] remote)
-    ("tcp", config.BRAIN_PROXY_PORT): {"squid", "squid-gnutls"},   # the brain's update proxy (its address: brain-updates)
     ("tcp", 6060): {"crowdsec"},               # its Prometheus metrics, loopback
     # one dnsmasq per [[dns.policy]], on 5301 + its index (at most 8)
     **{(proto, port): {"dnsmasq"} for proto in ("tcp", "udp") for port in range(5301, 5309)},
@@ -123,6 +123,8 @@ SANDBOXED_UNITS: dict[str, tuple[bool, int]] = {
     "swirlgate-upsd.service": (False, 0),
     "swirlgate-upsmon.service": (False, 0),
     "swirlgate-unbound.service": (False, 0),
+    # the brain's agent: it reads text an attacker chooses and acts on a model's answer
+    "swirlagent.service": (False, 0),
 }
 # zeekctl leaves a whole cluster behind and systemd names none of it the main process: every process is read.
 EVERY_PROCESS = frozenset({"swirlgate-zeek.service"})
@@ -328,6 +330,37 @@ def check_reboot(root: Path) -> Check:
     return Check("reboot", "ok", "no reboot pending")
 
 
+WATCHDOG_CONF = "/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf"
+
+
+def check_watchdog(root: Path, run: Run) -> Check:
+    """Does anybody feed the box's hardware watchdog? The kernel's own word (`state` in /sys/class/watchdog) counts
+    where it has one: `active` is a watchdog that resets the box when nobody feeds it. Otherwise systemd's: a time to
+    feed it by and a last time it did. The device node is not looked for alone: the console's doctor has its own /dev."""
+    devices = sorted((root / "sys/class/watchdog").glob("watchdog*"))
+    if not devices and not (root / "dev/watchdog").exists():
+        return Check("watchdog", "skip", "this box has no hardware watchdog: if it hangs, it stays hung until somebody "
+                                         "restarts it")
+    out = _run(run, ["systemctl", "show", "-p", "RuntimeWatchdogUSec,WatchdogLastPingTimestamp"])
+    props = dict(line.split("=", 1) for line in (out.stdout.splitlines() if out else []) if "=" in line)
+    wanted, fed = props.get("RuntimeWatchdogUSec", ""), props.get("WatchdogLastPingTimestamp", "")
+    by_systemd = wanted not in ("", "0", "infinity") and fed not in ("", "n/a", "0")
+    states = {d: (_read(d / "state") or "").strip() for d in devices}
+    armed = next((d for d, state in states.items() if state == "active"), None)
+    if armed is not None or (by_systemd and not any(states.values())):
+        name = (_read(armed / "identity") or "").strip() if armed is not None else ""
+        after = (_read(armed / "timeout") or "").strip() if armed is not None else ""
+        after = f"{after} s" if after.isdigit() else wanted
+        return Check("watchdog", "ok", f"the hardware watchdog{f' ({name})' if name else ''} is fed"
+                                       + (f": a box that hangs restarts after {after}" if after else ""))
+    why = "systemd is told not to (RuntimeWatchdogSec=0)" if wanted in ("0", "infinity") else "systemd does not reach it"
+    return Check("watchdog", "warn", f"this box has a hardware watchdog and nothing feeds it, so a box that hangs stays "
+                                     f"hung: {why}",
+                 f"see which file sets RuntimeWatchdogSec with systemd-analyze cat-config systemd/system.conf (swirlgate's is "
+                 f"{WATCHDOG_CONF}), take out the one that turns it off, then sudo systemctl daemon-reload; if it stays, "
+                 "sudo journalctl -b _PID=1 -g watchdog says why", key="watchdog:unfed")
+
+
 def check_packages(root: Path, run: Run, is_root: bool = False) -> Check:
     """Has dpkg finished every package? A half-configured package (a postinst that failed) makes every later apt run
     fail, while the Updates page would count 0 pending. The detection is the page's own (updates.read_unfinished).
@@ -363,7 +396,7 @@ PACKAGE_TIMERS = ("swirlgate-blocklist.timer", "swirlgate-addon-keys.timer", "sw
                   "swirlgate-blockfeed.timer", "swirlgate-logtrim.timer", "swirlgate-addon-summary.timer",
                   "swirlgate-notify.timer", "swirlgate-watch.timer", "swirlgate-brain-watch.timer",
                   "swirlgate-cert.timer", "swirlgate-actions-look.timer", "swirlgate-ddns.timer",
-                  "swirlgate-canary.timer")
+                  "swirlgate-canary.timer", "swirlgate-brain-model.timer")
 
 
 def check_units(run: Run) -> Check:
@@ -494,8 +527,8 @@ def check_boot_config(root: Path, run: Run | None = None) -> Check:
             ran = ""
         return Check("boot-config", "fail",
                      f"the config in /etc/swirlgate/swirlgate.toml is refused by this version: {shown}{ran}",
-                     f"correct the value (sudoedit /etc/swirlgate/swirlgate.toml, at the line named above), then run "
-                     f"sudo swirlgate config repair; or install the swirlgate version that wrote the file")
+                     "correct the value (sudoedit /etc/swirlgate/swirlgate.toml, at the line named above), then run "
+                     "sudo swirlgate config repair; or install the swirlgate version that wrote the file")
     stuck = state.get("no_timer") if on_trial else None
     if (stuck or isinstance(unsettled, dict)) and not isinstance(fb, dict):
         from swirlgate import apply
@@ -789,8 +822,6 @@ def check_listen(run: Run, is_root: bool, root: Path = Path("/")) -> Check:
             continue                                # a query dnsmasq forwarded and still waits on (`ss -l` lists only unconnected sockets)
         if proto == "udp" and proc == "miniupnpd" and port >= first_ephemeral:
             continue                                # the socket the engine's discovery announcements leave from (a random port per listed network)
-        if proto == "udp" and proc in SQUID_PROCS:
-            continue                                # the update proxy's own DNS client socket (a random port)
         if proto == "tcp" and (port, proc) in METRICS_LISTEN and addr in exporters["addresses"]:
             continue                                # [metrics]: on the listed networks' addresses, nowhere else
         if proc in EXPECTED_LOOPBACK.get((proto, port), ()) and _loopback(addr):
@@ -971,190 +1002,15 @@ def check_sandbox(root: Path, run: Run, pause: Callable[[float], object] = time.
                                   "gives them")
 
 
-def _port_in(spec: str | None, port: int) -> bool:
-    """A [[rule]] dest_port ("80,443", "8000-9000") covers `port`; no spec = every port."""
-    if not spec:
-        return True
-    for part in str(spec).split(","):
-        lo, _, hi = part.strip().partition("-")
-        try:
-            if int(lo) <= port <= int(hi or lo):
-                return True
-        except ValueError:
-            continue
-    return False
-
-
-def console_reachable(cfg: config.Config, net: config.Network, address: str) -> bool:
-    """Whether the zone of `net` lets `address` reach the console's port on this box: the first
-    [[rule]] of the zone that matches decides, then the zone's input policy. A rule limited to a time
-    window counts as open (it is open some of the time; doctor does not second-guess a schedule)."""
-    zone = cfg.zone(net.zone)
-    if zone is None:
-        return False
-    own = [n.interface.ip for n in cfg.networks if n.interface is not None]
-    for r in cfg.rules:
-        if r.src != zone.name or r.dest is not None:
-            continue
-        if r.proto not in ("any", "tcp") or not (r.proto == "any" or _port_in(r.dest_port, config.CONSOLE_PORT)):
-            continue
-        try:
-            if r.src_ip and ipaddress.ip_address(address) not in ipaddress.ip_network(r.src_ip, strict=False):
-                continue
-            if r.dest_ip and not any(o in ipaddress.ip_network(r.dest_ip, strict=False) for o in own):
-                continue
-        except ValueError:
-            continue
-        return r.target == "accept"
-    return zone.input == "accept"
-
-
-def _brain_lost_the_key(root: Path, now: float | None = None) -> str | None:
-    """A paired brain pins the console's public key. When the console was given another key (a certificate
-    file of its own, `[console] tls = "file"`) and the brain has been silent since, that is why: it has to pair
-    again. Reads the heartbeat state the watch keeps (`silent`, `last_seen_at`) and the time console_cert
-    recorded the change; no new mechanism."""
-    import sqlite3
-    import time
-    from swirlgate import console_cert
-    changed = console_cert.read_state(root).get("key_changed_at")
-    db_file = root / "var/lib/swirlgate/console/swirlgate.db"
-    if not isinstance(changed, int) or not db_file.exists():
-        return None
-    try:
-        conn = safefs.sqlite_ro(db_file)
-        try:
-            row = conn.execute("SELECT name, last_seen_at, silent FROM brain WHERE id = 1").fetchone()
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        return None
-    if row is None or (row[1] or 0) >= changed:
-        return None
-    t = time.time() if now is None else now
-    if not row[2] and t - changed < 300:
-        return None
-    return (f"the brain '{row[0]}' has not answered since the console's key was replaced; it pins the key it "
-            "paired with, so it has to pair again")
-
-
-def _paired_brain(root: Path) -> str | None:
-    """The paired brain's name from the console's database (read-only), None when none is paired or it cannot be
-    read."""
-    import sqlite3
-    db_file = root / "var/lib/swirlgate/console/swirlgate.db"
-    if not db_file.exists():
-        return None
-    try:
-        conn = safefs.sqlite_ro(db_file)
-        try:
-            row = conn.execute("SELECT name FROM brain WHERE id = 1").fetchone()
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        return None
-    return str(row[0]) if row is not None else None
-
-
-LINK_INPUT_OK = ('iif "lo" accept', "ct state established,related accept")
-# a quarantined or isolated device's DHCP: udp 67 only, and the link has no DHCP server. A pattern, not the
-# lines: those rules belong to the quarantine and isolate features and may change their words
-DHCP_ONLY_RE = re.compile(r'ether saddr @\w+ udp dport 67 accept( comment "[^"]*")?')
-
-
-def _link_address_open(run: Run, net) -> str | None:
-    """What in the live input chain lets another zone reach the link's own address, or None
-    when it is closed. The drop "brain link address" must be there, and nothing may accept or dispatch to a zone
-    before it but lo, established, the link's own rules and an isolated device's DHCP (udp 67)."""
-    r = _run(run, ["nft", "list", "chain", "inet", "swirlgate", "input"])
-    if r is None or r.returncode != 0:
-        return "nft could not list the input chain"
-    drop = f'ip daddr {net.interface.ip} drop comment "brain link address"'
-    lines = [line.strip() for line in r.stdout.splitlines()]
-    if drop not in lines:
-        return f"the input chain has no drop for {net.interface.ip} from other zones"
-    for line in lines[:lines.index(drop)]:
-        if " jump input_" in f" {line}" or line.endswith(" accept") or " accept " in line:
-            if line not in LINK_INPUT_OK and not DHCP_ONLY_RE.fullmatch(line) \
-                    and not line.startswith(f'iifname "{net.device}" '):
-                return f"the input chain accepts before the link address's drop: {line}"
-    return None
-
-
-def check_brain_link(root: Path, run: Run | None = None, is_root: bool = False) -> Check:
-    """Where the brain is. A direct link is a port of its own (the firewall answers it the
-    console's port and nothing else); on an inside network it is one host among others, and it must be
-    able to reach the console at all. As root on a direct link it also reads the live input chain:
-    the link's own address must answer nothing that does not arrive on the link."""
-    cfg_file = root / CONFIG_FILE
-    if not cfg_file.exists():
-        return Check("brain-link", "skip", "no config on this box")
-    try:
-        cfg, _ = config.load(cfg_file)
-    except (OSError, ValueError):
-        return Check("brain-link", "skip", "the config does not parse (apply refuses it)")
-    brain = cfg.brain
-    if brain is None:
-        paired = _paired_brain(root)
-        if paired is not None:          # its token is refused until [brain] is applied again
-            return Check("brain-link", "warn", f"a brain is paired ('{paired}'), but [brain] is not in the running "
-                                               "configuration: its token is refused",
-                         "apply a [brain] section again (the same pairing works again, no new pairing needed), or "
-                         "unpair it on Add-ons → Brain")
-        return Check("brain-link", "skip", "no [brain] configured")
-    gone = _brain_lost_the_key(root)
-    if gone:
-        return Check("brain-link", "warn", gone, "on the brain: sudo swirlagent unpair, then sudo swirlagent pair "
-                                               "(Add-ons → Brain makes the code)")
-    if brain.link == "direct":
-        net = cfg.network(brain.network) if isinstance(brain.network, str) else None
-        if run is not None and is_root and net is not None and net.interface is not None:
-            problem = _link_address_open(run, net)
-            if problem:
-                return Check("brain-link", "fail", f"{problem}: other zones may reach the update proxy, the console "
-                                                   f"and ping on {net.interface.ip}",
-                             "apply the configuration again (`sudo swirlgate apply /etc/swirlgate/swirlgate.toml`); "
-                             "the firewall drops the link's address everywhere but on the link")
-            return Check("brain-link", "ok", f"a link of its own ({brain.network}): nothing else is on that wire, and "
-                                             f"its address {net.interface.ip} answers only there")
-        return Check("brain-link", "ok", f"a link of its own ({brain.network}): nothing else is on that wire")
-    net = cfg.network(brain.network) if isinstance(brain.network, str) else None
-    if net is None:
-        return Check("brain-link", "skip", "[brain] names a network that does not exist (apply refuses it)")
-    if not console_reachable(cfg, net, brain.address):
-        return Check("brain-link", "fail",
-                     f"the brain on {brain.network} cannot reach the console (tcp {config.CONSOLE_PORT}): "
-                     f"zone '{net.zone}' does not let it",
-                     f'add a [[rule]]: name = "brain-console", src = "{net.zone}", src_ip = "{brain.address}", '
-                     f'proto = "tcp", dest_port = "{config.CONSOLE_PORT}", target = "accept"')
-    left = _old_direct_link(cfg)
-    if left:
-        return Check("brain-link", "warn",
-                     f"the brain shares {brain.network} with other hosts, and [ntp] serve still names "
-                     f"{', '.join(repr(n) for n in left)} (a two-address network in a zone of its own: the old direct "
-                     f"link, it seems) but not '{brain.network}', where the brain is now: it gets no time from this box",
-                     f"add '{brain.network}' to [ntp] serve and remove the old link's [[network]] and [[zone]] (the "
-                     "brain guide: Moving the brain between link types); for the brain's safety, a port of its own: "
-                     '[brain] link = "direct"')
-    return Check("brain-link", "warn", f"the brain shares {brain.network} with other hosts",
-                 'give it a port of its own: [brain] link = "direct"')
-
-
-def _old_direct_link(cfg: config.Config) -> list[str]:
-    """On a `lan` link, the networks `[ntp] serve` names that look like a direct link left behind (a
-    /30 or /31 in a zone that holds nothing else), while the brain's own network is not served. Empty otherwise."""
-    b = cfg.brain
-    serve = [x for x in ((cfg.ntp.serve if cfg.ntp is not None else None) or []) if isinstance(x, str)]
-    if b is None or b.link != "lan" or b.network in serve:
-        return []
-    out = []
-    for name in serve:
-        net = cfg.network(name)
-        if net is None or net.interface is None or net.interface.network.prefixlen < 30:
-            continue
-        if [n.name for n in cfg.networks if n.zone == net.zone] == [name]:
-            out.append(name)
-    return out
+def check_private_files(root: Path) -> Check:
+    """The files that hold the configuration, its history or an address that may carry a token, open to every user of the
+    box: an editor or a copy that made the file anew, or a restored archive."""
+    wide = private_files.wide(root)
+    if wide:
+        shown = ", ".join(wide[:3]) + (f" and {len(wide) - 3} more" if len(wide) > 3 else "")
+        return Check("private-files", "warn", f"readable by every user of the box: {shown}",
+                     "sudo python3 -I -m swirlgate.private_files sets their owner and mode", key="wide:" + ",".join(wide))
+    return Check("private-files", "ok", "the configuration and its history are not for every user of the box")
 
 
 def check_user_names(root: Path) -> Check:
@@ -1162,7 +1018,6 @@ def check_user_names(root: Path) -> Check:
     reserved. Signing in is not affected; but such a user's changes read as the firewall's own (`swirlgate`: the
     brain then treats a mode that user set as the firewall's clock, not a person's decision) or are mixed up with the
     firewall's own rows in the audit trail."""
-    import sqlite3
     from swirlgate import users
     db_file = root / "var/lib/swirlgate/console/swirlgate.db"
     if not db_file.exists():
@@ -1182,71 +1037,6 @@ def check_user_names(root: Path) -> Check:
                  + ", ".join(names) + " on System > Users ("
                  + ("the brain reads a mode that 'swirlgate' sets as the firewall's own change; " if "swirlgate" in names
                     else "") + "in the audit trail that user's rows look like the firewall's own)")
-
-
-def check_brain_host(root: Path, run: Run | None = None, is_root: bool = False) -> Check:
-    """The paired brain's own host is not cut off by a MAC entry (an isolated or quarantined MAC also
-    loses what the box sends towards it). Which MACs are the brain's: swirlgate/brain_host.py (the one it paired from,
-    `[brain] wake_mac`, on a direct link anything on that wire). Warns when one of them is in a `[[quarantine]]`, in a
-    MAC feed's list (the loader leaves it out of the set) or, as root, in the live act_isolate set; when the brain's
-    MAC is not known on a `lan` link; and when the brain's address answers from another MAC."""
-    from swirlgate import blockfeed, brain_host
-    cfg_file = root / CONFIG_FILE
-    if not cfg_file.exists():
-        return Check("brain-host", "skip", "no config on this box")
-    try:
-        cfg, _ = config.load(cfg_file)
-    except (OSError, ValueError):
-        return Check("brain-host", "skip", "the config does not parse (apply refuses it)")
-    if cfg.brain is None:
-        return Check("brain-host", "skip", "no [brain] configured")
-    if _paired_brain(root) is None:
-        return Check("brain-host", "skip", "no brain is paired")
-    paired = brain_host.stored_mac(root / "var/lib/swirlgate/console")
-    entries = []
-    if run is not None:
-        entries = brain_host.read_neighbours(lambda argv: _run(run, argv) or subprocess.CompletedProcess(argv, 1, "", ""))
-    known = brain_host.macs(cfg, paired)
-    mine = brain_host.macs(cfg, paired, entries)
-    problems, fixes = [], []
-    if not known and cfg.brain.link == "lan":
-        problems.append("the MAC the brain paired from is not known (paired by an older version, or not in the "
-                        "neighbour table then): a timed action, a [[quarantine]] or a MAC feed could isolate it")
-        fixes.append("unpair the brain and pair it again (the firewall records the MAC then), or set [brain] wake_mac "
-                     "to its network card")
-    moved = brain_host.moved(cfg, paired, entries)
-    if moved is not None:
-        problems.append(f"the brain's address {cfg.brain.address} answers from {moved}, not from its own MAC "
-                        f"({', '.join(sorted(known))}): another device on {cfg.brain.network} may be impersonating the "
-                        "brain, or its network card changed")
-        fixes.append(f"find {moved} (Devices, the neighbour table); if the brain's network card changed, unpair and "
-                     "pair it again")
-    for q in cfg.quarantine:
-        if str(q.mac).lower() in mine:
-            problems.append(f"[[quarantine]] '{q.name}' is the brain's own MAC {str(q.mac).lower()}: it cuts the "
-                            "brain off in both directions")
-            fixes.append(f"remove the [[quarantine]] '{q.name}'; to take the brain out, switch it offline or unpair it")
-    cache = root / blockfeed.CACHE_DIR.relative_to("/")
-    for f in cfg.block_feeds:
-        if f.enabled and f.kind == "mac" and blockfeed.FEED_NAME.match(f.name):
-            try:
-                listed = blockfeed.parse_mac((cache / f"{f.name}.list").read_text()) & mine
-            except OSError:
-                continue
-            if listed:
-                problems.append(f"the MAC feed '{f.name}' lists the brain's own MAC {', '.join(sorted(listed))}: "
-                                "it is left out of the set")
-                fixes.append(f"tell the feed's owner, or stop using '{f.name}'")
-    if run is not None and is_root and mine:
-        from swirlgate import actions
-        isolated = (_set_macs(run, actions.NFT_TABLE, "act_isolate") or set()) & mine
-        if isolated:
-            problems.append(f"the brain's own MAC {', '.join(sorted(isolated))} is isolated now: the brain is cut off")
-            fixes.append("release the action on Firewall > Actions (swirlgate action list shows it)")
-    if problems:
-        return Check("brain-host", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
-    what = (f"MAC {', '.join(sorted(mine))}" if mine else "its address only (direct link, no MAC seen yet)")
-    return Check("brain-host", "ok", f"the brain's own host ({what}) is protected and nothing isolates it")
 
 
 INLINE_DOCS = "docs/guides/suricata.md#what-ips-mode-drops"
@@ -1366,7 +1156,6 @@ def check_actions_sync(root: Path, run: Run, is_root: bool) -> Check:
     if compare:
         # The sets are compared with the ledger itself (a reload that cannot read it loads empty sets), and a
         # ledger that cannot be read is a fail, never an OK
-        import sqlite3
         import time
         fix = ("sudo python3 -m swirlgate.actions load once the console database can be read (the hourly watch "
                "does it and says so), then: sudo swirlgate doctor")
@@ -1436,7 +1225,6 @@ def check_ssh_failures(root: Path, now: float | None = None) -> Check:
     sshd's journal (by the read-only helper, at each of the brain's `events` calls). If the helper's own
     socket refuses every read, nothing else says so. This reads the outcome the console stored."""
     import json
-    import sqlite3
     import time
     cfg_file = root / CONFIG_FILE
     try:
@@ -2431,11 +2219,39 @@ def check_notify(root: Path, now: float | None = None) -> Check:
                      "journalctl -u swirlgate-notify")
     return Check("notify", "ok", f"{len(cfg.notify)} channel(s)")
 
-def check_brain_model(root: Path) -> Check:
-    """Where the brain's model is, and whether it can work. On the brain or on your network, what the
-    brain is shown stays on your network; outside it, it goes to that provider (warn, and louder when a mode
-    grants activity data); an anthropic endpoint with no key cannot answer at all (fail)."""
-    from swirlgate import brain_model
+def _agent_egress(root: Path, run: Run, cfg, is_root: bool) -> list[str]:
+    """What is missing, on the running box, of the two layers that hold the brain's agent to its model: the rules on
+    the agent's user in the ruleset's output chain, and the file that names the address for the agent's unit."""
+    from swirlgate import brain_egress
+    wrong = []
+    dropin = _read(root / str(brain_egress.DROPIN).lstrip("/"))
+    if dropin is None:
+        wrong.append(f"{brain_egress.DROPIN} is missing (the agent's unit then allows it no address at all)")
+    elif dropin != brain_egress.dropin(cfg):
+        wrong.append(f"{brain_egress.DROPIN} is not what the running configuration renders")
+    if is_root:
+        r = _run(run, ["nft", "list", "chain", "inet", "swirlgate", "output"])
+        lines = [line.strip() for line in r.stdout.splitlines()] if r is not None and r.returncode == 0 else None
+        if lines is None:
+            wrong.append("nft could not list the output chain")
+        else:
+            ours = [n for n, line in enumerate(lines) if 'comment "brain agent' in line]
+            loopback = [n for n, line in enumerate(lines) if line.startswith('oif "lo" accept')]
+            if not any(lines[n].endswith('comment "brain agent"') for n in ours):
+                wrong.append("the ruleset has no rule that refuses the agent's other connections")
+            elif not any(lines[n].endswith('comment "brain agent: model"') for n in ours):
+                wrong.append("the ruleset has no rule that lets the agent reach the model")
+            elif loopback and max(ours) > loopback[0]:
+                wrong.append("the ruleset accepts the loopback before the agent's rules")
+    return wrong
+
+
+def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False) -> Check:
+    """Where the brain's model is, whether it can work, and what holds the agent to it. A URL that names this box is
+    refused and gives the agent no way out (fail); an anthropic endpoint with no key cannot answer (fail); a layer of
+    the agent's egress that is not in place on the running box fails. A model at an address on your network is fine;
+    one outside it, or one given by name, is a warning that says what leaves and what the box can and cannot hold."""
+    from swirlgate import brain_egress, brain_model
     cfg_file = root / CONFIG_FILE
     if not cfg_file.exists():
         return Check("brain-model", "skip", "no config on this box")
@@ -2447,27 +2263,43 @@ def check_brain_model(root: Path) -> Check:
     if b is None or b.model is None:
         return Check("brain-model", "skip", "no [brain.model] configured")
     m = b.model
-    ep = config.model_endpoint(m.url)
-    where = config.model_location(m.url, b.address)
-    if ep is None or where is None:
-        return Check("brain-model", "skip", "[brain.model] has no usable url (apply refuses it)")
+    refusal = config.model_refusal(cfg, m.url)
+    if refusal is not None:
+        return Check("brain-model", "fail", f"[brain.model] url cannot be the model's: {refusal}. The agent is allowed "
+                                            "no connection, so the brain runs on its rules alone",
+                     "set [brain.model] url to the address of the machine the model runs on")
+    host, port, _ = config.model_endpoint(m.url)
     if m.api == "anthropic" and not brain_model.is_set(root):
-        return Check("brain-model", "fail", f"the model at {ep[0]} is an anthropic endpoint and has no API key",
+        return Check("brain-model", "fail", f"the model at {host} is an anthropic endpoint and has no API key",
                      "Add-ons → Brain -> Set key, or: swirlgate-priv brain-model-key")
-    if where != "external":
-        return Check("brain-model", "ok", f"the model is {'on the brain' if where == 'on-brain' else 'on your network'} "
-                                          f"({ep[0]}): what the brain is shown stays on your network")
+    wrong = _agent_egress(root, run, cfg, is_root) if run is not None else []
+    if wrong:
+        return Check("brain-model", "fail", "what holds the brain's agent to its model is not in place: " + "; ".join(wrong),
+                     "apply the configuration again (Changes → Apply); if it stays, systemctl status swirlgate-firewall")
+    target = brain_egress.target(cfg)
+    if target.by_name:
+        now = brain_egress.addresses(cfg, root)
+        if not now:
+            return Check("brain-model", "warn", f"the model is {host}, a name this box has not resolved: the agent has "
+                                                "no address to connect to and the brain runs on its rules alone",
+                         f"systemctl status {brain_egress.UNIT}; does this box resolve {host}?")
+        held = (f"the model is {host} port {port} (now {', '.join(now[:3])}{' and more' if len(now) > 3 else ''}). This box "
+                "looks the name up and its ruleset holds the agent to the answers; whoever answers for that name decides "
+                "where the agent may connect")
+    else:
+        held = f"the model is at {host} port {port}: the agent's unit and the ruleset let it connect there and nowhere else"
+    if config.model_location(m.url) == "private":
+        return Check("brain-model", "ok", held + "; what the brain is shown stays on your network")
     grants = b.grants
     activity = sorted({g for mode in config.BRAIN_MODES for g in (getattr(grants, mode, []) if grants else [])
                         if g in ("devices", "dns", "traffic")})
-    detail = f"the model is at {ep[0]}, outside your network: what the brain is shown goes there"
+    detail = held + ". That is outside your network, or a name that can be: what the brain is shown goes there"
     if activity:
         detail += f"; activity data leaves with it ({', '.join(activity)} granted)"
-    if b.link == "lan":
-        detail += "; on a shared network the firewall cannot limit where this brain connects"
+    detail += ". The box holds the agent to the address, not to your account there"
     return Check("brain-model", "warn", detail,
-                 "run the model on the brain or on your network, or take devices, dns and traffic out of the "
-                 "modes' groups on Add-ons → Brain")
+                 "run the model on a machine of your network and give its address, or take devices, dns and traffic out "
+                 "of the modes' groups on Add-ons → Brain")
 
 
 def check_brain_limits(root: Path) -> Check:
@@ -2490,97 +2322,106 @@ def check_brain_limits(root: Path) -> Check:
                                        f"{b.max_action_minutes} minutes")
 
 
-SQUID_PROCS = ("squid", "squid-gnutls")       # ss's comm for the proxy: the alternative's name or the binary's
+def _installed_version(run: Run, package: str) -> str | None:
+    r = _run(run, ["dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", package])
+    state, _, version = (r.stdout or "").strip().partition(" ") if r is not None and r.returncode == 0 else ("", "", "")
+    return version if state == "installed" else None
 
 
-def check_brain_updates(root: Path, run: Run, is_root: bool) -> Check:
-    """A direct-link brain's update proxy. Skipped without [brain] and on a `lan` link; a warning with
-    updates = false (the brain then gets no updates at all; brain_proxy.enabled is the same answer the
-    renderer and the firewall rule use). Fails when squid is missing, the unit is down, anything listens
-    on the proxy's port but the link's address (or the proxy on any other TCP port), or the rendered file
-    is not a fresh render of the running config."""
-    from swirlgate.modules import brain_proxy
-    cfg_file = root / CONFIG_FILE
-    if not cfg_file.exists():
-        return Check("brain-updates", "skip", "no config on this box")
+def _brain_row(root: Path):
+    """The console's record of the pairing. None: there is none, or no database; an sqlite3.Error is the caller's."""
+    db_file = root / "var/lib/swirlgate/console/swirlgate.db"
+    if not db_file.exists():
+        return None
+    conn = safefs.sqlite_ro(db_file)
     try:
-        cfg, _ = config.load(cfg_file)
-    except (OSError, ValueError):
-        return Check("brain-updates", "skip", "the config does not parse (apply refuses it)")
-    b = cfg.brain
-    if b is None:
-        return Check("brain-updates", "skip", "no [brain] configured")
-    if b.link != "direct":
-        return Check("brain-updates", "skip", "the brain is on a lan link: it has its own way out")
-    if b.updates is not True:
-        # A choice, but one that costs: on a direct link this box is the brain's only way out
-        return Check("brain-updates", "warn", "[brain] updates = false: the brain gets no OS security updates and no new "
-                                              "swirlagent through this box",
-                     "set [brain] updates = true (and install the update proxy), or keep the brain current by hand "
-                     "(ssh -J through this box)")
-    if not brain_proxy.squid_installed(root):
-        return Check("brain-updates", "fail", "the brain's update proxy needs squid, which is not installed: the brain gets no "
-                                   "OS security updates and no new swirlagent",
-                     "install the update proxy: Add-ons → Brain → Install the update proxy, or "
-                     "`sudo swirlgate brain proxy-install`")
-    want = brain_proxy.conf(cfg)
-    have = _read(root / str(brain_proxy.PATH).lstrip("/"))
-    if want is None or have != want:
-        return Check("brain-updates", "fail", f"{brain_proxy.PATH} is not what the running config renders"
-                                   + (" (it is missing)" if have is None else ""),
-                     "apply the configuration again: `sudo swirlgate apply /etc/swirlgate/swirlgate.toml`")
-    state = (_run(run, ["systemctl", "is-active", brain_proxy.UNIT]) or
-             subprocess.CompletedProcess([], 1, "", "")).stdout.strip()
-    if state != "active":
-        return Check("brain-updates", "fail", f"{brain_proxy.UNIT} is {state or 'unknown'}: the brain gets no updates",
-                     f"systemctl status {brain_proxy.UNIT}; it binds the link's own address, so the brain's port "
-                     "must be up (its cable in)")
-    out = _run(run, ["ss", "-H", "-lntup"])
-    if out is None or out.returncode != 0:
-        return Check("brain-updates", "warn", "ss failed: who listens on the proxy's port is unknown", "")
-    link = brain_proxy.link_address(cfg)
-    odd = []
-    for proto, addr, port, proc in parse_ss(out.stdout):
-        if proto != "tcp":
-            continue
-        on_port, ours = port == config.BRAIN_PROXY_PORT, proc in SQUID_PROCS
-        if on_port and addr != link:
-            odd.append(f"{addr}:{port} {proc or '?'}")
-        elif ours and not on_port:
-            odd.append(f"{addr}:{port} {proc}")
-    if odd:
-        return Check("brain-updates", "fail", "the update proxy's port is open on more than the link's address: " + ", ".join(sorted(set(odd))),
-                     f"only {link}:{config.BRAIN_PROXY_PORT} may listen; stop what else listens there "
-                     f"(the rendered file has one http_port)")
-    if is_root and not any(p == config.BRAIN_PROXY_PORT and a == link for pr, a, p, _ in parse_ss(out.stdout) if pr == "tcp"):
-        return Check("brain-updates", "fail", f"nothing listens on {link}:{config.BRAIN_PROXY_PORT}",
-                     f"systemctl restart {brain_proxy.UNIT}; journalctl -u {brain_proxy.UNIT}")
-    # The proxy refuses a destination inside your networks unless its name is in update_inside_hosts;
-    # say which listed names resolve inside now (as this box resolves them, as squid does)
-    refused, opted = brain_proxy.inside_answers(
-        cfg, brain_proxy.resolve_all([*b.update_hosts, *b.update_https_hosts], timeout=5.0))
-    if refused:
-        def why(h, a):
-            if h in b.update_inside_hosts:      # opted in, but this box, loopback or link-local: never
-                return f"{h} resolves to this box, loopback or link-local ({', '.join(a)}): refused even opted in"
-            return f"{h} resolves inside your network ({', '.join(a)}) and is not in [brain] update_inside_hosts"
-        return Check("brain-updates", "warn", "refused by the proxy: " + "; ".join(why(h, a) for h, a in refused.items()),
-                     "a package registry of your own on your network: add its name to [brain] update_inside_hosts if "
-                     "you mean it — not one behind a reverse proxy shared with other services: the brain could ask "
-                     "that proxy for any of its sites, arriving from this box's address, inside any allow-list for "
-                     "your LAN. A distribution's mirror resolving inside: check this box's DNS. An address of this "
-                     "box, loopback or link-local is refused even when opted in")
-    n, k = len(b.update_hosts), len(b.update_https_hosts)
-    tunnels = f"{k} by HTTPS (a tunnel the proxy cannot look into)" if k else "no HTTPS tunnel"
-    detail = (f"the brain reaches {n} update host{'s' if n != 1 else ''} by plain HTTP and {tunnels} through this box, "
-              "nothing else")
-    if opted:
-        detail += "; inside your network by your choice: " + "; ".join(
-            f"{h} ({', '.join(a)}, {'plain HTTP' if h in b.update_hosts else ''}"
-            f"{' and ' if h in b.update_hosts and h in b.update_https_hosts else ''}"
-            f"{'HTTPS' if h in b.update_https_hosts else ''})" for h, a in opted.items()) + \
-            ": the brain can reach that host by that name"
-    return Check("brain-updates", "ok", detail)
+        conn.row_factory = sqlite3.Row
+        return conn.execute("SELECT * FROM brain WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+
+
+BRAIN_ON = "sudo swirlgate priv addon-install brain"
+
+
+def check_brain_agent(root: Path, run: Run, is_root: bool, now: float | None = None) -> Check:
+    """The agent on this box, while the brain is switched on: its service is enabled and runs, its pairing with the
+    console is whole (the token root made and the hash of it in the console's database), and it is heard. Its version is
+    named beside the firewall's and is no fault: the two are updated separately. Only root sees the pairing."""
+    from swirlgate import brain, brain_local, brain_unit
+    agent, firewall = (_installed_version(run, p) for p in ("swirlagent", "swirlgate"))
+    row = None
+    broken = None
+    if is_root:
+        try:
+            row = _brain_row(root)
+            token = safefs.read_path(brain_local.token_path(root), limit=4096).decode("ascii", "replace").strip() \
+                if brain_local.paired(root) else None
+            if row is None and token is not None:
+                broken = "the console knows of no pairing"
+            elif row is not None and token is None:
+                broken = "the agent's token is missing (a restored backup does not hold it)"
+            elif row is not None and brain.token_hash(token) != row["token_hash"]:
+                broken = "the agent's token is not the one the console knows (a restored backup, for one)"
+        except (OSError, sqlite3.Error) as e:
+            broken = f"the pairing cannot be read ({type(e).__name__})"
+    if agent is None:
+        if row is None and broken is None:
+            return Check("brain-agent", "skip", "the brain is switched off")
+        return Check("brain-agent", "fail", "the console has a brain switched on, and its agent (swirlagent) is not installed",
+                     f"switch it on again: {BRAIN_ON}; or off: sudo swirlgate addon-remove brain")
+    problems, fixes = [], []
+    unit = brain_unit.look(run)
+    enabled = _run(run, ["systemctl", "is-enabled", brain_unit.UNIT])
+    enabled = (enabled.stdout or "").strip() if enabled is not None else ""
+    runs = brain_unit.kind(unit) == "running"
+    if is_root and row is None and broken is None and not runs and enabled != "enabled":
+        # The package without a switch-on (installed by hand, or left by a version that ran it elsewhere): nothing of
+        # it runs, starts with the box or holds a token
+        return Check("brain-agent", "skip", f"the brain is switched off (swirlagent {agent} is installed and does nothing)",
+                     f"to use it: {BRAIN_ON}; to take the package off: sudo apt purge swirlagent")
+    if not runs:
+        problems.append(brain_unit.explain(unit))
+        fixes.append(f"what the line above says; if that does not help, {BRAIN_ON}")
+    if enabled != "enabled":
+        problems.append(f"{brain_unit.UNIT} is {enabled or 'not known to be enabled'}: it does not start with the box")
+        fixes.append(f"sudo systemctl enable {brain_unit.UNIT}")
+    if is_root and row is None and broken is None:
+        broken = "the agent is not paired with the console"
+    if broken:
+        problems.append(broken)
+        fixes.append(f"{BRAIN_ON} (makes a new pairing)")
+    versions = f"swirlagent {agent} beside swirlgate {firewall or '(not installed as a package)'}"
+    if problems:
+        return Check("brain-agent", "fail", f"{versions}: " + "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
+    if row is not None:
+        try:
+            cfg = config.load(root / CONFIG_FILE)[0]
+        except (OSError, ValueError):
+            cfg = None
+        if cfg is not None and cfg.brain is None:
+            return Check("brain-agent", "warn", f"{versions}: the brain is switched on, but the running configuration has no "
+                                                "[brain] section, so the firewall refuses the agent",
+                         "apply [brain] again (Add-ons → Brain), or switch the brain off")
+        if brain.state(row, cfg, time.time() if now is None else now) == "silent":
+            return Check("brain-agent", "warn", f"{versions}: no heartbeat for {brain.SILENT_AFTER} seconds. "
+                                                + brain_unit.explain(unit), brain_unit.JOURNAL)
+    return Check("brain-agent", "ok", f"{versions} runs" + (" and is paired with the console" if is_root else
+                                                            " (root sees whether its pairing is whole)"))
+
+
+def check_squid(root: Path) -> Check:
+    """Debian's squid with its own service masked is what an earlier version installed as the update proxy of a brain
+    on another machine. Nothing in swirlgate uses it any more, and only the administrator takes a package away. A
+    squid whose service is not masked is the administrator's own and is not mentioned."""
+    unit = root / "etc/systemd/system/squid.service"
+    masked = unit.is_symlink() and os.readlink(unit) == "/dev/null"
+    if not (masked and (root / "usr/sbin/squid").exists()):
+        return Check("squid", "skip", "no squid left behind by an earlier version")
+    return Check("squid", "warn", "squid is installed with its service masked: an earlier version of swirlgate used it as "
+                                  "the update proxy of a brain on another machine, and nothing uses it now",
+                 "sudo apt purge squid squid-common, then sudo systemctl unmask squid.service; to keep squid for "
+                 "a use of your own, unmask it only (it then starts with the configuration in /etc/squid)")
 
 
 def _console_config(root: Path, name: str):
@@ -2601,8 +2442,8 @@ REMADE_DAYS = 7              # how long the doctor reminds that the console's ce
 
 def _console_remade(root: Path, now: float | None = None) -> str | None:
     """The console's certificate files were unusable at its start and were made again (console_cert.ensure): said for
-    a week, because what the owner has to do (browsers trust the new certificate again; a paired brain pairs again
-    when the key is new) is not visible anywhere else."""
+    a week, because what the owner has to do (have the browsers trust the new certificate) is not visible
+    anywhere else."""
     import time
     from swirlgate import console_cert
     st = console_cert.read_state(root)
@@ -2611,7 +2452,7 @@ def _console_remade(root: Path, now: float | None = None) -> str | None:
         return None
     if st.get(console_cert.REMADE_KEY):
         return ("the console's certificate files were unusable at its start, so it made a new self-signed certificate "
-                "and key; " + console_cert.PAIR_AGAIN)
+                "and key; browsers will ask to trust it again")
     return ("the console's certificate files were unusable at its start, so it serves the self-signed pair made at "
             "install again (the same key)")
 
@@ -2977,11 +2818,10 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
     return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
-            check_reboot(root), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
+            check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
-            check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_brain_link(root, run, is_root),
-            check_brain_host(root, run, is_root), check_user_names(root),
-            check_brain_model(root), check_brain_limits(root), check_brain_updates(root, run, is_root),
+            check_geoip(root), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_private_files(root), check_user_names(root),
+            check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),
             check_actions_sync(root, run, is_root), check_ssh_failures(root),

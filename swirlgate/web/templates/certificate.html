@@ -6,7 +6,7 @@
 <h1>{% trans %}Certificate{% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
-<p class="muted">{% trans %}The certificate the console presents on port 8443. The default is self-signed, which browsers warn about. Use a Let's Encrypt certificate (proved through your DNS provider; nothing is opened on the internet side) or your own certificate and key. Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Renew now act at once on what is applied.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}The MCP endpoint is on the same port and uses it too, and because the key stays, a paired brain stays paired.{% endtrans %}{% endif %}</p>
+<p class="muted">{% trans %}The certificate the console presents on port 8443. The default is self-signed, which browsers warn about. Use a Let's Encrypt certificate (proved through your DNS provider; nothing is opened on the internet side) or your own certificate and key. Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Renew now act at once on what is applied.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}The MCP endpoint is on the same port and uses it too.{% endtrans %}{% endif %}</p>
 
 {% if not st %}
 <p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
@@ -43,9 +43,6 @@
   {% if st.mode == "acme" or console.tls == "acme" %}
   <tr><th>{% trans %}DNS API token{% endtrans %}</th>
     <td>{% if st.secret_set %}{% trans provider=st.secret_provider %}set (for {{ provider }}){% endtrans %}{% else %}<span class="muted">{% trans %}not set{% endtrans %}</span>{% endif %}</td></tr>
-  {% endif %}
-  {% if st.mode == "file" and st.own_key is false and "ai" in installed_addons %}{# only with the AI add-on #}
-  <tr><th>{% trans %}Brain{% endtrans %}</th><td><span class="error">{% trans %}The key of this file is not the console's own, so a brain that was paired before must pair again.{% endtrans %}</span></td></tr>
   {% endif %}
   {% if st.missing %}
   <tr><th>{% trans %}Missing packages{% endtrans %}</th><td><span class="error">{% trans %}Install them first:{% endtrans %}</span> <code>apt install {{ st.missing | join(" ") }}</code></td></tr>
@@ -87,7 +84,6 @@
     <label>{% trans %}Private key (PEM){% endtrans %}
       <input name="key" value="{{ console.key or '' }}" placeholder="/srv/certs/console.key"></label>
     <p class="help">{% trans %}Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up.{% endtrans %}</p>
-    {% if "ai" in installed_addons %}<p class="help">{% trans %}A paired brain pins the console's public key. Your key is a different one from the console's own, so a brain that is already paired has to pair again (swirlagent unpair, then pair). The other two ways keep the console's own key.{% endtrans %}</p>{% endif %}
   </fieldset>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>

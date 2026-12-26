@@ -1,0 +1,39 @@
+# Did the box go down in order before this start? The stop of this unit during a shutdown or a reboot leaves a mark;
+# a power cut, a reset and a hang do not. The start of it reads what the last run left (swirlgate/bootmark.py), and
+# says so, once, when the mark is missing.
+[Unit]
+Description=swirlgate: note an orderly shutdown, and tell when the box restarted without one
+RequiresMountsFor=/var/lib/swirlgate
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I -m swirlgate.bootmark start
+ExecStop=/usr/bin/python3 -I -m swirlgate.bootmark stop
+TimeoutStartSec=30
+TimeoutStopSec=15
+# Root for one file in /var/lib/swirlgate; no capability, no network.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swirlgate
+CapabilityBoundingSet=
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -67,6 +67,15 @@ def _pinned() -> dict[str, dict[str, str]]:
             "InaccessiblePaths": closed, "BindReadOnlyPaths": "/run/swirlgate/unbound:/etc/unbound",
             "RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX AF_NETLINK", "PrivateDevices": "yes",
             "SystemCallFilter": "@system-service|~@privileged @resources", "AmbientCapabilities": ""},
+        # the brain's agent: of /run and /var it has the console's socket for it, systemd's notify socket and its state
+        "swirlagent.service": {
+            "TemporaryFileSystem": "/run:ro /var:ro /tmp:ro /dev/shm:ro",
+            "BindReadOnlyPaths": "/run/swirlgate-console /run/systemd/notify", "BindPaths": "/var/lib/swirlagent",
+            "InaccessiblePaths": "-/etc/swirlgate -/etc/crowdsec -/etc/suricata -/etc/nut -/etc/wireguard -/etc/ppp "
+                                 "-/etc/openvpn -/etc/swanctl -/etc/ipsec.d -/etc/ssh -/etc/sudoers.d -/etc/systemd/network "
+                                 "-/etc/chrony -/opt -/boot -/srv -/mnt -/media -/sys /proc",      # /proc/<pid>/net: the box's own tables
+            "RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX", "PrivateDevices": "yes",
+            "SystemCallFilter": "@system-service|~@privileged @resources", "AmbientCapabilities": ""},
     }
 
 
@@ -88,6 +97,7 @@ UNITS = [   # the file, the doctor table's name for it, the bounding set it decl
     ("swirlgate-unbound.service", "swirlgate-unbound.service", set()),
     ("swirlgate-node-exporter.service", "swirlgate-node-exporter.service", set()),
     ("swirlgate-metrics.service", "swirlgate-metrics.service", set()),
+    ("../agent/swirlagent.service", "swirlagent.service", set()),       # in the agent's own package
 ]
 JOBS = [    # the same for the short jobs, which doctor reads from systemd
     ("swirlgate-logtrim.service", "swirlgate-logtrim.service", {"CAP_DAC_OVERRIDE", "CAP_SYS_PTRACE"}),
@@ -363,3 +373,16 @@ def test_a_pppoe_session_left_from_before_an_upgrade_has_its_own_advice(tmp_path
     c = doctor.check_sandbox(tmp_path, run)
     assert c.level == "warn" and c.fix.startswith("a PPPoE session started before an upgrade")
     assert "reboot" in c.fix
+
+
+def test_the_agent_starts_without_a_model_key():
+    """The key's file is missing while the model has no key. The stand-in must hold something: systemd ignores a
+    `SetCredential=` with an empty value in a unit file, and the unit then fails for the missing file. What it holds
+    must be what the agent reads as no key."""
+    unit = (Path(__file__).resolve().parents[1] / "packaging/agent/swirlagent.service").read_text()
+    stand_in = [ln.split("=", 1)[1] for ln in unit.splitlines() if ln.startswith("SetCredential=model.key:")]
+    assert len(stand_in) == 1
+    value = stand_in[0].split(":", 1)[1]
+    assert value, "an empty value is ignored by systemd"
+    assert value.encode().decode("unicode_escape").strip() == ""
+    assert "LoadCredential=model.key:/etc/swirlgate/brain-model.secret" in unit

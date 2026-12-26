@@ -79,13 +79,13 @@ swirlgate rollback [-h] [--cancel] [--yes] [number]
 
 ## `brain`
 
-(root) The brain: pair-code prints a one-time pairing code (the console's Add-ons > Brain makes the same one; needs the AI add-on); online and offline switch the paired brain as the page's switch does; status prints its state; unpair deletes the pairing
+(root) The brain (needs the AI add-on): online and offline switch the paired brain as the page's switch does; status prints its state
 
 ```
-swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {pair-code,online,offline,status,unpair,proxy-install,reports,report} [id]
+swirlgate brain [-h] [--limit LIMIT] [--kind {checkup,incident,digest,note}] {online,offline,status,reports,report} [id]
 ```
 
-- `verb`: One of: pair-code (a pairing code, valid 10 minutes, once); online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the page's Unpair button does; refused when nothing is paired); proxy-install (squid for a direct link's update proxy, Debian's own squid.service masked first); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
+- `verb`: One of: online, offline (switch the paired brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the last heartbeat); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, title; --limit and --kind narrow it); report ID (one report in full)
 - `id`: Report: the id `reports` printed in its first column
 - `--limit`: Reports: how many, newest first (1-200, default 20)
 - `--kind`: Reports: only this kind
@@ -255,7 +255,7 @@ swirlgate backup [-h] [--out OUT] [--scheduled] [--after-restore FILE]
 
 - `--out`: The archive to write (default ./swirlgate-&lt;host&gt;-&lt;time&gt;.tar.gz)
 - `--scheduled`: The nightly run: to the place [backup] names, keep pruned
-- `--after-restore`: After extracting FILE over the box: make the restored config what a rollback returns to when the archive (made by an older version) has no confirmed copy of its own
+- `--after-restore`: After extracting FILE over the box: give the configuration's files the owner and mode they need on this box, and make the restored config what a rollback returns to when the archive (made by an older version) has no confirmed copy of its own
 
 ## `addon-remove`
 
@@ -308,32 +308,11 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the program on the [brain](../guides/brain.md) box (a separate package, `swirlagent_<version>_all.deb`). `pair`, `unpair`, `checkup` and `doctor` need `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
-
-## `swirlagent pair`
-
-(root) Pair this box with a firewall: compare the certificate's fingerprint, enter the pairing code, start the agent
-
-```
-swirlagent pair [-h] [--fingerprint HEX] [--code-file PATH] [--name NAME] url
-```
-
-- `url`: The firewall's console address on the link, an IP address, e.g. https://192.0.2.1:8443
-- `--fingerprint`: The console's key fingerprint (SHA-256 of its public key, from its Brain page or login screen); when it matches, the question is skipped (unattended installs)
-- `--code-file`: Read the pairing code from this file (mode 0600) instead of asking on the terminal
-- `--name`: The name this brain has on the firewall (default: this box's host name)
-
-## `swirlagent unpair`
-
-(root) Stop the agent and delete this box's pairing (unpair the firewall's side from its console)
-
-```
-swirlagent unpair [-h]
-```
+`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Add-ons → Brain). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 
-Who this box is paired with, the service, the last heartbeat and the firewall's mode (any user in the group swirlagent, or with sudo)
+The service, the last heartbeat, the model and the firewall's mode (any user in the group swirlagent, or with sudo)
 
 ```
 swirlagent status [-h]
@@ -348,34 +327,6 @@ swirlagent checkup [-h] [--no-send]
 ```
 
 - `--no-send`: Only print: no report, no notification, nothing remembered
-
-## `swirlagent doctor`
-
-(root) Is this box fit to be a brain: the pairing, the channel, the unit's sandbox, listeners, routes, SSH, sudo, updates, the disk, the model, the clock; exit 0 fine, 1 a warning, 2 a failure
-
-```
-swirlagent doctor [-h] [--json]
-```
-
-- `--json`: Print the checks as JSON
-
-## `swirlagent apply-allow`
-
-(root, run by systemd) write the unit's address allow-list from the agent's validated request and restart the agent
-
-```
-swirlagent apply-allow [-h]
-```
-
-## `swirlagent apply-apt`
-
-(root, run by systemd) point apt at the firewall's update proxy, or stop, from the agent's validated request; then swirlagent's own upgrade origin
-
-```
-swirlagent apply-apt [-h] [--origin-only]
-```
-
-- `--origin-only`: Only swirlagent's upgrade origin for unattended-upgrades (the package's postinst)
 
 ## `swirlagent run`
 

@@ -4,11 +4,7 @@
 `[actions] testers` (addresses, MACs, prefixes of at most /24 or /120). It comes from the firewall, not from a
 device, and it is only ever matched against: nothing here reaches a model as text. A tester's alerts are still
 collected and reported; the agent never proposes, gates or falls back to an action against one. A protected host is
-never a target either (the firewall refuses one anyway; the agent's check only spares it the refusal).
-
-`brain` is the brain's own host as the firewall knows it (`[brain] address` and the MACs it holds for the
-brain: the one it paired from, `[brain] wake_mac`). It is spared before anything else, and an incident whose host it
-is and that holds an attack signal is most likely someone impersonating or framing the brain (pipeline.py)."""
+never a target either (the firewall refuses one anyway; the agent's check only spares it the refusal)."""
 from __future__ import annotations
 
 import ipaddress
@@ -69,21 +65,16 @@ class Entries:
 class Owner:
     protected: Entries = field(default_factory=Entries)
     testers: Entries = field(default_factory=Entries)
-    brain: Entries = field(default_factory=Entries)             # the brain's own host (address, MACs)
 
     @classmethod
     def from_config(cls, raw) -> "Owner":
-        """brain_config's `actions` ({"protected": [...], "testers": [...], "brain": [...]}); anything else is the
-        empty Owner."""
+        """brain_config's `actions` ({"protected": [...], "testers": [...]}); anything else is the empty Owner."""
         raw = raw if isinstance(raw, dict) else {}
-        return cls(Entries.parse(raw.get("protected")), Entries.parse(raw.get("testers")), Entries.parse(raw.get("brain")))
+        return cls(Entries.parse(raw.get("protected")), Entries.parse(raw.get("testers")))
 
     def needs_leases(self) -> bool:
         """A MAC on any list can only be matched to an address through the lease table."""
-        return bool(self.protected.macs or self.testers.macs or self.brain.macs)
-
-    def is_brain(self, addr: str | None = None, mac: str | None = None) -> bool:
-        return self.brain.has(addr, mac)
+        return bool(self.protected.macs or self.testers.macs)
 
     def is_tester(self, addr: str | None = None, mac: str | None = None) -> bool:
         return self.testers.has(addr, mac)
@@ -97,10 +88,6 @@ class Owner:
         ties the host's address to its MAC, so a list that names one of them covers the other."""
         a, mac = _addr(target), norm_mac(target)
         addr = str(a) if a is not None else None
-        if self.is_brain(addr, mac):
-            # The target itself only, never through the tie: a device that clones the brain's MAC must not
-            # make its own address one the brain spares
-            return BRAIN_WHY
         if isinstance(lease, dict):
             # A lease the neighbour table disputes still ties a listed tester's / protected
             # host's address (`lease_mac`, from defense.host_tie): their sparing is trusted
@@ -127,34 +114,21 @@ TESTER_WHY = "a declared tester ([actions] testers): the brain reports it and ne
 PROTECTED_WHY = "a protected host ([actions] protected): never a target"
 TESTER_NOTE = "this host is a declared tester"
 PROTECTED_NOTE = "this host is protected"
-BRAIN_WHY = "the brain's own host: never a target"
-BRAIN_NOTE = ("this host is the brain itself (the agent's own box): it is never a target, and attack traffic from its "
-              "address most likely means another device is impersonating or framing it")
 
 
 def note_of(why: str) -> str:
     """The packet's `host_is` for a reason `spared` gave."""
-    return {TESTER_WHY: TESTER_NOTE, BRAIN_WHY: BRAIN_NOTE}.get(why, PROTECTED_NOTE)
+    return {TESTER_WHY: TESTER_NOTE}.get(why, PROTECTED_NOTE)
 
 
 def who_of(why: str) -> str:
     """A spared host in a sentence ("…, so the rule did not act")."""
-    return {TESTER_WHY: "a declared tester", BRAIN_WHY: "the brain's own host"}.get(why, "a protected host")
+    return {TESTER_WHY: "a declared tester"}.get(why, "a protected host")
+
+
 NOBODY = Owner()
 ATTACK_CODES = ("ids.severe", "zeek.scan")      # exploit or scan traffic at a host
 FALLBACK_CODES = ("ids.severe", "ids.spread")   # the pair the fallback rule acts on
-# Signals that make a host the source of an attack, so that from the brain's own host they mean impersonation or
-# framing. ids.spread and zeek.scan are keyed on the source; ids.severe only with `targets` (its rows had that host as
-# their only source). ids.many, and ids.severe without targets, may name a victim (signals._keyed: an inside
-# destination of a row with an outside source): the brain answered by a server whose reply trips a rule is no framing.
-FRAMING_CODES = ("ids.spread", "zeek.scan")
-
-
-def framing(incident) -> bool:
-    """Has the incident a signal in which its host is the attack's source (FRAMING_CODES, or ids.severe with targets)?"""
-    return any(s.host == incident.host and (s.code in FRAMING_CODES or (s.code == "ids.severe" and isinstance(s.facts, dict)
-                                                                         and s.facts.get("targets")))
-               for s in incident.signals)
 
 
 def protected_targets(incident, owner: Owner, macs: dict | None = None) -> list[str]:

@@ -125,7 +125,7 @@ def test_the_packet_is_the_checkups_and_the_model_tools_are_the_read_tools(tmp_p
 def test_end_to_end_against_a_fake_endpoint_and_the_key_stays_out_of_the_report(tmp_path, monkeypatch, fake_model):
     finish = json.loads(fixture("openai_finish.json"))
     fake_model.queue = [(200, json.dumps(finish).encode())]
-    m = Model.from_config({"api": "openai", "url": fake_model.url + "/v1", "model": "m", "key": FAKE_KEY})
+    m = Model.from_config({"api": "openai", "url": fake_model.url + "/v1", "model": "m"}, FAKE_KEY)
     ch = Chan(trouble())
     cycle(tmp_path, ch, state(m), monkeypatch)
     body = ch.told("report")[0]["body"]

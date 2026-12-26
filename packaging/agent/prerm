@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now swirlagent.service swirlagent-allow.path swirlagent-apt.path swirlagent-doctor.timer >/dev/null 2>&1 || true
+    systemctl disable --now swirlagent.service >/dev/null 2>&1 || true
+    # The agent's state file system: unmounted while its unit file is still here. Its image stays until a purge.
+    systemctl stop var-lib-swirlagent.mount swirlagent-state.service >/dev/null 2>&1 || true
 fi
 # Python writes byte-code next to the modules when root runs the CLI (`sudo swirlagent checkup`);
 # dpkg does not own it, so without this an upgrade or removal leaves the package's directory behind.

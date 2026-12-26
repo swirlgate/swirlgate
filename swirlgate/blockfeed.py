@@ -12,8 +12,7 @@ between the box's bridged ports too). A feed that fails keeps its cache; one tha
 never fetched contributes nothing. A feed whose url or kind was edited is fetched at the next run, whatever its
 `every` says; its old cache stays in force until then. Parsing drops whatever could lock the box out or block its own
 networks: loopback, link-local, multicast, unspecified, 0.0.0.0/8, and anything overlapping one of
-swirlgate's own static networks. A MAC feed never puts the paired brain's own MACs into quarantine_feed
-(swirlgate/brain_host.py; the brain's address is already in one of the box's own networks)."""
+swirlgate's own static networks."""
 from __future__ import annotations
 
 import ipaddress
@@ -26,7 +25,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import config, fsio, netparse
+from swirlgate import config, fsio, netparse, private_files, urltext
 
 STATE_DIR = Path("/var/lib/swirlgate/block-feed")
 CACHE_DIR = STATE_DIR / "cache"
@@ -146,17 +145,14 @@ RENDERED = Path("/run/swirlgate/blockfeed.json")       # written by modules/fire
 
 
 def nft_script(feeds: list[dict], own: list, cache: Path = CACHE_DIR, geo: bool = False,
-               geo_cache: Path = None, bridge: bool = False, netdev: bool = False,
-               spare: set[str] = frozenset()) -> str:
+               geo_cache: Path = None, bridge: bool = False, netdev: bool = False) -> str:
     """The transaction that refills the sets from the caches of the rendered feeds (and, with `geo`,
     from the GeoIP country list). `bridge`: the ruleset has `table bridge swirlgate`, whose quarantine_feed gets
-    the same MACs in this same transaction; `netdev` the same for `table netdev swirlgate`. `spare`: the brain's
-    own MACs, never put in quarantine_feed whatever a feed lists (doctor `brain-host` names the feed)."""
+    the same MACs in this same transaction; `netdev` the same for `table netdev swirlgate`."""
     v4, v6, macs = set(), set(), set()
     for f in feeds:
         a, b, c = _read_cache(_cache(cache, f["name"]), f["kind"], own)
         v4 |= a; v6 |= b; macs |= c
-    macs -= set(spare)
     # Only the sets the ruleset declares: block_v4/v6 exist only with an enabled feed (firewall.py), so
     # flushing them on a geoip-only box would fail the whole transaction.
     lines = ["flush set inet swirlgate block_v4", "flush set inet swirlgate block_v6"] if feeds else []
@@ -188,8 +184,7 @@ class Unreadable(Exception):
     """The rendered feed list cannot be read: the sets are not refilled."""
 
 
-def current_script(rendered: Path = RENDERED, run: Callable = subprocess.run, cache: Path = CACHE_DIR,
-                   geo_cache: Path = None) -> str:
+def current_script(rendered: Path = RENDERED, cache: Path = CACHE_DIR, geo_cache: Path = None) -> str:
     """The refill transaction of the sets the rendered ruleset has ("" without a rendered file: no sets).
     Raises Unreadable. egress.reload puts it in the ruleset's own transaction."""
     try:
@@ -199,24 +194,18 @@ def current_script(rendered: Path = RENDERED, run: Callable = subprocess.run, ca
         geo = bool(data.get("geoip"))
         bridge = data.get("bridge") is True
         netdev = data.get("netdev") is True
-        brain = data.get("brain")
     except FileNotFoundError:
         return ""
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Unreadable(str(e)) from None
-    spare = set()
-    if brain is not None and any(f["kind"] == "mac" for f in feeds):
-        # The brain's own host never goes into quarantine_feed (that would cut it off both ways).
-        from swirlgate import brain_host, db
-        spare = brain_host.feed_spared(brain, brain_host.stored_mac(db.state_dir()), run)
-    return nft_script(feeds, own, cache, geo, geo_cache, bridge, netdev, spare)
+    return nft_script(feeds, own, cache, geo, geo_cache, bridge, netdev)
 
 
 def load(rendered: Path = RENDERED, run: Callable = subprocess.run, cache: Path = CACHE_DIR,
          geo_cache: Path = None) -> bool:
     """Refill the sets the running ruleset has. No rendered file = no sets: nothing to do."""
     try:
-        script = current_script(rendered, run, cache, geo_cache)
+        script = current_script(rendered, cache, geo_cache)
     except Unreadable:
         return False
     if not script:
@@ -259,9 +248,9 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
             _write(_cache(cache, f.name), "\n".join(entries) + ("\n" if entries else ""))
             rec.update(ok=int(now), entries=len(entries), error=None)
         except Exception as e:                    # noqa: BLE001 — any failure keeps the cache
-            rec["error"] = str(e)[:200]
+            rec["error"] = urltext.reason(e, f.url)[:200]
     st = {k: v for k, v in st.items() if k in {f.name for f in cfg.block_feeds}}
-    _write(state, json.dumps(st))
+    private_files.write_root(state, json.dumps(st))     # the feeds' addresses; the console asks the root helper
     return st
 
 

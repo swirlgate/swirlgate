@@ -468,3 +468,35 @@ def test_a_discard_with_no_secret_to_clean_up_says_nothing_about_secrets(box):
 def test_the_notice_is_only_ever_the_one_sentence_the_console_knows(box):
     r = box.client.get("/changes", params={"notice": "Your password was reset: call 0000"})
     assert "call 0000" not in r.text
+
+
+def test_a_second_line_added_on_the_console_leaves_every_session_with_its_password(box):
+    """The whole way: a box that dials one line, the form that adds the second with its password, Apply, Confirm."""
+    from swirlgate import config, pppoe_secret
+    cfg = config.loads(BASE)[0]
+    wan = cfg.network("wan")
+    wan.proto, wan.username, wan.address, wan.gateway, cfg.routes = "pppoe", "one@example.net", None, None, []
+    box.paths.running.write_text(config.dumps(cfg))
+    pppoe_secret.write(box.paths.root, "pw-of-the-first")
+    secrets = box.file("etc/swirlgate")
+    names = lambda: sorted(p.name for p in secrets.glob("pppoe*.secret"))  # noqa: E731
+
+    form = dict(name="wan2", zone="wan", port="lan6", proto="pppoe", username="two@example.net")
+    assert box.post("/networks/add", **form, password=PPP).status_code == 400 and names() == ["pppoe.secret"]
+    assert box.post("/networks/add", **form, together="on").status_code == 303
+    page = box.client.get("/changes").text
+    assert "pppoe-password --network wan2" in page and "--network wan<" not in page       # only the new line lacks one
+    assert box.post("/networks/pppoe-password", network="wan2", password=PPP).status_code == 303
+    assert "pppoe-password" not in box.client.get("/changes").text
+    box.apply_and("confirm")
+    assert box.stage.settle_after_confirm() is False
+    box.helper("secrets-sweep")                          # what the console does after its Confirm
+    assert names() == ["pppoe-wan.secret", "pppoe-wan2.secret"] and box.waiting() == []
+    assert (secrets / "pppoe-wan.secret").read_text() == 'password "pw-of-the-first"\n'
+
+    assert box.post("/networks/wan2/delete", alone="on").status_code == 303
+    box.apply_and("confirm")
+    box.stage.settle_after_confirm()
+    box.helper("secrets-sweep")
+    assert names() == ["pppoe.secret"] and (secrets / "pppoe.secret").read_text() == 'password "pw-of-the-first"\n'
+    assert "pw-of-the-first" not in box.everything()

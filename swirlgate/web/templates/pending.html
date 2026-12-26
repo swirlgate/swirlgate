@@ -28,6 +28,10 @@
 <p class="warn">{% trans %}These ports of the configuration match no network card of this machine, so they do nothing until that card is fitted:{% endtrans %}</p>
 <ul>{% for p in st.ports_missing %}<li>{{ p.name }} <code>{{ p.mac }}</code></li>{% endfor %}</ul>
 {% endif %}
+{% if st.pppoe_silent %}
+<p class="warn">{% trans %}When this change was applied, no PPPoE password was stored for these networks. Their sessions do not dial until one is stored, on the <a href="/networks">Networks</a> page or with the command shown:{% endtrans %}</p>
+<ul>{% for w in st.pppoe_silent %}<li>{{ w.network }}: <code>{{ w.command }}</code></li>{% endfor %}</ul>
+{% endif %}
 {% if applying %}
 <p class="warn">{% trans %}The change is still being applied. Wait until this page says it is applied, then confirm.{% endtrans %}</p>
 {% elif me.is_admin %}

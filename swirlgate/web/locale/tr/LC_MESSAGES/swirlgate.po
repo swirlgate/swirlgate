@@ -311,6 +311,12 @@ msgstr "NVMe sıcaklığı"
 msgid "Uptime"
 msgstr "Açık kalma süresi"
 
+msgid "hung before: the watchdog restarted it"
+msgstr "takılmıştı: watchdog yeniden başlattı"
+
+msgid "restarted without being asked"
+msgstr "kendiliğinden yeniden başladı"
+
 msgid "Network traffic"
 msgstr "Ağ trafiği"
 
@@ -1405,6 +1411,27 @@ msgstr "Henüz ağ yok. Aşağıdan bir tane ekleyin."
 
 msgid "Add a network"
 msgstr "Ağ ekle"
+
+msgid "Nothing was staged: a second uplink works only with Multi-WAN, which uses the lines together. Tick “Use it together with %(uplinks)s (Multi-WAN)” in the form and send it again."
+msgstr "Hiçbir değişiklik hazırlanmadı: ikinci bir uplink yalnızca iki hattı birlikte kullanan Multi-WAN ile çalışır. Formdaki “Şununla birlikte kullan: %(uplinks)s (Multi-WAN)” kutusunu işaretleyip yeniden gönderin."
+
+msgid "The password was not kept: type it again."
+msgstr "Şifre saklanmadı: yeniden yazın."
+
+msgid "Nothing was staged: Multi-WAN needs two uplinks, and this would leave one. Tick “Switch Multi-WAN off with it” next to the button and try again; its rules, weights and pins go with it."
+msgstr "Hiçbir değişiklik hazırlanmadı: Multi-WAN iki uplink ister, bu değişiklik ise geriye bir tane bırakır. Düğmenin yanındaki “Multi-WAN'ı da kapat” kutusunu işaretleyip yeniden deneyin; kuralları, ağırlıkları ve sabitlemeleri de onunla birlikte kalkar."
+
+msgid "Switch Multi-WAN off with it"
+msgstr "Multi-WAN'ı da kapat"
+
+msgid "Use it together with %(uplinks)s (Multi-WAN)"
+msgstr "Şununla birlikte kullan: %(uplinks)s (Multi-WAN)"
+
+msgid "For a second line to the internet: this switches <a href=\"/multiwan\">Multi-WAN</a> on in the same change, and new connections are shared between the lines. Leave it off for a network of your own devices."
+msgstr "İnternete çıkan ikinci bir hat için: aynı değişiklikle <a href=\"/multiwan\">Multi-WAN</a> açılır ve yeni bağlantılar hatlar arasında paylaşılır. Kendi cihazlarınızın ağı için işaretlemeyin."
+
+msgid "the box for Multi-WAN is ticked, but this network is no uplink: that takes the proto dhcp or pppoe, or a gateway"
+msgstr "Multi-WAN kutusu işaretli ama bu ağ bir uplink değil: bunun için proto dhcp ya da pppoe olmalı ya da bir ağ geçidi girilmeli"
 
 msgid "Every port is already in a network? Assign a free one on the <a href=\"/ports\">Ports</a> page first."
 msgstr "Port-ağ atamasını <a href=\"/ports\">Portlar</a> sayfasından yapmanız gerekir."
@@ -3478,8 +3505,6 @@ msgstr "Kurallara göre uyarılar, son 24 saat"
 msgid "Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does. Turn off the ones you have looked at and do not need. Once applied on the <a href=\"/changes\">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below."
 msgstr "Uyarıların çoğu saldırıyla ilgisi olmayan birkaç kuraldan gelir: protokol denetimleri ve yalnızca bir cihazın ne yaptığını bildiren INFO ve HUNTING kuralları. İnceleyip gerek duymadığınız kuralları kapatabilirsiniz. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulandığında Suricata yeniden başlamadan kurallar yenilenir. Kapatılan kurallar aşağıdan geri açılabilir."
 
-
-
 msgid "Alerts"
 msgstr "Uyarı"
 
@@ -3740,34 +3765,27 @@ msgstr "Planlı sızma testi gibi durumlarda belirli cihazlara özel izin verebi
 msgid "%(count)s timed action running"
 msgid_plural "%(count)s timed actions running"
 msgstr[0] "%(count)s süreli eylem çalışıyor"
-# brain.html, Add-ons → Brain, and the Overview's Brain card. "direct", "lan", the modes (management,
-# monitoring, defense), the network, zone and port names, addresses, the certificate's fingerprint,
-# "brain-link" and the TOML keys are the box's own words and stay.
+# brain.html, Add-ons → Brain, and the Overview's Brain card. The modes (management,
+# monitoring, defense), addresses and the TOML keys are the box's own words and stay.
 msgid "Brain"
 msgstr "Beyin"
 msgid "Brain · swirlgate"
 msgstr "Beyin · swirlgate"
 
-msgid "<strong>Pairing code</strong> — type it into the agent now. It is shown once, works once, and dies in 10 minutes or after 5 wrong tries:"
-msgstr "<strong>Eşleştirme kodu</strong> — şimdi ajana yazın. Bir kez gösterilir, bir kez çalışır; 10 dakika sonra ya da 5 yanlış denemeden sonra ölür:"
+msgid "The brain now runs on this box. The pairing with the brain %(name)s on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on below."
+msgstr "Beyin artık bu kutuda çalışıyor. Başka bir makinedeki %(name)s beyniyle eşleştirme sona erdi ve kimlik bilgisi artık geçmiyor; oradan hiçbir şey taşınmaz. Beyni aşağıdan açın."
 
-msgid "Valid until %(until)s."
-msgstr "%(until)s zamanına kadar geçerli."
+msgid "The agent's package is not on this box, so nothing watches. Switch the brain off and on again."
+msgstr "Ajanın paketi bu kutuda yok, bu yüzden izleme yapılmıyor. Beyni kapatıp yeniden açın."
 
-msgid "A brain is paired: a second box whose agent reads this firewall from one address with its own credential, and reports back. The firewall works the same without it."
-msgstr "Bir beyin eşleştirilmiş: ajanı bu firewall'u tek bir adresten, kendi kimlik bilgisiyle okuyan ve rapor veren ikinci bir kutu. Firewall onsuz da aynı şekilde çalışır."
+msgid "Missing: a [brain] section in the applied configuration."
+msgstr "Eksik: uygulanmış yapılandırmada [brain] bölümü."
 
-msgid "Paired, but the link is gone from the config: the brain's credential is refused until a [brain] section is applied again. You can unpair it."
-msgstr "Eşleştirilmiş, ama bağlantı yapılandırmadan kalkmış: bir [brain] bölümü yeniden uygulanana kadar beynin kimlik bilgisi reddedilir. Eşleştirmeyi kaldırabilirsiniz."
+msgid "The key stays on this box, in a file only root can read. The box hands it to the brain's agent when the agent starts, and shows it nowhere."
+msgstr "Anahtar bu kutuda, yalnızca root'un okuyabildiği bir dosyada saklanır. Kutu onu beynin ajanına ajan başlarken verir ve hiçbir yerde göstermez."
 
 msgid "Agent version"
 msgstr "Ajan sürümü"
-
-msgid "Paired"
-msgstr "Eşleştirildi"
-
-msgid "%(when)s by %(by)s"
-msgstr "%(when)s, %(by)s tarafından"
 
 msgid "Heartbeat"
 msgstr "Kalp atışı"
@@ -3784,101 +3802,15 @@ msgstr "%(since)s zamanından beri sessiz"
 msgid "Mode"
 msgstr "Kip"
 
-msgid "Unpair"
-msgstr "Eşleştirmeyi kaldır"
-
-msgid "No brain is paired yet. The link below is in the running configuration; a person makes a pairing code here and types it into the agent on the brain box."
-msgstr "Henüz eşleştirilmiş bir beyin yok. Aşağıdaki bağlantı çalışan yapılandırmada; bir kişi burada eşleştirme kodu üretir ve beyin kutusundaki ajana yazar."
-
-msgid "The link"
-msgstr "Bağlantı"
-
-msgid "Direct: network <code>%(network)s</code>, a port of its own; the brain is <code>%(address)s</code>."
-msgstr "Doğrudan: <code>%(network)s</code> ağı, kendi portu var; beyin <code>%(address)s</code>."
-
-msgid "On the LAN: network <code>%(network)s</code>; the brain is <code>%(address)s</code>."
-msgstr "LAN üzerinde: <code>%(network)s</code> ağı; beyin <code>%(address)s</code>."
-
-msgid "The agent connects to:"
-msgstr "Ajanın bağlanacağı adres:"
-
-msgid "Console key (SHA-256 of its public key) — the agent shows this when it pairs; compare them:"
-msgstr "Konsol anahtarı (açık anahtarının SHA-256 değeri) — ajan eşleşirken bunu gösterir; ikisini karşılaştırın:"
-
-msgid "A pairing code is waiting (valid until %(until)s); it is not shown again. Make a new one to replace it."
-msgstr "Bekleyen bir eşleştirme kodu var (%(until)s zamanına kadar geçerli); yeniden gösterilmez. Değiştirmek için yenisini üretin."
-
-msgid "Pair a brain"
-msgstr "Beyin eşleştir"
-
-msgid "A brain link is staged but not applied yet. Review it under Changes and apply it; then this page offers the pairing code."
-msgstr "Bir beyin bağlantısı hazırlandı ama henüz uygulanmadı. Değişiklikler altında inceleyip uygulayın; bu sayfa ondan sonra eşleştirme kodunu sunar."
-
-msgid "A brain is a second box that runs swirlgate's agent. It reads this firewall with its own credential, made here, bound to one address and revocable with one click, and tells you what it sees. It is optional: the firewall does not need it."
-msgstr "Beyin, swirlgate'in ajanını çalıştıran ikinci bir kutudur. Bu firewall'u burada üretilen, tek bir adrese bağlı ve tek tıkla iptal edilebilen kendi kimlik bilgisiyle okur ve gördüklerini size bildirir. İsteğe bağlıdır: firewall onsuz da çalışır."
-
-msgid "The recommended link is direct: a spare port (a USB network adapter is enough) wired to the brain and carrying nothing else, with rules that let the brain reach the console and nothing more. The other choice is an inside network you already have, under that network's own rules."
-msgstr "Önerilen bağlantı doğrudandır: beyne kabloyla bağlı, başka hiçbir şey taşımayan boş bir port (bir USB ağ adaptörü yeter); kurallar beynin yalnızca konsola erişmesine izin verir. Diğer seçenek, beyni mevcut bir iç ağa o ağın kendi kurallarıyla koymaktır."
-
-msgid "Set up the link"
-msgstr "Bağlantıyı kur"
-
-msgid "This stages a network, a zone and a [brain] section together; they take effect with Changes → Apply."
-msgstr "Bir ağı, bir zone'u ve bir [brain] bölümünü birlikte hazırlar; Değişiklikler → Uygula ile geçerli olurlar."
-
-msgid "Direct link (recommended)"
-msgstr "Doğrudan bağlantı (önerilir)"
-
-msgid "This box's address on the link"
-msgstr "Bu kutunun bağlantıdaki adresi"
-
-msgid "The brain's address"
-msgstr "Beynin adresi"
-
-msgid "Stage the direct link"
-msgstr "Doğrudan bağlantıyı hazırla"
-
-msgid "No free port: every port of the config belongs to a network. Add the adapter under Ports first, or use the LAN link below."
-msgstr "Boş port yok: yapılandırmadaki her port bir ağa ait. Önce adaptörü Portlar altında ekleyin ya da aşağıdaki LAN bağlantısını kullanın."
-
-msgid "On the LAN"
-msgstr "LAN üzerinde"
-
-msgid "Stage the LAN link"
-msgstr "LAN bağlantısını hazırla"
-
 msgid "No inside network with a static address."
 msgstr "Statik adresli iç ağ yok."
 
 msgid "mode %(mode)s"
 msgstr "kip %(mode)s"
 
-msgid "no [brain] link in the running configuration: set it up and apply it first"
-msgstr "çalışan yapılandırmada [brain] bağlantısı yok: önce kurup uygulayın"
-
-msgid "a brain is already paired: unpair it first"
-msgstr "bir beyin zaten eşleştirilmiş: önce eşleştirmesini kaldırın"
-
 msgid "no brain is paired"
 msgstr "eşleştirilmiş beyin yok"
 
-msgid "a [brain] link is already in the staged configuration"
-msgstr "hazırlanan yapılandırmada zaten bir [brain] bağlantısı var"
-
-msgid "the brain's address must be an IPv4 address, e.g. 198.51.100.2"
-msgstr "beynin adresi bir IPv4 adresi olmalı, örn. 198.51.100.2"
-
-msgid "pick an inside network with a static address and no gateway"
-msgstr "statik adresli ve ağ geçidi olmayan bir iç ağ seçin"
-
-msgid "pick a link: direct or lan"
-msgstr "bir bağlantı seçin: direct ya da lan"
-
-msgid "pick a port that no network uses"
-msgstr "hiçbir ağın kullanmadığı bir port seçin"
-
-msgid "this box's address on the link must look like 198.18.0.1/30"
-msgstr "bu kutunun bağlantıdaki adresi 198.18.0.1/30 gibi olmalı"
 msgid "Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Suricata aşağıda seçtiğiniz ağların yönlendirilen trafiğinin yolunda durur: Engelle olarak işaretlenen kurallar o trafiği durdurur. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
@@ -4032,9 +3964,6 @@ msgstr "İzinler"
 msgid "A mode is the set of tool groups ticked for it. The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there. Groups marked activity data show what your devices and people do: prefer a model on your own network for them."
 msgstr "Kip, kendisi için işaretlenen araç gruplarından oluşur. Beyin yalnızca o anki kipindeki araçları kullanabilir; başka her çağrı reddedilir. Kendi birkaç aracı (heartbeat ve kip) her zaman açıktır. Etkinlik verisi işaretli gruplar cihazlarınızın ve kullanıcıların ne yaptığını gösterir: bunlar için kendi ağınızdaki bir modeli tercih edin."
 
-msgid "Shown with the proposed defaults. Set up the link first: the permissions are part of the [brain] section."
-msgstr "Önerilen varsayılanlarla gösteriliyor. Önce bağlantıyı kurun: izinler [brain] bölümünün parçasıdır."
-
 msgid "Group"
 msgstr "Grup"
 
@@ -4098,9 +4027,6 @@ msgstr "Değişiklikler sayfasında uygulanınca aktif olur. Beyin her zaman dah
 msgid "Stage the permissions"
 msgstr "İzinleri hazırla"
 
-msgid "set up the link first: the permissions are part of the [brain] section"
-msgstr "önce bağlantıyı kurun: izinler [brain] bölümünün parçasıdır"
-
 msgid "defense minutes: a whole number, 10-1440"
 msgstr "savunma dakikası: 10-1440 arası bir tam sayı"
 
@@ -4146,9 +4072,6 @@ msgstr "Hiçbir kipte bir şey okuyan bir grup verilmemiş: modele yalnızca bey
 msgid "Device names, the names your devices look up and traffic totals say what the people on your network do. Prefer a model on your own network for them."
 msgstr "Cihaz adları, cihazlarınızın sorguladığı adlar ve trafik toplamları ağınızdaki kişilerin ne yaptığını anlatır. Bunlar için kendi ağınızdaki bir modeli tercih edin."
 
-msgid "On a shared network the firewall cannot limit where this brain connects."
-msgstr "Ortak bir ağda firewall bu beynin nereye bağlanacağını sınırlayamaz."
-
 msgid "I understand: allow this endpoint and stage it"
 msgstr "Anladım: bu uç noktaya izin ver ve hazırla"
 
@@ -4158,11 +4081,8 @@ msgstr "Anladım: bu izinleri hazırla"
 msgid "Model"
 msgstr "Model"
 
-msgid "The brain thinks with a model you choose: one on the brain itself (the strongest choice: nothing leaves the brain), one on your own network, or a hosted one. The model is set here, not on the brain; the brain fetches it from this box. Anything the brain is shown goes to the model, so where it is matters."
-msgstr "Beyin, seçtiğiniz bir modelle çalışır: beynin kendisindeki bir model (en güvenli seçim: hiçbir şey beyinden çıkmaz), kendi ağınızdaki bir model ya da dışarıda barındırılan bir model. Model burada ayarlanır; beyin ayarı bu kutudan alır. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
-
-msgid "Set up the link first: the model is part of the [brain] section."
-msgstr "Önce bağlantıyı kurun: model [brain] bölümünün parçasıdır."
+msgid "The brain thinks with a model you choose: one on another machine of your own network, or a hosted one. It never runs on this box. Anything the brain is shown goes to the model, so where it is matters."
+msgstr "Beyin, seçtiğiniz bir modelle çalışır: kendi ağınızdaki başka bir makinede duran bir model ya da dışarıda barındırılan bir model. Model hiçbir zaman bu kutuda çalışmaz. Beyne gösterilen her şey modele gider, bu yüzden modelin nerede çalıştığı önemlidir."
 
 msgid "%(n)s tokens of context"
 msgstr "%(n)s belirteç bağlam"
@@ -4176,11 +4096,11 @@ msgstr "ağınızın dışında"
 msgid "on your network"
 msgstr "ağınızda"
 
-msgid "on the brain"
-msgstr "beynin üzerinde"
+msgid "on this box, which is not allowed"
+msgstr "bu kutuda; buna izin verilmez"
 
-msgid "What the brain sees stays on the brain."
-msgstr "Beynin gördüğü şey beynin üzerinde kalır."
+msgid "The model runs on another machine: write that machine's address."
+msgstr "Model başka bir makinede çalışır: o makinenin adresini yazın."
 
 msgid "What the brain sees stays on your network."
 msgstr "Beynin gördüğü şey ağınızda kalır."
@@ -4188,14 +4108,27 @@ msgstr "Beynin gördüğü şey ağınızda kalır."
 msgid "What the brain sees goes to that provider."
 msgstr "Beynin gördüğü şey o sağlayıcıya gider."
 
-msgid "On a shared network the firewall cannot limit where this brain connects; it renders no rule for the model."
-msgstr "Ortak bir ağda firewall bu beynin nereye bağlanacağını sınırlayamaz; model için hiçbir kural yazmaz."
+msgid "The firewall lets the brain reach no model at this address."
+msgstr "Firewall, beynin bu adresteki bir modele erişmesine izin vermez."
 
-msgid "The brain has no way out of its link at all."
-msgstr "Beynin kendi bağlantısından dışarı hiçbir çıkışı yok."
+# config.py, the refusals of [brain.model] url
+msgid "brain.model.url: localhost, the loopback addresses and the unspecified address are the firewall's own services, and the model runs on another machine: write that machine's address"
+msgstr "brain.model.url: localhost, loopback adresleri ve belirsiz (unspecified) adres firewall'un kendi servisleridir; model ise başka bir makinede çalışır: o makinenin adresini yazın"
 
-msgid "The firewall lets the brain reach this endpoint and nothing else."
-msgstr "Firewall beynin yalnızca bu uç noktaya ulaşmasına izin verir, başka hiçbir yere değil."
+msgid "brain.model.url: a multicast or link-local address cannot be a model's: write the address the machine has on your network"
+msgstr "brain.model.url: çoklu yayın (multicast) ya da link-local bir adres modelin adresi olamaz: makinenin ağınızdaki adresini yazın"
+
+msgid "brain.model.url: the host is neither a plain address nor a full host name like api.example.net"
+msgstr "brain.model.url: sunucu ne düz bir adres ne de api.example.net gibi tam bir sunucu adı"
+
+msgid "The firewall lets the brain reach this address and port and nothing else."
+msgstr "Firewall beynin yalnızca bu adrese ve porta erişmesine izin verir, başka hiçbir yere değil."
+
+msgid "The firewall lets the brain reach this address and port and nothing else. It holds the brain to the address, not to your account there."
+msgstr "Firewall beynin yalnızca bu adrese ve porta erişmesine izin verir, başka hiçbir yere değil. Beyni adrese bağlar, oradaki hesabınıza değil."
+
+msgid "This box looks the name up, and the brain reaches the addresses the name answers with, on this port, and nothing else. Whoever answers for the name decides where that is."
+msgstr "Adı bu kutu çözer; beyin yalnızca adın verdiği adreslere, bu porttan erişir, başka hiçbir yere erişemez. Adın nereyi göstereceğine, o ada yanıt veren karar verir."
 
 msgid "API key"
 msgstr "API anahtarı"
@@ -4233,14 +4166,8 @@ msgstr "Modeli kaldır"
 msgid "Remove the key"
 msgstr "Anahtarı kaldır"
 
-msgid "The key stays on this box, in a file only the console can read. It is given to the paired brain over the encrypted channel and shown nowhere else."
-msgstr "Anahtar bu kutuda, yalnızca konsolun okuyabildiği bir dosyada saklanır. Eşleşmiş beyne şifreli kanaldan verilir; başka hiçbir yerde gösterilmez."
-
 msgid "context tokens: a whole number, 4096-2000000"
 msgstr "bağlam belirteci: 4096-2000000 arası bir tam sayı"
-
-msgid "set up the link first: the model is part of the [brain] section"
-msgstr "önce bağlantıyı kurun: model [brain] bölümünün parçasıdır"
 
 msgid "no model is staged"
 msgstr "hazırlanmış bir model yok"
@@ -4337,10 +4264,6 @@ msgstr "Sertifika · swirlgate"
 
 msgid "The certificate the console presents on port 8443. The default is self-signed, which browsers warn about. Use a Let's Encrypt certificate (proved through your DNS provider; nothing is opened on the internet side) or your own certificate and key. Settings are staged until you apply them on the <a href=\"/changes\">Changes</a> page; the token and Renew now act at once on what is applied."
 msgstr "Konsolun 8443 portundan sunduğu sertifika. Varsayılan self-signed sertifika olduğu için tarayıcılarda uyarı verir. Let's Encrypt ya da kendi sertifikanızı ve anahtarınızı kullanabilirsiniz. Yapacağınız yeni girişler, <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar aktif olmaz; belirteç ve Şimdi yenile, aktif olana hemen etki eder."
-
-# only with the AI add-on installed
-msgid "The MCP endpoint is on the same port and uses it too, and because the key stays, a paired brain stays paired."
-msgstr "Sertifika MCP uç noktası için de geçerlidir; anahtar değişmediği sürece eşleşmiş bir beyin eşleşmiş kalır."
 
 msgid "The root helper did not answer: what is shown below may be out of date."
 msgstr "Yetkili yardımcı yanıt vermedi: aşağıda gösterilenler eski olabilir."
@@ -4523,12 +4446,6 @@ msgstr "sertifika yenilenemedi"
 msgid "choose how the console gets its certificate"
 msgstr "konsolun sertifikasını nasıl alacağını seçin"
 
-msgid "The key of this file is not the console's own, so a brain that was paired before must pair again."
-msgstr "Bu dosyanın anahtarı konsolun kendi anahtarı değil; bu yüzden daha önce eşleşmiş bir beyin yeniden eşleşmelidir."
-
-msgid "A paired brain pins the console's public key. Your key is a different one from the console's own, so a brain that is already paired has to pair again (swirlagent unpair, then pair). The other two ways keep the console's own key."
-msgstr "Eşleşmiş bir beyin konsolun açık anahtarını sabitler. Sizin anahtarınız konsolun kendisinden farklıdır; bu yüzden zaten eşleşmiş bir beynin yeniden eşleşmesi gerekir (swirlagent unpair, sonra pair). Diğer iki yol konsolun kendi anahtarını korur."
-
 # the brain online and offline: the state badge, the switch, the Schedule form, the Overview card.
 msgid "Online"
 msgstr "Çevrimiçi"
@@ -4551,8 +4468,29 @@ msgstr "çevrimdışı"
 msgid "The firewall is working without the brain."
 msgstr "Firewall beyin olmadan çalışıyor."
 
-msgid "Its box is on: it still sends heartbeats."
-msgstr "Kutusu açık: kalp atışı göndermeyi sürdürüyor."
+msgid "Its agent runs: it still sends heartbeats."
+msgstr "Ajanı çalışıyor: kalp atışı göndermeyi sürdürüyor."
+
+msgid "answers"
+msgstr "yanıt veriyor"
+
+msgid "waiting for it: it has %(minutes)s minutes from the switch online"
+msgstr "bekleniyor: çevrimiçi yapıldıktan sonra %(minutes)s dakika süresi var"
+
+msgid "does not answer"
+msgstr "yanıt vermiyor"
+
+msgid "the brain works without it and still isolates the clearest attacks by rule"
+msgstr "beyin onsuz çalışıyor ve en belirgin saldırıları kuralla yalıtmayı sürdürüyor"
+
+msgid "the brain works without it and only tells you what it sees"
+msgstr "beyin onsuz çalışıyor ve gördüklerini yalnızca bildiriyor"
+
+msgid "waiting for its model"
+msgstr "modeli bekleniyor"
+
+msgid "its model does not answer"
+msgstr "modeli yanıt vermiyor"
 
 msgid "Switched online; waiting for its first heartbeat."
 msgstr "Çevrimiçi yapıldı; ilk kalp atışı bekleniyor."
@@ -4563,8 +4501,8 @@ msgstr "Çevrimdışı yap"
 msgid "Switch online"
 msgstr "Çevrimiçi yap"
 
-msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its box is off. Running timed actions keep their time. Switching it online starts with its health check."
-msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve kutusu kapalıyken alarm üretilmez. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
+msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off. Running timed actions keep their time. Switching it online starts with its health check."
+msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve modeli kapalıyken alarm üretilmez. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
 
 msgid "The mode can be set only while the brain is online."
 msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
@@ -4572,8 +4510,8 @@ msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
 msgid "Schedule"
 msgstr "Zamanlama"
 
-msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. With a MAC set, the firewall sends the brain's box a Wake-on-LAN packet when it switches the brain online; it never powers the box off."
-msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. MAC yazılmışsa firewall, beyni çevrimiçi yaparken kutusuna Wake-on-LAN paketi gönderir; kutuyu hiçbir zaman kapatmaz."
+msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off."
+msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. Ajan her zaman bu kutudadır; pencere, makinesi bütün gün açık olmayan bir model içindir. O makinenin MAC adresi yazılmışsa firewall, beyin çevrimiçi yapıldığında ona Wake-on-LAN paketi gönderir; onu hiçbir zaman kapatmaz."
 
 msgid "Next: online at %(at)s."
 msgstr "Sıradaki: %(at)s zamanında çevrimiçi."
@@ -4584,23 +4522,17 @@ msgstr "Sıradaki: %(at)s zamanında çevrimdışı."
 msgid "No window: the brain is switched by hand only."
 msgstr "Pencere yok: beyin yalnızca elle açılıp kapatılır."
 
-msgid "Set up the link first: the schedule is part of the [brain] section."
-msgstr "Önce bağlantıyı kurun: zamanlama [brain] bölümünün parçasıdır."
-
-msgid "set up the link first: the schedule is part of the [brain] section"
-msgstr "önce bağlantıyı kurun: zamanlama [brain] bölümünün parçasıdır"
-
 msgid "Daily window"
 msgstr "Günlük pencere"
 
-msgid "Wake-on-LAN MAC"
-msgstr "Wake-on-LAN MAC adresi"
+msgid "Wake-on-LAN MAC of the model's machine"
+msgstr "Model makinesinin Wake-on-LAN MAC adresi"
 
 msgid "Stage the schedule"
 msgstr "Zamanlamayı hazırla"
 
-msgid "Leave a field empty for no window or no packet. This stages the change like any other setting; it takes effect with Changes → Apply."
-msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
+msgid "Leave a field empty for no window or no packet. The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks. This stages the change like any other setting; it takes effect with Changes → Apply."
+msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Paket, modelin adresinin bulunduğu ağa gönderilir; bu yüzden modelin URL'sinde bu kutunun ağlarından birindeki bir makinenin adresi yazmalıdır. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
 
 msgid "pick online or offline"
 msgstr "çevrimiçi ya da çevrimdışı seçin"
@@ -4613,9 +4545,6 @@ msgstr "Algılama eşikleri"
 
 msgid "The counts that decide when the brain is told of a scan, a run of failed logins, a burst of alerts, a string of refusals or a flood of DNS queries. The brain gets them at its next heartbeat after an apply. They are set in [brain.thresholds] of the configuration file; a value outside its range is refused."
 msgstr "Beynin bir taramayı, art arda başarısız girişleri, uyarı patlamasını, art arda reddedilen çağrıları ya da DNS sorgu selini ne zaman fark edeceğini belirleyen eşikler. Beyin bunları uygulamadan sonraki ilk heartbeat'inde alır. Yapılandırma dosyasının [brain.thresholds] bölümünde ayarlanır; aralığının dışındaki değer reddedilir."
-
-msgid "Set up the link first: the thresholds are part of the [brain] section."
-msgstr "Önce bağlantıyı kurun: eşikler [brain] bölümünün parçasıdır."
 
 msgid "Signal"
 msgstr "Sinyal"
@@ -4756,6 +4685,12 @@ msgstr "Sürücü"
 msgid "This machine has no wired network card."
 msgstr "Bu makinede kablolu ağ kartı yok."
 
+msgid "No PPPoE password is stored for these networks. After Apply their sessions do not dial until one is stored, on the <a href=\"/networks\">Networks</a> page or with the command shown:"
+msgstr "Şu ağlar için kayıtlı bir PPPoE şifresi yok. Değişiklik uygulandıktan sonra, <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir şifre kaydedilene kadar oturumları kurulmaz:"
+
+msgid "When this change was applied, no PPPoE password was stored for these networks. Their sessions do not dial until one is stored, on the <a href=\"/networks\">Networks</a> page or with the command shown:"
+msgstr "Bu değişiklik uygulandığında şu ağlar için kayıtlı bir PPPoE şifresi yoktu. <a href=\"/networks\">Ağlar</a> sayfasında ya da gösterilen komutla bir şifre kaydedilene kadar oturumları kurulmaz:"
+
 msgid "These ports of the configuration match no network card of this machine, so they do nothing until that card is fitted:"
 msgstr "Yapılandırmanın şu portları bu makinenin hiçbir ağ kartıyla eşleşmiyor, bu yüzden o kart takılana kadar bir işe yaramazlar:"
 
@@ -4795,7 +4730,6 @@ msgstr "Şifre"
 
 msgid "Add user"
 msgstr "Kullanıcı ekle"
-
 
 # Ports
 msgid "A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page. A renamed or re-pinned port takes effect after a reboot."
@@ -4851,7 +4785,6 @@ msgstr "Port ekle"
 
 msgid "MAC address"
 msgstr "MAC adresi"
-
 
 # CrowdSec
 msgid "CrowdSec · swirlgate"
@@ -5067,7 +5000,6 @@ msgstr "Hiçbir bouncer bu kutuyla konuşmadı."
 msgid "CrowdSec is installed but switched off: no log is read and nothing is banned. Tick <em>Ban attackers</em> above to turn it on."
 msgstr "CrowdSec kurulu ama kapalı: hiçbir log okunmaz ve kimse yasaklanmaz. Açmak için yukarıdan <em>Saldırganları yasakla</em> kutusunu işaretleyin."
 
-
 # Add-ons and Brain
 msgid "strongSwan IKEv2 tunnels as routed interfaces in a zone (route-based, PSK)."
 msgstr "Bir zone'da yönlendirmeli arayüzler olarak strongSwan IKEv2 tünelleri (yol tabanlı, PSK)."
@@ -5096,20 +5028,11 @@ msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu ma
 msgid "Lets the nightly backup go to an NFS share (System → Backup)."
 msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
 
-msgid "MCP access for AI clients and the brain (a second box with a local model that watches and, within limits, acts)."
-msgstr "AI istemcileri ve beyin için MCP erişimi (yerel bir modelle izleyen ve sınırlar içinde işlem yapan ikinci bir kutu)."
+msgid "MCP access for AI clients, and what the brain needs from the firewall."
+msgstr "AI istemcileri için MCP erişimi ve beynin firewall'dan ihtiyaç duydukları."
 
-msgid "The update proxy lets the brain reach these names inside your network ([brain] update_inside_hosts): %(names)s. Never list a name behind a reverse proxy shared with other services: the brain could then reach every site on that proxy, coming from this box's address."
-msgstr "Güncelleme vekili, beynin ağınızdaki şu adlara ulaşmasına izin verir ([brain] update_inside_hosts): %(names)s. Başka hizmetlerle paylaşılan bir ters vekilin arkasındaki adı listeye yazmayın: beyin o vekildeki bütün sitelere bu kutunun adresinden ulaşabilir."
-
-msgid "The direct link needs the update proxy, and squid is not installed: the brain gets no OS security updates and no new swirlagent until it is. Install it here (or sudo swirlgate brain proxy-install), or set [brain] updates = false to go without."
-msgstr "Doğrudan bağlantı güncelleme vekili gerektirir ve squid kurulu değil: kurulana kadar beyin işletim sistemi güvenlik güncellemelerini ve yeni swirlagent sürümlerini alamaz. Buradan kurun (ya da sudo swirlgate brain proxy-install) ya da güncellemesiz devam etmek için [brain] updates = false yazın."
-
-msgid "Install the update proxy"
-msgstr "Güncelleme vekilini kur"
-
-msgid "Install the update proxy (Debian's squid) first: the brain gets its OS security updates and new swirlagent versions through this box, from the distributions' mirrors and nothing else. A direct link with updates on cannot be staged without it."
-msgstr "Önce güncelleme vekilini (Debian'ın squid paketi) kurun: beyin işletim sistemi güvenlik güncellemelerini ve yeni swirlagent sürümlerini bu kutu üzerinden, yalnızca dağıtımların yansılarından alır. Güncellemeleri açık bir doğrudan bağlantı vekil olmadan eklenemez."
+msgid "An agent on this box that watches with the model you choose and, within limits, acts."
+msgstr "Bu kutuda çalışan, seçtiğiniz modelle izleyen ve sınırlar içinde eylem yapan bir ajan."
 
 
 # Refusal and form messages (shown through gettext on their pages)
@@ -5172,7 +5095,6 @@ msgstr "başka bir süreç dpkg kilidini tutuyor"
 
 msgid "%(unit)s is running"
 msgstr "%(unit)s çalışıyor"
-
 
 # ddns.html, Network → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
 # updater or the provider say (the last error) are the box's own words and stay.
@@ -5375,8 +5297,8 @@ msgstr "yanıt yok"
 msgid "Connections and traffic are counted since the service started. This is what runs now, not what is staged below."
 msgstr "Bağlantılar ve trafik, servis başladığından beri sayılır. Burada çalışan ayar görünür; aşağıda hazırlanan değişiklikler değil."
 
-msgid "This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the Networks page first."
-msgstr "Bunun için en az iki uplink gerekir: DHCP ya da PPPoE kullanan veya ağ geçidi olan ağlar. Önce Ağlar sayfasında ikincisini ekleyin."
+msgid "This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the <a href=\"/networks\">Networks</a> page and tick “Use it together with …” there, which switches Multi-WAN on in the same change."
+msgstr "Bunun için en az iki uplink gerekir: DHCP ya da PPPoE kullanan veya ağ geçidi olan ağlar. İkincisini <a href=\"/networks\">Ağlar</a> sayfasından ekleyin ve orada “Şununla birlikte kullan: …” kutusunu işaretleyin; Multi-WAN aynı değişiklikle açılır."
 
 msgid "Use the uplinks together"
 msgstr "Uplink'leri birlikte kullan"
@@ -5546,9 +5468,6 @@ msgstr "UPS bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">UP
 
 msgid "Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href=\"/notifications\">Notifications</a> page), and shuts the box down cleanly before the battery is empty. Active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "Kesintisiz güç kaynağını izler: elektrik kesilince ve geri gelince haber verir (<a href=\"/notifications\">Bildirimler</a> sayfasındaki kanallar), akü bitmeden kutuyu düzgünce kapatır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
-
-msgid "does not answer"
-msgstr "yanıt vermiyor"
 
 msgid "on mains power"
 msgstr "şebekede"
@@ -5938,3 +5857,61 @@ msgstr "en az bir kural işaretleyin"
 
 msgid "nothing was staged: none of the rules you ticked can be turned off from this list any more"
 msgstr "hiçbir şey hazırlanmadı: işaretlediğiniz kuralların hiçbiri artık bu listeden kapatılamaz"
+
+msgid "Not set yet: these are proposed defaults, and nothing is granted until you stage and apply them."
+msgstr "Henüz ayarlanmadı: bunlar önerilen varsayılanlar; siz hazırlayıp uygulayana kadar hiçbir izin verilmez."
+
+msgid "Press the button. The agent's package is installed from the source this box takes swirlgate from, and the agent is started. That takes a minute or two, during which this page waits."
+msgstr "Düğmeye basın. Ajanın paketi, bu kutunun swirlgate'i aldığı kaynaktan kurulur ve ajan başlatılır. Bu bir iki dakika sürer; sayfa bu sırada bekler."
+
+msgid "Stage the permissions below, and a model if you have one, and apply them on the Changes page."
+msgstr "Aşağıdaki izinleri, varsa bir modelle birlikte hazırlayın ve Değişiklikler sayfasında uygulayın."
+
+msgid "Switch it on"
+msgstr "Beyni açma"
+
+msgid "Switch the brain off"
+msgstr "Beyni kapat"
+
+msgid "Switch the brain on"
+msgstr "Beyni aç"
+
+msgid "Switched on"
+msgstr "Açılış"
+
+msgid "Switching it off stops the agent, ends its credential and removes its package. What it wrote down stays on this box; to delete that too, remove the brain on the <a href=\"/addons\">Add-ons</a> page with its data."
+msgstr "Kapatınca ajan durur, kimlik bilgisi geçersiz olur ve paketi kaldırılır. Yazdıkları bu kutuda kalır; onları da silmek için beyni <a href=\"/addons\">Eklentiler</a> sayfasından verileriyle birlikte kaldırın."
+
+msgid "The MCP endpoint is on the same port and uses it too."
+msgstr "MCP uç noktası da aynı porttadır ve bu sertifikayı kullanır."
+
+msgid "The agent's package is installed, but it is not paired with the console. Switch the brain on again to mend that."
+msgstr "Ajanın paketi kurulu, ama konsolla eşleşmemiş. Düzeltmek için beyni yeniden açın."
+
+msgid "The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the settings below and apply them, or switch the brain off."
+msgstr "Uygulanmış yapılandırmada [brain] bölümü yok, bu yüzden firewall ajanı reddediyor. Aşağıdaki ayarları hazırlayıp uygulayın ya da beyni kapatın."
+
+msgid "The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it."
+msgstr "Beyin, bu kutuda çalışan bir ajandır: firewall'u seçtiğiniz modelle izler, gördüklerini size söyler ve koyduğunuz sınırlar içinde eylem yapar. Model başka yerde çalışır: sizin bir makinenizde ya da bir sağlayıcıda. Beyin isteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
+
+msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the permissions below, and reports back. The firewall works the same without it."
+msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve aşağıdaki izinler içinde okur, size rapor verir. Firewall onsuz da aynı şekilde çalışır."
+
+msgid "The brain's settings are applied."
+msgstr "Beynin ayarları uygulanmış."
+
+msgid "The brain's settings are staged, not applied yet: review and apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "Beynin ayarları hazırlandı, henüz uygulanmadı: <a href=\"/changes\">Değişiklikler</a> sayfasında gözden geçirip uygulayın."
+
+msgid "the agent's incident book and what it remembers of its last checks. The reports on the Brain page stay."
+msgstr "ajanın olay defteri ve son denetimlerinden hatırladıkları. Beyin sayfasındaki raporlar kalır."
+
+# swirlgate/addons/install.py, why the brain is not switched on, or the AI add-on not removed
+msgid "the running configuration has no [brain] section, and without it the firewall refuses the agent: stage the brain's settings on Add-ons → Brain, apply and confirm, then switch it on"
+msgstr "çalışan yapılandırmada [brain] bölümü yok ve onsuz firewall ajanı reddeder: beynin ayarlarını Eklentiler → Beyin sayfasında hazırlayın, uygulayıp onaylayın, sonra beyni açın"
+
+msgid "the Brain add-on needs the AI add-on, which is not installed: install AI on the Add-ons page first"
+msgstr "Beyin eklentisi AI eklentisine ihtiyaç duyar, o ise kurulu değil: önce Eklentiler sayfasından AI eklentisini kurun"
+
+msgid "the AI add-on is needed by the Brain add-on: remove Brain first"
+msgstr "Beyin eklentisi AI eklentisine ihtiyaç duyuyor: önce Beyin eklentisini kaldırın"

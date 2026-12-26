@@ -5,6 +5,10 @@ overlaps another network, a port that already belongs to a network, a change tha
 existing DHCP server) is caught by `config.validate` inside `edit`, which refuses the change and re-renders
 this page with status 400 and the message. The PPPoE password is stored at once by the root helper (stdin),
 not staged: the add and the edit form carry it (`SecretStep`) and so does the page's own password form.
+
+A second uplink and `[multiwan]` need each other: neither passes the validation alone, and every form is validated
+whole. So the form that adds the second uplink can stage the section with it, and the one that takes the
+second-to-last uplink away can take the section out, each only when its box is ticked.
 """
 from __future__ import annotations
 
@@ -14,8 +18,9 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, config, pppoe_secret, users
-from swirlgate.config import Config, Network, Sqm, SqmLine
+from swirlgate.config import Config, Multiwan, Network, Sqm, SqmLine
 from swirlgate.web.pages import FormError, SecretStep, _blank, check_unchanged, editor
+from swirlgate.web.pages_multiwan import switch_off
 
 
 def _pppoe(proto: str, username: str, mtu: str) -> tuple[str | None, int | None]:
@@ -63,6 +68,36 @@ def set_network(cfg: Config, name: str, ports: list[str], zone: str, fields: dic
     return n
 
 
+ADD = "+add"                 # the add form's name in a draft: no network can have it
+# What an edit answers when it is right only together with a change of [multiwan] that was not ticked. The page says
+# each in its own words, with the uplinks named.
+TOGETHER, ALONE = "tick: together", "tick: alone"
+NOT_AN_UPLINK = ("the box for Multi-WAN is ticked, but this network is no uplink: that takes the proto dhcp or pppoe, "
+                 "or a gateway")
+
+
+def default_routes(cfg: Config) -> int:
+    """How many networks hold a default route as config.validate counts them: more than one needs [multiwan]."""
+    return len([n for n in cfg.networks if n.gateway or n.proto == "pppoe"])
+
+
+def with_multiwan(cfg: Config, name: str, had: int, together: bool, alone: bool) -> None:
+    """Settle [multiwan] after the network `name` was added, changed or removed. `had`: `default_routes` before that.
+    `together` and `alone` are the two boxes."""
+    ups = config.uplinks(cfg)
+    if cfg.multiwan is None:
+        if together and name not in {n.name for n in ups}:
+            raise FormError(NOT_AN_UPLINK)
+        if together and len(ups) > 1:
+            cfg.multiwan = Multiwan()
+        elif default_routes(cfg) > max(had, 1):
+            raise FormError(TOGETHER)
+    elif len(ups) < 2:
+        if not alone:
+            raise FormError(ALONE)
+        switch_off(cfg)
+
+
 def password_step(proto: str, password: str, name: str | None = None, sessions: int = 1) -> SecretStep:
     """The PPPoE password typed in the add or the edit form; empty keeps what is stored. It goes to the helper's
     stdin after the network is staged, as the page's own password form sends it. With several PPPoE networks each
@@ -94,14 +129,21 @@ def register(app: FastAPI) -> None:
     edit = editor(app)
 
     def networks_page(request: Request, session: users.Session, status_code: int = 200,
-                      error: str | None = None) -> HTMLResponse:
+                      error: str | None = None, draft: dict | None = None) -> HTMLResponse:
+        """`draft`: the form that was refused, as typed but for its password; `form` says which (ADD, or a network)."""
         cfg, _ = stage.load()
+        need = {TOGETHER: "together", ALONE: "alone"}.get(error or "")
         used = {p for n in cfg.networks for p in n.ports}
         return page(request, "networks.html", session, status_code, networks=cfg.networks,
                     zones=cfg.zones, dhcp=cfg.dhcp, protos=config.PROTOS,
                     free_ports=[p for p in [*(p.name for p in cfg.ports), *(v.name for v in cfg.vlans)]
                                 if p not in used],
-                    pppoe=pppoe_status(cfg), error=error)
+                    pppoe=pppoe_status(cfg), error=None if need else error, need=need, draft=draft or {}, ADD=ADD,
+                    uplinks=[n.name for n in config.uplinks(cfg)], multiwan=cfg.multiwan is not None)
+
+    def refused(request: Request, session: users.Session, form: str, password: str, **typed):
+        draft = {"form": form, "retype": bool(password), **typed}
+        return lambda e: networks_page(request, session, 400, e, draft)
 
     def pppoe_status(cfg: Config) -> list[dict]:
         """One entry per PPPoE network: its session, and whether its password is stored. With several sessions each
@@ -111,11 +153,14 @@ def register(app: FastAPI) -> None:
             return []
         code, out = stage.priv("pppoe-status")
         out = out if not code and isinstance(out, dict) else {}
+        # the page shows the staged networks: whether each has a password once applied is the helper's answer about them
+        without = {w["network"] for w in out["staged_without"]} if "staged_without" in out else None
         by_name = {x.get("network"): x for x in out.get("sessions", []) if isinstance(x, dict)}
         rows = []
         for n in nets:
             one = by_name.get(n.name) or ({} if len(nets) > 1 else out)
-            rows.append({"net": n, "password_set": bool(one.get("password_set")), "up": bool(one.get("up")),
+            stored = bool(one.get("password_set")) if without is None else n.name not in without
+            rows.append({"net": n, "password_set": stored, "up": bool(one.get("up")),
                          "address": one.get("address"), "peer": one.get("peer"),
                          "applied": one.get("device") == n.device, "own": len(nets) > 1})
         return rows
@@ -146,9 +191,13 @@ def register(app: FastAPI) -> None:
     def networks_add(request: Request, csrf: str = Form(""), name: str = Form(""), zone: str = Form(""),
                      port: str = Form(""), proto: str = Form("static"), address: str = Form(""),
                      gateway: str = Form(""), username: str = Form(""), mtu: str = Form(""),
-                     password: str = Form(""), session: users.Session = Depends(admin),
+                     password: str = Form(""), together: str = Form(""), session: users.Session = Depends(admin),
                      conn: sqlite3.Connection = Depends(get_conn)):
+        fail = refused(request, session, ADD, password, name=name, zone=zone, port=port, proto=proto, address=address,
+                       gateway=gateway, username=username, mtu=mtu, together=together)
+
         def fn(cfg: Config):
+            had = default_routes(cfg)
             new_name = name.strip()
             if not new_name:
                 raise FormError("give the network a name")
@@ -160,45 +209,51 @@ def register(app: FastAPI) -> None:
                 raise FormError("pick the port this network lives on")
             cfg.networks.append(Network(name=new_name, ports=[port.strip()], zone=zone.strip(),
                                         **net_fields(proto, address, gateway, username, mtu)))
+            with_multiwan(cfg, new_name, had, bool(together), False)
         try:
             others = len([n for n in stage.load()[0].networks if n.proto == "pppoe"])
             step = password_step(proto, password, name.strip(), others + (1 if proto == "pppoe" else 0))
         except FormError as e:
-            return networks_page(request, session, 400, str(e))
-        return edit(request, session, conn, csrf, "networks.add", fn, "/networks",
-                    lambda e: networks_page(request, session, 400, e), step)
+            return fail(str(e))
+        return edit(request, session, conn, csrf, "networks.add", fn, "/networks", fail, step)
 
 
     @app.post("/networks/{name}/edit", dependencies=[Depends(check_origin)])
     def networks_edit(request: Request, name: str, csrf: str = Form(""), was: str = Form(""), zone: str = Form(""),
                       proto: str = Form("static"), address: str = Form(""), gateway: str = Form(""),
                       username: str = Form(""), mtu: str = Form(""), password: str = Form(""),
+                      together: str = Form(""), alone: str = Form(""),
                       session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        fail = refused(request, session, name, password, zone=zone, proto=proto, address=address, gateway=gateway,
+                       username=username, mtu=mtu, together=together, alone=alone, was=was)
+
         def fn(cfg: Config):
+            had = default_routes(cfg)
             n = check_unchanged(cfg.network(name), was)
             if cfg.zone(zone.strip()) is None:
                 raise FormError(f"no zone named '{zone.strip()}'")
             n.zone = zone.strip()
             for key, value in net_fields(proto, address, gateway, username, mtu).items():
                 setattr(n, key, value)
+            with_multiwan(cfg, name, had, bool(together), bool(alone))
         try:
             others = len([n for n in stage.load()[0].networks if n.proto == "pppoe" and n.name != name])
             step = password_step(proto, password, name, others + (1 if proto == "pppoe" else 0))
         except FormError as e:
-            return networks_page(request, session, 400, str(e))
-        return edit(request, session, conn, csrf, "networks.edit", fn, "/networks",
-                    lambda e: networks_page(request, session, 400, e), step)
+            return fail(str(e))
+        return edit(request, session, conn, csrf, "networks.edit", fn, "/networks", fail, step)
 
     # Delete (its DHCP settings go with it; the zone stays)
 
     @app.post("/networks/{name}/delete", dependencies=[Depends(check_origin)])
-    def networks_delete(request: Request, name: str, csrf: str = Form(""),
+    def networks_delete(request: Request, name: str, csrf: str = Form(""), alone: str = Form(""),
                         session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
             if cfg.network(name) is None:
                 raise FormError(f"no network named '{name}'")
             cfg.networks = [n for n in cfg.networks if n.name != name]
             cfg.dhcp.pop(name, None)
+            with_multiwan(cfg, name, default_routes(cfg), False, bool(alone))
         return edit(request, session, conn, csrf, "networks.delete", fn, "/networks",
                     lambda e: networks_page(request, session, 400, e))
 

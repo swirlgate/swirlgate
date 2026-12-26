@@ -60,6 +60,9 @@ install -m 644 packaging/systemd/systemd-journal-upload.service.d/swirlgate.conf
 install -d "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d"
 install -m 644 packaging/systemd/systemd-networkd-wait-online.service.d/50-swirlgate.conf \
     "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d/"
+# systemd feeds the hardware watchdog, on every box that has one
+install -d "$ROOT/usr/lib/systemd/system.conf.d"
+install -m 644 packaging/systemd/system.conf.d/50-swirlgate-watchdog.conf "$ROOT/usr/lib/systemd/system.conf.d/"
 install -d "$ROOT/usr/lib/swirlgate"
 install -m 755 packaging/lib/zeek-setup "$ROOT/usr/lib/swirlgate/zeek-setup"
 install -m 755 packaging/lib/zeek-prepare "$ROOT/usr/lib/swirlgate/zeek-prepare"
@@ -110,8 +113,7 @@ install -m 644 packaging/ssh/09-swirlgate-keys.conf "$ROOT/etc/ssh/sshd_config.d
 install -m 644 packaging/apt/52swirlgate-unattended-upgrades "$ROOT/etc/apt/apt.conf.d/52swirlgate-unattended-upgrades"
 install -m 644 packaging/apt/53swirlgate-addon-services "$ROOT/etc/apt/apt.conf.d/53swirlgate-addon-services"
 # The archive key (public key only), in a directory this package owns: the postinst puts it into
-# /usr/share/keyrings/swirlgate.gpg (swirlagent does the same from its own directory; dpkg would refuse one
-# file owned by both). A tree without the key builds without it and says so.
+# /usr/share/keyrings/swirlgate.gpg. A tree without the key builds without it and says so.
 if [ -s packaging/apt/swirlgate.gpg ]; then
     install -d "$ROOT/usr/share/swirlgate/keyring"
     install -m 644 packaging/apt/swirlgate.gpg "$ROOT/usr/share/swirlgate/keyring/swirlgate.gpg"

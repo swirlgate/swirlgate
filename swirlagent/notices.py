@@ -21,7 +21,7 @@ def send(channel, args: dict, refused: str, *, about: dict | None = None, routin
     """One `notify`; True when the firewall took it. `refused` is the log event for a refusal. `busy`: the "kept
     busy" notice's own class (once an hour). `plain_on_dup`: a message that is more than the dedupe's subject (a
     verdict that also says what was NOT done) goes as an ordinary one when that budget is full or the firewall does
-    not take the `about` (a NOT-done or framed message must not be lost to a budget that decoys can fill); never
+    not take the `about` (a NOT-done message must not be lost to a budget that decoys can fill); never
     when the firewall's dedupe says that host had its message this hour (the owner was told; the report keeps the
     verdict). `device`: the MAC or address the message asks a person to act on; the firewall adds what its own
     tables know of it for the owner (the brain may not read them in every mode). It stays on a plain resend; an

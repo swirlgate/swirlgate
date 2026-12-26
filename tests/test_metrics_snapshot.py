@@ -143,8 +143,8 @@ def test_the_doctor_is_never_run(tmp_path, monkeypatch):
 
 def test_an_addon_that_is_off_or_not_in_the_registry_has_no_gauge(tmp_path):
     assert S.addons(tmp_path, ["no-such"]) == []
-    names = {labels["addon"] for _, labels, _ in S.addons(tmp_path, ["suricata", "brain-proxy"])}
-    assert names == {"suricata", "brain-proxy"}
+    names = {labels["addon"] for _, labels, _ in S.addons(tmp_path, ["suricata", "zeek"])}
+    assert names == {"suricata", "zeek"}
 
 
 def test_what_is_written_is_what_the_exporter_reads(tmp_path):

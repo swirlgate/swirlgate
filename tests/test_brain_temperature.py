@@ -10,13 +10,16 @@ from tests.test_brain_model import KEY, mbox, paired  # noqa: F401
 from tests.test_web_brain import call, sent  # noqa: F401
 from tests.web_util import env  # noqa: F401
 
-LOCAL = '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n'
+LOCAL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.21:8081/v1"\nmodel = "m"\n'
 
 
 @pytest.fixture(autouse=True)
 def agent_state(tmp_path, monkeypatch):
+    """The agent's directory, and the model's key as systemd hands it to the unit."""
     monkeypatch.setenv("SWIRLAGENT_STATE", str(tmp_path / "agent"))
-    (tmp_path / "agent").mkdir()
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path / "agent/cred"))
+    (tmp_path / "agent/cred").mkdir(parents=True)
+    (tmp_path / "agent/cred/model.key").write_text(KEY)
 
 
 def load(extra):
@@ -56,7 +59,7 @@ def test_brain_config_sends_the_temperature_only_when_it_is_not_the_default(mbox
     assert "temperature" not in call(bc, token, "brain_config")["result"]["structuredContent"]["model"]
     running.write_text(running.read_text() + "temperature = 0.6\n")
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
-    assert out["model"]["temperature"] == 0.6 and out["model"]["key"] == KEY
+    assert out["model"]["temperature"] == 0.6
     running.write_text(running.read_text().replace("temperature = 0.6", "temperature = 0.2"))
     assert "temperature" not in call(bc, token, "brain_config")["result"]["structuredContent"]["model"]
 
@@ -83,7 +86,7 @@ def test_the_agent_takes_the_firewalls_value_and_an_older_answer_gives_the_defau
 def test_staging_the_model_again_keeps_the_temperature(env):
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS + LOCAL + "temperature = 0.9\n")
-    r = admin.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://127.0.0.1:8081/v1",
+    r = admin.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://192.168.50.21:8081/v1",
                                           "model": "other", "context_tokens": "16384"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     assert stage.load()[0].brain.model.model == "other" and stage.load()[0].brain.model.temperature == 0.9

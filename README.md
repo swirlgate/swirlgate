@@ -15,7 +15,7 @@
 
 <div align="center">
 
-Debian-based | x86 | console for you | optional read-only MCP for agents$`\color{#EF4F5F}{\textsf{*}}`$ | optional brain that runs on your hardware$`\color{#EF4F5F}{\textsf{*}}`$ | single config file | built-in add-ons | signed kernel | secure boot | a btrfs root you can roll back
+Debian-based | x86 | console for you | optional read-only MCP for agents$`\color{#EF4F5F}{\textsf{*}}`$ | optional brain that runs on the box$`\color{#EF4F5F}{\textsf{*}}`$ | single config file | built-in add-ons | signed kernel | secure boot | a btrfs root you can roll back
 
 <small>$\color{#EF4F5F}{\textsf{*}}$ Any model & agent harness can connect. Inference on the same LAN recommended, the defence should not depend on the internet being up.</small>
 
@@ -33,6 +33,7 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 
 <p align="center">
   <a href="https://github.com/swirlgate/swirlgate/actions/workflows/test.yml"><img alt="test" src="https://github.com/swirlgate/swirlgate/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://www.bestpractices.dev/projects/18716"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18716/badge"></a>
 </p>
 
 <br>
@@ -89,10 +90,9 @@ Every feature, each with its guide: [Features](docs/features.md).
 - How much CPU and memory a box needs depends on your line's speed and on the add-ons you switch on, so there
   is no single recommended size. → [Hardware](docs/explanation/hardware.md)
 
-- Optional: a second box for the [brain](docs/guides/brain-overview.md): the `swirlagent` package, one package
-  for Debian, Ubuntu and Raspberry Pi OS on x86-64 or ARM (a Raspberry Pi 4 is enough; the firewall itself is
-  x86-64 only), watching or managing the firewall. The model can be on that machine, on an inference server on your
-  network, or hosted. → [Where the agent runs](docs/guides/brain-install.md#where-the-agent-runs)
+- Optional: a model for the [brain](docs/guides/brain-overview.md), on another machine of your network or hosted. The
+  brain's agent runs on the firewall itself and is small; the model never does.
+  → [Choosing a model](docs/guides/brain-model.md#choosing-a-model)
 
 - Runs as a VM too: on Proxmox, put inference, storage and management on separate bridges and let one
   swirlgate VM route and filter between them. → [Guide and measurements](docs/guides/proxmox.md)
@@ -127,7 +127,7 @@ On an existing Debian 13: add the project's apt repository, `apt.swirlgate.org`,
 `sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`. The console then listens on every address until a config is applied
 (`sudo systemctl stop swirlgate-web.service` holds it back). `swirlgate ports` lists the machine's wired NICs with
 their MACs, before any config exists; `swirlgate factory-config --mgmt <NIC>` prints a starting config for them
-(`<NIC>` is a current name, a MAC or `nic0`); check it with `swirlgate validate`, apply it, confirm, and reboot
+(`<NIC>` is a current name, a MAC or `nic0`); check it with `sudo swirlgate validate`, apply it, confirm, and reboot
 once so the NICs take their names: [the steps](docs/install.md#on-an-existing-debian-13), one by one. To write the
 config by hand, start from [`examples/example.toml`](examples/example.toml) (on the box:
 `/usr/share/doc/swirlgate/example.toml`).
@@ -150,7 +150,7 @@ in [`docs/`](docs/index.md) (`make docs` builds it).
 | **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) · [Prometheus metrics](docs/guides/metrics.md) |
 | **Models and agents** | [MCP](docs/guides/mcp.md) · [For AI agents](docs/guides/agents.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
 | **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) · [UPS](docs/guides/ups.md) |
-| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.64.md) |
+| **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.65.md) |
 | **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |
 | **Before you trust it** | [How it is built and tested](docs/explanation/how-it-is-built.md) · [Threat model: prompt injection](docs/explanation/threat-model.md) · [Compared with OPNsense, VyOS and OpenWrt](docs/explanation/compared.md) |
 
@@ -202,6 +202,7 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 *Security* tab → *Report a vulnerability*), or the e-mail address in [`SECURITY.md`](SECURITY.md),
 which also says what to include and what to expect.
 
-Before release, a candidate build was attacked from inside its LAN for two hours by three language models in
-parallel, with automatic blocking switched off. Three findings came out;
-[the hardening page](docs/explanation/hardening.md#testing) lists them and what was done about each.
+The maintainer has builds of swirlgate attacked from inside their LAN by language models, for hours at a time and
+with nothing blocking the attacker. This is the project's own testing, not an independent audit.
+[The hardening page](docs/explanation/hardening.md#testing) lists every round, with its findings and what was done
+about each.

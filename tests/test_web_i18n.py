@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from swirlgate import apply
-from swirlgate.addons import install
+from swirlgate.addons import REGISTRY, install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
 from tests.ssh_test_keys import ED
@@ -510,19 +510,14 @@ def _history_pages(client, tmp_path):
 
 
 def _brain_pages(client, csrf, stage, priv, running):
-    """Add-ons → Brain in every state it has (no link with and without a free port, the link staged
-    and not applied, the link with a code, paired alive and silent, paired with the link gone) and the
-    messages its routes hand over, plus the Overview's Brain card."""
+    """Add-ons → Brain in every state it has (switched off with no section, with one staged, with one applied and with a
+    package that lost its pairing; switched on, alive and silent, and with the section gone) and the messages its
+    routes hand over, plus the Overview's Brain card."""
     from unittest import mock
     from swirlgate import notify
-    link = '\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n'
-    spare = '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
-    bare = ('\n[[port]]\nname = "up"\nmac = "02:00:00:00:00:01"\n\n[[zone]]\nname = "wan"\ninput = "drop"\n'
-            'forward = "drop"\nmasquerade = true\n\n[[network]]\nname = "wan"\nports = ["up"]\n'
-            'address = "100.64.0.2/30"\ngateway = "100.64.0.1"\nzone = "wan"\n')
-    texts = []
+    link = '\n[brain]\n'
     with mock.patch.object(notify, "emit", lambda *a, **k: True):     # nothing may reach a real spool
-        texts = _brain_texts(client, csrf, priv, running, texts, bare, spare, link)
+        texts = _brain_texts(client, csrf, stage, priv, running, link)
     from swirlgate import config
     from tests.conftest import EXAMPLE
     from tests.test_brain import GRANTS
@@ -533,24 +528,45 @@ def _brain_pages(client, csrf, stage, priv, running):
     return [*texts, client.get("/brain").text]
 
 
+def _brain_model_answers(client, conn, running, link):
+    """What the page and the card say of the model of a brain that is online: it answers, it has not come up yet, it
+    does not answer (with each fallback)."""
+    import json
+    import time
+    from swirlgate import brain, db
+    from tests.conftest import EXAMPLE
+    model = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8080/v1"\nmodel = "m"\n'
+    before, now, texts = running.read_text(), int(time.time()), []
+    for ok, since, fallback in ((True, now, "act"), (False, now, "act"), (False, now - 7200, "act"), (False, now - 7200, "notify")):
+        running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)
+        conn.execute("UPDATE brain SET online = 1, came_up = 1, online_since = ?, last_seen_at = ?", (since, now))
+        db.set_setting(conn, brain.MODEL_SEEN_KEY, json.dumps({"period": since, "ok": ok, "ok_at": now if ok else None}))
+        texts += [client.get("/brain").text, client.get("/").text]
+    running.write_text(before)
+    return texts
+
+
 def _brain_model_texts(client, csrf, priv, running, link):
     """The Model section in each of its shapes, the confirmation on both forms, the key form and its messages."""
     from swirlgate import brain_model, config
     from tests.conftest import EXAMPLE
     post = lambda path, **kw: client.post(path, data={"csrf": csrf, **kw})
-    local = {"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "local-one", "context_tokens": "16384"}
+    local = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
     hosted = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
     texts = [client.get("/brain").text]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
-    texts.append(post("/brain/model", **local).text)                 # staged, on the brain, not applied
+    texts.append(post("/brain/model", **local).text)                 # staged, not applied
+    for refused in ("http://127.0.0.1:8081/v1", "http://[fe80::1]:8081/v1", "http://llm:8081/v1"):
+        texts.append(post("/brain/model", **{**local, "url": refused}).text)
     texts.append(post("/brain/model/key", key="x").text)             # not applied: no key yet
     texts.append(post("/brain/model", **{**local, "url": "http://192.168.50.20:8080/v1"}).text)   # on your network
     texts.append(post("/brain/model", **hosted).text)                # the confirmation, with no grants
     texts.append(post("/brain/model", **hosted, key="k").text)       # the confirmation that asks for the key again
     post("/brain/grants", may_enter="defense", defense_minutes="60", g_management_health="on")
-    texts.append(post("/brain/model", **hosted).text)                # the confirmation, a lan link
-    texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network
+    texts.append(post("/brain/model", **hosted).text)                # the confirmation, with a grant
+    texts.append(post("/brain/model", **hosted, confirm="on").text)  # staged, outside the network, by name
+    texts.append(post("/brain/model", **{**hosted, "url": "https://203.0.113.9/v1"}, confirm="on").text)   # by address
     wide = {"may_enter": "defense", "defense_minutes": "60", "g_management_health": "on", "g_monitoring_devices": "on",
             "g_monitoring_dns": "on", "g_defense_traffic": "on", "g_defense_alerts": "on", "g_defense_config": "on",
             "g_management_propose": "on"}
@@ -574,69 +590,45 @@ def _brain_model_texts(client, csrf, priv, running, link):
     post("/brain/model", **{**local, "api": "openai", "url": "http://192.168.50.20:8080/v1"})
     texts.append(client.get("/brain").text)                          # openai: the key is optional
     client.post("/changes/discard", data={"csrf": csrf})
-    direct = (EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n'
-              '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
-              '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-              '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
-    for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.20:8080/v1"):
-        running.write_text(direct + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        texts.append(client.get("/brain").text)                      # no way out / one endpoint and nothing else
-    texts.append(post("/brain/model", **hosted).text)                # the confirmation on a direct link
+    for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.1:8081/v1", "http://169.254.7.7:8081/v1"):
+        running.write_text(EXAMPLE.read_text() + link + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
+        texts.append(client.get("/brain").text)                      # a running config from before the refusal
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
     return texts
 
 
-def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
-    import re
-    from swirlgate import brain, config, db
+def _brain_texts(client, csrf, stage, priv, running, link):
+    from swirlgate import brain, db
     from tests.conftest import EXAMPLE
     client.post("/changes/discard", data={"csrf": csrf})            # the page reads the staged copy first
-    running.write_text(bare)
-    texts.append(client.get("/brain").text)                         # no free port, no inside network
-    texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "60"}).text)   # no [brain] to put them in
-    texts.append(client.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}).text)   # nor the schedule
-    texts.append(client.post("/brain/model", data={"csrf": csrf, "api": "openai", "url": "http://127.0.0.1:8081/v1",
-                                                   "model": "m", "context_tokens": "8192"}).text)    # nor the model
-    running.write_text(EXAMPLE.read_text() + spare)
-    texts.append(client.get("/brain").text)                         # both forms
-    for form in ({"link": "wifi", "brain_address": "192.0.2.5"},
-                 {"link": "lan", "network": "wan", "brain_address": "100.64.0.9"},
-                 {"link": "lan", "network": "srv", "brain_address": "nope"},
-                 {"link": "direct", "port": "lan1", "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"},
-                 {"link": "direct", "port": "usb0", "box_address": "nope", "brain_address": "198.18.0.2"}):
-        texts.append(client.post("/brain/link", data={"csrf": csrf, **form}).text)
-    client.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0",
-                                     "box_address": "198.18.0.1/30", "brain_address": "198.18.0.2"})
-    texts.append(client.post("/brain/link", data={"csrf": csrf, "link": "lan", "network": "srv",
-                                                  "brain_address": "192.168.50.7"}).text)   # already staged
-    texts.append(client.get("/brain").text)                         # staged, not applied
-    client.post("/changes/discard", data={"csrf": csrf})
-    texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # no link in the running config
-    running.write_text(EXAMPLE.read_text() + spare + '\n[[zone]]\nname = "brain"\ninput = "reject"\n'
-                       '\n[[network]]\nname = "brain"\nports = ["usb0"]\naddress = "198.18.0.1/30"\nzone = "brain"\n'
-                       '\n[brain]\nlink = "direct"\nnetwork = "brain"\naddress = "198.18.0.2"\n')
-    texts.append(client.get("/brain").text)                         # the direct link
+    running.write_text(EXAMPLE.read_text())
+    texts = [client.get("/brain").text]                             # switched off, no section anywhere
     running.write_text(EXAMPLE.read_text() + link)
-    priv.doctor["checks"].append({"name": "brain-link", "level": "warn", "detail": "the brain shares srv",
-                                  "fix": "give it a port of its own"})
-    from tests.test_web_brain_page import write_cert
-    write_cert(client.app.state.state_dir)
-    texts.append(client.get("/brain").text)                         # the link, no code yet
+    cfg = stage.load()[0]
+    running.write_text(EXAMPLE.read_text())
+    stage.save(cfg)
+    texts.append(client.get("/brain").text)                         # the section staged, not applied
+    client.post("/changes/discard", data={"csrf": csrf})
+    running.write_text(EXAMPLE.read_text() + link)
+    texts.append(client.get("/brain").text)                         # the section applied: ready
+    client.post("/brain/on", data={"csrf": csrf})                   # the fake helper installs and pairs nothing
+    texts.append(client.get("/brain").text)
+    client.post("/brain/off", data={"csrf": csrf})
+    conn = db.connect(client.app.state.state_dir)
+    db.set_setting(conn, brain.ENDED_KEY, "rack")
+    texts.append(client.get("/brain").text)                         # a pairing with another machine ended
+    conn.close()
     texts += _brain_model_texts(client, csrf, priv, running, link)
-    shown = client.post("/brain/code", data={"csrf": csrf}).text      # a new code, once
-    texts.append(shown)
-    texts.append(client.get("/brain").text)                         # "a code is waiting"
-    code = re.search(r"<code>([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})</code>", shown).group(1)
     conn = db.connect(client.app.state.state_dir)
     try:
-        cfg, _ = config.loads(running.read_text())
-        brain.pair(conn, cfg, "192.168.50.7", code, "test", "0.1.0", emit=lambda *a, **k: True)
+        brain.pair(conn, actor="admin", name="test", emit=lambda *a, **k: True)
+        conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?", (int(__import__("time").time()),))
         texts.append(client.get("/brain").text)                     # paired, alive
-        # offline (its box on, then off), the refused mode, a bad switch, starting, the Schedule with a window
+        # offline (its agent running), the refused mode, a bad switch, starting, the Schedule with a window
         texts.append(client.post("/brain/online", data={"csrf": csrf, "online": "x"}).text)
         client.post("/brain/online", data={"csrf": csrf, "online": "0"})
-        texts.append(client.get("/brain").text)                     # offline, its box is on
+        texts.append(client.get("/brain").text)                     # offline, its agent is running
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "x"}).text)
         texts.append(client.get("/").text)                          # the card, offline
         client.post("/brain/online", data={"csrf": csrf, "online": "1"})
@@ -661,14 +653,13 @@ def _brain_texts(client, csrf, priv, running, texts, bare, spare, link):
         texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "soon"}).text)
         client.post("/brain/mode", data={"csrf": csrf, "mode": "management", "reason": "calm"})
         texts.append(client.get("/").text)                          # the Overview card
-        texts.append(client.post("/brain/code", data={"csrf": csrf}).text)    # one is paired already
+        texts += _brain_model_answers(client, conn, running, link)
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
         texts.append(client.get("/brain").text)                     # silent
         texts.append(client.get("/").text)
         running.write_text(EXAMPLE.read_text())
-        texts.append(client.get("/brain").text)                     # paired, the link gone
-        client.post("/brain/unpair", data={"csrf": csrf})
-        texts.append(client.post("/brain/unpair", data={"csrf": csrf}).text)  # nobody to unpair
+        texts.append(client.get("/brain").text)                     # switched on, the section gone
+        brain.unpair(conn, actor="admin", emit=lambda *a, **k: True)
     finally:
         conn.close()
     running.write_text(EXAMPLE.read_text())
@@ -808,23 +799,12 @@ def _tr_coverage_pages(client, csrf, stage, priv, running):
     post("/brain/model/key", key="k")
     post("/certificate/settings", tls="self-signed", name="", token="abc")
     texts.append(client.get("/history/nosuchversion").text)
-    # Brain: a direct link whose update proxy waits for squid, one with a name opted in to resolve inside,
-    # and a box with a free port that has no link yet
-    from tests.ai_switch import SQUID
-    golden = (ROOT / "tests" / "golden" / "brain" / "swirlgate.toml").read_text().replace(
-        'address = "198.51.100.2"\n', 'address = "198.51.100.2"\nupdates = true\n')
-    running_was, squid_was = running.read_text(), SQUID.on
-    SQUID.on = False
-    stage.write_text(golden)
-    texts.append(client.get("/brain").text)
-    running.write_text(golden.replace('updates = true\n', 'updates = true\nupdate_hosts = ["apt.example.org"]\n'
-                                      'update_inside_hosts = ["apt.example.org"]\n'))
-    texts.append(client.get("/brain").text)
+    # Brain: a box with no [brain] section yet
+    running_was = running.read_text()
     from tests.conftest import EXAMPLE
-    running.write_text(EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n')
+    running.write_text(EXAMPLE.read_text())
     stage.write_text(running.read_text())
-    texts.append(client.get("/brain").text)           # no link yet, a free port, squid not on the box
-    SQUID.on = squid_was
+    texts.append(client.get("/brain").text)
     running.write_text(running_was)
     stage.write_text(saved)
     return texts
@@ -1262,9 +1242,15 @@ def _unmatched_texts(client, csrf, stage, priv) -> str:
                                                                 "nics": nics}})
             out += client.post("/changes/apply", data={"csrf": csrf}).text
         priv.state = {"state": "pending", "deadline": 10 ** 10, "started": 1,
-                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}]}
+                      "ports_missing": [{"name": "spare", "mac": "02:00:00:00:00:02"}],
+                      "pppoe_silent": [{"network": "wan", "command": "sudo swirlgate pppoe-password"}]}
         out += client.get("/changes/pending").text
+        cfg.network("wan").proto = "pppoe"
+        stage.save(cfg)
+        priv.pppoe["staged_without"] = priv.state["pppoe_silent"]
+        out += client.get("/changes").text
     finally:
+        priv.pppoe.pop("staged_without", None)
         priv.apply_answer = None
         priv.state = {"state": "idle"}
         stage.discard()
@@ -1528,7 +1514,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     state.write_text(json.dumps({"state": "idle", "config_refused": {"problems": ["x"], "fix": "y"}}))
     pages += client.get("/").text
     state.unlink()
-    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "ai"):     # the question for each add-on
+    for name in ("openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "brain", "ai"):     # the question for each add-on
         priv.installed.add(name)
         pages += client.post(f"/addons/{name}/remove", data={"csrf": csrf, "delete_data": "1"}).text
     priv.data_left = [{"path": "/opt/zeek/logs", "why": "is a mount point: left alone"},
@@ -1544,6 +1530,12 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
         monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None, why=refusal: (
             (2, {"error": why}) if verb == "addon-remove" else original(self, verb, *a, input=input)))
         pages += client.post("/addons/nfs-client/remove", data={"csrf": csrf}).text
+    box = lambda argv: __import__("subprocess").CompletedProcess(argv, 1, "", "")          # noqa: E731 (nothing installed)
+    for refusal in (install.NO_BRAIN_SECTION, install._missing_needs(REGISTRY["brain"], box, tmp_path / "no-addons"),
+                    "the AI add-on is needed by the Brain add-on: remove Brain first"):     # (test_brain_addon.py asks for it)
+        monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None, why=refusal: (
+            (2, {"error": why}) if verb == "addon-install" else original(self, verb, *a, input=input)))
+        pages += client.post("/addons/brain/install", data={"csrf": csrf}).text
     # a removal that leaves data on the box
     monkeypatch.setattr(type(priv), "__call__", lambda self, verb, *a, input=None: (
         (0, {"name": "crowdsec", "installed": False, "kept": ["/etc/crowdsec"]}) if verb == "addon-remove"
@@ -1556,8 +1548,23 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     pages += client.get("/security").text                # an accepted warning, and one that can be accepted
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
+    pages += _restart_pages(client)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _restart_pages(client) -> str:
+    """The Status page after a restart nobody asked for, with and without the watchdog's word."""
+    root, pages = client.app.state.sys_root, ""
+    for rel, text in (("proc/uptime", "120.0 100.0\n"), ("proc/sys/kernel/random/boot_id", "b\n")):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    record = root / "var/lib/swirlgate/boot.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    for restart in ("watchdog", "unasked"):
+        record.write_text(f'{{"boot": "b", "ended": false, "restart": "{restart}"}}')
+        pages += client.get("/").text
+    return pages
 
 
 def _metrics_pages(client, csrf, stage, priv) -> str:
@@ -1598,6 +1605,11 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
     """The Multi-WAN page with one uplink, with two (off, then on), every state the table shows, and the UPnP page that
     asks which uplink the ports are opened on."""
     pages = client.get("/multiwan").text
+    second = {"csrf": csrf, "name": "wan2", "zone": "wan", "port": "lan6", "proto": "pppoe", "username": "u", "password": "x"}
+    pages += client.post("/networks/add", data=second).text                  # a second uplink, the tick left out
+    pages += client.post("/networks/add", data={**second, "proto": "none", "password": "", "together": "on"}).text
+    client.post("/networks/add", data={**second, "together": "on"})
+    pages += client.post("/networks/wan2/delete", data={"csrf": csrf}).text
     stage.staged_path.unlink(missing_ok=True)                                # the pages show the staged config, if any
     running.write_text(running.read_text() + '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n')
     pages += client.get("/multiwan").text                                    # off, the helper says so
@@ -2397,10 +2409,8 @@ def test_a_tr_user_reads_the_brain_page_in_turkish(env, real_tr):
     client, csrf, stage, priv, running = env
     set_language(client, csrf, "tr")
     page = client.get("/brain").text
-    assert "<h1>Beyin</h1>" in page and "Bağlantıyı kur" in page and "Doğrudan bağlantı (önerilir)" in page
-    assert "Set up the link" not in page and "A brain is a second box" not in page
-    bad = client.post("/brain/link", data={"csrf": csrf, "link": "wifi", "brain_address": "192.0.2.5"}).text
-    assert "bir bağlantı seçin: direct ya da lan" in bad
+    assert "<h1>Beyin</h1>" in page and "Beyni aç" in page and "Değişiklikler sayfasında uygulayın" in page
+    assert "Switch it on" not in page and "Switch the brain on" not in page
 
 
 def test_a_tr_user_reads_the_networks_page_in_turkish(env, real_tr):
@@ -4401,7 +4411,7 @@ def test_the_addons_page_wraps_its_own_words(env, pseudo_tr):
     words = (BOX_WORDS + " suricata zeek crowdsec openvpn unbound ipsec charon systemd"
              " IPsec OpenVPN site to lts core crowdsec netcat add on addons install remove installed not registry named"
              " apt log config staged rollback system right away minutes fetches packages"
-             " AI nfs common nut server prometheus node exporter")       # the registry's own titles, and the packages' names
+             " AI nfs common nut server prometheus node exporter swirlagent")       # the registry's own titles, and the packages' names
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
     pages = _addons_pages(client, csrf, stage, priv)
     for part in pages:

@@ -35,7 +35,7 @@ follows:
 
 - **Debian stable underneath.** Software comes from Debian's own archive, at Debian's versions. A change that
   needs a package from elsewhere, or a newer version than Debian ships, needs a strong reason.
-- **The firewall is x86-64 and Debian only.** The `swirlagent` package also runs on Ubuntu and Raspberry Pi OS, on x86-64 and arm64.
+- **The firewall is x86-64 and Debian only.** The `swirlagent` package runs on the firewall box and nowhere else.
 - **One file describes the box.** Every setting lives in `swirlgate.toml`, is checked before it is applied,
   and rolls back by itself when an apply cuts the owner off. A feature that cannot work that way does not
   fit yet.
@@ -75,6 +75,8 @@ in a pull request anyway and say so: a maintainer runs the checks.
 - One topic per pull request, described in plain words: the problem, then what the change does.
 - Tests for what you changed, and the whole suite passing: `WEB=1 make test`
   (one file: `WEB=1 make test T=test_config`).
+- `make lint` reports nothing. It looks for mistakes such as an unused import or an undefined name, not for
+  layout; the rules are in `pyproject.toml`, and the same check runs on every pull request.
 - Documentation in the same change. Anything a user can see changes `docs/` too; `make docs` builds the
   pages and fails on a broken link or anchor.
 - No test value copied from a real network: use documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`,

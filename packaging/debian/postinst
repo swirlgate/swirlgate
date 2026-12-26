@@ -4,7 +4,7 @@ set -e
 # The project's apt archive key reaches /usr/share/keyrings/swirlgate.gpg from the package, so a rotated or
 # extended key arrives with an upgrade (signed by the key the box already trusts). Replaced atomically, only when
 # missing or different; never fatal. Writes no apt source: that stays the administrator's (or the installer's)
-# choice. The same function is in the swirlgate and the swirlagent postinst (one test keeps them equal).
+# choice.
 install_archive_key() {   # <packaged key> <installed key>
     ak_src=$1 ak_dest=$2
     [ -s "$ak_src" ] || return 0
@@ -40,6 +40,11 @@ if [ "$1" = configure ]; then
     install_archive_key /usr/share/swirlgate/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg
     getent passwd swirlgate >/dev/null || adduser --system --group --home /var/lib/swirlgate/console --no-create-home \
         --shell /usr/sbin/nologin swirlgate >/dev/null
+    # The user of the brain's agent, on every box and not only where its package is installed: the firewall's rules hold
+    # that user by its number, so they are in force before the agent first starts, and a number that changed with a
+    # reinstall would leave a rule for somebody else.
+    getent passwd swirlagent >/dev/null || adduser --system --group --home /var/lib/swirlagent --no-create-home \
+        --shell /usr/sbin/nologin swirlagent >/dev/null
     getent passwd dnsmasq >/dev/null || adduser --system --group --no-create-home --shell /usr/sbin/nologin dnsmasq >/dev/null
     install -d -m 755 -o root -g root /etc/swirlgate /var/lib/swirlgate /var/lib/swirlgate/dns-block.d \
         /var/lib/swirlgate/dns-block
@@ -60,12 +65,20 @@ if [ "$1" = configure ]; then
         chown root:root /etc/swirlgate/ddns.secret && chmod 600 /etc/swirlgate/ddns.secret || \
             echo "swirlgate: could not tighten /etc/swirlgate/ddns.secret to root-only" >&2
     fi
+    # The brain's model key is root-only (systemd hands it to the agent's unit): a file an earlier version left readable by
+    # the console's group is tightened.
+    if [ -f /etc/swirlgate/brain-model.secret ]; then
+        chown root:root /etc/swirlgate/brain-model.secret && chmod 600 /etc/swirlgate/brain-model.secret || \
+            echo "swirlgate: could not tighten /etc/swirlgate/brain-model.secret to root-only" >&2
+    fi
     # MCP and the brain are the AI add-on (/var/lib/swirlgate/addons/ai). Once per box: a box that has an MCP token, a
     # paired brain or [brain] in its running config keeps it; any other box (a fresh install too) comes up with AI off.
     # Before the re-render below, which renders that config.
     /usr/sbin/swirlgate-priv ai-upgrade >/dev/null 2>&1 || echo "swirlgate: deciding the AI add-on failed; see: sudo swirlgate-priv ai-upgrade" >&2
-    # The running config must be readable by the console (it shows it and diffs against it).
-    [ -f /etc/swirlgate/swirlgate.toml ] && chmod 644 /etc/swirlgate/swirlgate.toml
+    # The configuration, its history and what holds a feed's address: the console must read some of them (it shows the
+    # config and diffs against it), root the rest, and no other user any (an address may carry a token). An earlier
+    # version left them readable by everyone; the login screen's text, which holds the setup code, too.
+    /usr/bin/python3 -I -m swirlgate.private_files || echo "swirlgate: could not set the modes of the configuration's files; see: sudo swirlgate doctor" >&2
     C=/var/lib/swirlgate/console
     if [ ! -f $C/tls.crt ]; then
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
@@ -150,6 +163,10 @@ if [ "$1" = configure ]; then
     systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service swirlgate-actions.service swirlgate-dnsmasq.service \
         swirlgate-doh.service swirlgate-web.service swirlgate-pppoe.service swirlgate-sqm.service \
         swirlgate-issue.service >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's services (masked or failing); swirlgate doctor will show it" >&2
+    # The mark of an orderly shutdown (swirlgate/bootmark.py). Started below too: this boot is recorded now, so the next
+    # one is compared with it. The hardware watchdog itself is fed since the daemon-reload above, which reads
+    # /usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf.
+    systemctl enable swirlgate-boot-mark.service >/dev/null 2>&1 || true
     systemctl enable swirlgate-uplink-dns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-ddns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-brain-wake.path >/dev/null 2>&1 || true
@@ -181,9 +198,10 @@ if [ "$1" = configure ]; then
     # Several uplinks ([multiwan], swirlgate/multiwan.py): the probe and routing service, and the starter of the PPPoE
     # sessions of a box with more than one. Both are idle by their conditions until the section or the sessions exist.
     systemctl enable swirlgate-multiwan.service swirlgate-pppoe-sessions.service >/dev/null 2>&1 || true
-    # A direct-link brain's update proxy. Inert by its two conditions (the rendered file and squid's program):
-    # squid is not a dependency, `swirlgate brain proxy-install` installs it with Debian's squid.service masked first.
-    systemctl enable swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    # A unit an earlier version shipped and enabled: an update proxy that may still be running and listening, though its
+    # file is gone. Squid itself is left as it is (doctor `squid`).
+    systemctl stop swirlgate-brain-proxy.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/swirlgate-brain-proxy.service
     # addon-units:begin
     # The units of the add-ons whose packages are installed. The add-on's install enables them, but a downgrade to a
     # version that has no such units disables them (prerm), and without this the way back up would leave the services
@@ -225,9 +243,10 @@ EOF
     # Timers must also run before the next reboot.
     # (`enable --now` fails inside a chroot — the installer, image builds — so start separately, and
     # only when systemd is running.)
-    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+    systemctl enable swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer swirlgate-brain-model.timer >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
     if [ -d /run/systemd/system ]; then
-        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+        systemctl start swirlgate-blocklist.timer swirlgate-addon-keys.timer swirlgate-backup.timer swirlgate-blockfeed.timer swirlgate-logtrim.timer swirlgate-addon-summary.timer swirlgate-notify.timer swirlgate-watch.timer swirlgate-brain-watch.timer swirlgate-cert.timer swirlgate-actions-look.timer swirlgate-ddns.timer swirlgate-canary.timer swirlgate-brain-model.timer >/dev/null 2>&1 || echo "swirlgate: could not start one of swirlgate's timers (masked or failing); swirlgate doctor will show it" >&2
+        systemctl start swirlgate-boot-mark.service >/dev/null 2>&1 || true
         # restart: a path unit from before the upgrade does not watch what this version's hooks make
         systemctl restart swirlgate-uplink-dns.path >/dev/null 2>&1 || true
         systemctl start swirlgate-uplink-dns.service >/dev/null 2>&1 || true
@@ -350,10 +369,10 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
         echo "swirlgate: systemd-networkd is not enabled. Enable it before applying a config with networks:"
         echo "       systemctl enable --now systemd-networkd  (and move the management port off ifupdown/NetworkManager)"
     fi
-    # A direct-link brain's update proxy that the running config wants and cannot have yet
-    # (squid is not a dependency), and names it refuses. One line each; never fails the upgrade.
-    timeout 30 python3 -I -m swirlgate.modules.brain_proxy --notices 2>/dev/null || true
-    runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1 && \
-        echo "swirlgate: console setup code: $(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code)" || true
+    # The code itself is never printed: apt keeps what this script prints in /var/log/apt/term.log, and it makes the
+    # console's first administrator. The command makes it, and fails once an account exists.
+    if runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code >/dev/null 2>&1; then
+        echo "swirlgate: the web console has no account yet; the setup code for the first one is on this box's login screen, or: sudo swirlgate setup-code"
+    fi
 fi
 exit 0

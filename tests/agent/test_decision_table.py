@@ -679,7 +679,7 @@ def run_cell(*cell_and_mp, tmp=None):
 def _released(cell, t, closed=False):
     """A rule isolated the host for an incident and a person released it at D. `closed`: that incident has had no
     signal for longer than an incident's window by the time new evidence comes (a new incident opens then)."""
-    book, ch = cell.book, cell.ch
+    ch = cell.ch
     t = t - 1000 if closed else t
     [inc] = cell.add([Signal("ids.severe", SRC, 5, {"sids": [2019232], "count": 3, "targets": [DST]},
                              at=ch.stamp(t))], t + 10)
@@ -692,7 +692,7 @@ def _released(cell, t, closed=False):
 def _expired(cell, t):
     """A rule isolated the host for an incident (its evidence at `t`) for one minute: the
     action ended by itself before D, not released."""
-    book, ch = cell.book, cell.ch
+    ch = cell.ch
     [inc] = cell.add([Signal("ids.severe", SRC, 5, {"sids": [2019232], "count": 3, "targets": [DST]},
                              at=ch.stamp(t))], t + 10)
     inc.triaged_score, inc.protected_rule, inc.urgent_told, inc.defense = inc.score, True, True, True

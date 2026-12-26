@@ -109,7 +109,7 @@ its initrd: keep it to test machines.
 6. **First boot:** the login screen shows the version, the console address (`https://192.168.2.1:8443
    (on nic1)` on a router; on a one-NIC box the address DHCP gave `nic0`), the certificate fingerprint,
    the console key, the setup code and which account logs in on the screen (`swirlgate-issue.service`,
-   written to `/run/issue.d/`). SSH is keys only and there are no keys yet: the console, from the LAN,
+   written to `/run/issue.d/`, readable by root only). SSH is keys only and there are no keys yet: the console, from the LAN,
    is the way in. On a router the WAN drops what is sent to the console and SSH (zone `wan`, input `drop`: no
    answer at all, not a refusal). So a
    box installed with only the install port connected (the port that becomes `nic0`) shows no console

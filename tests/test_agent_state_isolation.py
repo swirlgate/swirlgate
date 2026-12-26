@@ -49,3 +49,12 @@ def test_a_table_changed_by_a_test_is_found(monkeypatch):
 def test_the_fixture_starts_every_test_with_the_agents_memory_empty(name):
     assert not getattr(device if name != "REFUSED_HELD" else defense, name)
     getattr(device if name != "REFUSED_HELD" else defense, name)["198.51.100.9"] = ("02:00:5e:00:53:01", "02:00:5e:00:53:02") if name == "_CONFLICT" else 1
+
+
+def test_a_tests_own_clock_is_no_step_of_the_boxs(monkeypatch):
+    import time
+
+    from swirlagent import boxclock
+    monkeypatch.setattr(time, "time", lambda: 1_000_000.0)
+    assert boxclock.CLOCK.to_wall(1_000_000.0) == boxclock.CLOCK.from_wall(1_000_000.0) == 1_000_000.0
+    assert abs(boxclock.CLOCK.now() - 1_000_000.0) < 0.5

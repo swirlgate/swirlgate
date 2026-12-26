@@ -12,8 +12,7 @@ from swirlagent.model import Reply, ToolCall
 from swirlgate import brain, brain_act, brain_proposals as bp, db, notify
 from tests.proposal_fakes import (BY_RULE, CONFIG, HOSTILE, INSIDE, NOISY, POLICY, TROJAN, audit, window,
                                   write_summary)
-from tests.test_brain import BRAIN_IP
-from tests.test_web_brain import code_for, pair, peer_client, rpc
+from tests.test_web_brain import agent_client, pair_token, rpc
 from tests.web_util import PASSWORD, csrf_of, env  # noqa: F401
 
 WHY = "a protocol check on 2 devices <b>700 times</b>"
@@ -32,8 +31,8 @@ class Box:
         self.running.write_text(CONFIG)
         write_summary(tmp_path)
         self.conn = db.connect(self.running.parent.parent / "console")
-        self.peer = peer_client(self.client, BRAIN_IP)
-        self.token = pair(self.peer, code_for(self.conn)).json()["token"]
+        self.peer = agent_client(self.client)
+        self.token = pair_token(self.conn)
         self.beat()
 
     def beat(self):
@@ -295,7 +294,7 @@ def test_an_unpaired_brain_takes_its_list_along(box):
     run_agent(box, rid, (NOISY, "a"))
     assert str(NOISY) in box.section()
     brain.unpair(box.conn, actor="admin")
-    assert pair(box.peer, code_for(box.conn)).status_code == 200
+    pair_token(box.conn)
     assert WHY not in box.section() and db.get_setting(box.conn, bp.KEY) is None
     r = box.post("/suricata/proposals/stage", request=rid, sid=[str(NOISY)])
     assert r.status_code == 400 and not box.stage.staged_path.exists()

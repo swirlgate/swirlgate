@@ -10,7 +10,7 @@ import pytest
 from swirlgate import multiwan
 from swirlgate.multiwan import Health, Service
 from tests.test_multiwan_config import TWO
-from tests.test_multiwan_render import render, settings_of
+from tests.test_multiwan_render import settings_of
 
 
 # ---- the state machine --------------------------------------------------------------------------------------------
@@ -62,6 +62,20 @@ def test_a_missing_device_address_or_route_is_down_at_once_without_counting():
     # back from a reason the box could see: the fresh first probe answering is the first of two good rounds
     assert run_rounds(h, [GOOD]) == [False] and h.up is False and "1 of 2 rounds" in h.reason
     assert run_rounds(h, [GOOD], start=200.0) == [True] and h.up is True
+
+
+def test_a_new_uplink_beside_one_that_is_up_waits_for_the_full_run_of_good_rounds():
+    """A line added to a running box answers once after its login and then carries nothing for a while: taken at
+    its first answer it would get its share of the new connections and lose them. Alone (the boot) it is taken at once."""
+    h = Health()
+    assert h.step(None, GOOD, 0.0, 3, 5, alone=False) is True and h.up is False and "1 of 5 rounds" in h.reason
+    assert not any(h.step(None, BAD, 10.0 * i, 3, 5, alone=False) for i in range(1, 4)) and h.up is False
+    assert [h.step(None, GOOD, 100.0 + i, 3, 5, alone=False) for i in range(5)] == [False] * 4 + [True] and h.up is True
+    # nothing answered in between: five good rounds from the first probe on
+    n = Health()
+    assert [n.step(None, GOOD, float(i), 3, 5, alone=False) for i in range(5)][1:] == [False] * 3 + [True] and n.up is True
+    alone = Health()
+    assert alone.step(None, GOOD, 0.0, 3, 5) is True and alone.up is True
 
 
 def test_no_probe_no_change():
@@ -242,7 +256,7 @@ def state(svc):
 def test_both_uplinks_up_balance_and_every_piece_is_written():
     svc, k, _, clock, notices = build()
     tick(svc, clock)
-    assert k.nft.count("numgen inc mod 2") == 1 and "own_subnet" in k.nft
+    assert k.nft.count("numgen inc mod 2") == 2 and "own_subnet" in k.nft
     assert k.tables[101] == [{"dst": "default", "dev": "ppp-wan1"}]            # a PPPoE uplink's table is the service's
     assert {"dst": "198.51.100.0/24", "dev": "up2", "metric": 1000} in k.main    # the connected prefix, whatever networkd did
     assert {"dst": "198.51.100.0/24", "dev": "up2"} in k.tables[102]

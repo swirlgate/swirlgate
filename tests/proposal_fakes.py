@@ -7,7 +7,7 @@ from swirlgate import mcp_tokens
 from tests.conftest import EXAMPLE
 from tests.test_brain import LINK
 
-MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n'
+MODEL = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.21:8081/v1"\nmodel = "m"\n'
 GRANTS = '\n[brain.grants]\nmanagement = ["health", "propose"]\nmonitoring = ["health"]\ndefense = ["health", "propose"]\n'
 CONFIG = EXAMPLE.read_text() + LINK + GRANTS + MODEL
 

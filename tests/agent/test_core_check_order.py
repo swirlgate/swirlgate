@@ -242,14 +242,13 @@ def test_a_spared_target_does_not_count_toward_the_limit():
     assert says("spared", case(["limit", "spared"]).why())
 
 
-# --- the order inside `spared` (calibration.Owner.spared): the brain, then a tester, then a protected host ---------
+# --- the order inside `spared` (calibration.Owner.spared): a tester, then a protected host ---------
 
 @pytest.mark.parametrize("lists, why", [
-    ({"brain": [MAC], "testers": [MAC], "protected": [MAC]}, calibration.BRAIN_WHY),
     ({"testers": [MAC], "protected": [MAC]}, calibration.TESTER_WHY),
     ({"protected": [MAC]}, calibration.PROTECTED_WHY),
 ])
-def test_an_owner_list_answers_in_the_order_brain_tester_protected(lists, why):
+def test_an_owner_list_answers_in_the_order_tester_protected(lists, why):
     c = Case()
     c.owner = lists
     assert c.why() == why

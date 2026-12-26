@@ -2,7 +2,6 @@
 test_decision_table.py holds the same cases among its dimensions). Addresses and MACs are invented."""
 from __future__ import annotations
 
-import json
 import time as _time
 
 import pytest
@@ -296,19 +295,6 @@ def test_a_removed_testers_new_attack_with_the_agent_a_minute_ahead(tmp_path):
     assert mx.check(cell, ch, book) == [] and [a["mac"] for a in ch.told("isolate_device")] == [MAC]
 
 
-def test_the_heartbeat_measures_the_offset(tmp_path):
-    from swirlagent import daemon
-
-    class Ch:
-        def call(self, tool, args=None):
-            return {"mode": "management", "time": "2026-11-26T10:01:01Z"}
-    wall = _time.mktime(_time.strptime("2026-11-26T10:00:00", "%Y-%m-%dT%H:%M:%S")) - _time.timezone
-    d = daemon.Daemon(Ch(), state_path=tmp_path / "s.json", wall=lambda: wall, signals=False)
-    assert d.beat() is True and d.state["fw_offset"] == 61.5     # a whole second is taken as its middle
-    assert json.loads((tmp_path / "s.json").read_text())["fw_offset"] == 61.5
-
-
-
 def test_the_permit_is_judged_again_after_the_model_call(monkeypatch):
     """A person lowered the mode while the model answered (SRC's evidence is older). The
     verdict acts on the firewall's mode now and on SRC's permit now: no "NOT isolated … a person should isolate"
@@ -407,11 +393,11 @@ def test_equal_clocks_measure_no_offset_whatever_the_fraction_and_the_reply(frac
     """The firewall's time is cut to the second and the reply takes 0.6-1.4 s: with equal clocks the middle of the
     call and the second's middle measure 0, every time, and it stays 0."""
     from swirlgate.brain import _iso
-    from swirlagent.daemon import _parse_time
+    from swirlagent.digest import parse_iso
     c = fwclock.FwClock()
     for k in range(10):
         server = 1_795_000_000.0 + 15 * k + frac
-        c.observe(_parse_time(_iso(server)), server - rtt / 2, server + rtt / 2)
+        c.observe(parse_iso(_iso(server)), server - rtt / 2, server + rtt / 2)
         assert c.begin_round() == 0
 
 

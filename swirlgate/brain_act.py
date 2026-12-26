@@ -9,7 +9,7 @@ HERE and always BEFORE the engine:
   group      the tool's group must be in the brain's current mode (mcp.handle checks it too)
   arguments  shapes and sizes, a reason of 1-200 printable characters
   lifetime   `minutes` above `[brain] max_action_minutes` is refused, never shortened
-  protected  the always-protected addresses (gateways, DNS, …) and the brain's own host, before the rest
+  protected  the always-protected addresses (gateways, DNS, …), before the rest
   tester     a target in `[actions] testers` (or tied to one by its lease), refused like a protected one
   limit      at most `[brain] actions_per_hour` block_ip + isolate_device in any rolling hour, counted from
              the ledger rows (table `actions`) whose actor is `brain:<name>`, so a restart forgets nothing.
@@ -143,7 +143,7 @@ def gate(conn: sqlite3.Connection | None, client: Client | None, tool: str, grou
 
 def _brain_cfg(conn, actor, tool, cfg: config.Config) -> config.Brain:
     if cfg.brain is None:
-        raise refuse(conn, actor, tool, "group", "the [brain] link is not in the running configuration")
+        raise refuse(conn, actor, tool, "group", "[brain] is not in the running configuration")
     return cfg.brain
 
 
@@ -377,28 +377,6 @@ def _refuse_if_always_protected(conn, actor, tool, cfg, target: str, now: float)
             raise refuse(conn, actor, tool, "protected", PROTECTED_MESSAGE)
 
 
-def _refuse_if_brain_host(conn, actor, tool, cfg, target: str, now: float) -> None:
-    """The brain's own host, refused here as "protected" before the tester list and the hourly limit, not only by
-    the engine after them: at the limit the firewall would otherwise tell the owner "NOT isolated <the brain's
-    MAC> … a person should isolate it", and a brain host listed as a tester by mistake would be refused as a
-    tester. The address (actions.reserved_addresses) and the MACs known without the neighbour table (the one it
-    paired from, `[brain] wake_mac`); a direct link's wire and the fail-closed cases stay the engine's."""
-    if cfg.brain is None:
-        return
-    if tool == BLOCK_IP:
-        try:
-            net = netparse.parse_net(target, unmap=True)
-        except ValueError:
-            return
-        hit = any(r.version == net.version and net.overlaps(r) for r in actions.reserved_addresses(cfg))
-    else:
-        from swirlgate import brain_host
-        hit = target in brain_host.macs(cfg, brain_host.paired_mac(conn))
-    if hit:
-        _turned_down(actor, now, tool, target)
-        raise refuse(conn, actor, tool, "protected", PROTECTED_MESSAGE)
-
-
 def _owner_protected(cfg, tool: str, target: str, root: Path | None) -> bool:
     """A target the engine would refuse anyway as the owner's (`[actions] protected`) or the box's own port: at the
     limit the firewall says nothing about it to the owner (the brain is still told "limit"). Read only when a
@@ -595,7 +573,6 @@ def start(conn: sqlite3.Connection, client: Client | None, cfg: config.Config, p
     _too_many_turn_downs(conn, actor, tool, now, target)
     if tool == BLOCK_IP:
         _refuse_if_always_protected(conn, actor, tool, cfg, target, now)
-    _refuse_if_brain_host(conn, actor, tool, cfg, target, now)
     _refuse_if_tester(conn, actor, tool, cfg, target, now, root)
     # The lock covers the decision only, never the root helper: a slow or hung helper must not hold every other
     # thread of the console. A request in flight is counted as a place taken (`_PENDING`) until its row exists.

@@ -9,9 +9,10 @@ What goes in, with owners and modes kept (restore with `tar --numeric-owner -xpz
   var/lib/swirlgate/console/swirlgate.db the console's accounts, tokens and audit log — copied through
                                  SQLite's backup API, so a write in progress never tears it
   var/lib/swirlgate/console/tls.crt, tls.key; var/lib/swirlgate/console-keys/selfsigned.crt, selfsigned.key
-                                 the console's certificate and its private key: a paired brain pins that key,
-                                 so a restored box must serve the same one
-Not in it: /run (rendered from swirlgate.toml), the blocklist caches (downloaded again), leases.
+                                 the console's certificate and its private key: browsers that trust the
+                                 certificate go on trusting the restored box
+Not in it: /run (rendered from swirlgate.toml), the blocklist caches (downloaded again), leases, and the brain's
+pairing (etc/swirlgate/brain-agent/).
 
 The archive holds secrets: it is written 0600, root-owned, and the directory is the admin's to
 protect (docs/guides/backup.md).
@@ -34,7 +35,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import fsio, notify, safefs, textclean
+from swirlgate import brain_local, fsio, notify, private_files, safefs, textclean
 
 PATH = Path("/run/swirlgate/backup.json")          # rendered by modules/backup.py when [backup] is set
 STATE_PATH = Path("/var/lib/swirlgate/backup/state.json")
@@ -50,10 +51,15 @@ class BackupError(Exception):
     pass
 
 
+# The brain's pairing is one box's own: its token is a credential for that box's console, and switching the brain on makes
+# a new one. After a restore the owner switches it off and on once (docs/guides/backup.md).
+LEFT_OUT = str(Path(brain_local.TOKEN).parent)
+
+
 def _add_tree(tar: tarfile.TarFile, root: Path, rel: str) -> None:
     src = root / rel
     if src.exists():
-        tar.add(src, arcname=rel, recursive=True)
+        tar.add(src, arcname=rel, recursive=True, filter=lambda m: None if m.name == LEFT_OUT else m)
 
 
 # The console's certificate files next to its database (swirlgate/console_cert.py). Named one by one: the
@@ -100,17 +106,22 @@ def _write(tar: tarfile.TarFile, root: Path) -> None:
     tar.addfile(info, io.BytesIO(meta))
 
 
-def after_restore(root: Path, members: list[str]) -> bool:
+def after_restore(root: Path, members: list[str]) -> dict:
     """The step after extracting an archive over a box: a restore is the owner's choice of config, so what a rollback
     returns to must be the restored file. An archive made by a version that kept no confirmed copy brings none, and the
     box's own copy (of the config it ran before the restore) would stay next to the restored /etc; it is removed, and the
-    rule for a box with no copy (swirlgate/apply.py `_basis`) takes the restored file. Returns whether it was removed."""
+    rule for a box with no copy (swirlgate/apply.py `_basis`) takes the restored file.
+    The configuration and its history came with the modes and the group number of the box the archive was made on: they
+    are given this one's, or the console could not read them. Returns {"copy_removed": was the box's own copy removed,
+    "settled": the files whose owner or mode changed, "problems": the ones that could not be given theirs}."""
+    settled, problems = private_files.settle(root)
+    out = {"copy_removed": False, "settled": settled, "problems": problems}
     if "var/lib/swirlgate/confirmed.toml" in members or "./var/lib/swirlgate/confirmed.toml" in members:
-        return False
+        return out
     copy = root / "var/lib/swirlgate/confirmed.toml"
-    existed = copy.exists()
+    out["copy_removed"] = copy.exists()
     copy.unlink(missing_ok=True)
-    return existed
+    return out
 
 
 def make(root: Path, out: Path) -> Path:

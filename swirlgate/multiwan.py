@@ -309,7 +309,8 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
       2b. a connection to an address inside an uplink's own subnet (`nets`: uplink name → prefix) is that uplink's,
          whatever the weights say: the hosts on that subnet are reached on that line only;
       3. any other new connection that will leave by an uplink and has none yet gets one by weight (a counter that
-         cycles, so a transfer of 8 connections gets 4 and 4; a hash of client and destination with `sticky`);
+         cycles, so a transfer of 8 connections gets 4 and 4, a second one for DNS lookups; a hash of client and
+         destination with `sticky`);
       4. every packet of a connection that has an uplink carries its mark.
     output (type route: the kernel looks the route up again when the mark changes):
       1. a new connection the box starts is tagged with the uplink it leaves by, so its replies pass the
@@ -401,7 +402,17 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
         picker = f"jhash ip saddr . ip daddr mod {total}" if s.sticky else f"numgen inc mod {total}"
         # a verdict map, not an assignment from a map: the key of the map is the counter alone, and the mark's other
         # bits are never part of an expression with it
-        pre.append(f'{unmarked} {picker} vmap {{ {", ".join(entries)} }} comment "new connections by weight"')
+        # A broadcast or a multicast on a LAN has the default route's device here too and is new every time (it is never
+        # answered), so without the type the devices that announce themselves every few seconds would take turns.
+        shared = f"{unmarked} fib daddr type unicast"
+        vmap = f'{picker} vmap {{ {", ".join(entries)} }}'
+        if not s.sticky:
+            # Lookups take their turns from a counter of their own (each rule has one). A client asks for a name and then
+            # connects, again and again: with one counter for both, two equal uplinks would get all the lookups on one
+            # line and all the transfers on the other. A lookup that force_dns turns to the box counts here too, as
+            # this chain runs before the redirect.
+            pre.append(f'{shared} meta l4proto {{ tcp, udp }} th dport 53 {vmap} comment "lookups by weight"')
+        pre.append(f'{shared} {vmap} comment "new connections by weight"')
     # The packet's mark becomes the connection's uplink bits and nothing else. Keeping the packet mark's other bits
     # would need a bitwise operation on two registers (mark & ~mask | ct mark & mask), which Debian 13's kernel
     # (6.12) refuses when the table is loaded ("Operation not supported"), although `nft -c` accepts the text;
@@ -496,12 +507,18 @@ class Health:
     reason_changed: bool = False   # set by the step that changed the reason without changing the state
     history: list = field(default_factory=list)       # [(time, "up" | "down", reason)], the last few changes
 
-    def step(self, usable: str | None, probe: dict | None, now: float, down_after: int, up_after: int) -> bool:
+    def step(self, usable: str | None, probe: dict | None, now: float, down_after: int, up_after: int,
+             alone: bool = True) -> bool:
         """`usable`: why the uplink cannot carry anything (no device, no address, no route), or None. `probe`: this
-        round's result ({"ok": bool, ...}) or None when no probe was run. True when `up` changed.
+        round's result ({"ok": bool, ...}) or None when no probe was run. `alone`: no other uplink was up before this
+        round. True when `up` changed.
 
-        Three cases, by why the uplink was down:
-        * the first probe of an uplink the box never probed (the boot) decides at once: the box needs a way out;
+        Four cases, by why the uplink was down:
+        * the first probe of an uplink the box never probed decides at once while no other uplink is up (the boot): the
+          box needs a way out;
+        * the same first probe while another uplink carries the traffic (a line added to a running box) is the first of
+          `up_after` good rounds: some providers answer once right after the login and then carry nothing for half a
+          minute, and the new line would take its share of the connections for those seconds and lose them;
         * down for a reason the box can see and now back (`returning`): the first probe is a fresh one sent after the
           routes are written, and the uplink takes its share after RETURN_ROUNDS good rounds in a row, so a line that
           answers once while it is still coming up does not carry half of the new connections for a few seconds;
@@ -522,6 +539,9 @@ class Health:
                 self.good, self.bad = 1, 0
                 if self.returning and RETURN_ROUNDS > 1:
                     self.reason = f"answering again: first probe after the return, {evidence(probe)} (1 of {RETURN_ROUNDS} rounds)"
+                    self._set(False, self.reason, now)
+                elif not alone and up_after > 1:
+                    self.reason = f"answering: first probe of a new uplink, {evidence(probe)} (1 of {up_after} rounds)"
                     self._set(False, self.reason, now)
                 else:
                     self._set(True, f"answering: {evidence(probe)}", now)
@@ -1029,9 +1049,10 @@ class Service:
         t = self.now()
         went_down: list[str] = []
         changes: list[tuple[Uplink, bool | None]] = []
+        were_up = {u.name for u in s.uplinks if self.health[u.name].up}
         for u in s.uplinks:
             h, was = self.health[u.name], self.health[u.name].up
-            if h.step(usable[u.name], results[u.name], t, s.down_after, s.up_after):
+            if h.step(usable[u.name], results[u.name], t, s.down_after, s.up_after, alone=not (were_up - {u.name})):
                 changes.append((u, was))
                 if was is not None:
                     self._announce(u, h)

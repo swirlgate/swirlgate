@@ -1,5 +1,5 @@
 """Add-ons: applications swirlgate can install and drive (Suricata, Zeek, CrowdSec, OpenVPN, IPsec, UPS, Unbound, Prometheus
-metrics, the NFS client, AI).
+metrics, the NFS client, AI, the brain).
 
 An add-on is a manifest (what to install, from where, which services the distribution package would
 start on its own) plus a swirlgate module that renders its config. Installing is a root-helper verb that
@@ -8,6 +8,10 @@ console, so a stolen console session cannot install arbitrary packages.
 
 A built-in add-on (`ai`) has no packages: its code ships in swirlgate itself, and installed means
 a marker file the root helper writes under /var/lib/swirlgate/addons. No apt, no source, no unit.
+
+An add-on with `own` set (`brain`) is a package built from swirlgate's own tree: it comes from the source the box
+takes `swirlgate` from, at the version that source offers (swirlgate/addons/install.py). From then on the box's updates
+treat it like any package, and neither of the two waits for the other.
 
 Sources, in order of trust:
   debian   the distribution's own archive
@@ -63,6 +67,10 @@ class Addon:
     keeps: tuple[str, ...] = ()
     # It has a config section of its own name. False: another section asks for it (swirlgate/addons/needs.py).
     section: bool = True
+    # The package is one of swirlgate's own: only from the source that offers `swirlgate` here.
+    own: bool = False
+    # Add-ons that must be installed first, and cannot be removed while this one is.
+    needs: tuple[str, ...] = ()
 
 
 REGISTRY: dict[str, Addon] = {
@@ -214,28 +222,26 @@ REGISTRY: dict[str, Addon] = {
     "ai": Addon(
         name="ai",
         title="AI",
-        summary="MCP access for AI clients and the brain (a second box with a local model that watches and, "
-                "within limits, acts).",
+        summary="MCP access for AI clients, and what the brain needs from the firewall.",
         packages=(),
         builtin=True,
+        page="/mcp-tokens",
+    ),
+    "brain": Addon(
+        name="brain",
+        title="Brain",
+        summary="An agent on this box that watches with the model you choose and, within limits, acts.",
+        packages=("swirlagent",),
+        package_units=("swirlagent.service",),
         page="/brain",
+        # the agent's state is a file system in one file, mounted on the directory while the agent is installed
+        keeps=("/var/lib/swirlagent.img", "/var/lib/swirlagent"),
+        # [brain] is a section of the core's schema: it is valid, and renders nothing, without the agent
+        section=False,
+        own=True,
+        needs=("ai",),
     ),
 }
-
-# The direct-link brain's update proxy. Not an add-on on the Install page (so not in REGISTRY): it is
-# installed for that one feature, from Add-ons → Brain or `swirlgate brain proxy-install`, through the same
-# path (Debian's squid.service masked before apt, so it never starts with /etc/squid), by its own root
-# verb `swirlgate-priv brain-proxy-install` that takes no argument. Not a Depends of swirlgate: squid's
-# postinst would start Debian's instance on every box, AI or not, before anything could mask it.
-BRAIN_PROXY = Addon(
-    name="brain-proxy",
-    title="Brain update proxy",
-    summary="squid, run by swirlgate on the brain's direct link only: the brain's apt reaches its update hosts.",
-    packages=("squid",),
-    mask=("squid.service",),
-    units=("swirlgate-brain-proxy.service",),
-    page="/brain",
-)
 
 # Config sections owned by add-on modules. A built-in add-on owns no config section of its own.
 SECTIONS = frozenset(n for n, a in REGISTRY.items() if not a.builtin and a.section)

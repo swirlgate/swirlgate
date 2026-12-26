@@ -10,6 +10,16 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "tests" / "fixtures" / "reference.toml"
 
 
+AGENT_UID = 64990                # the brain's agent in the tests: this machine has no such user
+
+
+@pytest.fixture(autouse=True)
+def _agent_user(monkeypatch):
+    """The box has the agent's user; the tests of who may use the agent's socket say otherwise."""
+    from swirlgate import brain_local
+    monkeypatch.setattr(brain_local, "agent_uid", lambda: AGENT_UID)
+
+
 @pytest.fixture
 def home() -> config.Config:
     cfg, errors = config.load(EXAMPLE)
@@ -43,25 +53,6 @@ def ai_addon(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _agent_apt_dir(tmp_path, monkeypatch):
-    """The agent's apt fragments (80swirlagent-proxy, 52swirlagent-unattended-upgrades) never land in this
-    machine's /etc/apt, whatever a test forgets to set."""
-    monkeypatch.setenv("SWIRLAGENT_APT_CONF", str(tmp_path / "apt.conf.d"))
-
-
-@pytest.fixture(autouse=True)
-def squid(monkeypatch):
-    """The brain's update proxy needs squid on the box; the direct-link tests run with it there,
-    the tests of the refusal switch it off (`squid.on = False`)."""
-    from swirlgate.modules import brain_proxy
-    from tests.ai_switch import SQUID
-    SQUID.on = True
-    monkeypatch.setattr(brain_proxy, "squid_installed", lambda root=Path("/"): SQUID.on)
-    yield SQUID
-    SQUID.on = True
-
-
-@pytest.fixture(autouse=True)
 def addon_files(monkeypatch):
     """Suricata, Zeek, CrowdSec, OpenVPN and Unbound are on the box in every test; the tests of the refusal name what is
     missing (`addon_files.missing = {"zeek"}`)."""
@@ -74,11 +65,11 @@ def addon_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_dns_for_the_proxys_names(monkeypatch):
-    """The doctor and the upgrade notice resolve the update proxy's names; in tests nothing resolves unless a test
-    says what (monkeypatch brain_proxy.resolve_v4)."""
-    from swirlgate.modules import brain_proxy
-    monkeypatch.setattr(brain_proxy, "resolve_v4", lambda host: [])
+def agent_user(monkeypatch):
+    """The brain agent's user has the same number on every machine the tests run on; a test of a box without the user
+    sets it to None."""
+    from swirlgate import brain_egress
+    monkeypatch.setattr(brain_egress, "agent_uid", lambda: 990)
 
 
 def pytest_configure(config):

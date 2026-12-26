@@ -22,7 +22,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import config, fsio
+from swirlgate import config, fsio, private_files, urltext
 
 OUT_DIR = Path("/var/lib/swirlgate/dns-block.d")
 OUT = OUT_DIR / "blocklist.conf"
@@ -76,7 +76,7 @@ def read_builtin(url: str, data_dir: Path | None = None) -> tuple[set[str], int]
     Raises ValueError for a name config does not list and OSError when the file is missing."""
     name = url[len(config.BUILTIN_PREFIX):]
     if name not in config.BUILTIN_FEEDS:
-        raise ValueError(f"{url}: not a built-in list")
+        raise ValueError("not a built-in list")
     path = (data_dir or DATA_DIR) / f"{name}.txt"
     return parse(path.read_text()), int(path.stat().st_mtime)
 
@@ -121,7 +121,7 @@ def fetch(url: str) -> str:
     with urllib.request.urlopen(req, timeout=60) as resp:      # noqa: S310 (https URLs from the config)
         data = resp.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise ValueError(f"{url}: larger than {MAX_BYTES} bytes")
+        raise ValueError(f"larger than {MAX_BYTES} bytes")
     return data.decode("utf-8", "replace")
 
 
@@ -138,7 +138,7 @@ def _read_cache(path: Path) -> set[str]:
 
 
 def _write_cache(path: Path, names: set[str], url: str) -> None:
-    fsio.atomic_write(path, f"# {url}\n" + "\n".join(sorted(names)) + ("\n" if names else ""), mode=0o644)
+    private_files.write_root(path, f"# {url}\n" + "\n".join(sorted(names)) + ("\n" if names else ""))
 
 
 def _cache_url(path: Path) -> str | None:
@@ -160,7 +160,7 @@ def _plausible(parsed: set[str], cached: set[str], cache_url: str | None, url: s
 
 
 def _write_state(state: Path, data: dict) -> None:
-    fsio.atomic_write(state, json.dumps(data), mode=0o644)     # world-readable: the console shows it without root
+    private_files.write(state, json.dumps(data))     # the console shows it without the root helper
 
 
 def read_state(root: Path = Path("/")) -> dict:
@@ -184,7 +184,7 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
     but whose cache is gone now. `fetch=False` rebuilds from the caches alone, without any network: the
     apply path uses it when the allow list changes. `state` records per feed what happened
     (success, cache, error); it is written even when the build aborts, so the console can show
-    why.
+    why. The lines for `log` go to the journal: they name a feed by its name, never by its address.
     """
     feeds = cfg.dns.feed
     enabled = [f for f in feeds if f.enabled]
@@ -218,7 +218,7 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
             except (OSError, ValueError) as e:       # a damaged install: this feed has no names to give
                 seen[feed.name] = {"url": feed.url, "fetched_at": None, "entries": 0, "error": str(e),
                                    "from_cache": False, "builtin": True}
-                log(f"blocklist: {feed.url}: {e}; skipping this feed")
+                log(f"blocklist: feed '{feed.name}': {e}; skipping this feed")
                 continue
             seen[feed.name] = {"url": feed.url, "fetched_at": stamp, "entries": len(names), "error": None,
                                "from_cache": False, "builtin": True}
@@ -240,14 +240,14 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
             try:
                 parsed = parse(get(feed.url))
             except Exception as e:              # noqa: BLE001 — a dead feed must not stop the others
-                error = str(e)
+                error = urltext.reason(e, feed.url)
                 if (mv := moved(feed.url)):      # a 404 on an address we know moved: say what to use
                     error += f"; this address moved upstream — use {mv[0]}: {mv[1]}"
-                log(f"blocklist: {feed.url}: {error}")
+                log(f"blocklist: feed '{feed.name}': {error}")
             else:
                 if not _plausible(parsed, cached, cache_url, feed.url):
                     error = f"implausible result ({len(parsed)} names)"
-                    log(f"blocklist: {feed.url}: {error}")
+                    log(f"blocklist: feed '{feed.name}': {error}")
                 else:
                     names = parsed
                     _write_cache(cf, parsed, feed.url)
@@ -265,9 +265,9 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
                     # url and loses the old cache). Rebuilding would drop those names.
                     _write_state(state, {"built_at": prev.get("built_at"), "entries": prev.get("entries"),
                                          "feeds": seen})
-                    log(f"blocklist: {feed.url}: {why}; keeping the previous list")
+                    log(f"blocklist: feed '{feed.name}': {why}; keeping the previous list")
                     return False
-                log(f"blocklist: {feed.url}: {why}; skipping this feed")
+                log(f"blocklist: feed '{feed.name}': {why}; skipping this feed")
                 continue
             names = cached
             try:
@@ -276,7 +276,7 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
                 fetched_at = None
             seen[feed.name] = {"url": feed.url, "fetched_at": fetched_at, "entries": len(names),
                                "error": error, "from_cache": True}
-            log(f"blocklist: {feed.url}: using the cached {len(names)} names")
+            log(f"blocklist: feed '{feed.name}': using the cached {len(names)} names")
         lists.append(names)
     text = build(lists, cfg.dns.allow)
     changed = not (out.exists() and out.read_text() == text)
@@ -317,7 +317,7 @@ def policies(cfg: config.Config, out_dir: Path = POLICY_DIR, cache: Path = CACHE
                 try:
                     lists.append(read_builtin(feed.url)[0])
                 except (OSError, ValueError) as e:
-                    log(f"blocklist: policy {pol.name}: {feed.url}: {e}")
+                    log(f"blocklist: policy {pol.name}: feed '{feed.name}': {e}")
                 continue
             cf = _cache_file(cache, name)
             if fetch and not feed.enabled:
@@ -327,10 +327,10 @@ def policies(cfg: config.Config, out_dir: Path = POLICY_DIR, cache: Path = CACHE
                     if _plausible(parsed, cached, _cache_url(cf), feed.url):
                         _write_cache(cf, parsed, feed.url)
                 except Exception as e:              # noqa: BLE001 — the cache stays in use
-                    why = str(e)
+                    why = urltext.reason(e, feed.url)
                     if (mv := moved(feed.url)):    # a 404 on an address we know moved: say what to use
                         why += f"; this address moved upstream — use {mv[0]}: {mv[1]}"
-                    log(f"blocklist: policy {pol.name}: {feed.url}: {why}")
+                    log(f"blocklist: policy {pol.name}: feed '{feed.name}': {why}")
             lists.append(_read_cache(cf))
         if pol.block:                      # the policy's own names go through the same build: `allow` wins here too
             lists.append(set(pol.block))

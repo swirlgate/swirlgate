@@ -70,7 +70,7 @@ def test_the_watch_exits_at_once_without_the_addon(tmp_path, monkeypatch, ai_add
     db.connect(state).close()
     monkeypatch.setenv("SWIRLGATE_STATE_DIR", str(state))
     seen = []
-    monkeypatch.setattr(brain, "watch", lambda conn, cfg=None: seen.append(1) or 0)
+    monkeypatch.setattr(brain, "watch", lambda conn, cfg=None, unit=None: seen.append(1) or 0)
     assert brain.main(["watch"]) == 0 and seen == [1]
     ai_addon.on = False
     assert brain.main(["watch"]) == 0 and seen == [1]          # the database was not even opened
@@ -97,12 +97,12 @@ def test_the_brain_cli_refuses_without_the_addon(tmp_path, monkeypatch, capsys, 
     monkeypatch.setattr(config, "DEFAULT_PATH", path)
     monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
     ai_addon.on = False
-    for verb in ("pair-code", "online", "offline", "status"):      # the verbs refuse the same way
+    for verb in ("online", "offline", "status"):      # the verbs refuse the same way
         assert cli.main(["brain", verb]) == 2, verb
         out, err = capsys.readouterr()
         assert out == "" and "the AI add-on is not installed" in err and not (tmp_path / "state").exists()
     ai_addon.on = True
-    assert cli.main(["brain", "pair-code"]) == 0
+    assert cli.main(["brain", "status"]) == 2 and "no brain is paired" in capsys.readouterr().err
 
 
 # --- an existing box keeps AI when it uses it; any other box comes up with it off ------------------

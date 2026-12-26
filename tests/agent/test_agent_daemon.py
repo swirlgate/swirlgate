@@ -96,13 +96,13 @@ def test_the_state_keeps_the_last_ok_and_the_error_while_down(tmp_path):
     assert "cable out" in st["last_error"] and st["last_error_at"] == 1_000_015
 
 
-def test_a_refused_heartbeat_and_a_pin_mismatch_are_failures_that_do_not_end_the_loop(tmp_path, capsys):
-    errors = [channel.ToolRefused("no brain is paired"), channel.PinMismatch("pair again please"),
+def test_a_refused_heartbeat_and_a_missing_token_are_failures_that_do_not_end_the_loop(tmp_path, capsys):
+    errors = [channel.ToolRefused("no brain is paired"), channel.TokenUnreadable("no token here"),
               channel.Unauthorized("token refused")]
     d, ch = run(tmp_path, behaviour=lambda t: errors[min(int(t // 30), 2)], seconds=300)
     assert len(ch.beats) > 3
     err = capsys.readouterr().err
-    assert "pair again please" in err and "no brain is paired" in err
+    assert "no token here" in err and "no brain is paired" in err
 
 
 def test_a_failing_job_is_logged_and_neither_the_loop_nor_the_heartbeat_stops(tmp_path, capsys):
@@ -162,12 +162,12 @@ def test_sigterm_ends_the_loop_even_in_the_middle_of_a_call(tmp_path):
     assert time.monotonic() - t0 < 2
 
 
-def test_an_unreadable_token_file_is_one_logged_line_and_the_back_off_continues(tmp_path, capsys):
-    d, ch = run(tmp_path, behaviour=lambda t: channel.TokenUnreadable("/etc/swirlagent/token must be mode 0400"), seconds=120)
+def test_a_missing_token_is_one_logged_line_and_the_back_off_continues(tmp_path, capsys):
+    d, ch = run(tmp_path, behaviour=lambda t: channel.TokenUnreadable(channel.NO_TOKEN), seconds=120)
     assert ch.beats[:4] == [0, 15, 45, 105]
     err = capsys.readouterr().err
     assert "kind=token" in err and SECRET not in err
-    assert "token must be mode 0400" in json.loads((tmp_path / "state.json").read_text())["last_error"]
+    assert "no pairing token" in json.loads((tmp_path / "state.json").read_text())["last_error"]
 
 
 # --- online and offline ------------------------------------------------------------------------------
@@ -370,14 +370,14 @@ def test_a_background_job_follows_a_shrinking_interval_too(tmp_path):
     assert len(times) >= 3 and times[0] < 5 and 60 <= times[1] <= 70     # not 300 s after the first round
 
 
-# --- a refused key or token pauses every job, one log line per change -----------------
+# --- a refused token pauses every job, one log line per change -----------------
 
-def test_a_pin_mismatch_pauses_every_job_logs_once_and_heals_when_the_key_is_back(tmp_path, capsys):
+def test_a_refused_token_pauses_every_job_logs_once_and_heals_when_it_is_taken_again(tmp_path, capsys):
     calls = []
-    pin = channel.PinMismatch(channel.PIN_MISMATCH.format(seen="15b9d72162615d3e"))
+    refused = channel.Unauthorized(channel.TOKEN_REFUSED)
 
     def behaviour(t):
-        return pin if 20 <= t < 300 else {"mode": "defense"}
+        return refused if 20 <= t < 300 else {"mode": "defense"}
     jobs = [daemon.Job("monitor", 10, lambda ch: calls.append(round(ch_clock[0].now)))]
     ch_clock = []
 
@@ -396,14 +396,14 @@ def test_a_pin_mismatch_pauses_every_job_logs_once_and_heals_when_the_key_is_bac
                       wall=lambda: 1_000_000 + clock.now, wait=wait, signals=False)
     d.run()
     assert not [c for c in calls if 31 <= c < 300]                  # no job between the first refusal and the heal
-    assert [c for c in calls if c >= 300]                            # and they run again once the key is back
+    assert [c for c in calls if c >= 300]                            # and they run again once the token is taken
     gaps = [b - a for a, b in zip(ch.beats, ch.beats[1:]) if 30 <= a < 300]
     assert gaps and max(gaps) == 60                                 # the heartbeat backs off to once a minute
     err = capsys.readouterr().err.splitlines()
-    assert len([ln for ln in err if ln.startswith("refused kind=pin")]) == 1
+    assert len([ln for ln in err if ln.startswith("refused kind=token")]) == 1
     assert not [ln for ln in err if ln.startswith(("heartbeat_failed", "job_failed"))]
     assert len([ln for ln in err if ln.startswith("heartbeat_back")]) == 1
-    assert "sudo swirlagent unpair, then pair" in next(ln for ln in err if ln.startswith("refused"))
+    assert "Switch it on under Add-ons" in next(ln for ln in err if ln.startswith("refused"))
 
 
 def test_a_job_that_meets_a_refused_token_first_pauses_the_others_too(tmp_path, capsys):
@@ -568,3 +568,22 @@ def test_the_model_state_goes_stale():
     m._fetched = 40.0
     m.stale()
     assert m._fetched is None
+
+
+def test_a_new_online_period_forgets_the_last_probe_of_the_model(tmp_path):
+    """The model's machine may have been switched off meanwhile: an old "it answers" must not count as this period's."""
+    model = modelcfg.ModelState()
+    model.model_ok = True
+    seen = []
+
+    def behaviour(t):
+        seen.append(model.model_ok)
+        return heartbeat_answer(state="offline") if t < 100 else heartbeat_answer(state="online", online_since="2026-11-26T10:00:00Z")
+    clock = Clock()
+    ch = FakeChannel(clock, behaviour)
+    d = daemon.Daemon(ch, state_path=tmp_path / "state.json", clock=clock, wall=lambda: 1_000_000 + clock.now, signals=False,
+                      beat_args=model.heartbeat_args, on_period=model.new_period,
+                      wait=lambda s: (setattr(clock, "now", clock.now + s), d.stop() if clock.now > 150 else None))
+    d.run()
+    assert seen == [True, True, True, None, None]
+    assert [a.get("model_ok") for a in ch.args] == seen

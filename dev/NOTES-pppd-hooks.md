@@ -103,6 +103,8 @@ More ways out, for a uid 0 with `CAP_NET_ADMIN` and `CAP_NET_RAW` and nothing el
   systemd's own child ("Supervising process … which is not our child"). It does not wait for such a process on a stop: SIGTERM
   and SIGKILL go out together. For pppd that is no PADT, no ip-down, and the default route it had replaced is lost. Seen in 2 of
   15 stops on an idle host and more often under load. Hence `ExecStop=` (`packaging/lib/pppd-stop`), which asks and waits.
+  The rest of the message, "We'll most likely not notice when it exits", does not come true here: the end of the process is
+  noticed and `Restart=always` starts another, in 52 of 52 such starts whose main process was killed (busy host).
 - For the first few hundredths of a second `$MAINPID` is that process in between. A stop asked for then signals a process that is
   gone. So the script looks for pppd in the unit's cgroup.
 - The first process of a PID namespace does not get a signal it has no handler for, so a SIGTERM in pppd's first moments

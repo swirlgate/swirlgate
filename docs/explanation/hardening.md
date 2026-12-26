@@ -26,6 +26,7 @@ dependencies. Hardening is shipped by the package and checked by `swirlgate doct
 |---|---|---|
 | Root helper over a socket, no sudo | `swirlgate-priv.socket` → `swirlgate-priv@.service` → `swirlgate-priv serve` | every request is checked again; each one is its own root unit; sudo is not a dependency |
 | Read-only verbs in a sandbox | `swirlgate-priv-ro.socket` → `swirlgate-priv-ro@.service` → `swirlgate-priv serve-ro` | status pages, logs and counters; root, but with the filesystem read-only |
+| The configuration is not for every user | `swirlgate.private_files` | `/etc/swirlgate/swirlgate.toml`, its history, `state.json` and the DNS feeds' record are `root:swirlgate` 0640, the feeds' caches, the block feeds' record and the login screen's text (the setup code) root's alone: an address in the configuration may carry a token. The check `private-files` names one that went wide. The rendered files under `/run/swirlgate` carry no such address, but for `dnscrypt-proxy.toml`: it holds the path of each DoH server, and stays readable because the proxy reads it as a user made at each start |
 | Console sandbox | `swirlgate-web.service` | `systemd-analyze security`: 1.4 (measured on a test box) |
 | Console connections per address | firewall input chain, `swirlgate-web.service` | at most 64 open connections to port 8443 from one address, the rest are reset; `LimitNOFILE=16384` |
 | DNS over TCP per address | firewall input chain, `swirlgate-dnsmasq.service` | at most 16 open TCP connections to the resolver from one address, the rest are reset; dnsmasq answers 128 at a time (`max-tcp-connections`), so one device cannot hold them all with questions it never finishes. Questions over UDP have their own limit, below |
@@ -193,6 +194,192 @@ to: use a NUT server you trust, and see [the way out](../guides/ups.md#a-server-
 merely keeps its last "shut down" after a power cut does not do that; the monitor is not started on such an answer.
 
 `swirlgate doctor` (`sandbox`) checks all five units.
+
+## In place: the agent on the box
+
+The brain's agent (`swirlagent`, its own package, on the box only while the brain is switched on) runs on the firewall
+itself. It is the one program of the box that reads text an attacker chooses (log lines, host names, DNS names, alert
+fields), hands it to a model the owner chose, and acts on the answer. Everything it may do to the network is still
+decided by the firewall ([below](#what-the-firewall-decides-whatever-the-agent-sends)). This section is about the other
+question: **what can the agent's process read, reach, change, use up or pretend to be when it has been taken over, and
+what stops each.**
+
+| What | Where | How |
+|---|---|---|
+| Own user, no capability | `swirlagent.service` | the user `swirlagent`, in no other group; no capabilities, no new privileges, a system call filter, no user namespaces |
+| What it sees of the box | the same unit | of `/run` the console's socket for it and systemd's notify socket; of `/var` its own state directory; no `/etc/swirlgate`, `/var/lib/swirlgate`, `/run/swirlgate`, logs, home directories, `/sys`, `/proc` |
+| Who it can talk to on the box | the console, `swirlgate/web/serve.py` | one Unix socket, `/run/swirlgate-console/agent.sock`. No TCP to the box at all: not the console's port, not the resolver, not any service on the loopback |
+| Who the console takes for the agent | the console | the kernel's word for who connected to that socket (`SO_PEERCRED`: the user `swirlagent`), and the pairing's token. Never an address, never a header |
+| Where it may connect | the unit, and `table inet swirlgate` | one address and port: the model's. Written by the box from the running configuration at every apply, in two layers the agent cannot change |
+| Its secrets | systemd credentials | the pairing's token and the model's key are files only root reads; systemd hands them to the unit. Neither is in a file of the agent's, a page, a log line or an answer of the console |
+| What it may use | the unit | memory, CPU, tasks, open files and the size of a file are capped; it is the first process the kernel ends when memory runs out; its state lives on a file system of its own, 64 MiB |
+| Check | `swirlgate doctor` | `sandbox` reads the running agent like the other services; `brain-agent` says whether it runs, is paired and is heard; `brain-model` says what holds the agent to the model's endpoint and what does not |
+
+### Who is calling the console
+
+The console listens on a second socket for the agent alone: a Unix socket in `/run/swirlgate-console`, a directory only
+the console's user and root can write. It serves the same `/mcp` and nothing else (every other path is answered 404
+there), without TLS: there is no wire.
+
+- **The peer is the kernel's.** When a connection arrives on that socket the console asks the kernel which user opened
+  it. Anyone but the user `swirlagent` is disconnected before a byte is read, so no other local user or service can
+  hold a connection there, send a token or make the console work.
+- **The token is still asked.** A connection from the right user without the pairing's token, or with a wrong one, is
+  refused like any bad token. The token ties the caller to the pairing: switching the brain off ends it at once,
+  whatever is still running as that user, and a user id handed to another account after a removal opens nothing.
+- **A brain token works nowhere else.** On the console's TCP port it is refused from every address, the loopback
+  included, so a token that leaked is of no use to another local service or to a device on the network.
+- **The address the console sees is the connection's.** The console does not read `X-Forwarded-For` or any other
+  header for the caller's address, from any source. (Its web server would otherwise take that header from connections
+  that come from the box itself.) This also holds for the sign-in's wait: a local program cannot give itself a new
+  address for every try.
+- **Nothing from outside is the loopback.** The kernel drops a packet from the network that claims a loopback source
+  or destination (`route_localnet` is off, and `swirlgate doctor` checks it; IPv6 has no such switch and always drops
+  it), and the ruleset drops it once more ahead of every accept a packet from the network can match.
+- **The agent knows the console by the socket's place.** It checks no key and no certificate, because only root and the
+  console's user can put a socket in that directory. The console's certificate may change without the agent noticing.
+
+At rest the token is `/etc/swirlgate/brain-agent/token`, root's, mode 0600, in a directory only root enters; the
+console's database holds its hash. The agent reads its copy from the unit's credentials, which no other user can read
+and which is never written to disk. A member of the group `swirlagent` (for `swirlagent status` without `sudo`) does
+not get it. The unit writes no core file, and the agent's processes cannot be read through `/proc` by another
+unprivileged user.
+
+### What the agent sees of the box
+
+The firewall holds much that the agent has no business with: every secret under `/etc/swirlgate`, the console's
+database and TLS key, the configuration and its history, the root helper's sockets, the journal, the other services'
+state. The unit gives the agent a file system in which most of that does not exist:
+
+| Tree | What is there for the agent |
+|---|---|
+| `/run` | an empty directory with `/run/swirlgate-console` (the socket above), systemd's notify socket and the unit's own credentials. No root helper socket, no system bus, no journal socket, no `/run/swirlgate` |
+| `/var` | an empty directory with `/var/lib/swirlagent`, the one place it can write |
+| `/etc` | read-only, as every local user sees it, without `/etc/swirlgate` and the directories of the add-ons and the VPNs (`crowdsec`, `suricata`, `nut`, `wireguard`, `ppp`, `openvpn`, `swanctl`, `ipsec.d`, `ssh`, `sudoers.d`). The secret files there are closed by their own modes as well; the directories are hidden so that one wrong mode is not readable |
+| `/usr`, `/opt` | `/usr` read-only (its own code, Python, the CA certificates); `/opt` not there |
+| `/home`, `/root`, `/boot`, `/srv`, `/mnt`, `/media`, `/sys` | not there |
+| `/proc` | not there: no process, no kernel table. Even a view of its own processes alone would show the box's neighbours, routes and connections (`/proc/self/net`), because the agent shares the box's network |
+| `/tmp`, `/var/tmp`, `/dev/shm` | empty and read-only. These are the places every user of a box can write, in memory or on the system's disk, where a file outlives the process that wrote it; the agent keeps no temporary file |
+| `/dev` | only the harmless devices; message queues and shared memory of its own, gone when the unit stops |
+
+It has `AF_INET`, `AF_INET6` and `AF_UNIX` sockets and no netlink, so it cannot list the box's interfaces, routes or
+neighbours either. It has no user namespace and no network namespace of its own: it needs the box's network to reach
+the model, and what it may reach there is the next part.
+
+What this leaves: a Unix socket with an abstract name is not a file, so the file view does not hide it. Nothing
+swirlgate ships listens on one; `swirlgate doctor` (`listen`) lists a service that does.
+
+### Where the agent may connect
+
+To the console through the socket above, and to the model. The box knows the model's address from its own
+configuration, so the agent asks for nothing and writes nothing that root reads: at every apply the box writes the
+agent's way out itself, twice.
+
+| Layer | Where | What it allows |
+|---|---|---|
+| The unit | `IPAddressDeny=any`, and a drop-in the box writes with the model's address | the model's address. Loopback and the box's other addresses never |
+| The ruleset | first rules of `output` in `table inet swirlgate`, on the agent's user | TCP to the model's address and port. Everything else that user sends is rejected, loopback included, whatever the unit file says |
+
+Either one alone holds the agent; the second is there for the day somebody edits the unit. Neither is something the
+agent's user can change.
+
+- **A model on the box itself is refused.** `http://127.0.0.1:…`, `localhost` and any address of the box's own are
+  the firewall's own services: the console, the resolver, CrowdSec's API, the exporters. A new configuration
+  that names one is refused with that reason. One already in effect still loads at boot, at a rollback and at a
+  reactivation, so the box comes up; the agent then has no way out, and `swirlgate doctor` (`brain-model`) fails.
+  The product ships no model server and the model does not run on the firewall.
+- **A model by address** (on your network, or outside it after the warning) is allowed exactly: that address, that
+  port.
+- **A model by name.** The agent has no DNS: not the box's resolver, not anyone's, so it cannot carry anything out in
+  questions for names. The box resolves the one name of the configuration itself, every few minutes, puts the answers
+  in a set of the ruleset that only this name feeds, and tells the agent the addresses with the model's settings. The
+  agent connects to one of them and checks the certificate against the name. An answer that is a loopback address,
+  one of the box's own or not a unicast address is dropped. The unit's layer cannot follow a name's changing
+  addresses, so for such a model it allows every address but loopback and link-local; the ruleset is the layer that
+  holds it to the answers.
+- **A hosted model.** The warning and the confirmation stay. The box can hold the agent to the addresses the model's
+  name answers with and to its port. It cannot hold it to *your account* there: behind those addresses a provider or
+  a content network serves many customers, and a taken-over agent that holds your key can talk to the same service as
+  somebody else, or to another service on the same addresses. `swirlgate doctor` (`brain-model`) and the Brain page
+  say so in these words.
+- **Nothing the model says is fetched.** The agent opens two kinds of connections, both to places from the
+  configuration. No tool result, model answer or redirect becomes an address it opens: redirects are not followed,
+  and no proxy from the environment is used.
+
+### The model's key
+
+The key is `/etc/swirlgate/brain-model.secret`, root's, mode 0600. systemd copies it into the agent unit's credentials
+when the unit starts; storing or removing a key restarts a running agent. `brain_config` carries the model's settings
+without it, so the key is in no answer of the console at all, and the console's user cannot read the file. It is in the
+[backup](../guides/backup.md) with the rest of `/etc/swirlgate`; the pairing's token is not.
+
+### What the agent may use
+
+| Limit | Value | Why |
+|---|---|---|
+| Memory | soft 192 MiB, hard 256 MiB, no swap | its code loaded is about 40 MiB; the largest things it holds are a model's answer (8 MiB at most) and its incident book. A working peak under 150 MiB is assumed, not yet measured |
+| When memory runs out | the agent first | its processes carry the highest score for the kernel's choice of what to end; the packet path, the IPS, DNS and the console come after it |
+| CPU | half a core, at a fifth of a service's weight, niced | a looping agent cannot starve the IPS, which stands in the packet path |
+| Tasks, open files | 64, 256 | it runs a handful of threads and opens a few connections |
+| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there, and its 64 MiB are taken from the disk when it is made. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
+| I/O | a fifth of a service's weight | |
+
+### What still runs as root for the agent
+
+No unit and no timer of the box reads a file the agent's user can write: the box writes the agent's way out from its own
+configuration, and nothing the agent asks for. What remains is a person's own `sudo swirlagent status` or `checkup`: those
+commands give up root for the agent's user before they open anything in its directory.
+
+### How the package gets on the box
+
+Switching the brain on makes the root helper install `swirlagent` and nothing the console names: the package's name is
+fixed in the add-on's manifest, and it comes from the source the box already takes `swirlgate` from, at the version
+that source has, checked against the same archive key as an update. A box with no such source is refused, and so is one
+where any source that does not offer `swirlgate` offers a package of that name: apt could take that one. Later versions
+arrive with the box's updates like those of any package. The firewall and the agent need not have the same version, and
+no limit of the firewall depends on the agent's.
+The package's install scripts make the user, when the firewall's package has not, and the state directory. They add no
+package source, no key and no sudo rule, and enable nothing. The state file system is made when the agent first starts.
+
+### The machine the model runs on
+
+It is a device like any other. The brain can isolate it, and nothing spares it: if it could not, whoever took that
+machine over would be safe from the brain while feeding it answers. An isolated or blocked device is cut off from the
+box as well, so the agent's own connection to the model ends with the isolation, and the agent goes on by its rules
+without a model, as `fallback` says. A model's answer is a claim like a host name is: it can talk the agent out of an
+action only where the rules leave the choice to it, and it cannot widen any limit below.
+
+### What the firewall decides, whatever the agent sends
+
+None of this replaces the firewall's own limits, which are checked in the engine for every call: the tools that exist
+for the brain's mode, the bounds of every argument, the protected devices, the count of actions an hour, the lifetime
+of each. The agent cannot change the configuration, the management access or its own grants.
+
+**Compared with an agent on a machine of its own**, said plainly:
+
+- *Weaker.* A break-out of the agent's sandbox lands on the firewall, not on another machine. The sandbox, the
+  kernel's hardening under the services and the firewall's updates are what stand between a taken-over agent and the
+  box; a kernel flaw that an unprivileged local process can use is now enough. The agent also shares the box's memory,
+  CPU and disk, within the limits above.
+- *Stronger.* The agent's way out is written by the firewall from its own configuration and enforced on the firewall,
+  for a model by name too. There is no link whose address can be spoofed and no pairing code to intercept. The agent
+  has no operating system of its own to keep patched and no SSH to guard. The model's key and the token never cross a
+  network.
+
+What this does not cover:
+
+- A flaw in the kernel or in systemd that lets an unprivileged process out of its sandbox.
+- A hosted model's provider, and what the agent can send there (above).
+- The agent's own state: a taken-over agent can forge or delete its incident book and its reports' drafts, and can stop
+  reporting. The firewall notices silence, not lies.
+- Snapshots: on btrfs a snapshot of the system keeps the state file's old blocks, so each one can come to hold up to
+  64 MiB more of the disk as the agent writes on.
+- Time and memory inside its limits: it can use all of its half core and its 256 MiB for as long as it runs.
+
+The VM test suite checks this from inside the agent's own unit (`tests/vm/bench.sh agent-sandbox`): each secret by
+name, the root helper's sockets, every loopback port, an address that is not the model's over IPv4 and IPv6, writing
+outside the state directory, another local user with the agent's token, a memory and a CPU hog, and a full state
+directory.
 
 ## In place: the system under the services
 

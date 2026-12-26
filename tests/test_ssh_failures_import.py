@@ -167,7 +167,7 @@ def test_an_exception_in_the_read_is_counted_too_and_a_good_read_clears_it(tmp_p
 def _box(tmp_path, status: dict | None, brain: bool = True):
     root = tmp_path / "box"
     (root / "etc/swirlgate").mkdir(parents=True)
-    text = EXAMPLE.read_text() + ('\n[brain]\nlink = "lan"\nnetwork = "home"\naddress = "192.168.40.9"\n'
+    text = EXAMPLE.read_text() + ('\n[brain]\n'
                                    if brain else "")
     (root / "etc/swirlgate/swirlgate.toml").write_text(text)
     d = root / "var/lib/swirlgate/console"

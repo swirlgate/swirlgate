@@ -28,11 +28,8 @@
   swirlgate addon-remove NAME   (root) remove an add-on; --delete-data also deletes its data (asks first, or --yes)
   swirlgate action list|block|isolate|release   (root) timed actions: block an address or isolate a device for
                              minutes to hours, with no apply; the kernel ends them (docs/reference/cli.md)
-  swirlgate brain pair-code   (root) a pairing code for the brain (valid 10 minutes, once; docs/guides/brain-install.md)
   swirlgate brain online|offline|status   (root) switch the paired brain online or offline, or print its state
-  swirlgate brain unpair      (root) delete the pairing, as the console's Unpair button does
   swirlgate brain reports [--limit N] [--kind K] | report ID   (root) the brain's stored reports, one line each; one in full
-  swirlgate brain proxy-install   (root) install the update proxy (Debian's squid) a direct-link brain's apt goes through
   swirlgate backup [--out FILE] | --scheduled | --after-restore FILE   (root) the box's state in one tar.gz (docs/guides/backup.md)
   swirlgate updates           (root) what is pending, what the nightly run did, is a reboot needed
   swirlgate upgrade           (root) the whole system, in a unit, and wait for it
@@ -81,7 +78,7 @@ def _who() -> str:
 
 def _audit_change(action: str, detail: str = "", actor: str = "root") -> None:
     """The console's audit row for a change made from a shell, as the console's own buttons write it. The
-    actor is `root`, as for `swirlgate action` and `brain pair-code`. A row that cannot be written is said,
+    actor is `root`, as for `swirlgate action`. A row that cannot be written is said,
     not hidden: the change itself has been made.
 
     The row is written as root, through the same helper the root helper's own verbs use. That cannot leave
@@ -264,7 +261,8 @@ def _load(path: str | None) -> config.Config | None:
         print(config.syntax_error(e, str(where)), file=sys.stderr)
         return None
     except OSError as e:
-        print(f"cannot read {where}: {e.strerror or e}", file=sys.stderr)
+        print(f"cannot read {where}: {e.strerror or e}"
+              + (" (run it with sudo)" if isinstance(e, PermissionError) else ""), file=sys.stderr)
         return None
     for e in errors:
         print(e, file=sys.stderr)
@@ -282,28 +280,6 @@ def _brain_config(config_path: Path | None):
     except OSError as e:
         print(f"cannot read {path}: {e.strerror or e}", file=sys.stderr)
     return None
-
-
-def _brain_pair_code(conn, config_path: Path | None = None) -> int:
-    """`swirlgate brain pair-code`: the pairing code of Add-ons → Brain, made from a shell. The code
-    goes to stdout and nowhere else (not the audit row, not a log); the expiry to stderr."""
-    import time
-    from swirlgate import brain
-    loaded = _brain_config(config_path)
-    if loaded is None:
-        return 2
-    cfg, errors = loaded
-    if errors:
-        print("the running configuration does not parse: " + "; ".join(str(e) for e in errors[:3]), file=sys.stderr)
-        return 2
-    try:
-        code, expires = brain.make_code(conn, cfg, actor="root")
-    except brain.BrainError as e:
-        print(e, file=sys.stderr)
-        return 2
-    print(code)
-    print(f"valid until {time.strftime('%H:%M', time.localtime(expires))}, once", file=sys.stderr)
-    return 0
 
 
 def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
@@ -343,23 +319,11 @@ def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
     since = f" since {time.strftime('%Y-%m-%d %H:%M', time.localtime(when))}" if when else ""
     beat = f"last heartbeat {time.strftime('%Y-%m-%d %H:%M', time.localtime(seen))}" if seen else "no heartbeat yet"
     # The page's words when [brain] has left the running configuration.
-    gone = ("; paired, but the link is gone from the config: its credential is refused until a [brain] section is "
+    gone = ("; paired, but [brain] is not in the config: its credential is refused until a [brain] section is "
             "applied again" if cfg is not None and cfg.brain is None else "")
-    print(f"{row['name']}: {st}{since}{by}; mode {row['mode']}; {beat}{gone}")
-    return 0
-
-
-def _brain_unpair(conn) -> int:
-    """`swirlgate brain unpair`: what Add-ons → Brain's Unpair button does, for a box whose console is not at
-    hand: the pairing is deleted, so the brain's token stops working, with the same audit row and the same
-    notification. The actor is `root`, as for `pair-code`."""
-    from swirlgate import brain
-    try:
-        brain.unpair(conn, actor="root")
-    except brain.BrainError as e:
-        print(e, file=sys.stderr)
-        return 2
-    print("unpaired: the brain's token no longer works")
+    model = {"up": "; the model answers", "waiting": "; waiting for the model", "down": "; the model does not answer"}
+    print(f"{row['name']}: {st}{since}{by}; mode {row['mode']}; {beat}"
+          f"{model.get(brain.model_state(conn, row, cfg, now), '')}{gone}")
     return 0
 
 
@@ -405,11 +369,7 @@ def _accounts(args, state, conn) -> int:
     if args.cmd == "brain":
         if args.verb in ("reports", "report"):
             return _brain_reports(conn, args)
-        if args.verb in ("online", "offline", "status"):
-            return _brain_switch(conn, args.verb)
-        if args.verb == "unpair":
-            return _brain_unpair(conn)
-        return _brain_pair_code(conn)
+        return _brain_switch(conn, args.verb)
     if args.cmd == "setup-code":
         from swirlgate import setup_code, users
         if users.count(conn):
@@ -463,7 +423,7 @@ def _addon_remove(args) -> int:
         print("addon-remove: --yes belongs to --delete-data", file=sys.stderr)
         return 2
     if not args.delete_data:
-        code, out, err = privsock.request(["addon-remove", args.name])
+        code, out, err = privsock.request(["addon-remove", args.name], input=_who() + "\n")
         sys.stdout.write(out)
         sys.stderr.write(err)
         return code
@@ -638,17 +598,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap_rollback.add_argument("--cancel", action="store_true",
                              help="undo a staged OS rollback before the reboot")
     ap_rollback.add_argument("--yes", action="store_true", help="do not ask (an edited file nobody applied is replaced by the confirmed text)")
-    ap_brain = sub.add_parser("brain", help="(root) the brain: pair-code prints a one-time pairing code (the console's "
-                                            "Add-ons > Brain makes the same one; needs the AI add-on); online and offline switch the "
-                                            "paired brain as the page's switch does; status prints its state; unpair deletes the pairing")
-    ap_brain.add_argument("verb", choices=["pair-code", "online", "offline", "status", "unpair", "proxy-install",
-                                           "reports", "report"],
-                          help="one of: pair-code (a pairing code, valid 10 minutes, once); online, offline (switch the paired "
+    ap_brain = sub.add_parser("brain", help="(root) the brain (needs the AI add-on): online and offline switch the "
+                                            "paired brain as the page's switch does; status prints its state")
+    ap_brain.add_argument("verb", choices=["online", "offline", "status", "reports", "report"],
+                          help="one of: online, offline (switch the paired "
                                "brain, audited as cli; online also sends the Wake-on-LAN packet when [brain] wake_mac "
                                "is set); status (one line: its state, since when and by whom (silent: since its last heartbeat, no one), the mode and the "
-                               "last heartbeat); unpair (delete the pairing: the brain's token stops working, audited and notified as the "
-                               "page's Unpair button does; refused when nothing is paired); proxy-install (squid for a direct link's update proxy, Debian's own "
-                               "squid.service masked first); reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, "
+                               "last heartbeat); "
+                               "reports (the brain's stored reports, newest first, one line each: id, time, severity, kind, "
                                "title; --limit and --kind narrow it); report ID (one report in full)")
     ap_brain.add_argument("id", nargs="?", type=int, help="report: the id `reports` printed in its first column")
     ap_brain.add_argument("--limit", type=int, default=20, help="reports: how many, newest first (1-200, default 20)")
@@ -709,8 +666,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap_backup.add_argument("--out", help="the archive to write (default ./swirlgate-<host>-<time>.tar.gz)")
     ap_backup.add_argument("--scheduled", action="store_true", help="the nightly run: to the place [backup] names, keep pruned")
     ap_backup.add_argument("--after-restore", metavar="FILE",
-                           help="after extracting FILE over the box: make the restored config what a rollback returns to "
-                                "when the archive (made by an older version) has no confirmed copy of its own")
+                           help="after extracting FILE over the box: give the configuration's files the owner and mode they "
+                                "need on this box, and make the restored config what a rollback returns to when the archive "
+                                "(made by an older version) has no confirmed copy of its own")
     ap_addon = sub.add_parser("addon-remove", help="(root) remove an add-on; its settings and data stay unless "
                                                    "--delete-data")
     ap_addon.add_argument("name", help="the add-on, as `swirlgate priv addons` lists it")
@@ -771,14 +729,12 @@ def _main(argv: list[str] | None = None) -> int:
             if not cfg:
                 return 2
             from swirlgate.addons import ai
-            # Judged against the running config, as apply judges it, so a box upgraded with a direct
-            # link already applied validates its own config (the missing squid is the doctor's to say there).
+            # Judged against the running config, as apply judges it.
             try:
                 running = apply._running_config(apply.Paths())
             except apply.ApplyError:
                 running = None
-            from swirlgate import brain_host            # a new quarantine of the brain's own host
-            errors = ai.config_errors(cfg, running=running) + brain_host.config_errors(cfg, running=running) + \
+            errors = ai.config_errors(cfg, running=running) + \
                 [e for m in apply.all_modules() for e in m.validate(cfg)]
             for e in errors:
                 print(e, file=sys.stderr)
@@ -811,7 +767,8 @@ def _main(argv: list[str] | None = None) -> int:
                 pass
             except (OSError, tomllib.TOMLDecodeError) as e:
                 print(f"note: {config.DEFAULT_PATH} could not be read ({getattr(e, 'strerror', None) or e}); "
-                      "showing the NICs only", file=sys.stderr)
+                      + ("showing the NICs only, sudo shows its ports too" if isinstance(e, PermissionError)
+                         else "showing the NICs only"), file=sys.stderr)
             from swirlgate import factory
             rows = status.nic_rows(Path("/"), cfg, factory.wired(Path("/")))
             named = [r for r in rows if r["port"] or not r["present"]]
@@ -853,7 +810,8 @@ def _main(argv: list[str] | None = None) -> int:
                 return 2
             try:
                 out = apply.apply(text, apply.Paths(), window=args.window,
-                                  allow_unmatched_ports=args.allow_unmatched_ports)
+                                  allow_unmatched_ports=args.allow_unmatched_ports,
+                                  tell=lambda line: print(f"warning: {line}", file=sys.stderr, flush=True))
             except apply.ApplyError as e:
                 _audit_change("changes.apply", f"refused: {e}"[:500])
                 raise
@@ -1047,9 +1005,18 @@ def _main(argv: list[str] | None = None) -> int:
             try:
                 if args.after_restore:
                     with tarfile.open(args.after_restore) as tar:
-                        dropped = backup.after_restore(Path("/"), tar.getnames())
+                        done = backup.after_restore(Path("/"), tar.getnames())
+                    for name in done["settled"]:
+                        print(f"{name}: mode and owner set")
+                    if not done["settled"] and not done["problems"]:
+                        print("the configuration's files already had their owner and mode")
                     print("the box's own confirmed copy was removed: the restored config is the confirmed one"
-                          if dropped else "nothing to remove: the archive has its own confirmed copy, or the box had none")
+                          if done["copy_removed"] else
+                          "no confirmed copy to remove: the archive has its own, or the box had none")
+                    for line in done["problems"]:
+                        print(f"mode and owner not set: {line}", file=sys.stderr)
+                    if done["problems"]:
+                        return 1
                 elif args.scheduled:
                     out = backup.run_scheduled()
                     print(out["archive"])
@@ -1239,32 +1206,18 @@ def _main(argv: list[str] | None = None) -> int:
             return EXIT_FILE_RESTORED if idle else 0
         # Root re-runs the account commands as the console's user (below), so the re-run process is
         # that user and must pass this check too: refusing it would break `sudo swirlgate brain
-        # pair-code`. The console's user may make a code on the page anyway.
+        # status`.
         if args.cmd == "brain":                  # no add-on, no brain verbs
             from swirlgate.addons import ai
             if not ai.installed():
                 print(ai.NOT_INSTALLED + " (install it on the console's Add-ons page)", file=sys.stderr)
                 return 2
-        if args.cmd == "brain" and args.verb == "proxy-install":
-            # What Add-ons → Brain's button does, as root at a shell: the same install path, no console DB.
-            if not _need_root("brain proxy-install"):
-                return 2
-            from swirlgate.addons import install
-            try:
-                out = install.install_brain_proxy(apply.system_run)
-            except install.AddonError as e:
-                print(e, file=sys.stderr)
-                return 2
-            print("squid " + (out["versions"].get("squid") or "?") + " installed; Debian's squid.service is masked")
-            if out.get("warning"):
-                print(out["warning"], file=sys.stderr)
-            return 0
         if args.cmd == "brain" and not _is_console_user() and not _need_root(f"brain {args.verb}"):
             return 2
         if args.cmd in ("setup-code", "users", "reset-password", "signin-wait", "brain"):
             # Imported here, not at the top of the file: these account commands run on a box whose
             # console has nothing configured yet, and must not drag in the web dependencies.
-            from swirlgate import db, users
+            from swirlgate import db
             state = db.state_dir()
             # The console's DB belongs to its own user (`swirlgate`, mode 0700 directory). Root runs the
             # command as that user: a root-owned journal file next to the DB would lock the console

@@ -1,7 +1,7 @@
 """Which add-ons a configuration needs, and which of them the box lacks.
 
 A section that belongs to an add-on (`[suricata]`, `[zeek]`, `[crowdsec]`, `[openvpn]`, `[ups]`, `[unbound]`, `[metrics]`,
-`[brain]`, the brain's update proxy; `[backup] target = "nfs"` asks for the NFS client) is accepted by the schema
+`[brain]`; `[backup] target = "nfs"` asks for the NFS client) is accepted by the schema
 whether or not the add-on is there. Apply would then fail on the
 first one missing, then on the next. This module answers for all of them at once, with the command that
 installs each, so `swirlgate validate`, the apply's own check and the console's staging all say the same
@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 # A file the add-on's package puts on the box: its presence is "installed" for a validation, which must not
-# run dpkg (the console's sandbox cannot). The AI add-on's marker and squid have their own checks below.
+# run dpkg (the console's sandbox cannot). The AI add-on's marker has its own check below.
 PROBES = {
     "suricata": "usr/bin/suricata",
     "zeek": "opt/zeek/bin/zeekctl",
@@ -61,8 +61,7 @@ def unfinished(name: str, root: Path | str = Path("/")) -> list[str]:
 
 
 def installed(name: str, root: Path | str = Path("/")) -> bool:
-    """Is the add-on `name` on the box at `root`, and are its packages finished? (tests replace this, as they do
-    `squid_installed`). A package whose post-install step failed leaves its files in place, so the file alone would
+    """Is the add-on `name` on the box at `root`, and are its packages finished? (tests replace this). A package whose post-install step failed leaves its files in place, so the file alone would
     call it installed while its service cannot be started and every later apt run fails."""
     return (Path(root) / PROBES[name]).exists() and not unfinished(name, root)
 
@@ -107,7 +106,6 @@ def errors(cfg, root: Path | str = Path("/"), running=None) -> list:
     exempted: apply refuses those on every run anyway."""
     from swirlgate.addons import ai
     from swirlgate.config import ConfigError
-    from swirlgate.modules import brain_proxy
     from swirlgate.updates import FINISH_CMD
     out = []
     if cfg.brain is not None and not ai.installed(root):
@@ -126,7 +124,4 @@ def errors(cfg, root: Path | str = Path("/"), running=None) -> list:
             continue
         out.append(ConfigError(key, f"needs the {TITLES[addon]} add-on, which is not installed: "
                                     f"run {install_command(addon)}"))
-    if brain_proxy.enabled(cfg) and not brain_proxy.squid_installed(root) \
-            and not (running is not None and brain_proxy.enabled(running)):
-        out.append(ConfigError("brain.updates", ai.NEEDS_PROXY))
     return out

@@ -76,15 +76,14 @@ _ALL = (
     # add-ons
     _ro("addons", "every add-on and whether it is installed"),
     # apt can take minutes
-    _admin("addon-install", "install an add-on from swirlgate's own registry (NAME only)", "NAME", timeout=900),
-    _admin("addon-remove", "remove an add-on (NAME only)", "NAME", timeout=900),
+    _admin("addon-install", "install an add-on from swirlgate's own registry (NAME only)", "NAME", timeout=900,
+           stdin=STDIN_ACTOR),
+    _admin("addon-remove", "remove an add-on (NAME only)", "NAME", timeout=900, stdin=STDIN_ACTOR),
     # which of the add-on's data paths exist, and whether the configuration still uses it
     _ro("addon-data", "the data an add-on's removal would delete: the paths that exist here (NAME only; changes nothing)", "NAME"),
     # purge + the manifest's data paths; the actor on stdin for the audit line
     _admin("addon-remove-data", "remove an add-on and delete its data: the paths of its manifest only (NAME only; audited)",
            "NAME", timeout=900, stdin=STDIN_ACTOR),
-    # squid for the direct-link brain's update proxy, no argument
-    _admin("brain-proxy-install", "squid for a direct-link brain's update proxy (no argument; Debian's unit masked first)", timeout=900),
     Verb("addon-keys", "refresh vendor repository keys (same fingerprint only)"),
     Verb("addon-summary", "Suricata's, Zeek's and CrowdSec's counters for the Status page (the timer, every minute)"),
     # the postinst, once per box: keep AI on where it is in use

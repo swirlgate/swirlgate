@@ -11,7 +11,7 @@ from tests.test_web_brain import audit_actions, brain_env, sent  # noqa: F401
 from tests.web_util import csrf_of, env, viewer  # noqa: F401
 
 KEY = "sk-test-NOT-a-real-key-4242"
-LOCAL = {"api": "openai", "url": "http://127.0.0.1:8081/v1", "model": "local-one", "context_tokens": "16384"}
+LOCAL = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
 HOSTED = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
 
 
@@ -31,12 +31,12 @@ def spans(html):
 def test_the_model_section_with_no_model_offers_the_form(brain_env):
     admin, bc, conn, sent = brain_env
     page = admin.get("/brain").text
-    assert "No model is set" in page and "Stage the model" in page and 'value="http://127.0.0.1:8081/v1"' in page
+    assert "No model is set" in page and "Stage the model" in page and 'placeholder="http://192.0.2.20:8081/v1"' in page
     assert '<option value="openai"' in page and '<option value="anthropic"' in page
     assert "Set key" not in page and "Remove the model" not in page
 
 
-def test_a_model_on_the_brain_is_staged_at_once_and_says_where_it_is(brain_env):
+def test_a_local_model_is_staged_at_once_and_says_where_it_is(brain_env):
     admin, bc, conn, sent = brain_env
     r = post_model(admin, **LOCAL)
     assert r.status_code == 303, r.text
@@ -45,7 +45,7 @@ def test_a_model_on_the_brain_is_staged_at_once_and_says_where_it_is(brain_env):
     assert ("admin", "staged.brain.model") in audit_actions(conn)
     assert not any(a == "brain.model.external" for _, a in audit_actions(conn))
     page = admin.get("/brain").text
-    assert "on the brain" in page and "What the brain sees stays on the brain" in page
+    assert "on your network" in page and "What the brain sees stays on your network" in page
     assert "staged, not applied yet" in page and 'value="local-one"' in page and 'value="16384"' in page
 
 
@@ -57,10 +57,35 @@ def test_a_model_on_your_network_is_staged_at_once(brain_env):
     assert '<strong class="warn">' not in page
 
 
-def test_a_lan_link_says_the_firewall_cannot_limit_where_the_brain_connects(brain_env):
+def test_a_model_on_this_box_is_not_staged_and_an_applied_one_is_shown_as_not_allowed(brain_env):
+    admin, bc, conn, sent = brain_env
+    r = post_model(admin, **{**LOCAL, "url": "http://127.0.0.1:8081/v1"})
+    assert r.status_code == 400 and "the model runs on another machine" in r.text
+    assert staged_model(admin.app.state.staging) is None
+    admin.app.state.staging.running.write_text(admin.app.state.staging.running_text() + (
+        '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n'))
+    page = admin.get("/brain").text
+    assert "on this box, which is not allowed" in page and "stays on your network" not in page
+
+
+@pytest.mark.parametrize("url, says", [
+    ("http://192.168.50.1:8081/v1", "on this box, which is not allowed"),            # an address of the box's own
+    ("http://169.254.7.7:8081/v1", "a multicast or link-local address cannot be a model&#39;s")])
+def test_an_applied_model_the_box_opens_no_way_to_is_shown_so(brain_env, url, says):
+    admin, bc, conn, sent = brain_env
+    stage = admin.app.state.staging
+    stage.running.write_text(stage.running_text() + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
+    page = admin.get("/brain").text
+    assert says in page and "The firewall lets the brain reach no model at this address." in page
+    assert "stays on your network" not in page and "goes to that provider" not in page
+
+
+def test_the_reach_row_says_what_the_firewall_holds_the_brain_to(brain_env):
     admin, bc, conn, sent = brain_env
     post_model(admin, **{**LOCAL, "url": "http://192.168.50.20:8080/v1"})
-    assert "cannot limit where this brain connects" in admin.get("/brain").text
+    page = admin.get("/brain").text
+    assert "The firewall lets the brain reach this address and port and nothing else." in page
+    assert "not to your account there" not in page and "Whoever answers for the name" not in page
 
 
 def test_an_external_model_without_the_confirmation_is_not_staged(brain_env):
@@ -139,23 +164,6 @@ def test_a_host_name_is_external_even_if_it_looks_local(brain_env):
     assert r.status_code == 400 and "https" in r.text and staged_model(admin.app.state.staging) is None
 
 
-SENTENCE = "On a shared network the firewall cannot limit where this brain connects."
-
-
-def test_the_confirmation_on_a_lan_link_adds_the_shared_network_sentence(brain_env):
-    admin, bc, conn, sent = brain_env
-    assert SENTENCE in post_model(admin, **HOSTED).text
-
-
-def test_the_confirmation_on_a_direct_link_does_not(env):
-    admin, csrf, stage, priv, running = env
-    running.write_text(EXAMPLE.read_text() + '\n[[port]]\nname = "usb0"\nmac = "02:00:00:00:00:99"\n')
-    assert admin.post("/brain/link", data={"csrf": csrf, "link": "direct", "port": "usb0", "box_address": "198.18.0.1/30",
-                                           "brain_address": "198.18.0.2"}, follow_redirects=False).status_code == 303
-    page = post_model(admin, **HOSTED).text
-    assert 'id="confirm-external"' in page and SENTENCE not in page
-
-
 @pytest.mark.parametrize("data,message", [
     ({**LOCAL, "api": "mistral"}, "brain.model.api"),
     ({**LOCAL, "url": "ftp://127.0.0.1/v1"}, "brain.model.url"),
@@ -168,13 +176,6 @@ def test_a_bad_model_form_says_why_and_stages_nothing(brain_env, data, message):
     r = post_model(admin, **data)
     assert r.status_code == 400 and message in r.text
     assert staged_model(admin.app.state.staging) is None
-
-
-def test_without_a_brain_section_the_model_is_not_there_to_stage(env):
-    admin, csrf, stage, priv, running = env
-    assert "Set up the link first: the model is part of the [brain] section" in admin.get("/brain").text
-    r = post_model(admin, **LOCAL)
-    assert r.status_code == 400 and stage.load()[0].brain is None
 
 
 def test_removing_the_model(brain_env):
@@ -194,7 +195,7 @@ def test_a_viewer_sees_the_state_and_no_forms(brain_env, viewer):
     cfg.brain.model = config.BrainModel(api="openai", url=LOCAL["url"], model="local-one", context_tokens=16384)
     stage.save(cfg)
     page = client.get("/brain").text
-    assert "on the brain" in page and "Stage the model" not in page and "Set key" not in page
+    assert "on your network" in page and "Stage the model" not in page and "Set key" not in page
     client.post("/brain/model", data={"csrf": csrf, **HOSTED, "confirm": "on"})
     client.post("/brain/model/key", data={"csrf": csrf, "key": KEY})
     assert staged_model(stage).url == LOCAL["url"]                   # the admin's, unchanged
@@ -315,14 +316,6 @@ def test_a_grant_that_adds_no_activity_data_or_a_local_model_needs_no_confirmati
     post_model(admin, **LOCAL)
     wide = {"management": ["devices", "dns", "traffic"], "monitoring": [], "defense": []}
     assert grants_form(admin, wide).status_code == 303
-
-
-def test_the_grants_confirmation_on_a_lan_link_adds_the_sentence(brain_env):
-    admin, bc, conn, sent = brain_env
-    grants_form(admin, NARROW)
-    post_model(admin, **HOSTED, confirm="on")
-    r = grants_form(admin, {**NARROW, "defense": ["health", "traffic"]})
-    assert "On a shared network the firewall cannot limit where this brain connects." in r.text
 
 
 def test_the_page_hides_no_key_anywhere_even_with_one_on_disk(brain_env):

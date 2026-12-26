@@ -1,5 +1,6 @@
 """The login screen's console line (packaging/lib/issue) names the device the console is reached on."""
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -82,3 +83,18 @@ def test_a_locked_box_shows_no_console_address_and_says_where_to_sign_in(tmp_pat
 
 def test_a_box_with_a_console_keeps_its_address_line(tmp_path):
     assert "https://\\4:8443" in _screen(tmp_path, None)
+
+
+def test_only_the_owner_reads_the_screen_text_and_a_wider_file_from_before_is_replaced(tmp_path):
+    """It carries the setup code until the first account exists; agetty, which shows it, is root."""
+    out = tmp_path / "issue.d"
+    out.mkdir(mode=0o755)
+    screen = out / "50-swirlgate.issue"
+    screen.write_text("from an earlier version\n")
+    screen.chmod(0o644)
+    with screen.open() as held:                                   # a reader that opened it while it was wide
+        assert "console" in _screen(tmp_path, None)
+        assert held.read() == "from an earlier version\n"         # never the new text
+    assert stat.S_IMODE(screen.stat().st_mode) == 0o600
+    assert stat.S_IMODE(out.stat().st_mode) == 0o755              # others may keep their own files there
+    assert [p.name for p in out.iterdir()] == ["50-swirlgate.issue"]

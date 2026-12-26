@@ -3,6 +3,7 @@ through a link or across a mount point; a path that cannot go is named and the r
 refuses while a configuration still names the add-on; and a later install starts as a first install."""
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -43,8 +44,18 @@ def bystanders(root: Path) -> dict[Path, str]:
     return out
 
 
+class Kept(Runner):
+    """dpkg still has the package's configuration files: there is something to purge."""
+
+    def __call__(self, argv):
+        if argv[0] == "dpkg-query":
+            self.calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "config-files 1.0", "")
+        return super().__call__(argv)
+
+
 def deleted_with_data(name, tmp_path, **kw):
-    run = Runner(installed=False, **kw)
+    run = Kept(installed=False, **kw)
     return install.remove(name, run, root=tmp_path, delete=True), run
 
 
@@ -299,7 +310,8 @@ def test_the_builtin_add_on_has_no_data_to_delete(tmp_path):
 
 # --- a later install is a first install
 
-@pytest.mark.parametrize("name", DATA_ADDONS)
+# (the brain is switched on with a pairing: tests/test_brain_local.py)
+@pytest.mark.parametrize("name", [n for n in DATA_ADDONS if n != "brain"])
 def test_installing_again_after_the_deletion_does_what_a_first_install_does(name, tmp_path):
     populate(tmp_path, name)
     deleted_with_data(name, tmp_path)
@@ -474,7 +486,7 @@ def cli(monkeypatch):
 def test_without_the_option_the_command_is_the_plain_removal(cli, monkeypatch, capsys):
     sock = Socket(monkeypatch)
     assert cli.main(["addon-remove", "openvpn"]) == 0
-    assert sock.asked == [(["addon-remove", "openvpn"], "")]
+    assert sock.asked == [(["addon-remove", "openvpn"], cli._who() + "\n")]
 
 
 def test_the_option_without_yes_and_without_a_terminal_refuses_and_deletes_nothing(cli, monkeypatch, capsys):

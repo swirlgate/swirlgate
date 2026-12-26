@@ -5,11 +5,9 @@ import pytest
 from swirlgate import apply, cli, config
 from swirlgate.addons import ai, needs
 from swirlgate.apply import ApplyError
-from tests.ai_switch import SQUID
 from tests.conftest import EXAMPLE
 from tests.test_apply import FakeModule, Runner
 from tests.test_brain import LINK
-from tests.test_brain_proxy_install import DIRECT
 
 SURICATA = '\n[suricata]\nenabled = true\nnetworks = ["lab"]\n'
 ZEEK = '\n[zeek]\nenabled = true\nnetworks = ["lab"]\n'
@@ -33,18 +31,16 @@ def msgs(cfg, **kw):
 def test_every_missing_addon_is_named_with_its_command(addon_files, ai_addon):
     addon_files.missing = {"suricata", "zeek", "crowdsec", "openvpn", "metrics"}
     ai_addon.on = False
-    SQUID.on = False
-    got = msgs(cfg_of(ALL, DIRECT))
+    got = msgs(cfg_of(ALL + LINK))
     keys = [m.split(":", 1)[0] for m in got]
-    assert keys == ["brain", "suricata", "zeek", "crowdsec", "openvpn", "metrics", "brain.updates"]
+    assert keys == ["brain", "suricata", "zeek", "crowdsec", "openvpn", "metrics"]
     for name in ("suricata", "zeek", "crowdsec", "openvpn", "metrics"):
         assert any(m.startswith(f"{name}: ") and f"sudo swirlgate priv addon-install {name}" in m for m in got)
     assert "sudo swirlgate priv addon-install ai" in got[0]
-    assert "sudo swirlgate brain proxy-install" in got[-1]
 
 
 def test_nothing_is_said_when_the_addons_are_there():
-    assert msgs(cfg_of(ALL, DIRECT)) == []
+    assert msgs(cfg_of(ALL + LINK)) == []
 
 
 def test_only_the_missing_ones_are_named(addon_files):
@@ -92,7 +88,7 @@ def test_the_running_config_itself_is_judged_in_full(addon_files):
 SECTIONS = {"suricata": SURICATA, "zeek": ZEEK, "crowdsec": CROWDSEC, "openvpn": OPENVPN, "ups": UPS,
             "unbound": UNBOUND, "metrics": METRICS, "nfs-client": NFS}
 # add-ons whose refusal is not this table's: the AI add-on's marker (ai.config_errors) and strongSwan (its module)
-OWN_CHECK = {"ai", "ipsec"}
+OWN_CHECK = {"ai", "brain", "ipsec"}
 
 
 def test_every_registered_addon_is_asked_for_or_has_its_own_check():

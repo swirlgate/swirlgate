@@ -12,17 +12,15 @@ no tool to do it with. Such a refusal is audited as `mcp.refused.<tool>`; for th
 `brain.refused` with the rule `group`. Either is one row a minute per tool, and the other refusals of that minute
 are one `× N more in that minute` row (see [What the brain can do](#what-the-brain-can-do-and-what-it-never-can)).
 
-Whatever is ticked, a paired brain always has its own six tools: `heartbeat`, `mode_get`, `mode_set`,
-`report`, `brain_config` (the model settings, see [Choosing a model](brain-model.md#choosing-a-model)) and `brain_host` (which MAC answers for the brain's own
-address now, and whether it is the brain's: that one address only, see
-[Testers and attacks on protected hosts](brain-defense.md#testers-and-attacks-on-protected-hosts)).
+Whatever is ticked, a paired brain always has its own five tools: `heartbeat`, `mode_get`, `mode_set`,
+`report` and `brain_config` (its settings, without the model's key, see [The API key](brain-model.md#the-api-key)).
 
 ### The groups
 
 | Group | Kind | What it lets the brain do | Data |
 |---|---|---|---|
 | `health` | read | See the box: status, doctor checks, IPv6 state | the box |
-| `config` | read | Read the running configuration and its history (it holds no secrets) | the config |
+| `config` | read | Read the running configuration and its history (no password or key is in it, but the address of a feed or a webhook can carry a token) | the config |
 | `alerts` | read | Read detections and the audit trail | detections, the audit trail |
 | `devices` | read | See who is on the network: DHCP leases and the names devices chose (`leases`), the firewall's neighbour table, address to MAC, also for devices with a static address (`neighbours`) | **activity data** |
 | `dns` | read | See which names the devices looked up | **activity data** |
@@ -53,9 +51,6 @@ staged like any other edit and take effect with **Changes → Apply**; the firew
 
 ```toml
 [brain]
-link = "direct"
-network = "brain"
-address = "198.18.0.2"
 may_enter = "defense"        # the highest mode the brain may switch itself to
 defense_minutes = 60         # 10-1440: defense falls back to monitoring after this unless renewed
 
@@ -65,8 +60,8 @@ monitoring = ["health", "config", "alerts", "notify", "maintain", "devices", "dn
 defense = ["health", "config", "alerts", "notify", "maintain", "devices", "dns", "traffic", "block", "isolate"]
 ```
 
-A new brain starts in `management`. The permissions can be reviewed (and the form is there) before
-anything is paired.
+A brain that was just switched on starts in `management`. The permissions can be set, and have to be applied, before it is
+switched on.
 
 ### Who changes the mode
 
@@ -82,9 +77,7 @@ anything is paired.
 
     Above that, `mode_set` is refused with a message that says the limit; the
   brain reads the limit in `mode_get` and does not ask at all (no refusal row: *Mode: wanted defense, not raised:
-  [brain] may_enter is …* in its report instead). An older firewall, which does not say the limit there,
-  refuses it as before; since it cannot be told that you raised `may_enter`, the brain asks again on newer evidence, once
-  in ten minutes at most for each incident, and the firewall refuses it again while the limit is still low.
+  [brain] may_enter is …* in its report instead).
 
     Set
   `may_enter = "monitoring"` if you want a person to decide about defense: then every isolation the brain would
@@ -99,9 +92,7 @@ anything is paired.
 
     Timed actions it started before keep their time, as when you lower the
   mode by hand or switch the brain offline; release them on the Actions page if you want them gone. Only the
-  lowering does this: after it an admin may still set a higher mode by hand, and it stands. The first look after
-  an upgrade from a version without this rule has no earlier limit to compare with: it lowers a mode above
-  `may_enter` only when the brain set that mode itself, never one an admin set.
+  lowering does this: after it an admin may still set a higher mode by hand, and it stands.
 
 - **An admin**, on the page: three buttons and a reason. An admin has no limit. A mode an admin sets is not a
   ceiling for the brain: a new attack after it may raise the mode again, as far as `may_enter`, by a verdict or by
@@ -177,13 +168,9 @@ anything is paired.
   seen when it was held stays as you were told. Raising the limit is not a decision about old evidence; it lets the
   next attack through. The same holds when you set defense by hand.
 
-    With an older firewall (no
-  `may_enter` in `mode_get`) the brain cannot see the limit rise: only a mode of defense (set by hand) lets it act
-  again there.
-
 **Old evidence does not overrule a mode change.** A mode that a person set, or the firewall itself
-(a lowered `may_enter`, *defense time is up*, the drop when the brain goes offline, and a new pairing, whose time
-counts as the change), is a decision about everything seen before it.
+(a lowered `may_enter`, *defense time is up*, the drop when the brain goes offline, and a new pairing, when the brain is
+switched on, whose time counts as the change), is a decision about everything seen before it.
 
 **Only a lowering by hand is such a decision
 when a person makes it**: a person who **lowers** the mode (defense to monitoring or
@@ -192,13 +179,10 @@ management, monitoring to management) decided to leave what came before as it is
 it already saw as usual, and the raise **ends** an earlier lowering's hold (it is the later decision: what that
 lowering held is looked at again, and a rule held by it may act). Setting the mode that already runs again holds
 nothing new and leaves an earlier hold as it was. The brain tells the two apart by the firewall's `from` in
-`mode_get` (the mode before the change); with an older firewall by the mode it last read itself, and when
-it never read one it takes the change as a lowering (your decision is not overruled on a guess).
+`mode_get` (the mode before the change).
 
 A raise by hand ends only a person's hold: the firewall's own change (a lowered
-`may_enter`, *defense time is up*, a pairing) keeps holding the evidence before it, raise or not. A firewall
-downgraded to an older version and upgraded again gives no `from` for a change the older version made (`from` is
-only given with the change it was written with).
+`may_enter`, *defense time is up*, a pairing) keeps holding the evidence before it, raise or not.
 
 The brain keeps these decisions in its own
 record: the last one a person made and the last one the firewall made, each with its time. A
@@ -225,11 +209,10 @@ goes).
 source's newest alert (`alerts`, `sources[].last_at`) and of each scan's newest unanswered connection to an inside
 host — the box's own addresses included, except on the ports the box serves (DNS and DNS over TLS, DHCP, NTP,
 mDNS, SSH and the console on every box; the rest from the running configuration: each WireGuard
-`listen_port`, IKE and NAT-T with an `[[ipsec]]`, OpenVPN's port, the brain proxy with `[brain]`, so a probe of a VPN
+`listen_port`, IKE and NAT-T with an `[[ipsec]]`, OpenVPN's port, so a probe of a VPN
 port the box does not serve is scan evidence with its time): the scan's own evidence, not a lookup at the box, a DHCP
-message or an answered request; a
-minute of Zeek's summary written by an older version gives no time (`scans`,
-`origins[].last_at`), on its own clock, and that time is compared with the change's (`mode_get`'s `since`).
+message or an answered request (`scans`,
+`origins[].last_at`), and that time is compared with the change's (`mode_get`'s `since`).
 
 Both
 are whole seconds, so they are compared by the second, and **the same second counts as new**: an attack in the
@@ -239,14 +222,6 @@ before your click counts as after it.
 For
 failed logins and the other signals read from a mark (the audit trail) the poll that read them stands for their
 time.
-
-An older firewall gives no alert times at all: then an alert counts as new only when it
-**demonstrably** came after the change — a count that grew, or a rule or destination that was not there, against an
-earlier read of the same window size made after the change (the brain's and the firewall's clocks are taken to
-agree). Alerts read again, or a wider window after a mode change showing more of the same, are not proof: the
-person's decision stands, and the agent's journal says so once (`evidence_time_unknown`).
-
-A change the brain made itself sets no such line.
 
 So after you lower
 defense, the attacker that was already there does not put it back up; one that attacks again, or a new one, can.
@@ -271,8 +246,7 @@ its message is a **warn**, not an urgent.
 release (or any decision of yours: a release, a mode you set, a host you took off a list): failed logins and the
 brain's own refused calls only when the firewall wrote them at or after your decision, by the firewall's own time of
 the row (the same second counts as after); rows already read are counted again in their window but are never news
-again. They are compared by the row's own firewall time, so this does not depend on which rows the agent happened to read before (an
-older firewall that gives the rows no time: only rows the agent had not read before are news).
+again. They are compared by the row's own time, so this does not depend on which rows the agent happened to read before.
 
 One more failed login after a release is enough: the device is acted on again
 while the window still holds enough failures (its message counts the whole window, the old ones too);
@@ -321,12 +295,6 @@ scan's own minutes have left the window and for a host that was missing from one
 thresholds) makes a later answered sweep of them count nothing as first reached; its unanswered connections still
 count.
 
-**With an older firewall** (a
-mixed upgrade): an older firewall's `scans` give no time and no per-minute counts, so a scan that goes on after your
-release is not recognised (its alerts are, by growth). Upgrade the firewall first. Evidence the firewall gives **no time**
-for (an older firewall) is new only when its incident opened after your decision (it was not there in a round after
-it: your decision cannot have been about it); one already on the book stays held, and the journal says so once.
-
 A
 verdict that wants only the device you released, with nothing newer from it, raises nothing and tells you nothing
 again (its words go to its report). When
@@ -336,9 +304,6 @@ A release and a new attack
 while the model is answering (or hung) are acted on at once: the watch that runs the rules beside a model call
 learns of the release too, and the rule for a re-armed incident does not wait for the model (it judged that device
 once already).
-
-With an older
-firewall the same proof as above applies: evidence read again after your release never brings it back.
 
 Taking a group away from a mode (say `isolate` out of `defense`) works at the brain's next call too: the tools
 of that group are gone at once, the mode itself stays.
@@ -364,7 +329,7 @@ run out before the brain leaves it on its own (20 quiet minutes after the last n
 gone quiet is not renewed as "still active".
 
 A brain that goes **silent** keeps its mode: the mode limits what the brain may do, and a silent
-brain does nothing. When you **unpair**, the mode is forgotten; the next brain starts in
+brain does nothing. When you **switch the brain off**, the mode is forgotten; switched on again it starts in
 `management`.
 
 ## What the brain can see
@@ -473,14 +438,6 @@ the tool at all.
   peers the box dials. Put what the configuration cannot know in `[actions] protected` yourself — above all
   **your own admin machine** and a gateway the box learns by DHCP — or the brain could block you out of the
   console.
-- **Its own host.** Neither the brain nor anyone else can block the brain's address or isolate its network card
-  (the MAC it paired from, `[brain] wake_mac`, on a direct link whatever is on that cable), and a
-  `[[quarantine]]` or a MAC block feed cannot cut it off either. Someone inside can forge traffic that makes the
-  brain look like the attacker, so that it would isolate itself and then see nothing: that cannot work. A
-  person gets a message to switch the brain offline or unpair it instead. The brain's own request is refused as
-  protected before the tester list and the hourly limit are looked at, so the brain's host is never named in a
-  *NOT isolated … a person should isolate it* message (nor is a target in `[actions] protected` or a port of
-  the box when the brain asks for one at its hourly limit).
 - **A cut-off for guessing.** If the firewall turns down 30 of the brain's requests in 10 minutes (protected,
   invalid or duplicate targets), it sends one urgent notification an hour and refuses, without trying, a request
   for a tool and target it has already turned down in those 10 minutes (rule `refusals`). A target it has not
@@ -561,8 +518,7 @@ name and client id keep coming back on new MACs, isolate by hand and look for th
 
     Neither is a `mode_set`
   above `may_enter` (*the brain may not enter …*): that is your gate. The brain does not send one (it
-  reads the limit in `mode_get`); with an older firewall it meets it once per incident (the verdict, the
-  fallback rule and the protected-host rule each ask once), not again while the limit stays.
+  reads the limit in `mode_get`).
 
 ### What it never can
 

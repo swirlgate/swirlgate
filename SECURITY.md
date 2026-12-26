@@ -8,7 +8,9 @@ privately, not in a public issue.
 - **What helps:** the version (`swirlgate --version`, `dpkg-query -W swirlgate`, or the console's footer once you are signed in), the config section
   involved, steps to reproduce, and what an attacker gains.
 - **What to expect:** an acknowledgement within a few days; a fix is released as a new version on the
-  usual update path, and the advisory is published with it.
+  usual update path. For a vulnerability somebody reported, an advisory is published with the fix. A problem the
+  project's own tests found gets no advisory: the release note names the fix, and for an attack test the round's
+  page under [Testing](docs/explanation/hardening.md#testing) lists each finding and what was done about it.
 
 Supported: the latest release only (the project is pre-1.0).
 

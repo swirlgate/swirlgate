@@ -102,9 +102,11 @@ def test_confirmed_files_keep_their_modes(paths):
     apply.apply(OTHER, paths, Runner(), modules=[FakeModule()])
     assert stat.S_IMODE(paths.pending.stat().st_mode) == 0o600
     apply.confirm(paths, Runner())
-    assert stat.S_IMODE(paths.running.stat().st_mode) == 0o644
+    assert stat.S_IMODE(paths.running.stat().st_mode) == 0o640
     (hist,) = paths.history.glob("*.toml")
-    assert stat.S_IMODE(hist.stat().st_mode) == 0o644 and hist.read_text() == OTHER
+    assert stat.S_IMODE(hist.stat().st_mode) == 0o640 and hist.read_text() == OTHER
+    assert stat.S_IMODE((paths.history / "index.json").stat().st_mode) == 0o640
+    assert stat.S_IMODE(paths.state_file.stat().st_mode) == 0o640
 
 
 def test_staging_writes_whole_with_its_mode(tmp_path):

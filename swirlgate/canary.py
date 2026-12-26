@@ -280,7 +280,6 @@ def _served(cfg: Config, zone: str) -> list[tuple[str, int, int, str]]:
     out = [("tcp", config.CONSOLE_PORT, config.CONSOLE_PORT, "the console"), ("tcp", 22, 22, "SSH"),
            ("tcp", 53, 53, "DNS"), ("udp", 53, 53, "DNS"), ("udp", 67, 68, "DHCP"), ("udp", 123, 123, "NTP"),
            ("udp", 5353, 5353, "mDNS"), ("tcp", 8080, 8080, "the CrowdSec local API"),
-           ("tcp", config.BRAIN_PROXY_PORT, config.BRAIN_PROXY_PORT, "the brain's update proxy"),
            ("udp", 500, 500, "IPsec"), ("udp", 4500, 4500, "IPsec")]
     for i, _ in enumerate(cfg.dns.policy):
         port = dhcp.policy_port(i)
@@ -345,8 +344,6 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
                 for w in cfg.wireguard:
                     if w.address and _ip(w.address.split("/")[0]) == a:
                         out.append(("canary.address", f"is the address of WireGuard interface '{w.name}'"))
-                if cfg.brain is not None and cfg.brain.address and _ip(cfg.brain.address) == a:
-                    out.append(("canary.address", "is the brain's address"))
                 for h in cfg.hosts:
                     if _ip(h.ip) == a:
                         out.append(("canary.address", f"is the static lease of '{h.name}'"))
@@ -386,8 +383,6 @@ def problems(cfg: Config) -> list[tuple[str, str]]:
         elif not _inside(n):
             out.append(("canary.networks", f"network '{name}' is an uplink or has no static address: the decoy "
                                            "ports are for the networks with devices behind them"))
-        elif cfg.brain is not None and cfg.brain.link == "direct" and cfg.brain.network == name:
-            out.append(("canary.networks", f"network '{name}' is the brain's own link"))
         elif not bad_ports:
             for proto, spec in ports.items():
                 for lo, hi in _spec_ranges(spec):

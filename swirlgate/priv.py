@@ -51,6 +51,12 @@ def _actor(verb: str) -> str:
     return textclean.clean(_stdin(verb, 256, line=True, tty=False), 64) or "root"
 
 
+def _pairing_actor(verb: str, name: str) -> str:
+    """`_actor` for the one add-on whose install and removal write rows of their own. For the others nothing is read:
+    a script on stdin that installs an add-on keeps its next line."""
+    return _actor(verb) if name == "brain" else "root"
+
+
 def _secret(verb: str) -> str | None:
     """The one line a secret verb reads from stdin, without its newline; None after the refusal was printed.
     No input at all is refused, as is an empty line for a verb that cannot clear: a caller whose input was
@@ -375,7 +381,9 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         # After the console discarded its staged copy (and after a staged record was deleted): the secrets stored
         # for a record that is now in no configuration go. One audit row each, none for a secret that stays.
         from swirlgate import pending_secrets
-        print(json.dumps({"removed": pending_secrets.sweep(paths, _secret_audit, staged)}))
+        removed = pending_secrets.sweep(paths, _secret_audit, staged)
+        apply._restart_brain_without_key(removed, run)
+        print(json.dumps({"removed": removed}))
         return 0
     if verb == "doctor":
         # read-only: what `swirlgate doctor` prints, as data. A failing check is data too (exit 0).
@@ -536,6 +544,9 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             return 2
         if out["set"]:
             _note(paths, staged, "brain-model", "")
+        from swirlgate.addons import install
+        if not install.restart_brain(run):
+            out["warning"] = "the agent was not restarted, so it still has the key from before: systemctl status swirlagent"
         print(json.dumps(out))
         return 0
     if verb in ("cert-status", "acme-secret", "cert-renew", "cert-activate"):
@@ -591,7 +602,7 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
     if verb in ("notify-status", "notify-secret", "notify-test"):
         return _notify(verb, argv, paths, run, staged)
     if verb == "pppoe-status":
-        from swirlgate import config, pppoe_secret
+        from swirlgate import config, pending_secrets, pppoe_secret
         nets = []
         try:
             cfg, _ = config.loads(paths.running.read_text())
@@ -604,6 +615,12 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             out["sessions"] = [{"network": n.name, "device": n.device,
                                 **{k: v for k, v in pppoe_secret.status(paths.root, n.device, run, n.name).items()
                                    if k != "device"}} for n in nets]
+        # what an Apply of the staged copy would find: the PPPoE networks in it that would have no password
+        stage = pending_secrets.load(staged)
+        if stage is not None:
+            running = pending_secrets.load(paths.running)
+            copies = pppoe_secret.plan(paths.root, running, stage, pending_secrets.typed_pppoe(paths.root))
+            out["staged_without"] = pppoe_secret.warnings(paths.root, stage, copies)
         print(json.dumps(out))
         return 0
     if verb == "dns-queries":
@@ -927,15 +944,6 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             print(json.dumps({"error": str(e)}))
             return 2
         return 0
-    if verb == "brain-proxy-install":
-        from swirlgate.addons import install
-        try:
-            out = install.install_brain_proxy(run, paths.root)
-        except install.AddonError as e:
-            print(json.dumps({"error": str(e)}))
-            return 2
-        print(json.dumps(out))
-        return 0
     if verb in ("addons", "addon-install", "addon-remove", "addon-data", "addon-remove-data"):
         from swirlgate.addons import REGISTRY, install
         try:
@@ -950,7 +958,7 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
                 blocked = install.data_blocked(argv[1], paths.running, staged, *_configs_that_may_run(paths))
                 if blocked:
                     raise install.AddonError(blocked)
-                out = install.remove(argv[1], run, paths.root, delete=True)
+                out = install.remove(argv[1], run, paths.root, delete=True, actor=actor)
                 detail = f"{argv[1]}: deleted " + (", ".join(out["deleted"]) or "nothing") + (
                     "; left " + ", ".join(x["path"] for x in out["left"]) if out["left"] else "")
                 if not _audit("addon.remove_data", detail, actor, limit=500):
@@ -960,12 +968,12 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
                                                                         "page": a.page or f"/{n}"}
                                   for n, a in REGISTRY.items()]}
             elif verb == "addon-install":
-                out = install.install(argv[1], run, paths.root)
+                out = install.install(argv[1], run, paths.root, actor=_pairing_actor(verb, argv[1]))
             else:
                 blocked = install.removal_blocked(argv[1], paths.running, *_configs_that_may_run(paths))
                 if blocked:
                     raise install.AddonError(blocked)
-                out = install.remove(argv[1], run, paths.root)
+                out = install.remove(argv[1], run, paths.root, actor=_pairing_actor(verb, argv[1]))
         except install.AddonError as e:
             print(json.dumps({"error": str(e)}))
             return 2

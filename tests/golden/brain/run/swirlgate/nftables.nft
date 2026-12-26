@@ -83,6 +83,10 @@ table inet swirlgate {
 	chain input {
 		type filter hook input priority filter; policy drop;
 		iif "lo" accept
+		iif != "lo" ip saddr 127.0.0.0/8 drop comment "loopback from outside"
+		iif != "lo" ip daddr 127.0.0.0/8 drop comment "loopback from outside"
+		iif != "lo" ip6 saddr ::1 drop comment "loopback from outside"
+		iif != "lo" ip6 daddr ::1 drop comment "loopback from outside"
 		ether saddr @act_isolate udp dport 67 accept comment "action: DHCP only"
 		ether saddr @act_isolate drop comment "action"
 		ip saddr @act_block_v4 drop comment "action"
@@ -95,11 +99,6 @@ table inet swirlgate {
 		tcp dport 8443 ct state new add @console_conn_v6 { ip6 saddr ct count over 64 } reject with tcp reset comment "console: connections per address"
 		tcp dport 53 ct state new add @dns_conn_v4 { ip saddr ct count over 16 } reject with tcp reset comment "dns: tcp connections per address"
 		tcp dport 53 ct state new add @dns_conn_v6 { ip6 saddr ct count over 16 } reject with tcp reset comment "dns: tcp connections per address"
-		iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 8443 accept comment "brain"
-		iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 icmp type echo-request accept comment "brain"
-		iifname "lan6" ip saddr 198.51.100.2 ip daddr 198.51.100.1 tcp dport 3128 accept comment "brain updates"
-		iifname "lan6" drop comment "brain link"
-		ip daddr 198.51.100.1 drop comment "brain link address"
 		iifname "lan1" jump input_wan
 		iifname "lan2" jump input_iot
 		iifname "lan3" jump input_home
@@ -114,8 +113,6 @@ table inet swirlgate {
 		ip daddr @act_block_v4 drop comment "action"
 		ip6 saddr @act_block_v6 drop comment "action"
 		ip6 daddr @act_block_v6 drop comment "action"
-		iifname "lan6" drop comment "brain link"
-		oifname "lan6" drop comment "brain link"
 		iifname "lan1" counter name "net_wan_out"
 		iifname "lan2" counter name "net_iot_out"
 		iifname "lan3" counter name "net_home_out"
@@ -138,8 +135,8 @@ table inet swirlgate {
 
 	chain output {
 		type filter hook output priority filter; policy accept;
-		meta skuid 13 fib daddr type local tcp dport { 80, 443 } reject with tcp reset comment "brain updates local"
-		meta skuid 13 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 } tcp dport { 80, 443 } reject with tcp reset comment "brain updates inside"
+		meta skuid 990 fib daddr type local jump reject_any comment "brain agent: this box"
+		meta skuid 990 counter jump reject_any comment "brain agent"
 		oif "lo" accept
 		ct state established,related accept
 		oifname "lan1" jump output_wan

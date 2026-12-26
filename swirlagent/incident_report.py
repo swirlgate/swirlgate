@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-from . import log, loop, reports
+from . import boxclock, log, loop, reports
 from .defense import VERB, rule_name
 
 TITLE_MAX, BODY_MAX = 120, 8000
@@ -19,12 +19,12 @@ UNDO = "Every action ends by itself. To end one early: Firewall > Actions, Relea
 
 
 def stamp(at: float) -> str:
-    """Local time, as the digest quotes it (digest._local), never UTC: the owner's clock."""
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+    """A time of the agent's clock as the owner reads it: the box's clock, local time (as digest._local), never UTC."""
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(boxclock.CLOCK.to_wall(at)))
 
 
 def _hhmm(at: float) -> str:
-    return time.strftime("%H:%M", time.localtime(at))
+    return time.strftime("%H:%M", time.localtime(boxclock.CLOCK.to_wall(at)))
 
 
 def zone(at: float) -> str:

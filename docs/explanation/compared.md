@@ -60,7 +60,7 @@ None of these is unique in every part. Together they are the reason the project 
   the box can be rolled back to it ([Snapshots](../guides/snapshots.md)).
 - **A read-only door for models.** An MCP server with a token per client, so the agent you already use can
   look at the box and cannot change it ([MCP](../guides/mcp.md)).
-- **An optional second box that may act.** The [brain](../guides/brain-overview.md) watches with a model on
+- **An optional agent that may act.** The [brain](../guides/brain-overview.md) watches with a model on
   your own hardware and, if you allow it, blocks an address or isolates a device for a limited time. The
   firewall enforces every limit ([threat model](threat-model.md)). Nothing else on the box needs it.
 

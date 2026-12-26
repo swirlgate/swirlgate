@@ -164,10 +164,10 @@ def test_the_console_socket_knows_the_three_verbs_with_the_right_shape():
 
 def test_the_firewall_reload_refills_the_actions_after_the_block_feeds():
     from swirlgate.modules import firewall
-    # one command, one nft transaction: the ruleset, the chains, the feeds, then the actions
+    # one command, one nft transaction: the ruleset, the chains, the feeds, the actions, then the model's addresses
     assert firewall.MODULE.reload({firewall.PATH}) == [["python3", "-m", "swirlgate.egress", "reload"]]
     from swirlgate import egress
-    assert [p[0] for p in egress._set_scripts()] == ["blockfeed", "actions"]
+    assert [p[0] for p in egress._set_scripts()] == ["blockfeed", "actions", "brain model"]
 
 
 def unit_keys(name: str) -> dict[str, list[str]]:

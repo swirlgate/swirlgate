@@ -62,6 +62,12 @@ kp=
 code=$(runuser -u swirlgate -- env SWIRLGATE_STATE_DIR=$C /usr/bin/swirlgate setup-code 2>/dev/null) || code=
 version=$(dpkg-query -W -f '${Version}' swirlgate 2>/dev/null)
 mkdir -p /run/issue.d
+# Root alone reads it: agetty, which prints it, is root, and the setup code in it makes the first administrator of the
+# console. Written under another name and renamed, so that a file made with a wider mode is replaced and not written into;
+# agetty takes only names that end in .issue and do not start with a dot.
+umask 077
+new=/run/issue.d/.50-swirlgate.new
+rm -f "$new"
 {
     # printf, not echo: dash's echo would turn agetty's \4 into a control character
     printf 'swirlgate %s\n' "$version"
@@ -84,4 +90,4 @@ mkdir -p /run/issue.d
         echo "               the web console has its own accounts; they do not log in here"
     fi
     echo
-} > /run/issue.d/50-swirlgate.issue
+} > "$new" && mv -f "$new" /run/issue.d/50-swirlgate.issue

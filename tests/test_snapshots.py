@@ -1068,7 +1068,7 @@ def test_the_actor_travels_as_input_and_never_the_log():
 def rollback_env(monkeypatch, staged=None, done=None):
     """Fake the socket for `swirlgate rollback`: the status read answers with a rollback section, and
     every verb is recorded with the input that carried the actor's name."""
-    from swirlgate import cli, privsock
+    from swirlgate import privsock
     calls = {"status": {"rollback": {"layout_ok": True, "reason": "", "source": "/dev/sda2",
                                      "staged": staged, "done": done, "old_roots": []}},
              "out": {"number": 3, "snapshot_date": "2026-11-20 07:15:02", "description": "apt",

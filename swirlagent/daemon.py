@@ -21,13 +21,17 @@ and the jobs that are not start steps (the monitor) may run. Those wait only for
 to have run once, not for the checkup and the catch-up digest after it: those are model calls of minutes, and the
 monitor must watch meanwhile.
 
-Refused: when the firewall presents a key that is not the pinned one (`PinMismatch`: nothing is sent) or refuses
-the token (`Unauthorized`: unpaired there, or `[brain]` left its running config), and while the token file cannot
-be read (`TokenUnreadable`), no job starts either; the heartbeat usually meets it first (most jobs catch
+Refused: when the console refuses the token (`Unauthorized`: the pairing ended there, or `[brain]` left its running
+config), and while the unit has no token to give (`TokenUnreadable`), no job starts either; the heartbeat usually meets it first (most jobs catch
 ChannelDown themselves), a job that lets it through sets the same state: every job waits behind the heartbeat's
-back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=pin|token`) and one
-when it ends (`heartbeat_back`), not one per try. The agent does not exit: a key put back, or `[brain]` applied
-again, heals without a visit to this box (a re-pair, the other remedy, restarts the agent anyway)."""
+back-off (15, 30, 60 s, then every 60 s). The log has one line when it begins (`refused kind=token`) and one
+when it ends (`heartbeat_back`), not one per try. The agent does not exit: `[brain]` applied
+again heals by itself (a new pairing, the other remedy, restarts the agent anyway).
+
+systemd (sdnotify.py): the loop says once that it is ready, before its first pass (a console that does not answer yet
+must not make the start of the unit fail), and after each pass that it is alive. A pass that never ends says nothing,
+so an agent stuck in a call is started again. A heartbeat that fails is a pass like any other: a restart would not
+bring the console back. The background jobs are not covered: each has its own timeouts, and the loop goes on."""
 from __future__ import annotations
 
 import json
@@ -38,8 +42,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import __version__, checkup, digest, log, words
-from .channel import Channel, ChannelDown, PinMismatch, TokenUnreadable, ToolRefused, Unauthorized
+from . import __version__, checkup, digest, log, sdnotify, words
+from .channel import Channel, ChannelDown, TokenUnreadable, ToolRefused, Unauthorized
 from .loop import shorten
 from . import paths
 from .paths import state_file
@@ -84,7 +88,7 @@ def checkup_job(model=None) -> Job:
         out = checkup.cycle(ch, words=words.provider(model) if model is not None else None, coalesce=not owes["words"])
         # A run while the model is known down leaves the plain checkup: its words are owed once the model answers
         owes["words"] = model is not None and model.model is not None and model.model_ok is False and any(
-            checkup.RANK[f.severity] >= checkup.RANK["warn"] for f in out[0].current)
+            checkup.RANK[f.severity] >= checkup.RANK["warn"] for f in out[0].findings)
         return out
     return Job("checkup", checkup.INTERVAL, run, after_beat=True, retry=checkup.RETRY, background=model is not None,
                start=True, eager=model is not None, again=lambda: owes["words"] if model is not None else False)
@@ -110,7 +114,6 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
             Job("digest", 60, lambda ch: digest.run(ch, model, away=away), after_beat=True, background=True, start=True),
             monitor.monitor_job(model, mode or (lambda: None),
                                 seq=(lambda: (period() or {}).get("incident_seq")) if period is not None else None,
-                                fw_offset=(lambda: (period() or {}).get("fw_offset")) if period is not None else None,
                                 own_refused=own_refused,
                                 # A kept "not granted" refusal is forgotten with a new online period or apply
                                 stamp=(lambda: tuple((period() or {}).get(k) for k in ("online", "online_since", "config")))
@@ -120,15 +123,6 @@ def default_jobs(model=None, mode: Callable[[], str | None] | None = None,
 
 
 _NO_PERIOD = object()             # before the first online heartbeat of this start
-
-
-def _parse_time(value) -> float | None:
-    """The heartbeat's `time` (ISO 8601 UTC, whole seconds) as epoch seconds, or None."""
-    from .digest import parse_iso
-    try:
-        return parse_iso(value) if isinstance(value, str) else None
-    except Exception:                                   # noqa: BLE001 — a time the agent cannot read is no time
-        return None
 
 
 class Terminated(BaseException):
@@ -161,12 +155,14 @@ class Daemon:
     def __init__(self, channel: Channel, *, jobs: list[Job] | None = None, state_path: Path | None = None,
                  clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
                  wait: Callable[[float], None] | None = None, signals: bool = True,
-                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None) -> None:
+                 beat_args: Callable[[], dict] | None = None, on_config: Callable[[], None] | None = None,
+                 on_period: Callable[[], None] | None = None) -> None:
         self.channel = channel
         self.beat_args = beat_args or (lambda: {})        # extra heartbeat arguments (model_ok)
         # Called when the heartbeat's `config` stamp changed (an apply): the model state fetches
         # brain_config again, and the model poll runs at the next pass instead of up to 10 minutes later
         self.on_config = on_config
+        self.on_period = on_period                         # called when a new online period begins, before its jobs
         self._kick: set[str] = set()
         self.jobs = list(jobs or [])
         self.state_path = state_path or state_file()
@@ -186,7 +182,7 @@ class Daemon:
         self._owed: list[str] = []                    # eager steps that ran while the head waited, to run again if they owe words
         self._fresh = False                           # a period began at the last beat: the loop reschedules
         self._ran: dict[str, tuple[float, bool]] = {}  # job -> (when its last run ended, ok): a callable interval follows
-        self.refused: tuple[str, str] | None = None    # (kind, message) while the key or the token is refused
+        self.refused: tuple[str, str] | None = None    # (kind, message) while the token is refused
         self.refused_periods: list[list] = _kept_periods(self.state_path)   # [start, end|None], wall clock
         self.state: dict = {"agent_version": __version__, "last_ok": None, "last_error": None,
                             "last_error_at": None, "mode": None, "updated": None,
@@ -205,13 +201,10 @@ class Daemon:
         """One heartbeat; True when the firewall answered. Updates and writes the state."""
         now = self.wall()
         args = dict(self.beat_args())
-        self.state["model_ok"] = args.get("model_ok")     # the agent's own last probe, for `swirlagent doctor`
-        self.state["model_unlisted"] = args.pop("model_unlisted", None)   # for the doctor only, not sent
-        self.state["model_host"] = args.pop("model_host", None)           # the same: which way the doctor checks the path
+        self.state["model_ok"] = args.get("model_ok")     # the agent's own last probe, for `swirlagent status`
+        self.state["model_unlisted"] = args.pop("model_unlisted", None)   # the same; not sent
         try:
             out = self.channel.call("heartbeat", {**args, "agent_version": __version__})
-        except PinMismatch as e:
-            self._failed(now, "pin", str(e))
         except Unauthorized as e:
             self._failed(now, "token", str(e))
         except TokenUnreadable as e:
@@ -232,15 +225,8 @@ class Daemon:
             mode = out.get("mode")
             seq = out.get("incident_seq")                      # the firewall's incident counters (a dict)
             self._config_stamp(out.get("config"))
-            # The firewall's clock against this one: its `clock` (with the
-            # fraction; an older firewall: `time`, whole seconds, taken as its middle) against the middle of this call
-            from . import fwclock
-            clock = out.get("clock")
-            whole = not (isinstance(clock, (int, float)) and not isinstance(clock, bool))
-            fw = _parse_time(out.get("time")) if whole else float(clock)
             self.state.update(last_ok=int(now), mode=mode if isinstance(mode, str) else None, last_error=None,
-                              incident_seq=seq if isinstance(seq, dict) else None,
-                              fw_offset=fwclock.sample(fw, now, self.wall(), whole))
+                              incident_seq=seq if isinstance(seq, dict) else None)
             wanted = out.get("silence_request")                # a person waits for the brain's proposals (silence.py)
             wanted = wanted if isinstance(wanted, str) and len(wanted) <= 64 else None
             if wanted is not None and wanted != self.state.get("silence_request"):
@@ -284,6 +270,8 @@ class Daemon:
             return
         if self._period is _NO_PERIOD or since != self._period:
             log.event("online", online_since=since or "unknown")
+            if self.on_period is not None:
+                self.on_period()
             self._period = since
             self._epoch += 1
             self._steps = [j.name for j in self.jobs if j.start]
@@ -304,14 +292,13 @@ class Daemon:
             log.event("heartbeat_failed", kind=kind, error=message, failures=self.failures)
 
     def _refuse(self, kind: str, message: str) -> bool | None:
-        """A refused key (`pin`) or token (`token`) pauses every job; True when this began a refused state or
+        """A refused token pauses every job; True when this began a refused state or
         changed it (one log line), False while it goes on (none), None for any other failure (the caller logs it)."""
-        if kind not in ("pin", "token"):
+        if kind != "token":
             return None
         if self.refused == (kind, message):
             return False
-        if kind == "token" and (self.refused is None or self.refused[0] != "token") \
-                and not (self.refused_periods and self.refused_periods[-1][1] is None):
+        if self.refused is None and not (self.refused_periods and self.refused_periods[-1][1] is None):
             # the firewall's matching rows are this brain's own (signals.py); a period still open from before a
             # restart (state.json) goes on
             self.refused_periods = (self.refused_periods + [[self.wall(), None]])[-8:]
@@ -337,10 +324,7 @@ class Daemon:
     def _run_job(self, job: Job) -> bool:
         try:
             job.run(self.channel)
-        except PinMismatch as e:                      # the heartbeat's back-off holds the jobs from now on
-            self._refuse("pin", str(e))
-            return False
-        except Unauthorized as e:
+        except Unauthorized as e:                     # the heartbeat's back-off holds the jobs from now on
             self._refuse("token", str(e))
             return False
         except Exception as e:                        # a job must not stop the heartbeat
@@ -396,7 +380,7 @@ class Daemon:
                 due[job.name] = min(due[job.name], ran[0] + self._wait_for(job, ran[1]))
 
     def _ready(self, job: Job) -> bool:
-        """May the job start now? Never offline or while the key or the token is refused; at the start of a period
+        """May the job start now? Never offline or while the token is refused; at the start of a period
         only the next step."""
         if self.offline or self.refused is not None:
             return False
@@ -456,6 +440,7 @@ class Daemon:
         start = self.clock()
         next_beat = start
         due = {job.name: start for job in self.jobs}
+        sdnotify.send(sdnotify.READY)
         while not self._stop.is_set():
             now = self.clock()
             if now >= next_beat:
@@ -487,6 +472,7 @@ class Daemon:
                     self._ended(job)
             if self._stop.is_set():
                 return
+            sdnotify.send(sdnotify.ALIVE)
             self._follow(due)                              # a job of this pass may have shortened one
             soonest = min([next_beat, *(due[j.name] for j in self.jobs if self._ready(j))])
             self._wait(max(0.0, soonest - self.clock()))

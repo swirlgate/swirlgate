@@ -4,12 +4,12 @@
 <p class="admonition-title"><strong>New in 0.0.62</strong></p>
 
 Multi-WAN is new, and it has been run on hardware only so far in these forms. **Run:** a DHCP uplink with a PPPoE uplink,
-in balance and in failover mode; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
+in balance and in failover mode; two PPPoE uplinks of two providers in balance mode, the second on a USB network card, each
+with its own shaper; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
 by device; a restricted uplink (a fibre line marked restricted stood in for a mobile one); a pinned network; removing the section;
 a port forward, a WireGuard server and an OpenVPN server (UDP) reached from outside on each uplink's address.
-**Not yet run:** two PPPoE uplinks together; a mobile modem as the restricted uplink; an IPsec server reached on
-the second uplink; more than two uplinks; per-uplink SQM with measured rates beyond one evening's runs. Start with a form from the
-first list, and tell us what the second one does.
+**Not yet run:** two PPPoE uplinks in failover mode; a mobile modem as the restricted uplink; an IPsec server reached on
+the second uplink; more than two uplinks. Start with a form from the first list, and tell us what the second one does.
 
 </div>
 
@@ -23,6 +23,8 @@ uplinks and no section behaves as it always did (the first default route wins, n
   for its whole life. A browser, a backup, a speed test that opens eight or sixteen connections at once puts about half
   of them on each line, so together they use both. A single download over one connection uses one line and runs at that
   line's speed; no setting changes that (that would be bonding, which needs the provider's help).
+  The uplinks take the new connections in turn; a device's DNS lookups have turns of their own, so a program that looks a
+  name up before each connection still has its connections on both lines.
 - **Failover is for new connections.** When an uplink stops answering, the connections that were on it end (they cannot
   go on from another address, and the box ends them at once, so clients reconnect instead of waiting for a timeout), and
   every new connection uses the other uplinks. When it answers again it takes new connections again; the ones that
@@ -81,7 +83,22 @@ sudo swirlgate pppoe-password --network wan1
 sudo swirlgate pppoe-password --network wan2
 ```
 
-With one PPPoE uplink the command needs no `--network`. The same section works with any mix: a PPPoE and a DHCP
+**On the console** the same takes one form. Name the second port on the **Ports** page, then on **Network → Networks** open
+**Add a network**, pick the zone of the first uplink and how the line gets its address, and tick **Use it together with
+wan (Multi-WAN)** (the form shows your first uplink's name). That stages the network and an empty `[multiwan]` section in one
+change; the PPPoE password goes in the same form. Without the tick a second PPPoE line or a second gateway is refused, and
+the page says why. Set the mode, the weights and the rest on **Network → Multi-WAN** before or after you apply it. To go back
+to one line, tick **Switch Multi-WAN off with it** beside the uplink on the same page and delete it: the rules, weights and pins go too.
+
+With one PPPoE uplink the command needs no `--network`. A line that already runs keeps its password when the second one
+is added: the Apply gives it to the line's new session, a rollback puts everything back as it was, and after
+**Confirm** the file nothing reads any more is removed. Going back to one PPPoE uplink works the same way, and so does
+renaming a network (a line is recognised by its login). So on a box that already dials its first line, only the second one's
+password has to be stored. An Apply that would leave a PPPoE uplink without a password names it, with the command to
+run, on the **Changes** page, on the page where you confirm and in the output of `swirlgate apply`. It is a warning: the
+other lines work, and the session dials as soon as the password is stored.
+
+The same section works with any mix: a PPPoE and a DHCP
 uplink, two DHCP uplinks, a static address with a gateway.
 
 ### The keys
@@ -226,7 +243,7 @@ What happens:
   bytes), so the company's names resolve and fill the rules' address sets. This is the one exemption: general lookups may be
   answered through the mobile line too. With [Unbound](unbound.md#with-several-uplinks) those resolvers are not asked, and
   its queries need a rule of their own.
-- **The box's own traffic:** updates, block-list fetches, the brain's proxy, time, dynamic DNS and certificates do **not**
+- **The box's own traffic:** updates, block-list fetches, time, dynamic DNS and certificates do **not**
   go out by the mobile line. Each attempt is refused at once and costs no data; the programs retry on their own timers, with
   nothing leaving the box. Name a destination in a rule if the box needs it (a tunnel to the head office, say).
 - **Fibre back:** new connections use it at once. The connections running over the mobile line are left to finish.
@@ -317,6 +334,9 @@ all rebuild it from the settings and the probes, so there is nothing to confirm 
    after consecutive good rounds, and why `swirlgate uplinks` may show "answering again (n of 5 rounds)" for a while. The way back
    after a cable pull is therefore the session's own time, plus that silence if the provider has it, plus the good rounds (two for a
    line that came back from a cause the box could see, with the first probe sent as soon as the session has its address).
+   A line that is new to a running box, added while another uplink carries the traffic, takes its share after `up_after` good
+   rounds in a row from its first probe, so the same silence does not cost it the connections it was just given; at boot, with
+   no uplink up yet, the first answer decides.
 4. **Block the probe's answers** (or the line's upstream) with the cable in: the uplink goes down at the third failed
    round (`down_after`), every `probe_interval` seconds: nine seconds with the defaults, and up to a second and a half more
    for the last round. Until then about half of the new connections still go to the dead line. A line that went down because
@@ -356,5 +376,5 @@ doctor` warns when only some lines are shaped, because a speed test over both is
 
 IPv4 only (a pin, a rule or a restricted uplink does not cover IPv6). At most eight uplinks. Pinned networks stay on their uplink only for new connections. A WireGuard or IPsec tunnel
 the box dials out moves with the box's own route; after a failover it may need its next handshake. The first-login wizard
-sets up one uplink: add the second one on the Networks page. A 4G or 5G modem as an uplink, a time-limited stickiness and
+sets up one uplink: add the second one on the Networks page, with **Use it together with …** ticked. A 4G or 5G modem as an uplink, a time-limited stickiness and
 per-tunnel uplinks are not built.

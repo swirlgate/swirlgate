@@ -1,5 +1,4 @@
 """Swirlgate/actions.py — the ledger, the refusals, nft through a fake, load, release, the cap."""
-import ipaddress
 import json
 import subprocess
 import time
@@ -124,29 +123,6 @@ def test_block_refuses_the_boxs_own_addresses_and_prefixes_containing_them(conn,
             actions.add(conn, cfg, "block_ip", target, 5, actor="root", reason="", run=run, now=NOW)
     assert run.scripts == []
     block(conn, cfg, "192.168.40.77")                                            # a client in the same network is fine
-
-
-def test_reserved_addresses_hook_is_honoured(conn, cfg, monkeypatch):
-    monkeypatch.setattr(actions, "reserved_addresses", lambda c: [ipaddress.ip_network("203.0.113.0/28")])
-    refused(conn, cfg, "block_ip", "203.0.113.5", "reserves")
-    refused(conn, cfg, "block_ip", "203.0.113.0/24", "reserves")
-    block(conn, cfg, "203.0.113.200")
-
-
-def test_the_brains_address_is_reserved():
-    assert actions.reserved_addresses(cfg_with()) == []
-    cfg = cfg_with('\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
-    assert actions.reserved_addresses(cfg) == [ipaddress.ip_network("192.168.50.7/32")]
-
-
-def test_nobody_can_block_the_brain_with_a_timed_action(conn):
-    cfg = cfg_with('\n[brain]\nlink = "lan"\nnetwork = "srv"\naddress = "192.168.50.7"\n')
-    run = Nft()
-    for target in ("192.168.50.7", "192.168.50.4/30"):
-        with pytest.raises(actions.ActionError, match="reserves"):
-            actions.add(conn, cfg, "block_ip", target, 5, actor="brain:test", reason="", run=run, now=NOW)
-    assert run.scripts == []
-    block(conn, cfg, "192.168.50.77")                                            # a neighbour is fine
 
 
 def test_isolate_refuses_multicast_and_the_boxs_own_ports(conn, cfg, tmp_path):

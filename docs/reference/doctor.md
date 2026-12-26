@@ -55,6 +55,14 @@ Whether an update asked for a reboot (a new kernel or C library), and which pack
 
 **Usual fix:** Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment.
 
+## `watchdog`
+
+The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it.
+
+**Why it matters:** A router that hangs takes the network with it, and nobody can reach it to restart it. Fed, it is back by itself after about a minute and the time it takes to start.
+
+**Usual fix:** `systemd-analyze cat-config systemd/system.conf` shows which file sets `RuntimeWatchdogSec`; take out the one that turns it off and run `sudo systemctl daemon-reload`. If you turned it off on purpose, accept the warning.
+
 ## `packages`
 
 Whether dpkg has finished every package: none is half-configured, half-installed, unpacked, or waiting for a trigger. It is not read while apt or dpkg is busy.
@@ -65,7 +73,7 @@ Whether dpkg has finished every package: none is half-configured, half-installed
 
 ## `units`
 
-Swirlgate's own timers (the blocklist, backup, notification, watch, brain watch, add-on key and summary, log trim, timed-action look and block feed jobs) are neither masked nor disabled.
+Swirlgate's own timers (the blocklist, backup, notification, watch, brain watch, add-on key and summary, log trim, timed-action look and block feed jobs, and the lookup of the brain's model) are neither masked nor disabled.
 
 **Why it matters:** A timer an admin masked is respected: the package upgrade goes on past it and does not turn it back on. What the timer carries (expiring a timed action, the hourly watch, the backup) then does not run, and nothing else says so.
 
@@ -137,19 +145,19 @@ With `[netflow]` configured, the exporter is installed and its unit runs.
 
 ## `sandbox`
 
-Each running service that reads what the network sends (PPPoE, DNS and DHCP, the DNS policy instances, flow export, the mDNS reflector, CrowdSec and its firewall bouncer, Suricata, Unbound, every process of Zeek, the two Prometheus exporters) holds no more capabilities than swirlgate gives it, cannot gain new ones, has its system call filter, and is not root where it should not be. Read from the live process; a service that is not running is not a finding. The short jobs that read what those services wrote (the log trim, the add-on counters, the console's read-only requests, the Suricata rule update, the exporter's figures, the nightly backup) are over too soon for that: their limits are read from systemd, drop-ins included. For the nightly backup these are also the read-only file system, the system call filter, and no network and no devices but for the kind of place `[backup]` names.
+Each running service that reads what the network sends (PPPoE, DNS and DHCP, the DNS policy instances, flow export, the mDNS reflector, CrowdSec and its firewall bouncer, Suricata, Unbound, every process of Zeek, the two Prometheus exporters), and the brain's agent, which reads text a device chooses and acts on a model's answer, holds no more capabilities than swirlgate gives it, cannot gain new ones, has its system call filter, and is not root where it should not be. Read from the live process; a service that is not running is not a finding. The short jobs that read what those services wrote (the log trim, the add-on counters, the console's read-only requests, the Suricata rule update, the exporter's figures, the nightly backup) are over too soon for that: their limits are read from systemd, drop-ins included. For the nightly backup these are also the read-only file system, the system call filter, and no network and no devices but for the kind of place `[backup]` names.
 
 **Why it matters:** These are the programs an attacker on the wire talks to. One that runs with everything root can do turns a bug in it into the whole box.
 
 **Usual fix:** `systemctl cat <unit>` shows the drop-ins: one under `/etc/systemd/system/<unit>.d/` that widens swirlgate's unit is the usual cause. Remove it, then `sudo systemctl daemon-reload` and `sudo systemctl restart <unit>`. After an upgrade a PPPoE session shows here until it is restarted or the box reboots: the upgrade does not restart it, because that drops the internet connection for a few seconds.
 
-## `brain-link`
+## `private-files`
 
-With `[brain]` configured: a `direct` link (a port of its own, nobody else on the wire) is fine; a `lan` link puts the brain on an inside network with other hosts, and the zone must let it reach the console's port (tcp 8443). It also says so when a paired brain has gone quiet since the console was given a different key (a certificate file of your own), and warns when a brain is paired but `[brain]` is not in the running configuration (its token is refused until the section is applied again). On a direct link, run as root, it also reads the live input chain: the drop of the link's own address from every other zone must be there, before any zone's rules, or the check fails. On a `lan` link it also warns when `[ntp] serve` still names a two-address network in a zone of its own (an old direct link, it seems) but not the brain's network: the brain then gets no time from this box.
+The configuration (`/etc/swirlgate/swirlgate.toml`), its history, `state.json`, the records and caches that hold a feed's address, and the login screen's text are not readable by every user of the box.
 
-**Why it matters:** A brain among other hosts is exposed to everything else on that network, and the firewall cannot hold it to one destination. A brain the zone does not let through cannot pair or report at all. A brain pins the console's public key: a new key means it has to pair again. The link's address carries the update proxy, the console's port, ping and NTP for the brain alone: reachable from a zone whose input accepts, the proxy's parser would face your whole network.
+**Why it matters:** An address in the configuration may carry a token (a block list, a DNS feed, a webhook), and the login screen's text holds the setup code until the first account exists. A service that was broken into could read them and go on from there.
 
-**Usual fix:** Give the brain a port of its own: `[brain] link = "direct"`. The link's address open to other zones: apply the configuration again (`sudo swirlgate apply /etc/swirlgate/swirlgate.toml`). On a `lan` link, add the `[[rule]]` the check names. After a key change, on the brain: `sudo swirlagent unpair`, then `sudo swirlagent pair`. A paired brain without `[brain]`: apply the section again (the same pairing works again), or unpair it on Add-ons > Brain. An old direct link left behind on a `lan` link: add the brain's network to `[ntp] serve` and remove the old link's `[[network]]` and `[[zone]]` (the brain guide, Moving the brain between link types).
+**Usual fix:** `sudo python3 -I -m swirlgate.private_files` gives each its owner and mode. A boot, an upgrade and `swirlgate backup --after-restore` do the same; a file that was made anew by hand (a copy, some editors) is the usual cause.
 
 ## `user-names`
 
@@ -158,14 +166,6 @@ No console user has a name the firewall writes for itself: `swirlgate` (its own 
 **Why it matters:** The brain reads a mode set by `swirlgate` as the firewall's own change, not a person's decision, so a model's verdict may lower a mode that user set by hand. In the audit trail that user's rows look like the firewall's.
 
 **Usual fix:** Create an admin with another name, sign in as it, and remove the old user on System > Users.
-
-## `brain-host`
-
-With a paired brain: its own host is not cut off by a MAC entry. The brain's MACs are the one it paired from (the firewall records it when the pairing succeeds), `[brain] wake_mac`, and on a direct link anything on that wire. A warning when one of them is in a `[[quarantine]]`, in a MAC block feed's list (the feed's set leaves it out), or, run as root, isolated by a timed action now; when the MAC is not known on a `lan` link (paired before the firewall recorded it); and when the brain's address answers from another MAC. Skipped without `[brain]` or a paired brain.
-
-**Why it matters:** An isolated or quarantined MAC loses what the box sends towards it as well as what it sends: the brain's host in such a set is silenced both ways, and nothing defends. On a `lan` link any inside host can claim the brain's address (ARP spoofing): an address that answers from a MAC that is not the brain's may be someone impersonating the brain or framing it, so that it gets isolated by its own hand.
-
-**Usual fix:** Remove the `[[quarantine]]` or stop using the feed; release the action on Firewall > Actions. To take the brain out, switch it offline or unpair it on Add-ons > Brain. A MAC that is not known: unpair and pair again, or set `[brain] wake_mac`. Another MAC behind the brain's address: find that device; if the brain's network card changed, unpair and pair again.
 
 ## `suricata-ips`
 
@@ -369,11 +369,11 @@ With a notification channel configured: every enabled Telegram channel has its b
 
 ## `brain-model`
 
-With `[brain.model]` configured: a model on the brain or on your network is fine (what the brain is shown stays on your network); a model outside it is a warning that names the host, and says activity data leaves with it when a mode grants `devices`, `dns` or `traffic`; an `anthropic` endpoint with no API key fails.
+With `[brain.model]` configured: where the model is, and whether what holds the brain's agent to it is in place on the running box. OK: the model is at an address on your network, and the agent's unit and the ruleset both let the agent connect to that address and port and nowhere else. A warning for a model at an address outside your network or one given by name: it says that what the brain is shown goes there, names the activity groups (`devices`, `dns`, `traffic`) a mode grants, and says what the box holds: for an address, the address and not your account at that provider; for a name, the addresses the name answers with now, looked up by this box, so that whoever answers for the name decides where the agent may connect. A warning too when a name has no address yet. It fails when the URL names this box (the agent then has no way out at all), when an `anthropic` endpoint has no API key, when `/run/systemd/system/swirlagent.service.d/10-model.conf` is missing or differs from what the running configuration renders, and when the live ruleset's `output` chain lacks the agent's rules or accepts the loopback ahead of them.
 
-**Why it matters:** A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run without it.
+**Why it matters:** The agent reads text an attacker chooses and acts on a model's answer, so the box treats it as taken over: the one place it may connect is the model. If either layer is missing the other still holds, but a single mistake then opens the firewall's own loopback services or the internet to it. A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run on its rules alone.
 
-**Usual fix:** Run the model on the brain or on your network, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
 
 ## `brain-limits`
 
@@ -383,17 +383,25 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 **Usual fix:** Set `[brain] max_action_minutes` to 30 or more (the default is 240), or accept the shorter isolations knowingly.
 
-## `brain-updates`
+## `brain-agent`
 
-With `[brain] link = "direct"` and `updates = true`: the update proxy the brain's apt goes through is up — squid installed, `swirlgate-brain-proxy.service` active, listening on the link's own address and nowhere else, and `/run/swirlgate/brain-proxy.conf` exactly what the running configuration renders. OK says how many update hosts the brain reaches, and names each opted-in name that resolves inside your network (`[brain] update_inside_hosts`). A warning names a listed host that resolves inside your network without the opt-in, or to this box, loopback or link-local even with it: the proxy refuses it. Skipped without `[brain]` and on a `lan` link (the brain has its own way out); a warning with `updates = false` on a direct link (the brain then gets no OS security updates and no new swirlagent at all).
+With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
 
-**Why it matters:** On a direct link the brain's only route is this box: without the proxy it gets no OS security fixes and no new swirlagent, and the box that holds the brain's credential falls behind. A proxy listening anywhere else would offer the brain's allow-list to other networks.
+**Why it matters:** An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it.
 
-**Usual fix:** squid missing: Add-ons → Brain → *Install the update proxy*, or `sudo swirlgate brain proxy-install`. The unit down: `systemctl status swirlgate-brain-proxy` (it binds the link's address, so the brain's port must be up). A file that differs: apply the configuration again. Something else on port 3128: stop it. A listed host resolving inside: your own registry on your LAN goes into `[brain] update_inside_hosts` (not one behind a reverse proxy shared with other services); a distribution's mirror resolving inside means this box's DNS answers wrongly.
+**Usual fix:** `sudo swirlgate priv addon-install brain` installs the agent again, makes a new pairing and starts it; it does what *Switch the brain on* does in the console. After a restored backup this is always needed once, because a backup does not hold the pairing. A service that does not stay up: `journalctl -u swirlagent`.
+
+## `squid`
+
+Whether Debian's squid is still on the box with its own service masked: an earlier version of swirlgate installed it that way, as the update proxy of a brain on another machine. Skipped when there is none, or when its service is not masked (a squid of your own).
+
+**Why it matters:** Nothing in swirlgate uses it any more. An upgrade does not remove a package on its own, and a program nobody runs is still one more thing to keep updated.
+
+**Usual fix:** `sudo apt purge squid squid-common`, then `sudo systemctl unmask squid.service`. To keep squid for a use of your own, unmask it only.
 
 ## `console-cert`
 
-That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week, with what to do about a paired brain). With the self-signed certificate: it names every address the running configuration gives the box, an hour after the last apply at the latest, and no address was left out because there are more than 64. With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
+That the console's certificate files are a matching pair (a failure otherwise: the console cannot start, and the check says why the repair at its start did not work). Whether the console's certificate files were made again at its start (they were unusable: said for a week). With the self-signed certificate: it names every address the running configuration gives the box, an hour after the last apply at the latest, and no address was left out because there are more than 64. With `[console] tls = "acme"` or `"file"`: the certificate the console serves is valid for its name and does not end within 14 days; for ACME, certbot and the DNS plugin are installed, the DNS API token is stored, and the last attempt to get or renew a certificate worked.
 
 **Why it matters:** An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it. A self-signed certificate that does not name an address is refused there by every client that checks, one that trusts the certificate included.
 

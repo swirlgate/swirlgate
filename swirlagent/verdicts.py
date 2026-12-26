@@ -5,7 +5,6 @@ Calls made, per path (all through the channel, nothing else):
   no model verdict [mode_set monitoring]  notify(warn, once per incident)  report(kind=incident, "no model verdict")
   over the hour    [one notify per hour: the brain is kept busy]  report(kind=incident, signals only)
   quiet            mode_set(management, "quiet for 60 minutes")
-  framed    notify(urgent, once per incident)  report(kind=incident): attack signals from the brain's own host
 The report is always the last call and goes through reports.send: refused or not delivered, it changes nothing
 before it (the mode, the actions, the notifications) and raises nothing.
 `incident` ids go in `report`'s `incident` argument, so the Brain page groups them."""
@@ -13,10 +12,9 @@ from __future__ import annotations
 
 import re
 import threading
-import time
 from contextlib import contextmanager
 
-from . import defense, log, notices, reports
+from . import boxclock, defense, log, notices, reports
 from .loop import quoted, shorten
 from .channel import ToolRefused
 
@@ -174,7 +172,7 @@ def tell_rest(channel, incident, refusal: str | None, undone: list, tail=()) -> 
     when = f"{m.group(4)} min left" if m.group(4) else f"until {m.group(3)}"
     line = f"{m.group(1)} is already isolated (the firewall's {m.group(2)}, {when})" + defense.HELD_TAIL
     if not any(e.get("what") == line for e in incident.log):     # once per hold
-        incident.note(time.time(), line)
+        incident.note(boxclock.CLOCK.now(), line)
     gone = {defense.norm_target(m.group(1)), defense.norm_target((_isolate_about(undone) or {}).get("isolate"))}
     if defense.norm_target(incident.host) in gone:
         gone |= defense.device_names_of(incident)           # the host held: under every name the brain knows it
@@ -398,37 +396,6 @@ def without_model(channel, incident, current: str, why: str = "no model verdict"
     reports.send(channel, {"kind": "incident", "severity": severity, "incident": incident.id,
                            "title": _title(incident, f"{why}, {incident.host}"), "body": text})
     return after
-
-
-FRAMED = "the brain's own address is the source"
-
-
-def framed(channel, incident, *, notify: bool = True, behind: str | None = None) -> None:
-    """Attack signals whose host is the brain's own host. The agent's own traffic is not that, so the likeliest
-    reading is another device impersonating or framing the brain (a forged source, the brain's address taken over on
-    the same network) to make it isolate itself. No model is asked and nothing is done or changed: one urgent
-    notification per incident, and the report. `behind`: the MAC the firewall holds for that address now when it is
-    not one the firewall knows as the brain's (the likely impersonator, for a person to isolate); the urgent message
-    then goes `about` isolating it (its own budget). Without one (a forged source only) it shares the ordinary 20."""
-    text = (f"Signals that name the brain's own host {incident.host} as their source: {_signals_text(incident)}. "
-            f"Score {incident.score}. The brain itself sends no such traffic: most likely another device on that network "
-            "is impersonating the brain (its address taken over) or forging its address, to make it act against "
-            "itself. Nothing was done, and the brain never acts against its own host. A person should look: which "
-            "device answers for that address now (doctor brain-host on the firewall, the neighbour table)."
-            + (f" The firewall's neighbour table holds {behind} for it now, which is not the brain's network card: "
-               "if you do not know that device, isolate it on Firewall > Actions." if behind else ""))
-    title = _title(incident, f"{FRAMED}: impersonated or framed? a person should look")
-    if notify and behind:
-        # "A person should look, here is the MAC behind the brain's address" is a message about a host a person should
-        # isolate; it goes in that budget, never lost to the ordinary 20 that a noisy hour fills. That MAC had its message
-        # this hour already (a second framing): sent as an ordinary one.
-        notices.send(channel, {"severity": "urgent", "title": shorten(title, TITLE_MAX),
-                               "text": shorten(text, NOTIFY_TEXT_MAX)}, "incident_notify_refused",
-                     about={"isolate": behind}, plain_on_dup=True)
-    elif notify:
-        _notify(channel, "urgent", title, text)
-    reports.send(channel, {"kind": "incident", "severity": "urgent", "incident": incident.id, "title": title,
-                           "body": text})
 
 
 REFUSED_TITLE = "The firewall refused the brain {n} times in 10 minutes — a person should look at the brain"

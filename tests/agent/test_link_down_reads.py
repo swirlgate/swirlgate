@@ -72,7 +72,6 @@ READS = {
     "neighbours": lambda ch: device.neighbour_macs(ch, SRC),
     "sees_now": lambda ch: device.sees_now(ch),
     "host_tie": lambda ch: device.host_tie(ch, SRC),
-    "framer_mac": lambda ch: device.framer_mac(ch, _Owner(), SRC),
     "lease": lambda ch: triage._lease_row(ch, SRC),
     "raw_lease": lambda ch: triage.raw_lease(ch, SRC),
     "running_actions": lambda ch: triage._running_actions(ch),
@@ -82,11 +81,6 @@ READS = {
 class _Inc:
     host = SRC
     id = "x"
-
-
-class _Owner:
-    def is_brain(self, host=None, mac=None):
-        return host is not None
 
 
 @pytest.mark.parametrize("name", sorted(READS))

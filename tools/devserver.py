@@ -309,8 +309,6 @@ DOCTOR = [
     ("timezone", "ok", "UTC", ""),
     ("btrfs-root", "ok", "/ on btrfs, subvolume @rootfs", ""),
     ("snapshots", "ok", "6 snapshots, the newest 1 day old", ""),
-    ("brain-link", "warn", "the brain is a host on srv (lan): a direct link is the stronger choice",
-     "give the brain a port of its own (Add-ons → Brain)"),
     ("notify", "ok", "2 channels, both with a secret", ""),
     ("console-cert", "ok", "Let's Encrypt, 64 days left", ""),
 ]

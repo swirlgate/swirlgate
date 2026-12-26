@@ -1,55 +1,163 @@
+# The brain's agent, on the firewall it works for. It reads text an attacker chooses (log lines, host names, alert
+# fields) and acts on a model's answer, so the unit is written as if the process were already taken over: every line
+# says what it then cannot do. docs/explanation/hardening.md, "In place: the agent on the box", has the reasons at
+# length; `tests/vm/bench.sh agent-sandbox` tries each from inside this unit.
 [Unit]
-Description=swirlagent: the brain's agent for a swirlgate firewall
-After=network-online.target
-Wants=network-online.target
-# Starting the agent also starts the watcher that applies its request for the model's address.
-Wants=swirlagent-allow.path
-# ...and the one that points apt at the firewall's update proxy when the firewall says it runs one.
-Wants=swirlagent-apt.path
-# ...and the timer that runs `swirlagent doctor` as root every 6 hours (the checkup reports what it finds).
-Wants=swirlagent-doctor.timer
-# Nothing starts until `swirlagent pair` has written the pairing (it also enables the unit).
-ConditionPathExists=/etc/swirlagent/pairing.json
+Description=swirlagent: the brain's agent for this swirlgate firewall
+# After the box has put its configuration in place and had systemd read it (the drop-in with the model's address is
+# part of it), loaded the
+# ruleset that holds this unit's user to that address, and started the console whose socket the agent talks to.
+# No Wants=: none of them is started for the agent's sake, and the agent waits for the console by itself.
+After=swirlgate-boot-state.service swirlgate-firewall.service swirlgate-web.service
+# Nothing starts without the pairing's token, which only the firewall's root helper makes (switching the brain on).
+ConditionPathExists=/etc/swirlgate/brain-agent/token
+# An agent that keeps ending is given up on: thirty starts in ten minutes, and the unit stays failed until the brain
+# is switched on again or the box restarts. Restarted for ever, a broken or hostile agent would cost the box a start
+# every five seconds and fill the journal. The watchdog's own restarts are too far apart to count up to this.
+StartLimitIntervalSec=600
+StartLimitBurst=30
+# The state directory is a file system of its own with a fixed size (var-lib-swirlagent.mount). Requires=, not only
+# the automatic dependency of StateDirectory=: without the mount the agent must not start and write to the disk
+# the firewall logs to.
+Requires=var-lib-swirlagent.mount
+After=var-lib-swirlagent.mount
 
 [Service]
+# The agent says it is alive after each pass of its loop (swirlagent/sdnotify.py). The longest honest silence is a
+# back-off of 60 s and then one heartbeat at its slowest: 10 s to connect, 30 s to send, 30 s to be
+# answered, 130 s in all. An agent that says nothing for 180 s hangs: systemd kills it and Restart= starts it again.
+Type=notify
+NotifyAccess=main
+WatchdogSec=180
 User=swirlagent
 Group=swirlagent
 ExecStart=/usr/bin/swirlagent run
 Restart=always
 RestartSec=5
 SyslogIdentifier=swirlagent
-# The agent opens connections and accepts none: no listening socket of any kind, no socket unit, and the
-# process binds nothing. It may reach the firewall and the model and nothing else:
-# `swirlagent pair` writes the allow-list into /etc/systemd/system/swirlagent.service.d/10-addresses.conf and
-# `swirlagent apply-allow` (root, swirlagent-allow.service) rewrites it when the owner's model moves.
+
+# --- its secrets -------------------------------------------------------------------------------------------------
+# The pairing's token and the model's API key are root's files (0600). systemd copies them into a directory only
+# this unit's user can read, in memory that is never written to disk; the agent reads them from
+# $CREDENTIALS_DIRECTORY. Neither is in a file of the agent's, in its environment or in its arguments, and a member
+# of the group swirlagent does not get them.
+LoadCredential=token:/etc/swirlgate/brain-agent/token
+# A model may have no key. A credential whose file is missing would stop the unit, so one that holds a line break and
+# nothing else stands in: the agent reads a credential of white space as "no key". Not an empty one: in a unit file
+# systemd takes `SetCredential=name:` with nothing after it for a mistake and ignores the line.
+LoadCredential=model.key:/etc/swirlgate/brain-model.secret
+SetCredential=model.key:\n
+
+# --- where it may connect ----------------------------------------------------------------------------------------
+# No address at all from here. The model's address is added by a drop-in the box writes from its running
+# configuration at every apply (/run/systemd/system/swirlagent.service.d/10-model.conf). The console is reached
+# through a Unix socket, which these two lines do not concern. The ruleset holds this unit's user to the same
+# address once more (the first rules of `output` in table inet swirlgate), so a mistake in a drop-in opens nothing.
 IPAddressDeny=any
-NoNewPrivileges=yes
+# It accepts no connection: it cannot bind a port, so nothing on the box or the network can connect to it.
+SocketBindDeny=any
+# IP sockets for the model, Unix sockets for the console and for systemd's notify socket. No netlink: it cannot list
+# the box's interfaces, routes or neighbours. No packet sockets.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# --- what it sees of the box -------------------------------------------------------------------------------------
+# The whole file system read-only.
 ProtectSystem=strict
+# /run and /var are empty directories for it, with only what is bound back below. That takes away the root helper's
+# sockets, the system bus, the journal's socket, /run/swirlgate (the rendered configuration, the ruleset, the
+# leases' settings), /var/lib/swirlgate (the console's database and TLS key, the configuration's history, the lease
+# file), the logs and every other service's state: none of them is hidden by a mode alone.
+TemporaryFileSystem=/run:ro /var:ro
+# The console's socket for the agent. The directory, not the socket: the console makes the socket anew at each start.
+BindReadOnlyPaths=/run/swirlgate-console
+# systemd's notify socket, for the unit's watchdog (the service manager checks who sends).
+BindReadOnlyPaths=/run/systemd/notify
+# The one place it can write (StateDirectory= below binds it too; said here so the pair above reads whole).
+BindPaths=/var/lib/swirlagent
+# /etc stays what every local user sees, because Python and the CA certificates live in too many places of it to
+# list. The secrets there are closed by their own modes; these directories are hidden as well, so that one wrong
+# mode is not readable: the firewall's configuration and secrets, the add-ons' and the VPNs' settings, the SSH
+# server's, sudo's, and the ports' names and MAC addresses. '-': a directory that is not on this box is no error.
+InaccessiblePaths=-/etc/swirlgate -/etc/crowdsec -/etc/suricata -/etc/nut -/etc/wireguard -/etc/ppp -/etc/openvpn
+InaccessiblePaths=-/etc/swanctl -/etc/ipsec.d -/etc/ssh -/etc/sudoers.d -/etc/systemd/network -/etc/chrony
+# Nothing of the box's other trees: the add-ons under /opt (Zeek's logs and spool), the boot files, mounts.
+InaccessiblePaths=-/opt -/boot -/srv -/mnt -/media -/sys
+# No home directory, root's included.
 ProtectHome=yes
-PrivateTmp=yes
+# No place to write that every user of the box shares. /tmp and /dev/shm are memory on this system and /var/tmp is
+# disk: a file left there outlives the process that wrote it, so filling them takes memory or disk from the box
+# however small the unit's own limits are. The agent keeps no temporary file; all three are empty and read-only
+# (/var/tmp with the rest of /var above). Not PrivateTmp=: that gives a writable directory on the same file systems.
+TemporaryFileSystem=/tmp:ro /dev/shm:ro
+# Message queues and shared memory of its own, gone with the unit: none of the box's, and nothing left behind.
+PrivateIPC=yes
+LimitMSGQUEUE=0
+# Of /dev only null, zero, random and the like: no disk, no terminal.
 PrivateDevices=yes
+# No /proc at all. A view of its own processes alone would still hold /proc/<pid>/net, and with it the tables of the
+# network the agent shares with the box: the neighbours with their MAC addresses, the routes, the open connections, the
+# names of the sockets. Hiding those by path is no way out, because every process and thread it starts has a copy. The
+# agent needs nothing from /proc. The two settings below it are for the day the first is overridden: no other process
+# and no kernel table outside a process's own directory.
+InaccessiblePaths=/proc
+ProtectProc=invisible
+ProcSubset=pid
+# Kernel settings, modules, the kernel log, control groups, the clock and the host name: read-only or not there.
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# --- what it may become ------------------------------------------------------------------------------------------
+# No capability, now or through a setuid program; no namespace of its own (inside a user namespace a process holds
+# every capability and reaches kernel code that otherwise takes root).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
 RestrictNamespaces=yes
-RestrictRealtime=yes
 RestrictSUIDSGID=yes
+RestrictRealtime=yes
 LockPersonality=yes
+# No memory that is writable and executable at once: injected code has nowhere to run.
 MemoryDenyWriteExecute=yes
+# The system calls of an ordinary service, without the privileged ones and without those that change resource
+# limits or scheduling. A call outside the list fails; it does not kill the agent.
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
-CapabilityBoundingSet=
-AmbientCapabilities=
 RemoveIPC=yes
+# What it writes is its own and its group's (`swirlagent status` reads state.json through the group).
 UMask=0027
-MemoryMax=512M
-# /var/lib/swirlagent: state.json lives here; the group may read it (`swirlagent status`).
+# No core file: one would hold the token and the model's key.
+LimitCORE=0
+
+# --- what it may use ---------------------------------------------------------------------------------------------
+# It shares the box with the packet path, the IPS, DNS and the console. Its code loaded is about 40 MiB; the largest
+# things it holds are a model's answer (8 MiB at most) and its incident book. Above 192 MiB the kernel slows it down
+# and takes its memory back; at 256 MiB the kernel ends it, alone, and Restart= brings it back.
+MemoryHigh=192M
+MemoryMax=256M
+# None of it in swap: a growing agent must not push the firewall's own memory out.
+MemorySwapMax=0
+# When the whole box runs out of memory the agent is the first the kernel ends, before the IPS, DNS or the console.
+OOMScoreAdjust=900
+# Half a core at most, a fifth of a service's share when the box is busy, and niced: a looping agent does not take
+# time from the IPS, which stands in the packet path.
+CPUQuota=50%
+CPUWeight=20
+Nice=10
+# The same share of the disk's attention.
+IOWeight=20
+# It runs a handful of threads and opens a few connections.
+TasksMax=64
+LimitNOFILE=256
+# One file can be 16 MiB at most. How much there can be in all is the size of the file system below.
+LimitFSIZE=16M
+# /var/lib/swirlagent, a file system of 64 MiB of its own (var-lib-swirlagent.mount): full means the agent's own
+# writes fail, nothing else. state.json lives here; the group may read it.
 StateDirectory=swirlagent
 StateDirectoryMode=0750
 

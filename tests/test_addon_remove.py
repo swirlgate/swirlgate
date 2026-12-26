@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swirlgate.addons import BRAIN_PROXY, REGISTRY, install
+from swirlgate.addons import REGISTRY, install
 from tests.test_addons import Runner
 
 REPO = Path(__file__).resolve().parent.parent
@@ -89,7 +89,7 @@ def test_every_manifest_with_packages_says_where_its_data_lives():
 # --- the registry names only things that exist
 
 def addon_units():
-    for name, a in [*REGISTRY.items(), ("brain-proxy", BRAIN_PROXY)]:
+    for name, a in REGISTRY.items():
         for unit in (*a.units, *a.timers):
             yield name, unit
 
@@ -109,7 +109,7 @@ def test_a_unit_that_is_not_swirlgates_is_not_shipped_as_a_file():
 
 
 def test_the_masked_and_package_units_are_not_swirlgates():
-    for a in [*REGISTRY.values(), BRAIN_PROXY]:
+    for a in REGISTRY.values():
         for unit in (*a.mask, *a.package_units):
             assert not unit.startswith("swirlgate-"), unit
             assert re.fullmatch(r"[a-z0-9@._-]+\.(service|timer|socket|path|target)", unit), unit
@@ -121,8 +121,3 @@ def test_every_add_on_with_packages_has_a_module_of_its_own():
     for name, a in REGISTRY.items():
         if not a.builtin and a.section:
             assert name in names, f"{name}: no module in modules/__init__.py all_modules()"
-
-
-def test_the_brain_proxy_has_its_module_too():
-    from swirlgate.modules import all_modules
-    assert "brain_proxy" in {m.name for m in all_modules()}

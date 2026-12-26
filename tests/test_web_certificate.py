@@ -188,15 +188,3 @@ def test_sessions_survive_the_console_restarting_onto_a_new_certificate(env):
 
 def test_config_lists_the_console_tls_modes():
     assert config.CONSOLE_TLS == ("self-signed", "acme", "file")
-
-
-def test_a_file_with_another_key_says_a_paired_brain_must_pair_again(env):
-    client, _, _, priv, _ = env
-    page = client.get("/certificate").text
-    assert "A paired brain pins the console&#39;s public key" in page or "A paired brain pins the console's public key" in page
-    assert "must pair again" not in page.split("<h2>Settings</h2>")[0]           # nothing to say about the applied mode
-    priv.cert.update(mode="file", own_key=False)
-    assert "is not the console&#39;s own, so a brain that was paired before must pair again" in client.get("/certificate").text \
-        or "is not the console's own, so a brain that was paired before must pair again" in client.get("/certificate").text
-    priv.cert["own_key"] = True
-    assert "that was paired before must pair again" not in client.get("/certificate").text

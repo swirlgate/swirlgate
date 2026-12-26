@@ -11,8 +11,8 @@ Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) first: this page adds to it and doe
 ## What an add-on is here, and what it is not
 
 An add-on is an application swirlgate knows how to install, configure and remove. The firewall is complete
-without any of them. Today there are ten: IPsec, Suricata, Zeek, CrowdSec, OpenVPN, UPS, Unbound, Prometheus metrics, the NFS client and AI (the last one
-is built in and has no package; the NFS client has no section and no page of its own, `[backup] target = "nfs"` asks for it).
+without any of them. Today there are eleven: IPsec, Suricata, Zeek, CrowdSec, OpenVPN, UPS, Unbound, Prometheus metrics, the NFS client, AI and the brain (AI
+is built in and has no package; the brain's package, `swirlagent`, is built from this tree and comes from the source `swirlgate` comes from; the NFS client has no section and no page of its own, `[backup] target = "nfs"` asks for it).
 
 **An add-on is part of the source tree, and a new one arrives as a pull request.** There is no plugin API, and
 there is no way to add an add-on to a running box from outside the tree. This is deliberate:
@@ -46,7 +46,7 @@ the maintainer checks it by reading; the other checks are tests or the code itse
 | Texts can be translated | Every sentence in the template is in `{% trans %}`, so the Turkish catalogue can carry it. A string with no catalogue entry shows in English. | `tests/test_web_i18n.py:test_every_msgid_in_the_tr_catalog_is_used` |
 | A doctor check | `swirlgate doctor` says whether what the config promises is true: running, not about to expire. It skips when the add-on is not configured. | `swirlgate/doctor.py:check_openvpn`; `tests/test_doctor.py:test_a_hardened_box_is_all_ok` |
 | Clean removal | Taking the add-on out stops its units, removes its packages and drops its vendor source, key and apt preference, and leaves nothing running or blocking. A config that still names a removed add-on is refused with a message. See "Where today's add-ons fall short" below. | `swirlgate/addons/install.py:remove`; `tests/test_addons.py:test_remove_drops_the_source`; `tests/test_addon_remove.py`; proposal |
-| The firewall is x86-64 and Debian only | No ARM builds of the firewall, no other distribution. (The brain's agent, `swirlagent`, also runs on Ubuntu and Raspberry Pi OS, x86-64 and arm64; add-ons are part of the firewall.) | [`CONTRIBUTING.md`](../CONTRIBUTING.md) |
+| The firewall is x86-64 and Debian only | No ARM builds of the firewall, no other distribution. | [`CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | Licence | The add-on's software is installed by apt and never copied into swirlgate's tree. Its licence must let it run next to GPL-3.0-or-later code, and it gets a row in the add-ons table of the third-party page. | [`docs/explanation/third-party.md`](../docs/explanation/third-party.md); proposal |
 | The cost is stated | The proposal gives the memory and CPU it adds. An add-on that reads every packet gets a scenario for the sizing tool (`tools/sizing/scenarios/zeek.toml` is the smallest) and a line on the [hardware page](../docs/explanation/hardware.md). | proposal |
 | It works with zones | Anything the add-on creates (an interface, a port) belongs to a zone the config names, and the firewall module opens ports on the uplinks only when asked. Traffic from a new interface is judged by the zone's rules like any other. | `swirlgate/config.py:Config.devices_in`, `swirlgate/modules/firewall.py`; `tests/test_openvpn_render.py:test_ovpn0_is_in_its_zone_and_antispoofed` |

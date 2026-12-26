@@ -50,9 +50,8 @@ the package restarts the console.
 A box installed from an ISO that carries the repository's key has both files from the start (the
 installer writes them, with `Suites: stable`; no network needed).
 
-**The key comes with the packages.** `swirlgate` and `swirlagent` each carry the repository's public key (in a
-directory of their own, `/usr/share/swirlgate/keyring/` and `/usr/share/swirlagent/keyring/`) and their
-installation puts it at `/usr/share/keyrings/swirlgate.gpg` when that file is missing or differs, replacing it in
+**The key comes with the package.** `swirlgate` carries the repository's public key (in
+`/usr/share/swirlgate/keyring/`) and its installation puts it at `/usr/share/keyrings/swirlgate.gpg` when that file is missing or differs, replacing it in
 one step.
 
 So a key that is rotated or extended reaches a box with an ordinary upgrade, signed by the key the box
@@ -60,10 +59,10 @@ already trusts. The package writes **only the key, never the source file**: a bo
 using another source does not gain a repository, and a key lying next to no source changes nothing for apt.
 
 `/usr/share/keyrings/swirlgate.gpg` is the project's file: a key of your own belongs in a file of its own with its
-own source. Removing or purging a package leaves the key in place (the other package, or your source, may use it).
+own source. Removing or purging the package leaves the key in place (your source may use it).
 
 **Adding the source by hand** (a box installed with apt on an existing Debian 13, or from an older ISO that did
-not write it). A box that has a current `swirlgate` or `swirlagent` already holds the key file, put there
+not write it). A box that has a current `swirlgate` already holds the key file, put there
 by the package, and needs only the source file (the last command below; check the key first with the
 `gpg --show-keys` line); packages from older versions did not carry the key.
 
@@ -103,8 +102,7 @@ too, so a box on testing never falls behind stable. Going back to stable: write 
 not downgrade by itself (`sudo apt install swirlgate=<version>` does, on purpose).
 
 The source uses plain `http://` on purpose: every index is signed and apt checks every package against
-it, so HTTPS would add nothing apt relies on, and a direct-link brain can then fetch through the
-firewall's update proxy without a tunnel. What plain HTTP does let someone on the path do: see which
+it, so HTTPS would add nothing apt relies on. What plain HTTP does let someone on the path do: see which
 files a box fetches, and hold back updates by serving an older, still-valid index. apt never goes back
 to an older index once it has a newer one, and each index carries a `Valid-Until` 30 days after its
 signing: a box that has been fed nothing newer for that long refuses this source with
@@ -113,9 +111,6 @@ signing: a box that has been fed nothing newer for that long refuses this source
 If `apt update` cannot reach apt.swirlgate.org, install the `.deb` from the release page instead:
 <https://github.com/swirlgate/swirlgate/releases/latest> (`sudo apt install ./swirlgate_<version>_all.deb`). The
 release's signed `SHA256SUMS` lists the `.deb`: [how to check a download](../install-quick.md#what-you-need).
-
-A direct-link brain's update proxy ([brain guide](brain-link.md#how-a-direct-link-brain-gets-its-updates)) is for the
-brain only: the firewall's own updates are unchanged.
 
 ## The page (System → Updates)
 
@@ -415,7 +410,7 @@ confirm it:
   `login_probes`, `login_window_minutes`, `alert_rules`, `alert_targets`, `brain_refusals`,
   `dns_queries_per_round`)
 
-`grep -nE 'rebind_localhost_ok|docs_public|allowed_hosts|temperature|brain.thresholds' /etc/swirlgate/swirlgate.toml`
+`sudo grep -nE 'rebind_localhost_ok|docs_public|allowed_hosts|temperature|brain.thresholds' /etc/swirlgate/swirlgate.toml`
 shows which of them the file has; the console writes none of them while they hold their defaults. A box that was
 already installed with 0.0.60 over such a config and has no network is repaired from its own console: remove the lines
 from `/etc/swirlgate/swirlgate.toml` and reboot, or write a first config with `swirlgate factory-config`.
@@ -558,12 +553,10 @@ After a run that changed packages the script asks `dpkg --audit` what is left un
   the package carries the key and puts it in place.
 - **`Missing key` again after a reinstall or a reconfigure.** The package puts its own copy of the key in place
   whenever it is installed or reconfigured and the file differs. After a key was rotated, reinstalling an *older*
-  `swirlgate` or `swirlagent` (`apt install ./old.deb`, `apt install swirlgate=<old version>`, `dpkg-reconfigure` of
-  one that was downgraded) therefore puts the older key back, and `apt update` refuses the repository again. The two
-  packages of one release carry the same key, but a swirlgate of one release next to a swirlagent of another can
-  take turns with the file. Fix: install the newest version of both (`sudo apt install --reinstall swirlgate
-  swirlagent` from a source that still works, or the `.deb`s of the newest release from the release page), or fetch
-  the key by hand as above. Nothing merges two keys.
+  `swirlgate` (`apt install ./old.deb`, `apt install swirlgate=<old version>`, `dpkg-reconfigure` of
+  one that was downgraded) therefore puts the older key back, and `apt update` refuses the repository again.
+  Fix: install the newest version (`sudo apt install --reinstall swirlgate` from a source that still works, or the
+  `.deb` of the newest release from the release page), or fetch the key by hand as above. Nothing merges two keys.
 - **The run failed and names a package** (`dpkg could not finish: crowdsec`). The package's own install step failed,
   most often because something it fetches was out of reach that evening. Read the step's own message in
   `/var/lib/swirlgate/upgrade/last.log`, then `sudo dpkg --configure -a` once the cause is gone. The service was started

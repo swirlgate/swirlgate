@@ -33,8 +33,7 @@ not judge it. The question is what stands at each arrow.
 
 - **The model can be steered.** Marking text as data helps, and is done (below), but no marking makes a
   language model immune to instructions inside that data. The design does not depend on it.
-- **The brain box can be taken over.** It is a second machine, and it holds the one credential the firewall
-  gave it. Everything below holds against a brain that is no longer yours.
+- **The agent can be taken over.** It holds the one credential the firewall gave it. Everything below holds against a brain that is no longer yours.
 - **The attacker is already inside.** The brain exists to deal with a device on your own network that
   misbehaves, so that device is the one to plan for.
 
@@ -45,10 +44,10 @@ not judge it. The question is what stands at each arrow.
 | No tool for it | Nothing lets a brain change, stage or apply the configuration, install updates, reboot, touch users, tokens or notification channels, change its own permissions, or release an action a person started. A test compares the full list of a brain's tools with a fixed list, so a new one cannot arrive unnoticed. | the firewall |
 | Modes | The brain sees only the tools of its current mode, and can raise its own mode only up to the ceiling you set (`may_enter`). A call to any other tool is refused and audited. | the firewall |
 | Checked arguments | A block takes one address, a number of minutes and a reason; an isolation one MAC, minutes and a reason. There is no free-form command. | the firewall |
-| The protected list | Addresses and MACs in `[actions] protected`, the box's own addresses, its gateways, DNS and NTP upstreams and VPN peers are refused. So is the brain's own host: traffic forged to make the brain look like the attacker cannot make it isolate itself. | the firewall |
+| The protected list | Addresses and MACs in `[actions] protected`, the box's own addresses, its gateways, DNS and NTP upstreams and VPN peers are refused. | the firewall |
 | A rate | At most `actions_per_hour` blocks and isolations in a rolling hour (default 20). Past it you are told which device was *not* acted on. | the firewall |
 | A lifetime | No action of the brain lasts longer than `max_action_minutes` (default 240; the brain asks for 30). A longer request is refused. | the firewall |
-| It ends by itself | The kernel removes a timed action when its time is up, whatever has happened to either box. | the kernel |
+| It ends by itself | The kernel removes a timed action when its time is up, whatever has happened to the agent or the console. | the kernel |
 | A cut-off for guessing | After 30 refused requests in 10 minutes you get one urgent message, and repeats of a refused request are turned down without being tried. | the firewall |
 | Announced by the firewall | The message that an action was taken is the firewall's own, not the model's, and no limit on the brain's messages can hold it back. | the firewall |
 | The model has no act tool | The model is never offered the tools that act or change the mode. It answers in a fixed shape, and the agent turns that answer into a request, which then meets every row above. | the agent |
@@ -77,7 +76,7 @@ These are real, and they are the price of letting a model act at all.
 - **Keep the model busy.** The brain runs one model call at a time. Evidence built to take long delays the
   judgement of the next incident; you get a message when the brain is being kept busy.
 - **Read what you granted.** A brain that was taken over reads whatever its mode's groups allow, until you
-  unpair it. If you gave it `devices`, `dns` or `traffic`, that is what the people at home do on the network.
+  switch it off. If you gave it `devices`, `dns` or `traffic`, that is what the people at home do on the network.
 
 ## Narrowing it
 
@@ -88,11 +87,8 @@ These are real, and they are the price of letting a model act at all.
 | `[actions] testers` | Your own scanners are reported and never acted on. |
 | `[brain] fallback = "notify"` | The fixed rules only tell you. |
 | `actions_per_hour`, `max_action_minutes` | Lower the rate and the longest lifetime. |
-| A `direct` link | On a `lan` link any device on that network can silence or impersonate the brain: [what a `lan` link cannot protect](../guides/brain-link.md#what-a-lan-link-cannot-protect). |
 | A model on your own network | What the brain reads goes to the model. With a hosted model it goes to that provider. |
 | Leave `block` and `isolate` unticked | The brain then looks and talks, and an injection can only make it say something wrong. |
-
-[Hardening the brain](../guides/brain-troubleshooting.md#hardening-the-brain) covers the brain box itself.
 
 ## A read-only MCP client
 
@@ -106,7 +102,7 @@ results as data, and give it the smallest scope that does the job.
 
 - There has been **no independent security audit**. The tests on the [hardening page](hardening.md#testing)
   were the maintainer's own.
-- That test attacked the console and the box from the LAN side. **The brain's link and the agent were not
+- That test attacked the console and the box from the LAN side. **The brain and its agent were not
   attacked in it.** The limits above are covered by the project's own tests, and by attack scenarios run
   against a firewall and a brain on real hardware, which is evidence that they work as written and not
   evidence that nobody can get around them.

@@ -17,7 +17,7 @@ from swirlgate import privsock, setup_code, verbs  # noqa: E402
 from swirlgate.addons import REGISTRY  # noqa: E402
 from swirlgate.web.app import create_app  # noqa: E402
 from swirlgate.web.staging import Staging  # noqa: E402
-from tests.ai_switch import AI, SQUID  # noqa: E402
+from tests.ai_switch import AI  # noqa: E402
 from tests.conftest import EXAMPLE  # noqa: E402
 
 PASSWORD = "correct horse battery"
@@ -37,9 +37,9 @@ class FakePriv:
         self.refuse = None
         self.apply_answer = None         # (code, answer) for an apply that does not get as far as arming the timer
         self.installed: set[str] = set()
-        self.proxy_refuse: str | None = None     # what brain-proxy-install answers when it fails
         # the AI add-on's state is tests.ai_switch.AI (the `ai_addon` fixture), shared with the core
         self.ai_in_use: str | None = None        # what addon-remove ai answers when it refuses
+        self.brain_refuse: str | None = None    # what addon-install brain answers when switching on fails
         self.data_paths: list[str] = []          # what addon-data lists as existing
         self.data_blocked: str | None = None     # what addon-data answers when the configuration still uses the add-on
         self.data_left: list[dict] = []          # what addon-remove-data could not delete
@@ -284,17 +284,17 @@ class FakePriv:
                                    "summary": REGISTRY["nfs-client"].summary, "installed": "nfs-client" in self.installed,
                                    "versions": {"nfs-common": "1:2.8.3-1" if "nfs-client" in self.installed else None},
                                    "page": "/backup"},
-                                  # built in, no packages; its link is /brain
+                                  # built in, no packages; its link is the MCP page
                                   {"name": "ai", "title": REGISTRY["ai"].title, "summary": REGISTRY["ai"].summary,
-                                   "installed": AI.on, "versions": {}, "page": "/brain"}]}
-        if verb == "brain-proxy-install":
-            if self.proxy_refuse:
-                return 2, {"error": self.proxy_refuse}
-            SQUID.on = True
-            return 0, {"name": "brain-proxy", "installed": True, "versions": {"squid": "6.13-2+deb13u4"}}
+                                   "installed": AI.on, "versions": {}, "page": "/mcp-tokens"},
+                                  {"name": "brain", "title": REGISTRY["brain"].title, "summary": REGISTRY["brain"].summary,
+                                   "installed": "brain" in self.installed, "page": "/brain",
+                                   "versions": {"swirlagent": "1.2.0" if "brain" in self.installed else None}}]}
         if verb == "addon-install":
-            if args[0] not in ("suricata", "zeek", "crowdsec", "ai"):
+            if args[0] not in ("suricata", "zeek", "crowdsec", "ai", "brain"):
                 return 2, {"error": f"no add-on named {args[0]!r}"}
+            if args[0] == "brain" and self.brain_refuse:
+                return 2, {"error": self.brain_refuse}
             self.installed.add(args[0])
             if args[0] == "ai":
                 AI.on = True

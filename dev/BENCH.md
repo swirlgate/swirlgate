@@ -39,7 +39,7 @@ With the commit you want to test checked out:
 
 # 2. on the bench host: build and install the .deb, and refresh the repo copy the bench reads
 ssh $SWIRLGATE_BENCH '
-  cd /tmp/swirlgate-src && rm -f dist/swirlgate_*_all.deb && packaging/build-deb.sh &&
+  cd /tmp/swirlgate-src && rm -f dist/*.deb && packaging/build-deb.sh && packaging/build-agent-deb.sh &&
   sudo DEBIAN_FRONTEND=noninteractive apt-get install --reinstall -y -q ./dist/swirlgate_*_all.deb &&
   sudo rsync -a --delete /tmp/swirlgate-src/ /opt/swirlgate/'
 
@@ -56,7 +56,7 @@ ssh $SWIRLGATE_BENCH 'sudo bash /opt/swirlgate/tests/vm/bench.sh <suite>'
 - `build-deb.sh` takes the version from `pyproject.toml`. Do not bump it for bench runs; reinstall the same
   version with **`--reinstall`**: without it apt sees the version already installed and does nothing,
   so units, `swirlgate-priv` and postinst stay those of the previous build (a bench run
-  can look current and still test the previous build). Clear `dist/` first so the glob matches one file.
+  can look current and still test the previous build). Clear `dist/` first so the globs match one file each.
 - `dist/` is not committed.
 - **Never rsync by hand.** `tools/bench-sync.sh` sends the repo it lives in, whatever the current
   directory is, and refuses anything that is not the swirlgate repo. A bare `rsync ./` from the wrong
@@ -70,13 +70,18 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
   or apply path.
 - The feature suites: `hostname`, `builtins`, `vlan`, `records`, `blocklist`, `doh`, `ntp`, `pppoe`, `sqm`,
   `suricata`, `zeek`, `unbound` (the others, `openvpn`, `metrics`, `mac`, `wg`, `policy`, `mdns`, `counters`, …, are listed in the header of `tests/vm/bench.sh`).
-- `actions`, `brainlink` and `brain` (= `brainlink`, then the pairing, the brain's timed actions and the model
-  endpoint rules): see their lines in the header of `tests/vm/bench.sh`. `brainlink` and `brain` need a spare
-  port (`lan6`); `brain` needs the .deb and the console running, and takes more than ten minutes (the pairing part alone is about eight).
-- `brain-agent`, `brain-drill` and `brain-caps`: the brain's agent on a second test machine (named by
-  `SWIRLGATE_BENCH_BRAIN`, an ssh target the first machine's root reaches without a password), the drill on the
-  same two machines, and the permission-group checks on one machine. Their lines in the header say what each
-  needs.
+- `actions`: timed actions; see its line in the header of `tests/vm/bench.sh`.
+- The brain suites, `brain`, `brain-agent`, `brain-drill`, `brain-caps`, `brain-watchdog` and `brain-addon`, run on the
+  bench host alone, as the product does: the agent is installed and switched on here. They need the .deb installed, the
+  console running, the spare port (`lan6`: the scripted model's machine, `c_spare`), and **both** `.deb`s of the installed
+  version in `/opt/swirlgate/dist`, where the run above puts them (an agent's `.deb` of an earlier build is one of old
+  code). They make a package source of their own from those two under `/run/swirlgate-bench`, switch the brain on through the root helper
+  and off again at the end, with its data. `teardown` does that too after a run that was cut off. `brain-agent` and
+  `brain-drill` install the Suricata add-on from Debian's archive (the internet on eth0). In minutes: `brain-drill`
+  about 30, `brain` 25, `brain-agent` 20, `brain-addon` 15, `brain-watchdog` 10, `brain-caps` 3.
+- `brain-addon` installs a second version of `swirlagent` alone and of `swirlgate` alone, and puts the installed version of
+  `swirlgate` back. Its `swirlgate upgrade` runs apt for the whole box, as in production.
+- `agent-sandbox`: the agent taken for hostile; what its unit, the ruleset and the console leave it.
 - `acme`: the console's certificate from Let's Encrypt **staging** by DNS-01. Needs a zone and a DNS token of the
   operator's (`SWIRLGATE_BENCH_ACME_ZONE`, `SWIRLGATE_BENCH_ACME_TOKEN_FILE`; neither is in the repository) and skips with one
   line without them. Not yet run against a real zone.
@@ -129,8 +134,8 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
   session, or with two and `[multiwan]`).
 - `reboot-arm` / `reboot-check` and `pin-arm` / `pin-check` reboot the bench host. Run them only when asked; after `*-arm`, wait for SSH to come back, then run `*-check`.
 - `teardown` at the end of a session, so the next run starts clean. It also empties `/var/log/suricata/eve.json`
-  (replayed alerts of an interrupted run read as a live incident by the next pairing) and, with
-  `SWIRLGATE_BENCH_BRAIN` set, stops the brain host's `bench-model*` units.
+  (replayed alerts of an interrupted run read as a live incident by the next pairing), stops the scripted models
+  (`bench-model*` units) and switches a brain that is still on off, with its data.
 
 Each check prints `PASS  <what>` or `FAIL  <what> (…)`, and a total at the end.
 

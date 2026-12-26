@@ -5,6 +5,11 @@
 <h1>{% trans %}Networks{% endtrans %}</h1>
 <p class="muted">{% trans bridge="br-<network>" %}A network is one or more ports bridged together, with a zone and an address. Two ports in one network become a bridge named <code>{{ bridge }}</code>; a single port keeps its own name. Ports are assigned to networks on the <a href="/ports">Ports</a> page. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if need == "together" %}
+<p class="error">{% trans uplinks=uplinks | reject("equalto", draft.form) | join(", ") %}Nothing was staged: a second uplink works only with Multi-WAN, which uses the lines together. Tick “Use it together with {{ uplinks }} (Multi-WAN)” in the form and send it again.{% endtrans %}{% if draft.retype %} {% trans %}The password was not kept: type it again.{% endtrans %}{% endif %}</p>
+{% elif need == "alone" %}
+<p class="error">{% trans %}Nothing was staged: Multi-WAN needs two uplinks, and this would leave one. Tick “Switch Multi-WAN off with it” next to the button and try again; its rules, weights and pins go with it.{% endtrans %}</p>
+{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Ports{% endtrans %}</th><th>{% trans %}Zone{% endtrans %}</th><th>{% trans %}Proto{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Gateway{% endtrans %}</th><th>{% trans %}DHCP{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -22,6 +27,7 @@
     <td>
       <form method="post" action="/networks/{{ n.name }}/delete">
         <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if multiwan and uplinks | length == 2 and n.name in uplinks %}<label class="check"><input type="checkbox" name="alone" value="on"> {% trans %}Switch Multi-WAN off with it{% endtrans %}</label>{% endif %}
         <button class="small danger">{% trans %}Delete{% endtrans %}</button>
       </form>
     </td>
@@ -30,22 +36,26 @@
   {% if me.is_admin %}
   <tr class="edit">
     <td colspan="9">
-      <details>
+      {% set mine = draft.form == n.name %}{% set f = draft if mine else n %}
+      <details{% if mine %} open{% endif %}>
       <summary>{% trans name=n.name %}Edit {{ name }}{% endtrans %}</summary>
       <form method="post" action="/networks/{{ n.name }}/edit" class="row">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="was" value="{{ n | was }}">
+        <input type="hidden" name="was" value="{{ draft.was if mine else n | was }}">
         <label>{% trans %}Zone{% endtrans %} <select name="zone">
-          {% for z in zones %}<option value="{{ z.name }}"{% if z.name == n.zone %} selected{% endif %}>{{ z.name }}</option>{% endfor %}
+          {% for z in zones %}<option value="{{ z.name }}"{% if z.name == f.zone %} selected{% endif %}>{{ z.name }}</option>{% endfor %}
         </select></label>
         <label>{% trans %}Proto{% endtrans %} <select name="proto" title="{% trans %}How it gets its address{% endtrans %}">
-          {% for p in protos %}<option value="{{ p }}"{% if p == n.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
+          {% for p in protos %}<option value="{{ p }}"{% if p == f.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
         </select></label>
-        <label>{% trans %}Address{% endtrans %} <input name="address" value="{{ n.address or "" }}" placeholder="192.168.10.1/24" title="{% trans %}address with prefix (static only){% endtrans %}"></label>
-        <label>{% trans %}Gateway{% endtrans %} <input name="gateway" value="{{ n.gateway or "" }}" placeholder="192.168.10.254" title="{% trans %}default-route gateway (static only){% endtrans %}"></label>
-        <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" value="{{ n.username or "" }}" placeholder="user@isp"></label>
-        <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" value="{{ n.mtu or "" }}" size="5" placeholder="1492"></label>
+        <label>{% trans %}Address{% endtrans %} <input name="address" value="{{ f.address or "" }}" placeholder="192.168.10.1/24" title="{% trans %}address with prefix (static only){% endtrans %}"></label>
+        <label>{% trans %}Gateway{% endtrans %} <input name="gateway" value="{{ f.gateway or "" }}" placeholder="192.168.10.254" title="{% trans %}default-route gateway (static only){% endtrans %}"></label>
+        <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" value="{{ f.username or "" }}" placeholder="user@isp"></label>
+        <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" value="{{ f.mtu or "" }}" size="5" placeholder="1492"></label>
         <label>{% trans %}PPPoE password (pppoe only, optional){% endtrans %} <input type="password" name="password" autocomplete="new-password" maxlength="128" placeholder="{% trans %}new password (optional){% endtrans %}" title="{% trans %}PPPoE password (pppoe only): leave empty to keep the stored one{% endtrans %}"></label>
+        {% set others = uplinks | reject("equalto", n.name) | join(", ") %}
+        {% if not multiwan and others %}<label class="check"><input type="checkbox" name="together" value="on"{% if mine and f.together %} checked{% endif %}> {% trans uplinks=others %}Use it together with {{ uplinks }} (Multi-WAN){% endtrans %}</label>{% endif %}
+        {% if multiwan and uplinks | length == 2 and n.name in uplinks %}<label class="check"><input type="checkbox" name="alone" value="on"{% if mine and f.alone %} checked{% endif %}> {% trans %}Switch Multi-WAN off with it{% endtrans %}</label>{% endif %}
         <button class="small">{% trans %}Save{% endtrans %}</button>
       </form>
       </details>
@@ -57,34 +67,37 @@
   </tbody>
 </table></div>
 {% if me.is_admin %}
-<details{% if error %} open{% endif %}>
+{% set f = draft if draft.form == ADD else {} %}
+<details{% if f or error and not draft %} open{% endif %}>
 <summary>{% trans %}Add a network{% endtrans %}</summary>
 <form method="post" action="/networks/add" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" placeholder="lab"></label>
+  <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="10" pattern="[a-z][a-z0-9_]{0,9}" value="{{ f.name or "" }}" placeholder="lab"></label>
   <label>{% trans %}Zone{% endtrans %}
     <select name="zone" required>
-      {% for z in zones %}<option value="{{ z.name }}">{{ z.name }}</option>{% endfor %}
+      {% for z in zones %}<option value="{{ z.name }}"{% if z.name == f.zone %} selected{% endif %}>{{ z.name }}</option>{% endfor %}
     </select>
   </label>
   <label>{% trans %}Port{% endtrans %}
     <select name="port" required>
-      <option value="" disabled selected>{% trans %}— pick a port —{% endtrans %}</option>
-      {% for p in free_ports %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      <option value="" disabled{% if not f.port %} selected{% endif %}>{% trans %}— pick a port —{% endtrans %}</option>
+      {% for p in free_ports %}<option value="{{ p }}"{% if p == f.port %} selected{% endif %}>{{ p }}</option>{% endfor %}
     </select>
   </label>
   <p class="help">{% trans %}Every port is already in a network? Assign a free one on the <a href="/ports">Ports</a> page first.{% endtrans %}</p>
   <label>{% trans %}Proto{% endtrans %}
     <select name="proto">
-      {% for p in protos %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      {% for p in protos %}<option value="{{ p }}"{% if p == f.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
     </select>
   </label>
-  <label>{% trans %}Address{% endtrans %} <input name="address" placeholder="192.168.5.1/24"></label>
-  <label>{% trans %}Gateway{% endtrans %} <input name="gateway" placeholder="192.168.5.254"></label>
-  <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" placeholder="user@isp"></label>
-  <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" placeholder="1492" inputmode="numeric"></label>
+  <label>{% trans %}Address{% endtrans %} <input name="address" value="{{ f.address or "" }}" placeholder="192.168.5.1/24"></label>
+  <label>{% trans %}Gateway{% endtrans %} <input name="gateway" value="{{ f.gateway or "" }}" placeholder="192.168.5.254"></label>
+  <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" value="{{ f.username or "" }}" placeholder="user@isp"></label>
+  <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" value="{{ f.mtu or "" }}" placeholder="1492" inputmode="numeric"></label>
   <label>{% trans %}PPPoE password (pppoe only, optional){% endtrans %} <input type="password" name="password" autocomplete="new-password" maxlength="128"></label>
   <p class="help">{% trans %}The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+  {% if not multiwan and uplinks %}<label class="check"><input type="checkbox" name="together" value="on"{% if f.together %} checked{% endif %}> {% trans uplinks=uplinks | join(", ") %}Use it together with {{ uplinks }} (Multi-WAN){% endtrans %}</label>
+  <p class="help">{% trans %}For a second line to the internet: this switches <a href="/multiwan">Multi-WAN</a> on in the same change, and new connections are shared between the lines. Leave it off for a network of your own devices.{% endtrans %}</p>{% endif %}
   <button>{% trans %}Add{% endtrans %}</button>
 </form>
 </details>

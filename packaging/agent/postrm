@@ -1,11 +1,5 @@
 #!/bin/sh
 set -e
-# Apt's proxy through the firewall and swirlagent's own upgrade origin go with the package: a box without the
-# agent must not keep pointing apt at a firewall's proxy.
-if [ "$1" = remove ] || [ "$1" = purge ]; then
-    rm -f /etc/apt/apt.conf.d/80swirlagent-proxy /etc/apt/apt.conf.d/52swirlagent-unattended-upgrades \
-        /etc/apt/apt.conf.d/51swirlagent-origin
-fi
 # A directory that is a mount point cannot be removed (rm: Device or resource busy, which under `set -e`
 # leaves the package half purged): it is emptied, dotfiles too, and stays. Nothing is unmounted.
 remove_dir() {
@@ -18,20 +12,17 @@ remove_dir() {
     done
 }
 if [ "$1" = purge ]; then
+    # The agent's state is a file system in one file, mounted at /var/lib/swirlagent. The prerm unmounted it; a mount
+    # that is still there (somebody mounted it again) is taken off here, lazily: nothing of the package runs any more.
+    # The image goes whether or not that worked; a file system still mounted from it lives until its last user ends.
+    if mountpoint -q /var/lib/swirlagent 2>/dev/null; then
+        umount -l /var/lib/swirlagent 2>/dev/null || true
+    fi
+    rm -f /var/lib/swirlagent.img /var/lib/.swirlagent.img.*
     remove_dir /etc/swirlagent /var/lib/swirlagent
     rm -rf /etc/systemd/system/swirlagent.service.d
-    getent passwd swirlagent >/dev/null && deluser --system swirlagent >/dev/null 2>&1 || true
-    # The group goes when nobody is in it. A person added to it (the guide's way to read
-    # `swirlagent status` without sudo) keeps it: Debian leaves a system group that may still mean something to
-    # someone, and its number must not pass to a later group while files may still carry it. Said once.
-    if getent group swirlagent >/dev/null; then
-        members=$(getent group swirlagent | cut -d: -f4)
-        if [ -z "$members" ]; then
-            delgroup --system swirlagent >/dev/null 2>&1 || true
-        else
-            echo "swirlagent: the group swirlagent stays ($members still in it); sudo delgroup swirlagent removes it" >&2
-        fi
-    fi
+    # The user and the group stay: the firewall's rules hold the agent by the number of its user, and a number that is
+    # free could go to another account. They belong to the swirlgate package, whose purge removes them.
 fi
 systemctl daemon-reload >/dev/null 2>&1 || true
 exit 0

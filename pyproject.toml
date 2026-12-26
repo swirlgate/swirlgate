@@ -1,6 +1,6 @@
 [project]
 name = "swirlgate"
-version = "0.0.64"
+version = "0.0.65"
 description = "A Debian-based firewall with one declarative config and a web console"
 requires-python = ">=3.13"
 license = "GPL-3.0-or-later"
@@ -21,7 +21,7 @@ web = [
 ]
 # Hosts on Python 3.14 cannot build the Debian-pinned pydantic: tests there use current releases.
 web-latest = ["fastapi", "uvicorn", "jinja2", "python-multipart"]
-dev = ["pytest==8.3.5", "pytest-xdist==3.8.0", "httpx==0.28.1"]
+dev = ["pytest==8.3.5", "pytest-xdist==3.8.0", "httpx==0.28.1", "ruff==0.17.8"]
 
 [project.scripts]
 swirlgate = "swirlgate.cli:main"
@@ -34,3 +34,12 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["swirlgate*", "swirlagent*"]
+
+# `make lint`, and the same command on every pull request. E9: code that does not parse. F: names that are never
+# defined, never used or defined twice. No rule about layout, so nothing here asks for a reformat.
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test that takes an imported pytest fixture as an argument reads as a second definition of its name.
+"tests/**" = ["F811"]

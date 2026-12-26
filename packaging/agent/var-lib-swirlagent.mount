@@ -1,0 +1,15 @@
+# The agent's state directory is a file system of its own, in one file of fixed size: what the agent writes can
+# fill those 64 MiB and no more, so an incident book that grows without bound, or a taken-over agent that writes as
+# fast as it can, never fills the disk the firewall logs to. The limit is the kernel's, not the agent's.
+[Unit]
+Description=swirlagent: the agent's state, a file system of fixed size
+# The file is made once, before the first mount (swirlagent-state.service).
+Requires=swirlagent-state.service
+After=swirlagent-state.service
+
+[Mount]
+What=/var/lib/swirlagent.img
+Where=/var/lib/swirlagent
+Type=ext4
+# loop: the file is the disk. Nothing in it is a device, a setuid program or a program at all.
+Options=loop,nosuid,nodev,noexec,noatime

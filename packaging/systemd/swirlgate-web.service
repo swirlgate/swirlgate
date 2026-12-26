@@ -23,7 +23,17 @@ Environment=SWIRLGATE_STATE_DIR=/var/lib/swirlgate/console
 # must not stop it trying. It does nothing while the pair is intact, and never replaces a pair that matches.
 ExecStartPre=-+/usr/bin/python3 -m swirlgate.console_cert ensure
 # swirlgate.web.serve is uvicorn with its own arguments, plus a limit on how long a request may take to arrive.
-ExecStart=/usr/bin/python3 -m swirlgate.web.serve --factory swirlgate.web.app:create_app --host 0.0.0.0 --port 8443 --ssl-keyfile /var/lib/swirlgate/console/tls.key --ssl-certfile /var/lib/swirlgate/console/tls.crt --no-access-log --no-server-header
+# --agent-socket: a second listener, a Unix socket for the brain's agent alone. The console asks the kernel who opened
+# each connection there and drops anyone but the user swirlagent, so the socket may stand open on every box.
+ExecStart=/usr/bin/python3 -m swirlgate.web.serve --factory swirlgate.web.app:create_app --host 0.0.0.0 --port 8443 --ssl-keyfile /var/lib/swirlgate/console/tls.key --ssl-certfile /var/lib/swirlgate/console/tls.crt --no-access-log --no-server-header --agent-socket /run/swirlgate-console/agent.sock
+# The directory of that socket, made by systemd for the console's user. Only that user and root can put a socket there,
+# which is how the agent knows it is talking to the console; everyone may enter, since the agent is another user.
+RuntimeDirectory=swirlgate-console
+RuntimeDirectoryMode=0755
+# The agent's unit binds this directory into its own view of the files when it starts. It has to stay the same one
+# across a restart of the console: with a directory removed and made anew the agent would go on looking at the old,
+# empty one. Only the socket inside is made anew.
+RuntimeDirectoryPreserve=yes
 Restart=on-failure
 RestartSec=5
 # Every open connection is a file to the process, and so is the database it opens to answer a request. The
@@ -46,8 +56,9 @@ SyslogIdentifier=swirlgate-web
 # Unix sockets (the root helper, systemd's bus for `systemctl show`).
 NoNewPrivileges=yes
 ProtectSystem=strict
-# strict leaves /run writable (it is not in the hierarchy strict remounts); the console writes nothing
-# there. Connecting to a socket under it (the root helper, the bus, the journal) is not a write.
+# strict leaves /run writable (it is not in the hierarchy strict remounts); the console writes nothing there but its
+# agent's socket, in the RuntimeDirectory above, which stays writable under this line. Connecting to a socket under
+# /run (the root helper, the bus, the journal) is not a write.
 ReadOnlyPaths=/run
 # The console drops "a brain was paired / unpaired / is back" into the notification spool (group swirlgate, 2770).
 # The root-only directory that keeps the install-time certificate pair is listed for the '+' step above: the sandbox

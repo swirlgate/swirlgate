@@ -15,7 +15,7 @@ MSGS = [{"role": "system", "text": "You are the agent."}, {"role": "user", "text
 
 def model(fake, api, key=FAKE_KEY, **kw):
     return Model.from_config({"api": api, "url": fake.url + ("/v1" if api == "openai" else ""), "model": "test-model",
-                              "context_tokens": 8192, "key": key}, **kw)
+                              "context_tokens": 8192}, key, **kw)
 
 
 @pytest.fixture(params=["openai", "anthropic"])

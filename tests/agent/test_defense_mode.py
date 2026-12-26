@@ -433,7 +433,7 @@ def test_no_renewal_when_the_firewalls_defense_clock_outlasts_the_quiet_leave():
     """No renewal with nothing new ("still active" would be said about a quiet incident): a renewal is needed only
     when the firewall's defense would end before this side leaves on quiet."""
     p = pipe()
-    a = strong(p.book)
+    strong(p.book)
     p.defense.last_mode = "monitoring"
     ch = Chan({"mode_get": {"mode": "defense", "defense_ends_at": iso(NOW + 3600)}})
     p._defense_round(ch, "defense", NOW)

@@ -42,6 +42,14 @@ def whole(text: str, what: str) -> int | None:
         raise FormError(f"{what} must be a whole number") from None
 
 
+def switch_off(cfg: Config) -> None:
+    """Take [multiwan] out with every per-network key that means nothing without it; what is left of one would be
+    refused by the validation."""
+    cfg.multiwan = None
+    for n in cfg.networks:
+        n.weight = n.priority = n.uplink = n.fallback = n.restricted = None
+
+
 def register(app: FastAPI) -> None:
     h = app.state.helpers
     stage = app.state.staging
@@ -83,12 +91,11 @@ def register(app: FastAPI) -> None:
             return v if isinstance(v, str) else default
 
         def fn(cfg: Config):
-            # one place that clears the per-network keys, so "off" and "failover" never leave one that the
-            # validation would refuse for the section being gone or the mode having no use for it
-            for n in cfg.networks:
-                n.weight = n.priority = n.uplink = n.fallback = n.restricted = None
+            # cleared first, so "off" and "failover" never leave a per-network key that the validation would refuse
+            # for the section being gone or the mode having no use for it
+            before = cfg.multiwan
+            switch_off(cfg)
             if not field("enabled"):
-                cfg.multiwan = None
                 return
             mode = field("mode", "balance")
             targets = [t.strip() for t in field("probe_targets").replace("\n", ",").split(",") if t.strip()]
@@ -100,7 +107,7 @@ def register(app: FastAPI) -> None:
                 up_after=whole(field("up_after"), "good rounds") or Multiwan().up_after,
                 restricted_probe_interval=whole(field("restricted_probe_interval"), "the restricted probe interval")
                 or Multiwan().restricted_probe_interval,
-                rule=list(cfg.multiwan.rule) if cfg.multiwan is not None else [])
+                rule=list(before.rule) if before is not None else [])
             ups = {n.name for n in config.uplinks(cfg)}
             for n in cfg.networks:
                 if n.name in ups:

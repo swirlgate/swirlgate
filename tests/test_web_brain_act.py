@@ -12,7 +12,7 @@ from tests.test_web_brain import audit_rows, call, brain_env, paired_token, rpc,
 from tests.test_web_i18n import real_tr  # noqa: F401
 from tests.web_util import env  # noqa: F401
 
-PER_HOUR_1 = LINK.replace("address", "actions_per_hour = 1\naddress")
+PER_HOUR_1 = LINK + "actions_per_hour = 1\n"
 
 
 @pytest.fixture
@@ -200,7 +200,7 @@ def test_a_plain_tokens_refused_act_call_is_a_refusal_row_not_a_call_row(wired):
 
 def test_refused_mode_set_report_and_notify_are_refusal_rows_not_call_rows(wired):
     admin, bc, conn, sent, fake = wired
-    admin.app.state.staging.running.write_text(EXAMPLE.read_text() + LINK.replace("address", 'may_enter = "monitoring"\naddress')
+    admin.app.state.staging.running.write_text(EXAMPLE.read_text() + LINK + 'may_enter = "monitoring"\n'
                                                + GRANTS)
     token = paired_token((admin, bc, conn, sent))
     for _ in range(3):                                                    # once a minute per tool
@@ -263,7 +263,7 @@ def test_mode_set_above_may_enter_is_the_owners_gate_not_steering(wired):
     """With `may_enter = "monitoring"` (the guide's advice) a real attack makes the agent itself ask for
     defense from the verdict, the fallback rule and the backstop: one plain row a minute, no "×N", not counted."""
     admin, bc, conn, sent, fake = wired
-    admin.app.state.staging.running.write_text(EXAMPLE.read_text() + LINK.replace("address", 'may_enter = "monitoring"\naddress')
+    admin.app.state.staging.running.write_text(EXAMPLE.read_text() + LINK + 'may_enter = "monitoring"\n'
                                                + GRANTS)
     token = paired_token((admin, bc, conn, sent))
     for _ in range(5):

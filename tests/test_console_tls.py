@@ -613,33 +613,3 @@ def test_the_console_unit_still_loads_the_pair_this_module_writes():
     crt, key = console_cert.paths_of("/")
     assert f"--ssl-certfile {crt}" in unit and f"--ssl-keyfile {key}" in unit
     assert "ReadWritePaths=/var/lib/swirlgate/console" in unit
-
-
-def test_a_key_change_is_recorded_for_doctor_and_a_renewal_with_the_same_key_is_not(box):
-    box.settings()
-    box.token()
-    console_cert.renew(box.root, box.run)
-    assert "key_changed_at" not in console_cert.read_state(box.root)
-    crt, key = _openssl(box.src, "own")
-    (box.root / "srv").mkdir()
-    (box.root / "srv/c.pem").write_bytes(crt.read_bytes())
-    (box.root / "srv/k.pem").write_bytes(key.read_bytes())
-    box.settings(tls="file", cert="/srv/c.pem", key="/srv/k.pem")
-    console_cert.renew(box.root, box.run)
-    assert isinstance(console_cert.read_state(box.root)["key_changed_at"], int)
-    st = console_cert.status(box.root, box.run)
-    assert st["mode"] == "file" and st["own_key"] is False         # the page says a paired brain must pair again
-
-
-def test_a_file_that_holds_the_consoles_own_key_is_not_a_key_change(box):
-    key = box.console / "tls.key"
-    crt = box.src / "same.crt"
-    subprocess.run(["openssl", "req", "-x509", "-days", "30", "-subj", "/CN=fw.example.net", "-key", str(key),
-                    "-addext", "subjectAltName=DNS:fw.example.net", "-out", str(crt)], check=True, capture_output=True)
-    (box.root / "srv").mkdir()
-    (box.root / "srv/c.pem").write_bytes(crt.read_bytes())
-    (box.root / "srv/k.pem").write_bytes(key.read_bytes())
-    box.settings(tls="file", cert="/srv/c.pem", key="/srv/k.pem")
-    console_cert.renew(box.root, box.run)
-    assert "key_changed_at" not in console_cert.read_state(box.root)
-    assert console_cert.status(box.root, box.run)["own_key"] is True

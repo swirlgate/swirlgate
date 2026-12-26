@@ -13,6 +13,10 @@ while the change on trial or the staged copy still has the record; any other ent
 
 A secret stored for a record that the running configuration already has is not in the list: it replaces the
 stored one at once, and neither a discard nor a rollback brings the old one back.
+
+A PPPoE password's file depends on how many sessions there are (swirlgate/pppoe_secret.py), so for that kind the
+running configuration "has the record" only when one of its sessions reads the file. An apply that changes which
+files are read lists the ones it wrote and the ones it leaves behind, and the same sweep settles both.
 """
 from __future__ import annotations
 
@@ -30,6 +34,8 @@ Audit = Callable[[str, str], object]
 
 NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME = "notify", "ipsec", "brain-model", "pppoe", "acme"
 KINDS = (NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME)
+REMOVED = "secret.pending.removed"
+MODEL_KEY_GONE = f"{REMOVED} {MODEL_KEY} "        # how `sweep`'s line for the model's key begins
 
 
 def records(cfg: config.Config | None) -> set[tuple[str, str]]:
@@ -46,6 +52,13 @@ def records(cfg: config.Config | None) -> set[tuple[str, str]]:
     if cfg.console is not None and cfg.console.tls == "acme":
         out.add((ACME, cfg.console.provider))
     return out
+
+
+def in_use(cfg: config.Config | None) -> set[tuple[str, str]]:
+    """The records whose stored secret `cfg` reads when it runs: `records` without the PPPoE files of the other form
+    (one file for a single session, one per network for several)."""
+    from swirlgate import pppoe_secret
+    return {r for r in records(cfg) if r[0] != PPPOE} | {(PPPOE, f) for f in pppoe_secret.read_by(cfg).values()}
 
 
 def _path(root: Path | str) -> Path:
@@ -83,6 +96,11 @@ def _write(root: Path | str, entries: list[tuple[str, str]]) -> None:
 
 def pending(root: Path | str) -> list[tuple[str, str]]:
     return _read(root)
+
+
+def typed_pppoe(root: Path | str) -> frozenset[str]:
+    """The PPPoE password files that were stored for a record the running configuration does not have."""
+    return frozenset(name for kind, name in _read(root) if kind == PPPOE)
 
 
 def load(path: Path) -> config.Config | None:
@@ -124,13 +142,20 @@ def protected(paths, staged: Path | None = None) -> set[tuple[str, str]] | None:
 def note(root: Path | str, kind: str, name: str, running: config.Config | None) -> bool:
     """Called right after a secret was stored. True when the record is not in the running configuration, so the
     secret now waits on the record's fate."""
-    if (kind, name) in records(running):
+    if (kind, name) in in_use(running):
         return False
+    expect(root, [(kind, name)])
+    return True
+
+
+def expect(root: Path | str, new: list[tuple[str, str]]) -> None:
+    """Put secrets on the list, whatever the running configuration says: the next sweep that can settles them."""
+    if not new:
+        return
     with _lock(root):
         entries = _read(root)
-        if (kind, name) not in entries:
-            _write(root, [*entries, (kind, name)])
-    return True
+        if add := [e for e in new if e not in entries]:
+            _write(root, entries + add)
 
 
 def _remove(root: Path | str, kind: str, name: str) -> None:
@@ -163,12 +188,14 @@ def _sweep(paths, audit: Audit | None, staged: Path | None) -> list[str]:
     states = [_state(p) for p in (paths.running, paths.pending, staged or paths.state_dir / STAGED)]
     if any(bad for _, bad in states):
         return []
-    running = records(states[0][0])
-    waiting = records(states[1][0]) | records(states[2][0])
+    running, trial = in_use(states[0][0]), states[1][0]
+    waiting = records(trial) | records(states[2][0])
     left: list[tuple[str, str]] = []
     gone: list[str] = []
     for kind, name in entries:
         if (kind, name) in running:
+            if trial is not None and kind == PPPOE and (kind, name) not in in_use(trial):
+                left.append((kind, name))       # the change on trial leaves this file behind: its confirm removes it
             continue
         if (kind, name) in waiting:
             left.append((kind, name))
@@ -179,9 +206,11 @@ def _sweep(paths, audit: Audit | None, staged: Path | None) -> list[str]:
             left.append((kind, name))
             continue
         label = f"{kind} {name}".strip()
-        gone.append(f"secret.pending.removed {label} (its record never reached the running configuration)")
+        why = ("no session of the running configuration reads it" if kind == PPPOE
+               else "its record never reached the running configuration")
+        gone.append(f"{REMOVED} {label} ({why})")
         if audit is not None:
-            audit("secret.pending.removed", f"{label} (its record never reached the running configuration)")
+            audit(REMOVED, f"{label} ({why})")
     if left != entries:
         try:
             _write(paths.root, left)

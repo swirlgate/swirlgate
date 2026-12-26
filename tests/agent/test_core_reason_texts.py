@@ -77,14 +77,12 @@ CONSTANTS = {
     (defense, "MODEL_REASON"): "the model's verdict",
     (calibration, "TESTER_WHY"): "a declared tester ([actions] testers): the brain reports it and never acts against it",
     (calibration, "PROTECTED_WHY"): "a protected host ([actions] protected): never a target",
-    (calibration, "BRAIN_WHY"): "the brain's own host: never a target",
     (verdicts, "HELD"): "not raised: ",
     (verdicts, "LOWER_HELD"): "not lowered: ",
     (verdicts, "NO_MODEL_SET"): "no model is set",
     (verdicts, "NO_PROBE"): "the model did not answer (its last probe failed)",
     (verdicts, "NO_PROPOSAL"): "the brain's verdict proposed no action",
     (verdicts, "OVER_LIMIT"): "the hourly triage limit was reached",
-    (verdicts, "FRAMED"): "the brain's own address is the source",
 }
 
 
@@ -128,7 +126,6 @@ REASONS = [
     (defense.REFUSED_BY.format("group"), True, False, False, "refused", "refused", "refused"),
     (calibration.TESTER_WHY, False, True, False, None, None, None),
     (calibration.PROTECTED_WHY, False, True, False, None, None, None),
-    (calibration.BRAIN_WHY, False, True, False, None, None, None),
     (defense.NOTIFY_ONLY_WHY, True, False, False, None, None, None),
     (defense.DEVICE_ISOLATED.format(mac=MAC), False, True, False, None, None, None),
     ("something nobody wrote a predicate for", False, False, False, None, None, None),
@@ -243,7 +240,7 @@ def test_the_headline_leaves_the_address_off_when_the_message_names_another_mac_
 
 
 @pytest.mark.parametrize("why", [defense.COVERED, defense.PERSON_RELEASED, calibration.TESTER_WHY,
-                                 calibration.BRAIN_WHY, defense.HELD_WHY + "x", defense.NOT_SEEN, ""])
+                                 defense.HELD_WHY + "x", defense.NOT_SEEN, ""])
 def test_the_headline_asks_a_person_to_isolate_even_what_needs_nobody(why):
     """The tail 'a person should isolate it' is the default for every reason, also for the ones `person_should` rejects
     ('already covered', a declared tester, a person's own release). Not a defect: every caller that

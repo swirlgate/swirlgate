@@ -34,8 +34,8 @@ from fastapi.templating import Jinja2Templates
 from jinja2.environment import create_cache
 from starlette.concurrency import run_in_threadpool
 
-from swirlgate import (__version__, actions, addon_summary, audit, brain, config, db, setup_code, snapshots, status, storage, sysinfo,
-                   users)
+from swirlgate import (__version__, actions, addon_summary, audit, bootmark, brain, brain_local, config, db, setup_code, snapshots,
+                       status, storage, sysinfo, users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
 from swirlgate.web import signin_wait
@@ -225,7 +225,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
 # any add-on that is not installed, and the two routes a client calls without a session answer 404 before
 # a token is looked at (no brain.refused row either).
 AI_PAGES = ("/mcp-tokens", "/brain")
-AI_ENDPOINTS = ("/mcp", "/brain/pair")
+AI_ENDPOINTS = ("/mcp",)
 
 
 def ai_route(path: str) -> bool:
@@ -390,7 +390,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state
-    app.state.brain_throttle = brain.Throttle()      # /brain/pair's rate, brain.refused's rhythm
+    app.state.brain_throttle = brain.Throttle()      # brain.refused's rhythm
     failures: dict[str, list[tuple[float, str]]] = {}      # key -> (slot, account name) of the tries in the window
     failures_lock = threading.Lock()
     ladder = signin_wait.Ladder(state)                      # the wait that grows (database; a restart keeps it)
@@ -518,7 +518,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                               status_code=status_code)
 
     def priv_state() -> dict:
-        # state.json is world-readable and every page reads it for the banner: read it here instead of
+        # the console's group may read state.json and every page needs it for the banner: read it here instead of
         # starting a root unit per page load. The helper is the fallback where the file is not readable.
         try:
             data = json.loads((sys_root / "var/lib/swirlgate/state.json").read_text())
@@ -690,6 +690,17 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                             status_code=421, media_type="text/plain")
         return await call_next(request)
 
+    # The agent's socket (serve.py) leads to /mcp and to nothing else: no page, sign-in or static file is there for it,
+    # and it comes before the Host check, so every other path has one answer.
+    # The path is the one the router matches (`scope`); request.url is put together with the Host header, which the
+    # caller writes.
+    @app.middleware("http")
+    async def _agent_gate(request: Request, call_next) -> Response:
+        if request.client is not None and brain_local.is_socket_peer(request.client.host) \
+                and (request.method, request.scope["path"]) != ("POST", "/mcp"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return await call_next(request)
+
     @app.middleware("http")
     async def _headers(request: Request, call_next) -> Response:
         # Re-read the box's zone for every request (as fmt_ts does), so every local time the console or
@@ -852,14 +863,15 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     ups_card=ups_card,
                     brain=({"name": brain_row["name"], "mode": brain_row["mode"],
                             "alive": brain.alive(brain_row, time.time()),
-                            "state": brain.state(brain_row, running, time.time())} if brain_row else None),
+                            "state": brain.state(brain_row, running, time.time()),
+                            "model": brain.model_state(conn, brain_row, running, time.time())} if brain_row else None),
                     # Until the wizard is finished or skipped an admin's status page asks for it; viewers never see it.
                     welcome_hint=session.user.is_admin and db.get_setting(conn, db.WELCOME_DONE) is None,
                     networks=running.networks, leases=status.leases(sys_root, running),
                     running_errors=errors,
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
-                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root),
+                    mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root), restart=bootmark.restart_of(sys_root),
                     writes=storage.disk_writes(sys_root / storage.STATE.relative_to("/"), sys_root),
                     # the add-on cards: shown when the running config turns the add-on on; the
                     # figures come from the minute timer's summary (addon_summary.py), never the logs
@@ -874,12 +886,20 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     # ?refresh=0, the Stop link, which holds until the next visit.
                     refresh=None if refresh == "0" else 10)
 
+    def without_password() -> list[dict]:
+        """The PPPoE networks of the staged copy that would have no password after an Apply, as the helper sees them."""
+        if not stage.has_changes() or not any(n.proto == "pppoe" for n in stage.load()[0].networks):
+            return []
+        code, out = stage.priv("pppoe-status")
+        found = out.get("staged_without") if not code and isinstance(out, dict) else None
+        return found if isinstance(found, list) else []
+
     def changes_page(request: Request, session: users.Session, status_code: int = 200,
                      error: str | None = None, pending: bool | None = None, notice: str | None = None):
         moved = stage.moved()
         return page(request, "changes.html", session, status_code, diff=stage.diff(), errors=stage.load()[1],
                     pending=priv_state().get("state") == "pending" if pending is None else pending, error=error,
-                    notice=notice if notice == SWEEP_REMOVED else None,
+                    notice=notice if notice == SWEEP_REMOVED else None, without_password=without_password(),
                     moved=moved, moved_diff=stage.moved_diff() if moved else [])
 
     @app.get("/changes", response_class=HTMLResponse)
@@ -924,7 +944,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     # An apply that starts Suricata or Zeek takes tens of seconds. The helper runs in a thread; the POST
     # waits APPLY_WAIT for it and otherwise sends the browser to
     # /changes/applying, which refreshes itself and shows the step apply writes (apply-progress.json,
-    # world-readable like state.json). One apply at a time: the helper refuses a second one anyway.
+    # world-readable). One apply at a time: the helper refuses a second one anyway.
     class ApplyJob:
         def __init__(self, username: str, action: str, wizard: bool):
             self.code: int | None = None

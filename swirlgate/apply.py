@@ -60,7 +60,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from swirlgate import blocklist, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, suricata_prep
+from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, private_files, suricata_prep
 from swirlgate.config import Config, ConfigError
 from swirlgate.modules import Module, all_modules, backup, crowdsec, ipsec, metrics, suricata, unbound, wireguard_keys
 
@@ -152,7 +152,8 @@ class Paths:
 
     @property
     def progress(self) -> Path:
-        """What a running apply is doing now, for the console (world-readable, like state.json)."""
+        """What a running apply is doing now, for the console. World-readable: the name of a step, no value of a
+        configuration."""
         return self.state_dir / "apply-progress.json"
 
     @property
@@ -194,7 +195,7 @@ class Paths:
         # ones under /etc, and nothing else here would ever remove them again.
         for drop in ("/run/systemd/journal-upload.conf.d/swirlgate.conf", "/run/systemd/networkd.conf.d/swirlgate.conf",
                      "/run/systemd/system/systemd-journal-upload.service.d/swirlgate.conf", str(NO_UPLINK_WAIT),
-                     *map(str, backup.DROP_INS)):
+                     *map(str, backup.DROP_INS), str(brain_egress.DROPIN)):
             if self._p(drop).is_file():
                 out.append(self._p(drop))
         # IPsec: strongSwan reads its connections from /etc, so the rendered file lives there too and
@@ -222,11 +223,13 @@ class Paths:
             #   swept, every apply would cost a cold start of up to 512 MiB and lose the rows only it held.
             # - the CrowdSec Central API answer the page keeps: swept, every apply would cost one more
             #   CAPI login.
+            # - what the name of the brain's model answered with (swirlgate/brain_egress.py): swept, every apply would
+            #   leave the agent without its model until the name is looked up again.
             from swirlgate import egress, multiwan, ppp_state, storage, uplink_dns
             from swirlgate.addons import crowdsec_status, suricata_alerts
             keep_dir = self._p(str(ppp_state.DIR))
             index = suricata_alerts.INDEX
-            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, ppp_state.SEEN, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, index,
+            keep = [self._p(str(k)) for k in (uplink_dns.OUT, uplink_dns.SERVERS, ppp_state.SEEN, multiwan.STATE, storage.STATE, egress.BOUND, egress.LOCK, brain_egress.ANSWERS, index,
                                               index.with_name(index.name + ".lock"), crowdsec_status.CAPI_CACHE)]
 
             def kept(p: Path) -> bool:
@@ -728,6 +731,14 @@ def prune_secrets(cfg: Config, paths: Paths, audit: Audit | None = None) -> list
     return [f"{action} {detail}" for action, detail in gone] + pending_secrets.sweep(paths, audit)
 
 
+def _restart_brain_without_key(removed: list[str], run: Run) -> None:
+    """The brain's agent was handed the model's key when it started, and holds it until it starts again. `removed`: the
+    lines of prune_secrets and pending_secrets.sweep (a key stored for a model that never reached the configuration)."""
+    if any(line.startswith(("brain.model.key ", pending_secrets.MODEL_KEY_GONE)) for line in removed):
+        from swirlgate.addons import install
+        install.restart_brain(run)
+
+
 def _open_ovpn_dirs(files: dict[Path, str], paths: Paths) -> None:
     """OpenVPN reads its allow-list (openvpn.CCD) as `nobody`, after it dropped root; with ccd-exclusive a
     directory it cannot read refuses every client. mkdir's mode is cut by the umask of whoever ran the helper,
@@ -809,7 +820,7 @@ def _write_state(paths: Paths, **state) -> None:
     for key in KEPT_KEYS:
         if key not in state and (kept := read_state(paths).get(key)):
             state[key] = kept
-    fsio.atomic_write(paths.state_file, json.dumps({k: v for k, v in state.items() if v is not None}))
+    private_files.write(paths.state_file, json.dumps({k: v for k, v in state.items() if v is not None}))
 
 
 def _etc_config(paths: Paths) -> Config:
@@ -979,7 +990,7 @@ def _basis(paths: Paths, trial: bytes | None = None, trial_unreadable: bool = Fa
 def record_confirmed(paths: Paths, text: str) -> None:
     """Make `text` the last confirmed config. Called under the lock, after /etc holds `text` (see `_confirm_locked`
     for the order)."""
-    fsio.atomic_write(paths.confirmed, text, mode=0o600)
+    private_files.write_root(paths.confirmed, text)
 
 
 def _keep_in_history(paths: Paths, text: str) -> None:
@@ -1121,7 +1132,7 @@ def _put_etc_back(paths: Paths, confirmed: str | None) -> dict:
     if etc.raw == confirmed.encode():
         return {}
     kept = set_aside(paths, etc.raw) if etc.raw else None
-    fsio.atomic_write(paths.running, confirmed)
+    private_files.write(paths.running, confirmed)
     return {"set_aside": str(kept)} if kept else {}
 
 
@@ -1219,11 +1230,12 @@ def _rollback_target(paths: Paths, modules: list[Module] | None = None, trial: b
 
 def apply(text: str, paths: Paths, run: Run = system_run, window: int = DEFAULT_WINDOW,
           modules: list[Module] | None = None, base: str | None = None,
-          allow_unmatched_ports: bool = False) -> dict:
+          allow_unmatched_ports: bool = False, tell: Callable[[str], None] = lambda line: None) -> dict:
     """Try `text` as the new config. Raises ApplyError if refused before install. `base`: the fingerprint
     (swirlgate/baseline.py) of the running config `text` was made from; checked here, under the lock, so that no
     other apply or confirm can land between the check and the act (RunningMoved). `allow_unmatched_ports`: go on
-    when no port of the config is a NIC of this machine (see `check_ports_against_hardware`)."""
+    when no port of the config is a NIC of this machine (see `check_ports_against_hardware`). `tell(line)` gets what
+    the person should read before the box changes: a PPPoE uplink that will have no password."""
     try:
         with fsio.locked(paths.lock, wait=False):
             if base is not None:
@@ -1235,14 +1247,15 @@ def apply(text: str, paths: Paths, run: Run = system_run, window: int = DEFAULT_
                 if baseline.digest(now) != base:
                     raise RunningMoved("the running configuration changed after this change was staged, so nothing "
                                        "was applied")
-            return _apply_locked(text, paths, run, window, modules, allow_unmatched_ports)
+            return _apply_locked(text, paths, run, window, modules, allow_unmatched_ports, tell)
     except fsio.Busy:
         raise ApplyError("another change is being applied or confirmed right now; "
                          "wait for it to finish") from None
 
 
 def _apply_locked(text: str, paths: Paths, run: Run, window: int,
-                  modules: list[Module] | None, allow_unmatched_ports: bool = False) -> dict:
+                  modules: list[Module] | None, allow_unmatched_ports: bool = False,
+                  tell: Callable[[str], None] = lambda line: None) -> dict:
     if read_state(paths)["state"] == "pending":
         raise ApplyError("another change is waiting for confirmation; confirm or roll it back first")
     try:
@@ -1255,8 +1268,6 @@ def _apply_locked(text: str, paths: Paths, run: Run, window: int,
     except ApplyError:
         running = None
     errors += ai.config_errors(cfg, paths.root, running)  # a new config only (not boot, rollback, reactivate)
-    from swirlgate import brain_host                    # a new quarantine of the brain's own host
-    errors += brain_host.config_errors(cfg, paths.root, running)
     if errors:
         raise ApplyError("config is invalid:\n" + "\n".join(f"  {e}" for e in errors))
     if cfg.normalised:
@@ -1267,9 +1278,18 @@ def _apply_locked(text: str, paths: Paths, run: Run, window: int,
     progress = _progress_writer(paths)
     had = {str(q.mac).lower() for q in running.quarantine} if running is not None else set()
     fresh = sorted({str(q.mac).lower() for q in cfg.quarantine} - had)
+    from swirlgate import pppoe_secret
+    copies = pppoe_secret.plan(paths.root, running, cfg, pending_secrets.typed_pppoe(paths.root))
+    silent = pppoe_secret.warnings(paths.root, cfg, copies)
+
+    def carry() -> None:
+        pppoe_secret.carry(paths.root, running, cfg, copies)
+        for w in silent:
+            tell(pppoe_secret.sentence(w))
     try:
-        return {**_apply(cfg, text, paths, run, window, modules, progress, fresh, missing),
-                **({"port_warnings": missing} if missing else {})}
+        return {**_apply(cfg, text, paths, run, window, modules, progress, fresh, missing, silent, carry),
+                **({"port_warnings": missing} if missing else {}),
+                **({"pppoe_warnings": silent} if silent else {})}
     finally:
         paths.progress.unlink(missing_ok=True)
 
@@ -1386,7 +1406,10 @@ def trial_over(paths: Paths, st: dict) -> bool:
 
 def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
            modules: list[Module] | None, progress: Callable[..., None], quarantined: list[str] = (),
-           ports_missing: list[dict] = ()) -> dict:
+           ports_missing: list[dict] = (), pppoe_silent: list[dict] = (),
+           carry: Callable[[], None] = lambda: None) -> dict:
+    """`carry` puts the stored PPPoE passwords where this config's sessions read them and names the uplinks without
+    one. It runs once the rollback is armed, before any session is restarted."""
     progress("check")
     files, _ = render(cfg, modules, paths.root)
     check(files, run, progress, stamp=paths.suricata_checked)   # refuse before arming anything
@@ -1401,11 +1424,16 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
     started = int(time.time())
     # `unsettled` describes one trial or one boot. The apply activates every module, so what a settled boot left to start
     # is started by it, and a trial must not inherit a refusal to be confirmed that was recorded for an earlier one.
-    _write_state(paths, state="pending", started=started, ports_missing=list(ports_missing) or None, unsettled=None,
-                 **clock)
-    failures = activate(cfg, paths, run, modules, checked=True, progress=progress)
+    said = {"ports_missing": list(ports_missing) or None, "pppoe_silent": list(pppoe_silent) or None}
+    _write_state(paths, state="pending", started=started, unsettled=None, **said, **clock)
+    try:
+        carry()
+        failures = []
+    except OSError as e:
+        failures = [f"the stored PPPoE password could not be copied for its new session: {e.strerror or e}"]
+    failures += activate(cfg, paths, run, modules, checked=True, progress=progress)
     # A newly quarantined MAC loses its neighbour entries at once, as an isolated one does
-    # (actions.forget_neighbours): otherwise an impersonator could keep the brain's address until the entry aged out.
+    # (actions.forget_neighbours): otherwise an impersonator could keep another device's address until the entry aged out.
     if quarantined:
         from swirlgate import actions
         for mac in quarantined:
@@ -1419,7 +1447,7 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
         r = run(["systemctl", "restart", f"{ROLLBACK_UNIT}.timer"])
         if r.returncode == 0:
             clock = later
-            _write_state(paths, state="pending", started=started, ports_missing=list(ports_missing) or None, **clock)
+            _write_state(paths, state="pending", started=started, **said, **clock)
     return {"state": "pending", "deadline": clock["deadline"], "failures": failures}
 
 
@@ -1487,10 +1515,10 @@ def _write_confirmed(paths: Paths, text: str) -> None:
     etc, copy = _probe(paths.running, "the file in /etc"), _probe(paths.confirmed, "the confirmed copy")
     undo: list[Callable[[], None]] = []
     try:
-        fsio.atomic_write(paths.running, text)
-        undo.append(lambda: _put_back(paths.running, etc.raw))
+        private_files.write(paths.running, text)
+        undo.append(lambda: _put_back(paths.running, etc.raw, private_files.write))
         record_confirmed(paths, text)
-        undo.append(lambda: _put_back(paths.confirmed, copy.raw, 0o600))
+        undo.append(lambda: _put_back(paths.confirmed, copy.raw, private_files.write_root))
         write_history(paths, text)
     except Exception:
         for step in reversed(undo):
@@ -1505,11 +1533,11 @@ def _write_confirmed(paths: Paths, text: str) -> None:
         raise
 
 
-def _put_back(path: Path, raw: bytes | None, mode: int = 0o644) -> None:
+def _put_back(path: Path, raw: bytes | None, write: Callable[[Path, bytes], None]) -> None:
     if raw is None:
         path.unlink(missing_ok=True)
     else:
-        fsio.atomic_write(path, raw, mode=mode)
+        write(path, raw)
 
 
 NOT_CONFIRMABLE = ("This change was on trial when the box restarted, and a restart does not confirm it: this boot never "
@@ -1558,6 +1586,7 @@ def _confirm_locked(paths: Paths, run: Run, audit: Audit | None = None) -> dict:
     failures = [f] if (f := sync_initramfs(paths, run)) else []
     cfg, errors = config.loads(text)
     removed = prune_secrets(cfg, paths, audit) if not errors else []
+    _restart_brain_without_key(removed, run)
     if not errors:
         gone, problems = revoke_openvpn(cfg, paths, run, audit, "the client left [openvpn] clients")
         removed += gone
@@ -1629,8 +1658,8 @@ def write_history(paths: Paths, text: str) -> str:
             break
         at += 1
     index["seq"][name] = index["next"]
-    fsio.atomic_write(paths.history / HISTORY_INDEX, json.dumps({"next": index["next"] + 1, "seq": index["seq"]}))
-    fsio.atomic_write(paths.history / name, text)
+    private_files.write(paths.history / HISTORY_INDEX, json.dumps({"next": index["next"] + 1, "seq": index["seq"]}))
+    private_files.write(paths.history / name, text)
     return name
 
 
@@ -1658,7 +1687,7 @@ def prune_history(paths: Paths, keep: int = 50) -> list[Path]:
         try:
             index = _history_index(paths)
             gone = {p.name for p in deleted}
-            fsio.atomic_write(paths.history / HISTORY_INDEX, json.dumps(
+            private_files.write(paths.history / HISTORY_INDEX, json.dumps(
                 {"next": index["next"], "seq": {k: v for k, v in index["seq"].items() if k not in gone}}))
             fsio.fsync_dir(paths.history)
         except OSError:
@@ -1734,6 +1763,7 @@ def rollback(paths: Paths, run: Run = system_run, modules: list[Module] | None =
             failures += problems
             _reset_boot_units_when_settled(paths, run, was_red, failures)
             removed += pending_secrets.sweep(paths, audit)      # a secret stored for a record the rolled-back change added
+            _restart_brain_without_key(removed, run)
             if only_if_due:            # nobody confirmed in time: tell the owner
                 from swirlgate import notify
                 notify.emit("system", "warn", "Configuration rolled back",
@@ -1921,6 +1951,7 @@ def reactivate(paths: Paths, run: Run = system_run, modules: list[Module] | None
         if read_state(paths).get("unsettled"):        # what it activated is what /etc holds
             _write_state(paths, **{**read_state(paths), "unsettled": None})
         removed = prune_secrets(running, paths, audit)      # the confirmed config: what it no longer has goes
+        _restart_brain_without_key(removed, run)
         gone, problems = revoke_openvpn(running, paths, run, audit, "not in the running [openvpn] clients")
         removed += gone
         failures += problems
@@ -2340,6 +2371,7 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
                 _write_state(paths, state="idle", booted=booted, boot_fallback=rec, unsettled=None)
             except OSError as e:
                 failures.append(f"state.json could not be written: {e}")
+        failures += [f"the mode could not be set: {p}" for p in private_files.settle(paths.root)[1]]
         if paths.boot_failed.exists():
             try:                          # a boot that fell back confirms nothing, and forgets the trial
                 paths.pending.unlink(missing_ok=True)
@@ -2401,8 +2433,9 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
     except Exception:                            # noqa: BLE001 — no readable config, or nothing to write to: nothing to remember
         pass
     failures += _run_all(_restore_macs(paths), run)
-    if any(paths.real(p).exists() for p in backup.DROP_INS):
-        # The early boot wrote them after systemd had read its units. swirlgate-backup.service waits for this unit.
+    if any(paths.real(p).exists() for p in (*backup.DROP_INS, brain_egress.DROPIN)):
+        # The early boot wrote them after systemd had read its units. swirlgate-backup.service and swirlagent.service
+        # wait for this unit.
         failures += _run_all([DAEMON_RELOAD], run)
     if paths.root == Path("/"):                  # journald, mount options, add-on log caps
         from swirlgate import storage

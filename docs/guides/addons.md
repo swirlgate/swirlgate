@@ -21,10 +21,11 @@ go away and their addresses lead back to **Add-ons → Install**.
 | Unbound | A resolver of the box's own that checks DNSSEC, with no DNS provider in between | [Unbound](unbound.md) |
 | Prometheus metrics | Two exporters a Prometheus server reads: the machine, and the firewall's own state | [Metrics](metrics.md) |
 | NFS client | Lets the nightly backup go to an NFS share | [Backup](backup.md#an-nfs-share) |
-| AI | MCP access for AI clients and the brain | [below](#ai) |
+| AI | MCP access for AI clients, and what the brain needs from the firewall | [below](#ai) |
+| Brain | An agent on this box that watches with the model you choose and, within limits, acts | [below](#brain) |
 
-All but the last are packages: installing one runs apt on the box (from Debian, or from the project's own
-signed repository with its key pinned), which can take several minutes. When another apt run holds apt's
+All but AI are packages: installing one runs apt on the box (from Debian, from the vendor's own
+signed repository with its key pinned, or, for the brain, from the source this box takes `swirlgate` from), which can take several minutes. When another apt run holds apt's
 lock at that moment (Debian's daily package update, unattended-upgrades), the install waits for it, up to two
 minutes each for the package lists, the download and dpkg; if it is still held then, the install is refused with
 *another apt run … held apt's lock*: try again when **System → Updates** no longer says apt is busy. Removing
@@ -113,18 +114,15 @@ refused while its add-on is missing (apply says so); take the section out, or in
 
 ## AI
 
-**AI** is MCP access for AI clients and the brain (a second box with a local model that watches and,
-within limits, acts). The brain sees and cuts only traffic that passes through the firewall, not traffic
-between devices on the same switch or access point ([what isolation can and cannot
-cut](firewall.md#what-isolation-can-and-cannot-cut)). It is off on a new box: a person who wants only a firewall sees no AI page.
+**AI** is MCP access for AI clients, and what the brain needs from the firewall. It is off on a new box: a person who wants only a firewall sees no AI page.
 
 It is **built in**: its code ships with swirlgate, so installing it fetches nothing. Installed means one
 marker file, `/var/lib/swirlgate/addons/ai`, written by the root helper. With it installed:
 
 - **Add-ons → MCP** makes and revokes MCP tokens, and `/mcp` answers: see
   [Models and agents (MCP)](mcp.md).
-- **Add-ons → Brain** sets up the link, pairs a brain and sets its permissions: see [The brain](brain.md).
-  The Overview shows a Brain card while a brain is paired.
+- **Add-ons → Brain** sets the brain's model and permissions and switches it on, which installs the
+  [brain](#brain) add-on.
 
 With it off, MCP and the brain are absent, not just hidden:
 
@@ -135,14 +133,42 @@ With it off, MCP and the brain are absent, not just hidden:
 - A configuration with `[brain]` is refused (*needs the AI add-on*) when it is staged, validated
   (`swirlgate validate`) or applied. A configuration that was already confirmed is still rendered at boot.
 
-**Removing AI is refused while anything uses it:** an MCP token, a paired brain, or `[brain]` in the
-applied configuration. The message lists which, so you revoke the tokens, unpair the brain and remove
-the section (then apply) on purpose. Removing never deletes tokens, the pairing or the brain's reports.
+**Removing AI is refused while anything uses it:** an MCP token, the brain add-on, or `[brain]` in the
+applied configuration. The message says which, so you revoke the tokens, switch the brain off and remove
+the section (then apply) on purpose. Removing never deletes tokens or the brain's reports.
 
 **Upgrading a box from before the add-on existed:** the package turns AI on only where it is in use — an
 MCP token, a paired brain, or `[brain]` in the applied configuration. Any other box comes up with AI off.
 This is decided once (`swirlgate-priv ai-upgrade`, run by the package); later upgrades leave your choice
 alone.
+
+## Brain
+
+**Brain** is the agent of [the brain](brain.md), a small program on this box (package `swirlagent`) that watches the
+firewall with the model you choose, reports, and acts within the limits you set. The model itself is not on the
+box. The brain sees and cuts only traffic that passes through the firewall, not traffic between devices on the
+same switch or access point ([what isolation can and cannot cut](firewall.md#what-isolation-can-and-cannot-cut)).
+
+Installing it and switching it on are one step, here or with **Switch the brain on** on Add-ons → Brain (from a shell:
+`sudo swirlgate priv addon-install brain`, and `sudo swirlgate addon-remove brain` to switch it off):
+
+1. The package is installed from the source this box takes `swirlgate` from, at the version that source has. A box
+   installed from a `.deb` file has no such source: [add it](updates.md) first. When another source offers a package of
+   that name too, the brain is not switched on and the message names that source.
+2. The console and the agent are paired. There is no code to type: both are on this box.
+3. The service `swirlagent.service` is started, and with every boot from then on.
+
+When a step fails, the ones before it are undone and the message names the step. It needs the AI add-on, and
+a `[brain]` section in the applied configuration: without one the firewall refuses the agent.
+
+Removing it is switching the brain off: the service stops, the pairing ends (the agent's token no longer works) and
+the package is removed. What the agent wrote down, its incident book, stays in `/var/lib/swirlagent.img` unless
+you tick *Delete its data*. The brain's reports on Add-ons → Brain are the console's and stay in any case.
+
+From then on System → Updates shows and upgrades `swirlagent` like any package of the box. It and `swirlgate` are
+updated separately: they need not have the same version, and neither waits for the other. `swirlgate doctor` (check
+[`brain-agent`](../reference/doctor.md#brain-agent)) names both versions and says whether the service runs, the pairing is
+whole and the agent is heard.
 
 Want an add-on that is not here? Add-ons are part of swirlgate itself, so a new one is contributed by pull request
 after an issue that proposes it; the [contributor's guide](https://github.com/swirlgate/swirlgate/blob/main/dev/ADDONS.md)

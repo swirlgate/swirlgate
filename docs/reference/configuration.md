@@ -118,7 +118,7 @@ are bridged (`br-<name>`) and the address is on the bridge.
 | `antispoof` | boolean | `true` | Drop packets whose source address would not be routed back out of this network (strict reverse path, both families). `false` only for asymmetric routing you know about. |
 | `weight` | integer | — | An uplink's share of the new connections with `[multiwan]` and `mode = "balance"`: 0 to 100, unset is 1. 0 makes it a standby, used only while no uplink with a weight is up. Refused on a network that is not an uplink, and with `mode = "failover"`. |
 | `priority` | integer | — | An uplink's place with `[multiwan]`, 1 to 99, lower first: the order of failover, of standby uplinks, and of the line the box's own traffic uses. Unset, the uplinks follow the file's order after those that have one. Two uplinks cannot share one. |
-| `uplink` | string | — | An inside network's pin with `[multiwan]`: its new connections leave by this uplink. Refused on an uplink and on the brain's link. |
+| `uplink` | string | — | An inside network's pin with `[multiwan]`: its new connections leave by this uplink. Refused on an uplink. |
 | `fallback` | string | — | With `uplink`: what happens to the pinned network's new connections while that uplink is down. `any` (the default) lets the other uplinks carry them, `block` refuses them at once. |
 | `restricted` | boolean | — | With `[multiwan]`, on an uplink: a metered line (a mobile one behind a fibre line) that takes no part in the weights or the failover order, and carries a connection only when a rule or a pin names it. Nothing else leaves by it, the box's own traffic included (its own resolvers and its probes excepted). Not with `weight` or `priority`; at least one uplink must not be restricted. |
 
@@ -336,7 +336,7 @@ Time. Without the section the box uses Debian's default pool and serves nobody.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `servers` | list of strings | `[]` | Upstream time servers (addresses or names), preferred over the pool. |
-| `serve` | list of strings | `[]` | The networks whose devices may ask the box for the time. On the brain's direct link this opens NTP to the brain's address only, on the link's own address. |
+| `serve` | list of strings | `[]` | The networks whose devices may ask the box for the time. |
 
 ## `[sqm]`
 
@@ -564,32 +564,24 @@ does not apply to them.
 
 ## `[brain]`
 
-Where the brain is: the second box that runs the agent. `direct` is the recommended way: a port of this
-box reserved for the brain, one cable, nobody else on the wire, and the firewall answers it nothing but the
-console's port on the link's own address (and ping; NTP with `[ntp] serve`; the update proxy with `updates`). `lan` puts the brain on an existing inside network, under that zone's own rules.
-The section needs the AI add-on (install it on Add-ons → Install): without it, a config with `[brain]` is refused.
+The brain: an agent that runs on this box, reads it and acts within the limits set here. Every key has a default, so an
+empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons → Install): without it, a config with
+`[brain]` is refused.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `link` | string | required | `direct` (a port of its own; the network is reserved: one port, no VLAN, a /30 or /31, a zone of its own that neither accepts nor forwards, no DHCP, no IPv6) or `lan` (a host on an existing inside network; `swirlgate doctor` calls it the weaker choice). |
-| `network` | string | required | The `[[network]]` the brain is on. It needs a static address and must not be an uplink. |
-| `address` | string | required | The brain's IPv4 address inside that network (not this box's own address there). |
 | `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
 | `defense_minutes` | integer | `60` | How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set. |
 | `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain does when the model does not answer in time. `act` lets it isolate the one clearest case by rule, with no model, for 30 minutes (and raise the mode to `defense` for it if `may_enter` allows); `notify` only tells you. |
-| `digest_hour` | integer | `7` | The hour of the day, 0-23 in the brain box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering. |
+| `digest_hour` | integer | `7` | The hour of the day, 0-23 in this box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering. |
 | `poll_management` | integer | `30` | Seconds between the brain's polls of this box while the mode is `management` (default 30, 5-3600). A change takes effect at the brain's next heartbeat after the apply: the next poll then comes this long after the last one, not after the interval it was waiting for. |
 | `poll_monitoring` | integer | `30` | Seconds between the brain's polls while the mode is `monitoring` (default 30, 5-3600). |
 | `poll_defense` | integer | `10` | Seconds between the brain's polls while the mode is `defense` (default 10, 5-3600). |
 | `actions_per_hour` | integer | `20` | The most timed actions (`block_ip` plus `isolate_device`) the brain may start in any rolling hour, 1-200 (default 20). Past it the firewall refuses, tells you once with an urgent notification, and says when the next is possible. A person's own actions do not count. |
 | `max_action_minutes` | integer | `240` | The longest the brain may ask an action to last, 1-1440 minutes (default 240). A request for more is refused, not shortened, and the brain asks once more at the ceiling; below 30 its rules and default ask for the ceiling, so every isolation is that short (validate and doctor `brain-limits` warn). A person in the console is not held to it (their ceiling is 24 hours). |
-| `start_minutes` | integer | `15` | How long a brain just switched online may take to send its first heartbeat, 1-60 minutes (default 15). Past it the brain counts as silent and you get one warning, "The brain did not come up". |
+| `start_minutes` | integer | `15` | How long the model may take to answer after the brain was switched online, 1-60 minutes (default 15): its machine may have to start and load it first. Past it you get one warning, "The model did not come up", and the brain works on without the model as `fallback` says. |
 | `window` | string | — | A daily window, `"HH:MM-HH:MM"` in this box's local time (it may cross midnight, at least 15 minutes long), in which the brain is switched online; at the end it is switched offline (after a running `defense` ends). Leave it out to switch only by hand. A switch made by hand holds until the next edge. |
-| `wake_mac` | string | — | The brain box's network card, a unicast MAC like `02:00:00:00:00:01`: when the brain is switched online, the firewall sends it a Wake-on-LAN packet on `[brain] network`. Wake-on-LAN must be on in the box's BIOS and network card. Leave it out for no packet. The firewall never powers the box off. |
-| `updates` | boolean | `true` | `true` (default): on a `direct` link the brain gets its OS's security updates and new `swirlagent` versions by apt, through an update proxy on this box that lets through only `update_hosts` (plain HTTP GET/HEAD on port 80) and `update_https_hosts` (an HTTPS `CONNECT` to 443, none by default), from the brain's address only. The proxy is Debian's squid, installed on Add-ons → Brain or with `sudo swirlgate brain proxy-install`; a new configuration with a direct link and `updates = true` is refused until it is. `false`: no proxy, and the brain gets no updates over the link. On a `lan` link nothing is rendered: the brain has its own way out. |
-| `update_hosts` | list of strings | `["deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com", "ports.ubuntu.com", "apt.swirlgate.org", "archive.raspberrypi.com"]` | The host names the update proxy lets the brain's apt reach by plain HTTP (GET and HEAD on port 80), exactly as the brain's package sources write them: 1-32 full names in lower case, no addresses, no wildcards (default: `deb.debian.org`, `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`, `ports.ubuntu.com`, `apt.swirlgate.org`, `archive.raspberrypi.com`): the distributions' mirrors and the project's own repository, which need nothing more: their packages are signed. Add any mirror your brain's sources name, e.g. a country mirror. Every other name is refused. |
-| `update_https_hosts` | list of strings | `[]` | The host names the update proxy lets the brain reach by HTTPS (a CONNECT tunnel to port 443): up to 32 full names in lower case, no addresses, no wildcards; empty by default, so a default brain has no tunnel anywhere. A tunnel is opaque to the firewall, and a name behind a CDN admits that CDN's other tenants, so list only a package registry you trust that serves `https://` (your swirlagent source, for instance). A name may be in both lists. |
-| `update_inside_hosts` | list of strings | `[]` | The names from `update_hosts` and `update_https_hosts` that may resolve **inside** your networks: up to 32, each also in one of the other two lists (they say how: plain HTTP or a tunnel; this one says where), same rules; empty by default. The proxy refuses a destination inside your networks — every private and special-purpose IPv4 range (10/8, 172.16/12, 192.168/16, 100.64/10, 198.18/15, …), every network of this configuration that is not an uplink, and this box's own addresses — unless its name is here, and then for that name only; this box itself, loopback and link-local stay refused. For a package registry of your own on your LAN. Never a name behind a reverse proxy shared with other services: the brain could ask that proxy for any of its sites, arriving from this box's address, inside any allow-list for your LAN. |
+| `wake_mac` | string | — | The network card of the machine the model runs on, a unicast MAC like `02:00:00:00:00:01`: when the brain is switched online, the firewall sends it a Wake-on-LAN packet on the network the address in `[brain.model] url` is in. A new configuration is refused when that URL does not hold the IPv4 address of another machine in one of this box's own networks. Wake-on-LAN must be on in the machine's BIOS and network card. Leave it out for no packet. The firewall never powers the machine off. |
 
 ## <a id="brain-grants"></a>`[brain.grants]`
 
@@ -603,12 +595,12 @@ The permission groups the brain has in each mode. A mode is nothing but this lis
 
 ## <a id="brain-model"></a>`[brain.model]`
 
-The model the brain uses, chosen by you and set here, not on the brain. The brain fetches it from this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: `localhost` and loopback addresses are on the brain itself; a literal private address (10/8, 172.16/12, 192.168/16, link-local, fc00::/7) or the brain's own address is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
+The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `api` | string | required | `openai` (any OpenAI-compatible `/chat/completions` endpoint: Ollama, llama.cpp, vLLM, Strata and the like) or `anthropic`. |
-| `url` | string | required | The endpoint's base URL as the brain sees it, e.g. `http://127.0.0.1:8081/v1`. `http://` is for the brain itself and your own network; anything else needs `https://`. |
+| `url` | string | required | The endpoint's base URL, e.g. `http://192.0.2.20:8081/v1`: an address, or a full host name such as `api.example.net`. `http://` is for your own network; anything else needs `https://`. Refused: `localhost`, loopback addresses, `0.0.0.0` and this box's own addresses (they are the firewall's own services), and multicast and link-local addresses. The brain's agent can connect to this one address and port and to nothing else; a host name is resolved by the box, every few minutes. |
 | `model` | string | required | The model's name as the endpoint knows it: 1-128 printable characters, no spaces. |
 | `context_tokens` | integer | `32768` | How much the brain may put in one request, 4096-2000000 tokens (default 32768). |
 | `allow_external` | boolean | `false` | `false` (default). `true` says you know the endpoint is outside your network and that what the brain sends it leaves with it. |
