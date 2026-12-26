@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 import threading
-import time
 from contextlib import contextmanager
 
 from . import boxclock, defense, log, notices, reports

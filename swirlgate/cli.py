@@ -1217,7 +1217,7 @@ def _main(argv: list[str] | None = None) -> int:
         if args.cmd in ("setup-code", "users", "reset-password", "signin-wait", "brain"):
             # Imported here, not at the top of the file: these account commands run on a box whose
             # console has nothing configured yet, and must not drag in the web dependencies.
-            from swirlgate import db, users
+            from swirlgate import db
             state = db.state_dir()
             # The console's DB belongs to its own user (`swirlgate`, mode 0700 directory). Root runs the
             # command as that user: a root-owned journal file next to the DB would lock the console

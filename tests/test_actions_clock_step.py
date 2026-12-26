@@ -274,7 +274,7 @@ def test_an_unnamed_action_shows_no_more_than_its_own_length_after_a_step_back(b
 
 
 def test_an_unnamed_action_the_kernel_no_longer_holds_is_over(box):
-    a = box.isolate(1, 30)
+    box.isolate(1, 30)
     forget_the_looks(box)
     box.advance(10)
     box.sets["act_isolate"].clear()                           # the kernel let go (or never had it)
@@ -294,7 +294,7 @@ def test_an_unnamed_action_the_kernel_holds_takes_the_kernels_time(box):
 
 
 def test_an_older_unnamed_row_of_a_target_a_newer_one_holds_is_over(box):
-    old = box.isolate(1, 30)
+    box.isolate(1, 30)
     forget_the_looks(box)
     box.advance(60)
     cur = box.conn.execute("INSERT INTO actions (kind, target, created_at, expires_at, actor, reason) "

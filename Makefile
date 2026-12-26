@@ -3,11 +3,12 @@
 # make docs-box           the same without the brand kit into site-box/ (the copy shipped in the .deb)
 # make test T=test_x      one module
 # make test T=agent/test_x  one module of the agent (tests/agent/); make test-agent: all of them
+# make lint               the linter over all Python code (the rules are in pyproject.toml)
 # WEB=1 make test ...     also install the console deps; web tests then FAIL instead of skipping
 PY := .venv/bin/python
 export SWIRLGATE_REQUIRE_WEB := $(WEB)
 
-.PHONY: test test-agent venv dev docs docs-box deb
+.PHONY: test test-agent lint venv dev docs docs-box deb
 
 DOCS_BIN := .venv-docs/bin/zensical
 
@@ -47,6 +48,10 @@ test: $(PY)
 # the agent's tests (tests/agent/, the swirlagent package; `make test` runs them with the rest)
 test-agent: $(PY)
 	$(PY) -m pytest -q tests/agent
+
+lint: $(PY)
+	@$(PY) -c 'import ruff' 2>/dev/null || .venv/bin/pip install -q -e '.[dev]'
+	$(PY) -m ruff check
 
 # both packages into dist/: swirlgate (builds the docs site first, needs the network once for Zensical)
 # and swirlagent (the brain's agent: no docs, no network)

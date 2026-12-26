@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 
 from . import calibration, device, incidents
-from .channel import ChannelDown, ToolRefused
+from .channel import ToolRefused
 from .device import NOTED_FRESH_S, listed_to_act, neighbour_macs, norm_addr, norm_mac, norm_target
 from .loop import shorten, when_text
 

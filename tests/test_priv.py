@@ -2,7 +2,6 @@ import json
 import io
 import os
 import subprocess
-from pathlib import Path
 
 from swirlgate import priv
 from swirlgate.apply import Paths

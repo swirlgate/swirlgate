@@ -10,7 +10,7 @@ import pytest
 from swirlgate import multiwan
 from swirlgate.multiwan import Health, Service
 from tests.test_multiwan_config import TWO
-from tests.test_multiwan_render import render, settings_of
+from tests.test_multiwan_render import settings_of
 
 
 # ---- the state machine --------------------------------------------------------------------------------------------

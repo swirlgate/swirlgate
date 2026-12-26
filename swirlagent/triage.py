@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import deque
 
 from . import calibration, loop
-from .channel import ChannelDown, ToolRefused
+from .channel import ToolRefused
 
 RUNS_PER_HOUR = 12
 

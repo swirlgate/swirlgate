@@ -74,7 +74,7 @@ def test_the_name_is_required_and_unknown_keys_are_refused():
 
 def test_the_zone_must_contain_the_name():
     assert _errors(f'\n[ddns]\nname = "{NAME}"\nzone = "example.org"\n') == []
-    assert _errors(f'\n[ddns]\nname = "example.org"\nzone = "example.org"\n') == []
+    assert _errors('\n[ddns]\nname = "example.org"\nzone = "example.org"\n') == []
     assert _errors(f'\n[ddns]\nname = "{NAME}"\nzone = "example.net"\n')
     assert _errors(f'\n[ddns]\nname = "{NAME}"\nzone = "ample.org"\n')
 

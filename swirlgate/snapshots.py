@@ -394,7 +394,7 @@ def layout(run: Run, fs: dict | None = None) -> dict:
         out["reason"] = "snapshots: findmnt did not run"
         return out
     if r.returncode != 0:
-        out["reason"] = f"snapshots are nested in the root: rollback by rename would carry them away"
+        out["reason"] = "snapshots are nested in the root: rollback by rename would carry them away"
         return out
     snap = parse_snapshot_mount(r.stdout)
     if snap is None:

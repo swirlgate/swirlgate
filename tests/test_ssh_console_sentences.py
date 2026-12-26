@@ -46,5 +46,5 @@ def test_the_kept_mode_says_why_in_each_mode(tmp_path, monkeypatch):
         monkeypatch.setattr(p, "_mode_now", lambda channel, m, _mode=mode: _mode)
         with p._held(a, mode, object()):
             said[mode] = verdicts._HOLD.v("management")
-    assert said["defense"].endswith(f"still needs defense (it had evidence in the last 20 minutes)"), said
+    assert said["defense"].endswith("still needs defense (it had evidence in the last 20 minutes)"), said
     assert said["monitoring"].endswith("still needs monitoring (it is still open)"), said

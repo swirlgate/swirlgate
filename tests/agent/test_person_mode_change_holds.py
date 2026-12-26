@@ -215,7 +215,7 @@ def test_shadow_mode_a_real_urgent_verdict_that_proposes_nothing_leads_with_what
     ch = Firewall("management", by="swirlgate", since=NOW - 3600, may_enter="monitoring")
     p.on_poll(ch, quiet_poll(NOW - 10, "management"), quiet_poll(NOW, "management"))
     [n] = urgent(ch)
-    assert n["title"].startswith(f"Incident ") and f"NOT isolated {SRC}: the mode is monitoring, where the brain " \
+    assert n["title"].startswith("Incident ") and f"NOT isolated {SRC}: the mode is monitoring, where the brain " \
         "may not act — a person should isolate it" in n["title"] + n["text"]
     assert n["device"] == SRC                                               # the firewall names its MAC
 

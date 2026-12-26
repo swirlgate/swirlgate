@@ -99,7 +99,7 @@ def test_a_blocked_devices_not_isolated_message_says_it_is_blocked(conn, sent, t
     told = [m for m in sent.msgs if "NOT isolated" in m[2]]
     assert len(told) == 1, [m[2] for m in sent.msgs]
     text = told[0][3]
-    assert f"is blocked by admin for another" in text and f"(action {b.id})" in text
+    assert "is blocked by admin for another" in text and f"(action {b.id})" in text
     assert "stops the device's traffic through the firewall to other networks and the Internet" in text
     assert "does not cut it off from the devices on its own network" in text and "nothing more to do" not in text
 

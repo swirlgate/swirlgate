@@ -61,7 +61,7 @@ def test_force_dns_sends_other_servers_to_the_policy_too():
     dstnat = firewall.MODULE.render(cfg)[firewall.PATH].split("chain dstnat {")[1].split("\n\t}")[0]
     lines = dstnat.splitlines()
     policy = next(i for i, l in enumerate(lines) if "dns policy strict (force_dns)" in l)
-    zone = next(i for i, l in enumerate(lines) if l.strip().startswith(f'iifname') and "redirect to :53 " in l)
+    zone = next(i for i, l in enumerate(lines) if l.strip().startswith('iifname') and "redirect to :53 " in l)
     assert policy < zone
 
 

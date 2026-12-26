@@ -271,7 +271,7 @@ def test_a_record_without_the_wall_clock_takes_nothing_off(clocked):
 def test_a_record_in_the_old_format_in_the_same_boot_gets_its_clock_at_the_next_look(clocked):
     box = clocked
     box.synced = True
-    a = box.isolate(1, 6)
+    box.isolate(1, 6)
     promised = box.wall + 360
     box.advance(60)
     record = json.loads(db.get_setting(box.conn, actions.CLOCK_KEY))

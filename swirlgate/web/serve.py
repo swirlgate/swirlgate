@@ -27,6 +27,9 @@ The caller's address is the connection's. uvicorn can take it from `X-Forwarded-
 for connections that come from the box itself: any local program could then name its own address, for the sign-in's wait
 and for the audit trail. `main` switches that off, whatever the arguments or the environment say.
 
+The same holds for the ciphers of the TLS listener. uvicorn's default list gives a TLS 1.2 client nothing but suites
+with CBC and HMAC-SHA1; `main` sets CIPHERS instead.
+
 The brain's agent has a listener of its own, a Unix socket (`--agent-socket PATH`), served by the same process and the
 same protocol without TLS: nothing on that path leaves the box. Who may use it is not the file's mode but the kernel's
 word for who opened the connection: anyone but the agent's user is disconnected before a byte is read
@@ -63,6 +66,14 @@ WATCH_SECONDS = 30.0
 GROWTH_BYTES = 32 * 1024 * 1024
 QUIET_FILES = 128            # with no more files open than this, the process's size is its own
 AGENT_SOCKET = "--agent-socket"
+# What a TLS 1.2 client may use: a fresh key for every connection (ECDHE) and an authenticated cipher. The certificate's
+# key picks the half that applies: the console's own is ECDSA, one of the owner's ([console] tls = "file") may be RSA.
+# TLS 1.3 has no other kind of suite and does not read this list; anything older than 1.2 Python's ssl refuses.
+CIPHERS = ":".join((
+    "ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-RSA-AES256-GCM-SHA384",
+    "ECDHE-ECDSA-CHACHA20-POLY1305", "ECDHE-RSA-CHACHA20-POLY1305",
+    "ECDHE-ECDSA-AES128-GCM-SHA256", "ECDHE-RSA-AES128-GCM-SHA256",
+))
 
 logger = logging.getLogger("uvicorn.error")            # the one uvicorn's own start and stop lines go to
 
@@ -279,7 +290,7 @@ def main(argv: list[str] | None = None) -> None:
     # uvicorn's command makes the server from this name in its module (`uvicorn.main` itself is the command)
     importlib.import_module("uvicorn.main").Server = functools.partial(Server, agent_socket=agent_socket)
     # Last, so that no earlier argument wins over them
-    uvicorn_main.main(args=[*args, "--no-proxy-headers", "--http", NAME], prog_name="uvicorn")
+    uvicorn_main.main(args=[*args, "--no-proxy-headers", "--http", NAME, "--ssl-ciphers", CIPHERS], prog_name="uvicorn")
 
 
 if __name__ == "__main__":

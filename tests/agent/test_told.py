@@ -1,6 +1,6 @@
 """The owner is told what was NOT done, first, in a budget lower-value traffic cannot fill."""
 import pytest
-from pipeline_fakes import ANSWER, Chan, Scripted, incident
+from pipeline_fakes import ANSWER, Chan, incident
 
 from swirlagent import defense, reports, verdicts
 from swirlagent.channel import ToolRefused

@@ -290,7 +290,8 @@
 #                address and not the old one, with the same public key; curl with the certificate as its trust anchor
 #                accepts that address without -k and no other; the console answers on it again after its delayed restart;
 #                the box's own screen shows the new fingerprint; an apply that changes no address leaves the certificate
-#                and the console alone; a rollback puts the names back. Needs the .deb and the console running.
+#                and the console alone; a rollback puts the names back. TLS 1.2 is served
+#                with an authenticated cipher and refused with CBC, TLS 1.3 is served. Needs the .deb and the console running.
 #   bench.sh acme         [console] tls = "acme" against Let's Encrypt STAGING and a test zone you own. NEEDS
 #                SWIRLGATE_BENCH_ACME_ZONE (a zone at the DNS provider, e.g. bench.example.net) and
 #                SWIRLGATE_BENCH_ACME_TOKEN_FILE (a file holding a Cloudflare token that may edit that zone's DNS);
@@ -4462,6 +4463,11 @@ console_names_test() {   # the self-signed console certificate names the box's a
     ok "and the host name" "peer | openssl x509 -noout -ext subjectAltName | grep -qw \"DNS:$(hostname)\""
     ok "it may not sign others" "peer | openssl x509 -noout -ext basicConstraints | grep -q CA:FALSE"
     names_settle
+    # The refusal means something only between two handshakes that succeed. SECLEVEL=0: the client really offers the old suite, whatever this system's own OpenSSL policy is.
+    shakes() { echo | timeout 5 openssl s_client -connect 127.0.0.1:8443 "$@" 2>/dev/null | grep -q 'Cipher is [A-Z]'; }
+    ok "TLS 1.2 with an authenticated cipher is accepted" "wait_for 15 shakes -tls1_2 -cipher ECDHE-ECDSA-AES256-GCM-SHA384"
+    no "TLS 1.2 with CBC and SHA-1 only is refused" "shakes -tls1_2 -cipher ECDHE-ECDSA-AES256-SHA:ECDHE-ECDSA-AES128-SHA:@SECLEVEL=0"
+    ok "TLS 1.3 is accepted" "shakes -tls1_3"
     cp $C/tls.crt $BENCH/console.crt
     ok "a client that trusts it accepts $OLD without -k" "wait_for 15 trusted $OLD"
 

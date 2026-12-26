@@ -191,7 +191,7 @@ def test_doctor(tmp_path):
 
 
 def test_doctor_run_all_carries_the_ipsec_line(tmp_path):
-    paths = box(tmp_path)
+    box(tmp_path)
     names = [c.name for c in doctor.run_all(tmp_path, runner(), is_root=True)]
     assert "ipsec" in names
     assert names.index("ipsec") == names.index("openvpn") + 1     # next to check_openvpn

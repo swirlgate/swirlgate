@@ -198,7 +198,7 @@ def test_block_is_not_held(box, conn, sent, tmp_path, key):  # noqa: F811
     assert told(ctx, sent, key) == []                         # the hour's one message went at t0 (no action ended)
     clock.now = base + 4000                                   # +67 min: the next hour
     got = told(ctx, sent, key)
-    assert len(got) == 1 and f"is blocked by admin for another" in got[0][3] and f"(action {b.id})" in got[0][3]
+    assert len(got) == 1 and "is blocked by admin for another" in got[0][3] and f"(action {b.id})" in got[0][3]
     assert re.search(r"for another \d+ min \(action", got[0][3]) and "until" not in got[0][3].split("(action")[0]
     assert "does not cut it off from the devices on its own network" in got[0][3] and "nothing more to do" not in got[0][3]
 

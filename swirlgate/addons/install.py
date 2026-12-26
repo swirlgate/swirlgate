@@ -190,7 +190,7 @@ def add_source(src: Source, run: Run, root: Path = Path("/"), fetch_key: Callabl
         keyring = root / f"usr/share/keyrings/swirlgate-{src.name}.gpg"
         keyring.parent.mkdir(parents=True, exist_ok=True)
         _must(run, ["gpg", "--batch", "--yes", "--dearmor", "-o", str(keyring), str(raw)], "storing the key")
-    lines = [f"Types: deb", f"URIs: {src.uri}", f"Suites: {src.suite}"]
+    lines = ["Types: deb", f"URIs: {src.uri}", f"Suites: {src.suite}"]
     if src.components:
         lines.append(f"Components: {' '.join(src.components)}")
     lines.append(f"Signed-By: /usr/share/keyrings/swirlgate-{src.name}.gpg")
