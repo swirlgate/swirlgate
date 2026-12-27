@@ -667,6 +667,8 @@ def seed_ai(conn, now: int) -> None:
     rows = [(65 * 60, "report", _checkup_report(now - 65 * 60))]
     for st in stories:
         rows += [(now - st["at"], "notify", n) for n in st["notify"]] + [(now - st["at"], "report", st["report"])]
+        if st["closed"]:
+            rows.append((now - st["at"] - CLOSED_AFTER, "report", st["closed"]))
     for ago, kind, args in sorted(rows, key=lambda r: -r[0]):
         if kind == "report":
             brain_reports.add(conn, actor=f"brain:{BRAIN}", now=now - ago, **args)
@@ -736,10 +738,14 @@ class _Recorder:
         return [a for t, a in self.calls if t == tool]
 
 
+CLOSED_AFTER = 30 * 60      # an incident with no new signal is closed and reported after this long
+
+
 def _brain_stories(now: int) -> list[dict]:
     """The two incidents through swirlagent's own verdict code (verdicts.with_verdict): its messages, its report, its
-    mode change and the reason of its action, as the firewall would have received them."""
-    from swirlagent import defense, incidents, reports, verdicts
+    mode change and the reason of its action, as the firewall would have received them. The older one is over and has
+    its end report too (incident_report.run, from the record alone), which begins with how long the incident took."""
+    from swirlagent import defense, incident_report, incidents, reports, verdicts
     from swirlagent.signals import Signal
     reports.reset()
     out = []
@@ -752,6 +758,8 @@ def _brain_stories(now: int) -> list[dict]:
         inc = incidents.Incident(id=time.strftime("%Y%m%d", time.gmtime(at)) + f"-{seq:03d}", host=host,
                                  opened_at=at - 40, last_at=at - 40, codes={c: 5 for c in codes})
         inc.signals = [Signal(c, host, 5) for c in codes]
+        # Its moments, as an agent keeps them: seen at the next look, judged about half a minute after the evidence
+        inc.times = {"evidence_at": at - 40, "seen_at": at - 36, "triage_at": at - 35, "verdict_at": at - 2}
         words = MODEL_WORDS[name]
         answer = {"verdict": "real", "severity": "urgent", "mode": answer_mode, "summary": words["summary"],
                   "reasons": words["reasons"],
@@ -766,8 +774,14 @@ def _brain_stories(now: int) -> list[dict]:
         ch = _Recorder()
         verdicts.with_verdict(ch, inc, answer, current, action_lines=lines, implied=None if acts else mac)
         mode_set = ch.of("mode_set")
+        closed = None
+        if not acts:        # long over: its end report, which begins with how long the incident took
+            inc.not_doing({"kind": "isolate_device", "target": mac, "minutes": 30,
+                           "why": defense.not_granted_why("isolate_device")})
+            incident_report.run(ch, None, inc, at + CLOSED_AFTER)
+            closed = ch.of("report")[1]
         out.append({"at": at, "name": name, "action": action, "notify": ch.of("notify"), "report": ch.of("report")[0],
-                    "mode_reason": mode_set[-1]["reason"] if mode_set else None})
+                    "closed": closed, "mode_reason": mode_set[-1]["reason"] if mode_set else None})
     return out
 
 
