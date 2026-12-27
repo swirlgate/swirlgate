@@ -395,6 +395,13 @@ included, back together. Installing an older package by hand (`sudo apt install 
 config as it is, and a config that was confirmed under a newer version can carry settings the older one does not
 know. Such a file is refused, as every change that names an unknown setting is.
 
+**The older version says that the console's database is newer.** After such an install, its commands and the
+console's log print *the console database is at schema version N, newer than the M this version knows … reinstall
+that version or newer*. It is a warning and nothing is broken: a newer version only adds to the database, so the
+older one opens it and works with the part it knows, and your accounts, history and actions are there. Something
+only the newer version knows can still be listed without the older one being able to act on it; the release note
+of the version you left says which. The line stops when that version, or a newer one, is installed again.
+
 **With a PPPoE uplink,** restart the session after installing 0.0.62 or a lower version: `sudo systemctl restart
 swirlgate-pppoe.service` (`swirlgate-pppoe@<network>.service` for each with several). The session that is up keeps the
 limits it was started with, and the older version's hooks cannot work inside them. Until the restart, a redial
