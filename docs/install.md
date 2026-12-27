@@ -223,6 +223,11 @@ that forwards for containers or VMs, keeps its forwarding and its networkd files
    ISO, `/var/lib/swirlgate` is a btrfs subvolume of its own (mounted by `/etc/fstab`): a mount point cannot be
    removed, so the purge empties it, dotfiles too, and leaves the empty directory mounted. Nothing is unmounted,
    `/etc/fstab` and the subvolume stay.
+8. The packages of the add-ons stay installed: the purge removes no package but its own. An add-on that brought a
+   package source of its own (Zeek, CrowdSec) keeps that source, its pin and its key while its packages are
+   installed, so that they still get updates, and the purge names each one that stays. A source whose packages are
+   gone is removed, and so is Zeek's user once Zeek is not installed. To be rid of an add-on entirely, take it off
+   on **Add-ons** before the purge.
 
 Run it from the box's own screen, or over a port whose address does not come from the box: **the ports lose the
 addresses swirlgate gave them** at step 4 (networkd lets go of them), so an SSH session through an inside port is

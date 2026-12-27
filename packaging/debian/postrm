@@ -219,6 +219,36 @@ os.setxattr(path, name, raw[:4] + b"".join(struct.pack("<HHI", *e) for e in left
     if [ "$(dpkg-query -W -f '${db:Status-Status}' swirlagent 2>/dev/null)" != installed ]; then
         getent passwd swirlagent >/dev/null && deluser --system swirlagent >/dev/null 2>&1 || true
     fi
+    # What an add-on put outside its own package: its apt source with the pin and the key, and Zeek's user. Taking an
+    # add-on off removes them; a purge of this package with an add-on still on did not. A source whose packages are
+    # still installed stays with them, because without it they would get no more updates, and so does Zeek's user while
+    # Zeek's files belong to it. Each one that stays is named: nothing of this package looks after it any more.
+    addon_installed() {   # <package>…: one of them is installed
+        for p in "$@"; do
+            [ "$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null)" != installed ] || return 0
+        done
+        return 1
+    }
+    addon_source() {   # <source name> <package>…
+        n=$1; shift
+        src=/etc/apt/sources.list.d/swirlgate-$n.sources
+        pin=/etc/apt/preferences.d/swirlgate-$n key=/usr/share/keyrings/swirlgate-$n.gpg
+        [ -e "$src" ] || [ -e "$pin" ] || [ -e "$key" ] || return 0
+        if addon_installed "$@"; then
+            echo "swirlgate: the package source $src stays, because its packages are still installed ($*)"
+            return 0
+        fi
+        rm -f "$src" "$pin" "$key"
+    }
+    addon_source zeek zeek-lts-core zeekctl-lts
+    addon_source crowdsec crowdsec crowdsec-firewall-bouncer-nftables
+    if getent passwd swirlgate-zeek >/dev/null; then
+        if addon_installed zeek-lts-core zeekctl-lts; then
+            echo "swirlgate: the user swirlgate-zeek stays, because Zeek is still installed and its files belong to it"
+        else
+            deluser --system swirlgate-zeek >/dev/null 2>&1 || true
+        fi
+    fi
     systemctl unmask dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service >/dev/null 2>&1 || true
     systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # same for pmacct: swirlgate masked Debian's units, an admin who installed pmacct for other reasons
