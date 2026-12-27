@@ -148,10 +148,22 @@ def server(tmp_path):
 
 
 def ask(port, method="GET", path="/metrics"):
-    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    c.request(method, path)
-    r = c.getresponse()
-    return r.status, dict(r.getheaders()), r.read().decode()
+    # The server gives a slot back when its thread ends, which is after the client has read the answer. A test that
+    # asks again at once can find both slots still taken and is then hung up on, as the limit means it to be: that is
+    # the earlier answer's thread, not a refusal of this request, so it is asked again.
+    deadline = time.time() + 5
+    while True:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            c.request(method, path)
+            r = c.getresponse()
+            return r.status, dict(r.getheaders()), r.read().decode()
+        except ConnectionError:
+            if time.time() > deadline:
+                raise
+            time.sleep(0.02)
+        finally:
+            c.close()
 
 
 def test_a_scrape_is_answered_and_its_time_is_kept(server):
