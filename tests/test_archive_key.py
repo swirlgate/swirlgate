@@ -29,8 +29,12 @@ def test_the_postinst_installs_the_key_when_it_configures_and_never_removes_it()
     text = POSTINST.read_text()
     step = "install_archive_key /usr/share/swirlgate/keyring/swirlgate.gpg /usr/share/keyrings/swirlgate.gpg"
     assert text.index(step) > text.index('if [ "$1" = configure ]')
-    for script in ("postrm", "prerm"):                   # an apt source may still name the file
-        assert "keyrings" not in (ROOT / "packaging/debian" / script).read_text()
+    # An apt source may still name the file. The only keys a purge removes are the add-ons' own (swirlgate-<name>.gpg),
+    # each with the source that named it (tests/test_purge_addon_leftovers.py).
+    for script in ("postrm", "prerm"):
+        text = (ROOT / "packaging/debian" / script).read_text()
+        assert "keyrings/swirlgate.gpg" not in text
+        assert set(re.findall(r"/usr/share/keyrings/[^\s\"']*", text)) <= {"/usr/share/keyrings/swirlgate-$n.gpg"}
 
 
 def test_the_agents_package_leaves_the_key_to_swirlgate():

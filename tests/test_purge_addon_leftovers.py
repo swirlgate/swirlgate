@@ -40,8 +40,10 @@ def left(b, name):
 
 def test_a_purge_takes_the_sources_and_the_user_of_add_ons_that_are_gone(tmp_path):
     b = box(tmp_path, users=("swirlgate-zeek",))
+    archive_key = b.root / "usr/share/keyrings/swirlgate.gpg"       # the project's own: an apt source may still name it
+    archive_key.write_text("x")
     said, calls = purge(b)
-    assert left(b, "zeek") == [] and left(b, "crowdsec") == []
+    assert left(b, "zeek") == [] and left(b, "crowdsec") == [] and archive_key.exists()
     assert "deluser --system swirlgate-zeek" in calls
     assert "stays" not in said
 
