@@ -133,6 +133,16 @@ have the right to pass it on, under the project's licence. Use a name you are kn
 reaches you; anonymous contributions are not taken.
 A check on the pull request looks for the line in every commit.
 
+## Sign your commits
+
+The sign-off is a line of text. `main` also takes only commits with a signature, the ones GitHub shows as
+*Verified*. An SSH key you already have is enough:
+[GitHub's guide to signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits).
+`git commit -S` signs one commit, `git config commit.gpgsign true` every commit of the repository.
+
+If you cannot sign, say so in the pull request. A maintainer can then put your commits on top of `main` and sign
+them: you stay the author, and the signature says who brought the commit in.
+
 There is no contributor licence agreement. You keep the copyright in what you write.
 
 ## Changes written with an AI tool
