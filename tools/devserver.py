@@ -773,7 +773,7 @@ def _brain_stories(now: int) -> list[dict]:
 
 def seed_actions(conn, now: int, stories: list[dict]) -> None:
     """Firewall → Actions: the brain's isolation (running, the reason the agent sends: `<incident>: the model's
-    verdict`), a person's block (running), and ended ones: among them the owner's own isolation of the device the brain
+    verdict`), a person's block and a person's one blocked path (running), and ended ones: among them the owner's own isolation of the device the brain
     could not act on in management. A person's reasons are theirs to type. The action's id goes into the brain's
     "Done:" lines."""
     early = stories[0]
@@ -781,7 +781,9 @@ def seed_actions(conn, now: int, stories: list[dict]) -> None:
             ("block_ip", "203.0.113.45", 300, 60, ADMIN, "SSH guessing from outside", 270, ADMIN, None),
             ("isolate_device", "02:00:00:00:30:11", (now - early["at"]) // 60 - 3, 30, ADMIN,
              "tv-hall: the brain could not act in management", None, None, None),
-            ("block_ip", "192.0.2.77", 30 * 60, 240, ADMIN, "port scan across the WAN", None, None, None)]
+            ("block_ip", "192.0.2.77", 30 * 60, 240, ADMIN, "port scan across the WAN", None, None, None),
+            ("block_pair", "192.168.3.117,203.0.113.80", 9, 120, ADMIN, "tv-hall: one server it should not talk to",
+             None, None, None)]
     for st in stories:
         a = st["action"]
         if a:
