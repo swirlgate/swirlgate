@@ -572,15 +572,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate", help="check a config: the file's own rules and every module's, judged against "
                                     "the running config as apply judges it (default /etc/swirlgate/swirlgate.toml); a port whose MAC no NIC of "
-                                    "this machine carries is a warning, not a refusal").add_argument("file", nargs="?")
+                                    "this machine carries is a warning, not a refusal").add_argument(
+        "file", nargs="?", help="the config to check (default /etc/swirlgate/swirlgate.toml)")
     sub.add_parser("render", help="print every file the config renders to, and the module that owns "
-                                  "it").add_argument("file", nargs="?")
+                                  "it").add_argument(
+        "file", nargs="?", help="the config to render (default /etc/swirlgate/swirlgate.toml)")
     ap_ports = sub.add_parser("ports", help="the ports the config names (MAC, network, zone, link) and, below them, "
                                             "the wired NICs it does not; with no config, the wired NICs alone")
     ap_ports.add_argument("--json", action="store_true", help="the same, as JSON")
     ap_apply = sub.add_parser("apply", help="(root) apply FILE; confirm within the window or it is "
                                             "rolled back")
-    ap_apply.add_argument("file")
+    ap_apply.add_argument("file", help="the config to apply")
     ap_apply.add_argument("--window", type=int, default=apply.DEFAULT_WINDOW, help="seconds to confirm")
     ap_apply.add_argument("--allow-unmatched-ports", action="store_true",
                           help="apply even when no [[port]] of the file is a wired NIC of this machine (without it "
@@ -591,7 +593,7 @@ def build_parser() -> argparse.ArgumentParser:
                                               "break around a value, 9.0 for 9, 0 for false: the forms an earlier "
                                               "release accepted) and name every value this version refuses, with its "
                                               "line; nothing is guessed")
-    ap_config.add_argument("action", choices=["repair"])
+    ap_config.add_argument("action", choices=["repair"], help="what to do: repair is the only one")
     ap_config.add_argument("--check", action="store_true", help="only say what would be done")
     ap_rollback = sub.add_parser("rollback",
                                  help="(root) put the running config back while an apply waits for its confirmation "
@@ -618,7 +620,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("users", help="list the console's accounts")
     ap_reset = sub.add_parser("reset-password",
                               help="give an account a new password and sign it out everywhere")
-    ap_reset.add_argument("user")
+    ap_reset.add_argument("user", help="the account's username, as `swirlgate users` lists it")
     ap_wait = sub.add_parser("signin-wait",
                              help="list the addresses the console makes wait after wrong passwords, or let them in again")
     ap_wait.add_argument("action", nargs="?", choices=["list", "clear"], default="list",
@@ -646,7 +648,7 @@ def build_parser() -> argparse.ArgumentParser:
                           help="change a key that is already stored (the peer has to be told)")
     ap_factory = sub.add_parser("factory-config", help="print the factory config (the installer runs this)")
     ap_factory.add_argument("--mgmt", help="the NIC the box was installed through (only checked: it must be wired). Its current name (eth0), its MAC address, or its place in the order factory-config names the NICs in (nic0 is the first); run without it to see them")
-    ap_factory.add_argument("--hostname", default="swirlgate")
+    ap_factory.add_argument("--hostname", default="swirlgate", help="the box's name, for [system] hostname (default swirlgate)")
     ap_factory.add_argument("--keymap", help="the keyboard layout the install was typed on (us, de, tr:f …)")
     ap_doctor = sub.add_parser("doctor", help="(root) check the box's hardening; `accept CHECK` marks the warning "
                                               "a check has now as one you live with, `withdraw CHECK` takes that back")
@@ -656,7 +658,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 "withdraw: list it as a warning again")
     ap_doctor.add_argument("check", nargs="?", help="accept and withdraw: the check's name, as doctor prints it")
     ap_doctor.add_argument("--reason", default="", help="accept: why, in plain words (200 characters; shown with it)")
-    ap_doctor.add_argument("--json", action="store_true")
+    ap_doctor.add_argument("--json", action="store_true", help="print the checks as JSON")
     ap_psk = sub.add_parser("wg-psk", help="(root) print a peer's WireGuard preshared key")
     ap_psk.add_argument("interface", help="the WireGuard interface, e.g. wg0")
     ap_psk.add_argument("peer", help="the peer's name, as in [[wireguard_peer]]")
@@ -680,7 +682,7 @@ def build_parser() -> argparse.ArgumentParser:
                                "what exists, then asks")
     ap_addon.add_argument("--yes", action="store_true", help="with --delete-data: do not ask")
     ap_priv = sub.add_parser("priv", help="ask the root helper what the console would ask (as root or swirlgate)")
-    ap_priv.add_argument("verb")
+    ap_priv.add_argument("verb", help="what to ask for, by the helper's own name for it (e.g. addons)")
     ap_priv.add_argument("args", nargs="*", metavar="ARG", help="the verb's arguments (journal takes three)")
     ap_action = sub.add_parser("action", help="(root) timed actions, no apply: list; block ADDRESS; pair INSIDE OUTSIDE; "
                                               "isolate MAC; release ID. Block, pair and isolate take --minutes (1-1440, default 30), "

@@ -43,6 +43,11 @@ def test_every_cli_command_is_in_the_cli_page():
         assert f"## `{name}`" in text
 
 
+def test_every_cli_argument_has_a_description():
+    bare = [line for line in gen_docs.cli_page().splitlines() if line.startswith("- `") and "`: " not in line]
+    assert bare == [], f"give these a help= in swirlgate/cli.py or swirlagent/cli.py: {bare}"
+
+
 def test_the_site_nav_names_only_pages_that_exist():
     with (ROOT / "zensical.toml").open("rb") as f:
         nav = tomllib.load(f)["project"]["nav"]

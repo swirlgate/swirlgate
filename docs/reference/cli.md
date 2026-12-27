@@ -12,7 +12,7 @@ Check a config: the file's own rules and every module's, judged against the runn
 swirlgate validate [-h] [file]
 ```
 
-- `file`
+- `file`: The config to check (default /etc/swirlgate/swirlgate.toml)
 
 ## `render`
 
@@ -22,7 +22,7 @@ Print every file the config renders to, and the module that owns it
 swirlgate render [-h] [file]
 ```
 
-- `file`
+- `file`: The config to render (default /etc/swirlgate/swirlgate.toml)
 
 ## `ports`
 
@@ -42,7 +42,7 @@ swirlgate ports [-h] [--json]
 swirlgate apply [-h] [--window WINDOW] [--allow-unmatched-ports] file
 ```
 
-- `file`
+- `file`: The config to apply
 - `--window`: Seconds to confirm
 - `--allow-unmatched-ports`: Apply even when no [[port]] of the file is a wired NIC of this machine (without it that is refused: the file was made for another machine); a port that is missing while others are here only warns
 
@@ -62,7 +62,7 @@ swirlgate confirm [-h]
 swirlgate config [-h] [--check] {repair}
 ```
 
-- `action`
+- `action`: What to do: repair is the only one
 - `--check`: Only say what would be done
 
 ## `rollback`
@@ -114,7 +114,7 @@ Give an account a new password and sign it out everywhere
 swirlgate reset-password [-h] user
 ```
 
-- `user`
+- `user`: The account's username, as `swirlgate users` lists it
 
 ## `signin-wait`
 
@@ -192,7 +192,7 @@ swirlgate factory-config [-h] [--mgmt MGMT] [--hostname HOSTNAME] [--keymap KEYM
 ```
 
 - `--mgmt`: The NIC the box was installed through (only checked: it must be wired). Its current name (eth0), its MAC address, or its place in the order factory-config names the NICs in (nic0 is the first); run without it to see them
-- `--hostname`
+- `--hostname`: The box's name, for [system] hostname (default swirlgate)
 - `--keymap`: The keyboard layout the install was typed on (us, de, tr:f …)
 
 ## `doctor`
@@ -206,7 +206,7 @@ swirlgate doctor [-h] [--reason REASON] [--json] [{accept,withdraw}] [check]
 - `verb`: accept: a warning you have read and decided to keep (never a failing check; it stays listed, marked ACCEPT, and is a warning again when the finding changes); withdraw: list it as a warning again
 - `check`: accept and withdraw: the check's name, as doctor prints it
 - `--reason`: accept: why, in plain words (200 characters; shown with it)
-- `--json`
+- `--json`: Print the checks as JSON
 
 ## `wg-psk`
 
@@ -277,7 +277,7 @@ Ask the root helper what the console would ask (as root or swirlgate)
 swirlgate priv [-h] verb [ARG ...]
 ```
 
-- `verb`
+- `verb`: What to ask for, by the helper's own name for it (e.g. addons)
 - `args`: The verb's arguments (journal takes three)
 
 ## `action`
@@ -339,10 +339,10 @@ swirlagent score [-h] [--no-keep] [--paid] [--url URL] [--api {openai,anthropic}
 - `--no-keep`: Only print: the model's level does not change
 - `--paid`: Go on with a model outside your network, whose calls may cost money
 - `--url`: The endpoint's base URL, as in [brain.model]
-- `--api`
+- `--api`: The endpoint's API, as in [brain.model]: openai or anthropic (default openai)
 - `--model`: The model's name
-- `--context-tokens`
-- `--temperature`
+- `--context-tokens`: How much one request may hold, in tokens (default 32768)
+- `--temperature`: The sampling temperature the model is asked with (default 0.2)
 - `--key-file`: A file that holds the API key
 
 ## `swirlagent run`

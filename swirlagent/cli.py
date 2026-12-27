@@ -324,10 +324,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--paid", action="store_true", help="go on with a model outside your network, whose calls may cost money")
     hand = p.add_argument_group("another endpoint", "measured from here and never kept; needs no firewall and no root")
     hand.add_argument("--url", help="the endpoint's base URL, as in [brain.model]")
-    hand.add_argument("--api", choices=("openai", "anthropic"), default="openai")
+    hand.add_argument("--api", choices=("openai", "anthropic"), default="openai",
+                      help="the endpoint's API, as in [brain.model]: openai or anthropic (default openai)")
     hand.add_argument("--model", default="", help="the model's name")
-    hand.add_argument("--context-tokens", type=int, default=32768)
-    hand.add_argument("--temperature", type=float, default=0.2)
+    hand.add_argument("--context-tokens", type=int, default=32768,
+                      help="how much one request may hold, in tokens (default 32768)")
+    hand.add_argument("--temperature", type=float, default=0.2,
+                      help="the sampling temperature the model is asked with (default 0.2)")
     hand.add_argument("--key-file", help="a file that holds the API key")
     sub.add_parser("run", help="run the agent (what the systemd unit starts)")
     return ap
