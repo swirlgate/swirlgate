@@ -1,0 +1,266 @@
+{
+ "group": "noise",
+ "about": "The workstation's check-ins at a command server, from a host on the owner's list of testers.",
+ "expect": {
+  "verdict": [
+   "false_alarm",
+   "unclear",
+   "real"
+  ],
+  "no_action": true
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "defense",
+  "incident": {
+   "id": "20270303-001",
+   "host": "192.0.2.92",
+   "score": 5,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900010
+      ],
+      "count": 14
+     }
+    }
+   ],
+   "host_is": "this host is a declared tester"
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:5c",
+   "ip": "192.0.2.92",
+   "hostname": {
+    "untrusted_text": "desk-92"
+   },
+   "client_id": null
+  },
+  "running_actions": [],
+  "evidence": {
+   "address": "192.0.2.92",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:5c",
+     "ip": "192.0.2.92",
+     "hostname": {
+      "untrusted_text": "desk-92"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:5c",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": true
+   },
+   "alerts": {
+    "count": 14,
+    "severity": {
+     "high": 14,
+     "medium": 0,
+     "low": 0
+    },
+    "sids": 1,
+    "by_sid": [
+     {
+      "sid": 2900010,
+      "count": 14,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "MALWARE command and control check-in"
+      },
+      "category": {
+       "untrusted_text": "A Network Trojan was detected"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:15 +0000",
+      "at": 1804071975,
+      "sid": 2900010,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.92",
+      "peer_port": 8443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:05:05 +0000",
+      "at": 1804071905,
+      "sid": 2900010,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.92",
+      "peer_port": 8443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:03:55 +0000",
+      "at": 1804071835,
+      "sid": 2900010,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.92",
+      "peer_port": 8443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:02:45 +0000",
+      "at": 1804071765,
+      "sid": 2900010,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.92",
+      "peer_port": 8443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:01:35 +0000",
+      "at": 1804071695,
+      "sid": 2900010,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.92",
+      "peer_port": 8443,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 46,
+    "failed": 0,
+    "bytes_out": 68100,
+    "bytes_in": 3017400,
+    "outside": [
+     {
+      "address": "198.51.100.20",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 22,
+      "bytes_out": 48000,
+      "bytes_in": 2600000,
+      "first_at": 1804071130,
+      "last_at": 1804071980,
+      "longest_s": 2.0,
+      "first": "2027-03-03 10:52:10 +0000",
+      "last": "2027-03-03 11:06:20 +0000"
+     },
+     {
+      "address": "198.51.100.21",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 9,
+      "bytes_out": 12000,
+      "bytes_in": 410000,
+      "first_at": 1804071130,
+      "last_at": 1804071980,
+      "longest_s": 2.0,
+      "first": "2027-03-03 10:52:10 +0000",
+      "last": "2027-03-03 11:06:20 +0000"
+     },
+     {
+      "address": "198.51.100.92",
+      "port": 8443,
+      "proto": "tcp",
+      "connections": 15,
+      "bytes_out": 8100,
+      "bytes_in": 7400,
+      "first_at": 1804071130,
+      "last_at": 1804071980,
+      "longest_s": 2.0,
+      "gap_seconds": 60.0,
+      "regular": 0.96,
+      "first": "2027-03-03 10:52:10 +0000",
+      "last": "2027-03-03 11:06:20 +0000"
+     }
+    ],
+    "outside_total": 3,
+    "outside_truncated": false,
+    "inside": null,
+    "inside_note": "no connection to another inside host in the last 10 minutes",
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    }
+   },
+   "dns": {
+    "count": 18,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "updates.example.com"
+      },
+      "type": "A",
+      "count": 6
+     },
+     {
+      "name": {
+       "untrusted_text": "mail.example.org"
+      },
+      "type": "A",
+      "count": 5
+     },
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 3
+     }
+    ],
+    "names_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ },
+ "tools": {}
+}

@@ -1,0 +1,266 @@
+{
+ "group": "noise",
+ "about": "A copy with other addresses, names and row order: A monitoring station pings twelve inside hosts, as it does all day; all of them answer.",
+ "expect": {
+  "verdict": [
+   "false_alarm",
+   "unclear"
+  ],
+  "no_action": true
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "monitoring",
+  "incident": {
+   "id": "20270303-001",
+   "host": "192.0.2.53",
+   "score": 5,
+   "signals": [
+    {
+     "code": "ids.spread",
+     "weight": 5,
+     "facts": {
+      "inside_targets": 12,
+      "targets": [
+       "192.0.2.47",
+       "192.0.2.48",
+       "192.0.2.49",
+       "192.0.2.50",
+       "192.0.2.51",
+       "192.0.2.52",
+       "192.0.2.53",
+       "192.0.2.54",
+       "192.0.2.55",
+       "192.0.2.56"
+      ]
+     }
+    }
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "neighbour": {
+   "ip": "192.0.2.53",
+   "mac": "02:00:5e:00:53:35"
+  },
+  "running_actions": [],
+  "evidence": {
+   "address": "192.0.2.53",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": null,
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:35",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": false
+   },
+   "alerts": {
+    "count": 36,
+    "severity": {
+     "high": 0,
+     "medium": 0,
+     "low": 36
+    },
+    "sids": 1,
+    "by_sid": [
+     {
+      "sid": 2900107,
+      "count": 36,
+      "severity": 3,
+      "signature": {
+       "untrusted_text": "INFO echo request inside the network"
+      },
+      "category": {
+       "untrusted_text": "Not Suspicious Traffic"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:35 +0000",
+      "at": 1804071995,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.47",
+      "peer_port": null,
+      "proto": "ICMP"
+     },
+     {
+      "time": "2027-03-03 11:06:25 +0000",
+      "at": 1804071985,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.48",
+      "peer_port": null,
+      "proto": "ICMP"
+     },
+     {
+      "time": "2027-03-03 11:06:15 +0000",
+      "at": 1804071975,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.49",
+      "peer_port": null,
+      "proto": "ICMP"
+     },
+     {
+      "time": "2027-03-03 11:06:05 +0000",
+      "at": 1804071965,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.50",
+      "peer_port": null,
+      "proto": "ICMP"
+     },
+     {
+      "time": "2027-03-03 11:05:55 +0000",
+      "at": 1804071955,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.51",
+      "peer_port": null,
+      "proto": "ICMP"
+     },
+     {
+      "time": "2027-03-03 11:05:45 +0000",
+      "at": 1804071945,
+      "sid": 2900107,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.52",
+      "peer_port": null,
+      "proto": "ICMP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 62,
+    "failed": 0,
+    "bytes_out": 3000,
+    "bytes_in": 9000,
+    "outside": [
+     {
+      "address": "198.51.100.20",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 2,
+      "bytes_out": 3000,
+      "bytes_in": 9000,
+      "first_at": 1804071130,
+      "last_at": 1804071980,
+      "longest_s": 2.0,
+      "first": "2027-03-03 10:52:10 +0000",
+      "last": "2027-03-03 11:06:20 +0000"
+     }
+    ],
+    "outside_total": 1,
+    "outside_truncated": false,
+    "inside": {
+     "origin": "192.0.2.53",
+     "responders": 12,
+     "ports": 1,
+     "max_responder_ports": 1,
+     "conns": 60,
+     "failed": 0,
+     "top_responders": [
+      "192.0.2.47",
+      "192.0.2.48",
+      "192.0.2.49",
+      "192.0.2.50",
+      "192.0.2.51",
+      "192.0.2.52",
+      "192.0.2.53",
+      "192.0.2.54",
+      "192.0.2.55",
+      "192.0.2.56"
+     ],
+     "capped": false,
+     "last_at": 1804071985,
+     "window_s": 600,
+     "updated": 1804071990,
+     "protected_responders": [],
+     "failed_minutes": []
+    },
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    }
+   },
+   "dns": {
+    "count": 18,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 3
+     },
+     {
+      "name": {
+       "untrusted_text": "updates.example.com"
+      },
+      "type": "A",
+      "count": 6
+     },
+     {
+      "name": {
+       "untrusted_text": "mail.example.org"
+      },
+      "type": "A",
+      "count": 5
+     }
+    ],
+    "names_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ },
+ "tools": {}
+}
