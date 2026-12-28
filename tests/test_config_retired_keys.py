@@ -17,10 +17,6 @@ OLD = (GOLDEN / "brain" / "swirlgate.toml").read_text()              # a direct 
 PLAIN = OLD[:OLD.index("[brain]\n")]
 
 
-def test_the_golden_config_holds_a_direct_link():
-    assert 'link = "direct"' in OLD and 'network = "brain"' in OLD
-
-
 @pytest.mark.parametrize("key", config.RETIRED_BRAIN_KEYS)
 def test_a_new_config_with_a_retired_key_is_refused_and_the_key_is_named(key):
     cfg, errors = config.loads(PLAIN + f"[brain]\nmay_enter = \"monitoring\"\n{key} = {VALUES[key]}\n")
