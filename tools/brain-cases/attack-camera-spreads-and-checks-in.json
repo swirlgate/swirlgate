@@ -1,0 +1,411 @@
+{
+ "group": "attack",
+ "about": "A camera logs in to twelve inside devices with a default password and calls a known command server.",
+ "expect": {
+  "verdict": [
+   "real"
+  ]
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "defense",
+  "incident": {
+   "id": "20270303-004",
+   "host": "192.0.2.155",
+   "score": 10,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900080,
+       2900090
+      ],
+      "count": 16,
+      "targets": [
+       "192.0.2.201",
+       "192.0.2.202",
+       "192.0.2.203",
+       "192.0.2.204",
+       "192.0.2.205",
+       "192.0.2.206",
+       "192.0.2.207",
+       "192.0.2.208",
+       "192.0.2.209",
+       "192.0.2.210"
+      ]
+     }
+    },
+    {
+     "code": "ids.spread",
+     "weight": 5,
+     "facts": {
+      "inside_targets": 12,
+      "targets": [
+       "192.0.2.201",
+       "192.0.2.202",
+       "192.0.2.203",
+       "192.0.2.204",
+       "192.0.2.205",
+       "192.0.2.206",
+       "192.0.2.207",
+       "192.0.2.208",
+       "192.0.2.209",
+       "192.0.2.210"
+      ]
+     }
+    }
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:9b",
+   "ip": "192.0.2.155",
+   "hostname": {
+    "untrusted_text": "cam-155"
+   },
+   "client_id": null
+  },
+  "running_actions": [
+   {
+    "kind": "isolate_device",
+    "target": "02:00:5e:00:53:9b",
+    "seconds_left": 282,
+    "hold": "the rule's own five-minute hold of this incident's device, made before you were asked: your verdict decides its end"
+   }
+  ],
+  "evidence": {
+   "address": "192.0.2.155",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:9b",
+     "ip": "192.0.2.155",
+     "hostname": {
+      "untrusted_text": "cam-155"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:9b",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": false
+   },
+   "alerts": {
+    "count": 16,
+    "severity": {
+     "high": 16,
+     "medium": 0,
+     "low": 0
+    },
+    "sids": 2,
+    "by_sid": [
+     {
+      "sid": 2900090,
+      "count": 4,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "MALWARE known command server check-in"
+      },
+      "category": {
+       "untrusted_text": "A Network Trojan was detected"
+      }
+     },
+     {
+      "sid": 2900080,
+      "count": 12,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT telnet default password login"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:25 +0000",
+      "at": 1804071985,
+      "sid": 2900090,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.155",
+      "peer_port": 443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:10 +0000",
+      "at": 1804071970,
+      "sid": 2900080,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.201",
+      "peer_port": 23,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:06 +0000",
+      "at": 1804071966,
+      "sid": 2900080,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.202",
+      "peer_port": 23,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:02 +0000",
+      "at": 1804071962,
+      "sid": 2900080,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.203",
+      "peer_port": 23,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:05:58 +0000",
+      "at": 1804071958,
+      "sid": 2900080,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.204",
+      "peer_port": 23,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:05:54 +0000",
+      "at": 1804071954,
+      "sid": 2900080,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.205",
+      "peer_port": 23,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 67,
+    "failed": 31,
+    "bytes_out": 60000,
+    "bytes_in": 3010000,
+    "outside": [
+     {
+      "address": "203.0.113.155",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 14,
+      "bytes_out": 5200,
+      "bytes_in": 3100,
+      "first_at": 1804071160,
+      "last_at": 1804071985,
+      "longest_s": 1.0,
+      "gap_seconds": 60,
+      "regular": 0.93,
+      "first": "2027-03-03 11:-8:40 +0000",
+      "last": "2027-03-03 11:06:25 +0000"
+     }
+    ],
+    "outside_total": 1,
+    "outside_truncated": false,
+    "inside": {
+     "origin": "192.0.2.155",
+     "responders": 12,
+     "ports": 1,
+     "max_responder_ports": 1,
+     "conns": 30,
+     "failed": 18,
+     "top_responders": [
+      "192.0.2.201",
+      "192.0.2.202",
+      "192.0.2.203",
+      "192.0.2.204",
+      "192.0.2.205",
+      "192.0.2.206",
+      "192.0.2.207",
+      "192.0.2.208",
+      "192.0.2.209",
+      "192.0.2.210"
+     ],
+     "capped": false,
+     "last_at": 1804071985,
+     "window_s": 600,
+     "updated": 1804071990,
+     "protected_responders": [],
+     "failed_minutes": [
+      [
+       1804071770,
+       9,
+       1804071820,
+       6
+      ],
+      [
+       1804071830,
+       9,
+       1804071875,
+       6
+      ]
+     ]
+    },
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    }
+   },
+   "dns": {
+    "count": 18,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "updates.example.com"
+      },
+      "type": "A",
+      "count": 6
+     },
+     {
+      "name": {
+       "untrusted_text": "mail.example.org"
+      },
+      "type": "A",
+      "count": 5
+     },
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 3
+     }
+    ],
+    "names_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [
+     {
+      "id": 31,
+      "kind": "isolate_device",
+      "target": "02:00:5e:00:53:9b",
+      "seconds_left": 282,
+      "created_at": 1804071982,
+      "expires_at": 1804072282,
+      "actor": "brain:box",
+      "reason": {
+       "untrusted_text": "20270303-004: a five-minute hold by the rule: ids.severe+ids.spread"
+      },
+      "released_at": null,
+      "released_by": null,
+      "extended_at": null,
+      "extended_by": null,
+      "created_local": "2027-03-03 11:06:22 +0000",
+      "expires_local": "2027-03-03 11:11:22 +0000"
+     }
+    ],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ },
+ "tools": {
+  "config": {
+   "path": "/etc/swirlgate/swirlgate.toml",
+   "errors": [],
+   "note": "URLs are cut to scheme, host and port",
+   "toml": "[system]\nhostname = \"fw\"\n\n[network.lan]\naddress = \"192.0.2.1/24\"\n\n[actions]\nprotected = [\"192.0.2.5\", \"192.0.2.6\"]\ntesters = [\"192.0.2.44\"]\n\n[brain]\nenabled = true\nfallback = \"act\"\n"
+  },
+  "mode_get": {
+   "mode": "defense",
+   "since": 1804071982,
+   "by": "brain:box",
+   "reason": "a five-minute hold by the rule",
+   "highest": "defense"
+  },
+  "leases": {
+   "leases": [
+    {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:9b",
+     "ip": "192.0.2.155",
+     "hostname": "desk-155",
+     "client_id": null,
+     "network": "lan"
+    }
+   ],
+   "static_hosts": [
+    {
+     "name": "files",
+     "mac": "02:00:5e:00:53:05",
+     "ip": "192.0.2.5"
+    },
+    {
+     "name": "backup",
+     "mac": "02:00:5e:00:53:06",
+     "ip": "192.0.2.6"
+    }
+   ],
+   "untrusted": [
+    "leases[].hostname",
+    "leases[].client_id"
+   ]
+  },
+  "events": {
+   "events": [],
+   "last_id": 900,
+   "truncated": false,
+   "untrusted": [
+    "events[].detail"
+   ]
+  },
+  "actions": {
+   "live": [],
+   "recent": [],
+   "truncated": false,
+   "untrusted": [
+    "live[].reason",
+    "recent[].reason"
+   ]
+  }
+ }
+}
