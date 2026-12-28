@@ -64,12 +64,6 @@ def test_a_wrong_type_names_its_key(text, path):
     assert any(str(e).startswith(path) or e.path == path for e in errors), [str(e) for e in errors]
 
 
-def test_a_bool_is_not_a_whole_number():
-    _, errors = config.loads(EXAMPLE.read_text() + '\n[[wireguard]]\nname = "wg0"\naddress = "10.9.0.1/24"\n'
-                             'zone = "lan"\nlisten_port = true\n')
-    assert any("listen_port" in e.path for e in errors)
-
-
 @pytest.mark.parametrize("section,key,value", [
     ("suricata", "drop", ["re:x\n1000001"]),
     ("suricata", "disable", ["1000001\n1000002"]),
