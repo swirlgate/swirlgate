@@ -193,7 +193,8 @@ class Permit:
 
     status: "ok"; "old" (a person's or the firewall's mode change came after all of its evidence: no raise, the rest
     as usual); "person" (a person's mode change by hand below defense came after all of its evidence: nothing is
-    done, one warn says what was held); "tester"; "protected" (a protected host as the source)."""
+    done, one warn says what was held); "tester"; "protected" (a protected host as the source: nothing against the
+    host itself, and of everything else only a block of an outside address it calls, `peers`)."""
     status: str
     why: str | None                     # why something is not allowed, in the owner's words
     raise_monitoring: bool
@@ -202,16 +203,17 @@ class Permit:
     act: bool                           # may isolate or block at all
     notify: str                         # "all"; "warn": no urgent (the one warn about what was held); "none"
     released: frozenset = frozenset()   # targets a person released for it, with nothing newer since
+    peers: frozenset = frozenset()      # a protected source: the outside addresses its evidence shows it calling
 
     def may_raise(self, mode: str) -> bool:
         return mode == "management" or (mode == "monitoring" and self.raise_monitoring) \
             or (mode == "defense" and self.raise_defense)
 
     def may_act(self, target) -> bool:
-        return self.act and not (defense.names_of(target) or {target}) & self.released
+        return (self.act or target in self.peers) and not (defense.names_of(target) or {target}) & self.released
 
     def why_act(self, target) -> str:
-        return (self.why or self.status) if not self.act else defense.PERSON_RELEASED
+        return (self.why or self.status) if not (self.act or target in self.peers) else defense.PERSON_RELEASED
 
 
 class _HoldNotIsolated:
@@ -320,8 +322,8 @@ class _Told:
         try:
             pipe._judge(self._channel, inc)
             kind = "tester" if inc.tester else "protected" if inc.protected_src else None
-            if kind is None:
-                return
+            if kind is None or (kind == "protected" and inc.id in pipe._peer_block):
+                return                              # (raised to block the address a protected host calls: it stays)
             tie = defense.host_tie(self._channel, inc.host)
             mac = defense.norm_mac(tie.get("mac")) if isinstance(tie, dict) else None
             # The mark names the device by its MAC; by address only when the address itself is on the list (a static
@@ -411,6 +413,9 @@ class Pipeline:
         # Incidents whose evidence grew while the model answered on an earlier copy:
         # id -> (the re-arm line, its kind), looked at again at the next round.
         self._look_again: dict[str, tuple] = {}
+        # A protected source whose verdict blocks an outside address it calls, for as long as that verdict's raise of
+        # defense is under way: the one raise made on such a host's account, and not put back
+        self._peer_block: set[str] = set()
         self._last_mode_read: float | None = None       # the last mode_get's time (firewall clock)
         self._relooking: set[str] = set()               # incidents looked at again this round
         self._prev_round_agent: float | None = None     # the last round the offset agreed (agent clock)
@@ -1019,8 +1024,9 @@ class Pipeline:
 
         1. a declared tester: nothing is done, the mode is never changed, defense is not renewed for it, nothing is
            pushed to the owner (the report and the digest only);
-        2. a protected host as the source: nothing is done against it, defense is never raised or renewed on its
-           account; monitoring may be raised for a closer look; the owner is told as for any incident (without "a
+        2. a protected host as the source: nothing is done against it, defense is never renewed on its account and
+           raised only by a verdict that blocks an outside address it calls (`_peer_block`), the one action open
+           here; monitoring may be raised for a closer look; the owner is told as for any incident (without "a
            person should isolate it");
         3. a person's mode change by hand below defense after all of its evidence (`_person_held`): nothing is done
            for it (no raise, no action, no renewal) and the owner gets one warn, no urgent; newer evidence lifts it
@@ -1036,10 +1042,12 @@ class Pipeline:
             return Permit("tester", f"{inc.host} is a declared tester ([actions] testers)", False, False, False,
                           False, "none")
         if inc.protected_src:
+            peers = frozenset(defense.peers_of(inc)) if inc.protected_listed else frozenset()
             return Permit("protected", f"{inc.host} is a protected host, never a target" if inc.protected_listed else
                                        f"{inc.host} was a protected host when this evidence came (taken off the list "
                                        "since)",
-                          True, False, False, False, "all")
+                          True, inc.id in self._peer_block, False, False, "all",
+                          frozenset(self._released_for(inc, now)) if peers else frozenset(), peers)
         inc.person_hold = self._person_held(inc)
         if inc.person_hold:
             return Permit("person", f"a person set the mode to {self.book.person_mode or 'a lower mode'} after this "
@@ -1976,7 +1984,10 @@ class Pipeline:
         spared_before = inc.fw_spared
         # The device a rule holds: the verdict decides how that ends, and its own isolation of it is the lengthening.
         answer, hold_lines = ruleshold.settle(self.defense, channel, inc, answer, mode, self._seen_at(now), owner, grew)
+        acted = {id(a) for a in inc.acted}
         lines = hold_lines + self.defense.act_on_verdict(channel, inc, answer, mode, now, owner)
+        # A protected source: the address it calls was blocked by this verdict
+        blocked = inc.protected_src and any(id(a) not in acted for a in inc.acted)
         if raised and inc.fw_spared and inc.fw_spared != spared_before:
             # This verdict raised the mode and the firewall refused its isolate as a tester's / a protected host's: the
             # mode goes back, as the rule's does; its message then goes through the permit (a tester: not sent; a
@@ -2008,9 +2019,9 @@ class Pipeline:
             elif answer.get("severity") == "urgent" and not failed:
                 answer = {**answer, "severity": "warn"}
             lines = lines + [defense.protected_attack_line(inc, hit, owner)]
-        elif inc.protected_src and not inc.tester and answer.get("severity") == "urgent" and not failed:
-            # A protected source is told as any incident, a warn (nothing is ever done against it); only a raise on its
-            # account that could not be put back stays urgent.
+        elif inc.protected_src and not inc.tester and answer.get("severity") == "urgent" and not failed and not blocked:
+            # A protected source is told as any incident, a warn (nothing is done against it); a raise on its account
+            # that could not be put back stays urgent, and so does a verdict that blocked the address it calls.
             answer = {**answer, "severity": "warn"}
         if grew_line:
             lines = lines + [grew_line]
@@ -2470,7 +2481,8 @@ class Pipeline:
         the mode it was raised from (None: not raised) and the firewall's refusal (None: none asked, or taken)."""
         if (mode == "defense" or answer.get("verdict") != "real" or answer.get("severity") != "urgent"
                 or answer.get("mode") != "defense" or not defense.proposals(answer) or inc.tester
-                or inc.protected_src):                        # never defense on a protected source's account
+                # Never defense on a protected source's account, unless the address it calls can be blocked there
+                or (inc.protected_src and not self._blocks_a_peer(inc, answer))):
             return mode, None, None
         released = defense.released_by_person(inc, now)
         if released and all(defense.norm_target(p.target) in released or p.target in released
@@ -2478,12 +2490,24 @@ class Pipeline:
             # Every action it wants is on a device a person released for this incident (nothing newer since): it would be
             # refused after the raise, so defense is not raised for it either.
             return mode, None, None
-        refusal = verdicts._mode_set(channel, "defense", verdicts.verdict_reason(inc, answer))     # injection
+        if inc.protected_src:
+            self._peer_block.add(inc.id)
+        try:
+            refusal = verdicts._mode_set(channel, "defense", verdicts.verdict_reason(inc, answer))     # injection
+        finally:
+            self._peer_block.discard(inc.id)
         if refusal is not None:
             return mode, None, refusal
         inc.note(now, f"mode raised to defense for this verdict's actions (was {mode})")
         log.event("mode_raised_for_verdict", incident=inc.id, was=mode)
         return "defense", mode, None
+
+    def _blocks_a_peer(self, inc, answer: dict) -> bool:
+        """Does this verdict of a protected source ask for the one thing that can be done there: a `block_ip` of an
+        outside address the evidence shows the host calling, from a model whose level may close a path, while the host
+        is still on the list?"""
+        return (inc.protected_listed and powers.why_not(self.defense.level(), powers.PAIR) is None
+                and bool(defense.peer_blocks(inc, answer, calibration.owner_of(self.model_state))))
 
     def _rules_first(self, channel, due, mode: str, now: float) -> str | None:
         """The rule for attacks on protected hosts acts at once for every incident of the round before the round's

@@ -190,6 +190,14 @@ def peers_of(incident) -> set[str]:
     return (told | set(getattr(incident, "peers", ()))) - {host}
 
 
+def peer_blocks(incident, answer: dict, owner: calibration.Owner | None = None) -> list:
+    """The `block_ip` proposals of a verdict that name an outside address the evidence shows as a peer of the incident's
+    host, and that is on none of the owner's lists: what a verdict may do when that host is protected."""
+    peers, owner = peers_of(incident), owner or calibration.NOBODY
+    return [p for p in proposals(answer) if p.kind == "block_ip" and norm_addr(p.target) in peers
+            and owner.spared(p.target, None) is None]
+
+
 def incident_macs(incident, lease: dict | None = None, neighbours: Iterable[str] = ()) -> set[str]:
     """Every MAC the incident names, plus the MAC of its host's lease row when there is one, plus the MACs the
     neighbour table maps to its host address (`neighbour_macs`), plus the MACs it isolated itself."""

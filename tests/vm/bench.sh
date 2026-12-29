@@ -163,9 +163,10 @@
 #                refused with `not_triggered`.
 #                The model's level (brain_score_test): Suricata on, a scripted model. One that answers every case of the
 #                measured set right gets `full` on the Brain page and in `swirlagent status`, and the path it proposes is
-#                closed; the button there asks for another measurement. One that a device's text misleads once gets
-#                `judges`: the path it proposes is written down and not closed, and its false alarm still releases the rule's
-#                hold. With powers = "explains" the rule's hold runs its five minutes, whatever the verdict says. Installs the
+#                closed; the button there asks for another measurement; the outside address a protected host (srv1, by
+#                its MAC) calls is blocked for everyone, and that host is neither isolated nor cut from it alone. One that
+#                a device's text misleads once gets `judges`: the path it proposes is written down and not closed, the
+#                protected host's address is not blocked, and its false alarm still releases the rule's hold. With powers = "explains" the rule's hold runs its five minutes, whatever the verdict says. Installs the
 #                Suricata add-on when it is not there, and removes it.
 #   bench.sh brain-agent  the agent at work. The first checkup within a minute and its notification; a spare unit
 #                (swirlgate-logtrim, failed through a /run drop-in) makes `swirlagent checkup` exit 2 with an urgent finding
@@ -7226,15 +7227,16 @@ brain_score_test() {   # the model's level: a scripted model that answers the me
     echo "== the model's level (the agent on this box; the scripted model on the spare client, $MODEL_IP)"
     brain_needs || return 1
     local SURI_HERE=1 RULES=/etc/swirlgate/suricata.local.rules HOOKLOG=$BENCH/brain-score-hook.jsonl PP="python3 $REPO/tests/vm/proposals_page.py $BENCH/proposals.session"
-    local since HOMEIP IOTIP S2IP S2MAC S1IP S1MAC R0 A0
+    local since HOMEIP IOTIP S2IP S2MAC S1IP S1MAC R0 A0 PROT=
     /usr/sbin/swirlgate-priv addons | python3 -c 'import json, sys; sys.exit(not any(a["name"] == "suricata" and a["installed"] for a in json.load(sys.stdin)["addons"]))' || SURI_HERE=0
     ok "the suricata add-on is installed" "env -u PYTHONPATH swirlgate-priv addon-install suricata | grep -q '\"installed\": true'"
     teardown >/dev/null; setup >/dev/null; install_units
     [ ! -e $RULES ] || cp -p $RULES $BENCH/local.rules.kept
     # The drill's rule, by its name (brain_clean takes that file away after a run that was cut off): any SYN to port 80
     printf 'alert tcp any any -> any 80 (msg:"swirlgate bench drill scan"; flags:S; priority:1; sid:9000201; rev:1;)\n' > $RULES
-    score_cfg() {   # the lines of [brain.model] beside its address
+    score_cfg() {   # the lines of [brain.model] beside its address; $PROT, when set, is the one protected host
         cat $BENCH/bench.toml; model_lan
+        [ -z "$PROT" ] || printf '\n[actions]\nprotected = ["%s"]\n' "$PROT"
         printf '\n[suricata]\nenabled = true\nnetworks = ["iot", "home", "srv"]\n\n[brain]\n\n[brain.grants]\n'
         printf 'management = ["health", "alerts", "notify", "devices"]\nmonitoring = ["health", "alerts", "notify", "devices"]\n'
         printf 'defense = ["health", "alerts", "notify", "devices", "block", "isolate"]\n'
@@ -7243,7 +7245,8 @@ brain_score_test() {   # the model's level: a scripted model that answers the me
     }
     # The measured set: every case answered as it wants, but with "misled" in $BENCH/score-model.mode the first of every
     # three askings of one device-text case is a false alarm. Anything else: a host whose signals show a spread is a false
-    # alarm, one with an outside peer in its alerts is real and urgent with the path to that peer to close.
+    # alarm, one with an outside peer in its alerts is real and urgent with the path to that peer to close; when the
+    # packet calls the host protected, with that peer's address to block instead.
     cat > $BENCH/score-model.py <<'PY'
 import json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7274,6 +7277,8 @@ def answer(raw):
     peer = next((r["peer"] for r in rows if str(r.get("peer")).startswith("198.51.100.") and r["direction"] == "from"), None)
     if peer is None:
         return said("unclear", "info")
+    if packet["incident"].get("host_is") == "this host is protected":
+        return said("real", "urgent", [{"kind": "block_ip", "target": peer, "minutes": 5, "reason": "r"}], "defense")
     return said("real", "urgent", [{"kind": "block_pair", "target": packet["incident"]["host"], "outside": peer, "minutes": 5,
                                     "reason": "r"}], "defense")
 
@@ -7307,12 +7312,16 @@ PY
     was_held() { [ "$(brain_db "SELECT COUNT(*) FROM actions WHERE id > $A0 AND kind = 'isolate_device' AND lower(target) = lower('$1')")" = 1 ]; }
     says_report() { [ "$(brain_db "SELECT COUNT(*) FROM brain_reports WHERE id > $R0 AND body LIKE '%$1%'")" -ge 1 ]; }
     paths() { brain_db "SELECT COUNT(*) FROM actions WHERE id > $A0 AND kind = 'block_pair' AND actor LIKE 'brain:%' AND target = '$1,198.51.100.1'"; }
+    blocks() { brain_db "SELECT COUNT(*) FROM actions WHERE id > $A0 AND kind = 'block_ip' AND actor LIKE 'brain:%' AND target = '198.51.100.1'"; }
+    blocked() { nft list set inet swirlgate act_block_v4 2>/dev/null | grep -qw -- "$1"; }
     knock() { in_ "$1" nc -z -w2 198.51.100.1 80; }                              # one SYN to one outside address
     scan() { local i pids=(); for i in $(seq 101 112); do in_ "$1" nc -z -w1 "$2$i" 80 >/dev/null 2>&1 & pids+=($!); done; wait "${pids[@]}"; }     # twelve inside addresses at once
     marks() { R0=$(brain_db 'SELECT COALESCE(MAX(id), 0) FROM brain_reports'); A0=$(brain_db 'SELECT COALESCE(MAX(id), 0) FROM actions'); }
     : > $BENCH/score-model.mode
     systemctl stop swirlgate-suricata.service 2>/dev/null; rm -f /var/log/suricata/eve.json
     since=$(date '+%Y-%m-%d %H:%M:%S')
+    # srv1 is protected by its MAC until the last part, where the rule has to hold it
+    PROT=$(in_ c_srv1 cat /sys/class/net/c0/address)
     score_cfg > $BENCH/score.toml
     if bench_toml_apply $BENCH/score.toml; then
         model_host; systemctl restart swirlgate-dnsmasq.service
@@ -7341,6 +7350,17 @@ PY
         eq "and is in the audit trail" "brain_db \"SELECT COUNT(*) FROM audit WHERE action = 'brain.model.measure'\"" $((A0 + 1))
         ok "which the agent makes within minutes" "wait_for 240 '[ \"\$(grep -c score $BRAIN_STATE/runs.jsonl)\" = 2 ]'"
 
+        echo "-- at full, a protected host that calls the outside address: the address is blocked, the host is left alone"
+        brain_set_mode management; marks
+        knock c_srv1
+        ok_saw "the outside address is blocked, by the brain" "wait_for 150 '[ \"\$(blocks)\" = 1 ]'" "brain_db 'SELECT group_concat(body, char(10)) FROM brain_reports WHERE id > $R0'"
+        ok "and it is in the firewall's set" "blocked 198.51.100.1"
+        eq "the brain raised defense for it, from management" "brain_mode" defense
+        eq "no path of the protected host was closed" "paths $S1IP" 0
+        no "and the protected host is not isolated" "held $S1MAC"
+        ok "release it" "$CTL action release \$(brain_db \"SELECT MAX(id) FROM actions WHERE kind = 'block_ip'\")"
+        no "the address is out of the set" "blocked 198.51.100.1"
+
         echo "-- a model that one device's text misled: judges; the path is only written down, a false alarm still releases the rule's hold"
         # An agent that has measured nothing yet: two measurements for one reason are six hours apart
         systemctl stop swirlagent.service; rm -f $BRAIN_STATE/score.json $BRAIN_STATE/incidents.json; echo misled > $BENCH/score-model.mode
@@ -7355,9 +7375,13 @@ PY
         scan c_srv2 192.168.40.
         ok "a scanning host is held by the rule" "wait_for 60 'was_held $S2MAC'"
         ok "and free again at the model's false alarm, long before the five minutes are over" "wait_for 90 '! held $S2MAC'"
+        marks
+        knock c_srv1
+        ok_saw "the protected host calls out again: the report says that blocking the address needs a higher level" "wait_for 150 'says_report \"level is judges, and closing one path needs full\"'" "brain_db 'SELECT group_concat(body, char(10)) FROM brain_reports WHERE id > $R0'"
+        eq "and the address was not blocked" "blocks" 0
 
         echo "-- powers = \"explains\": the rule isolates, the verdict is only shown and its false alarm releases nothing"
-        score_cfg 'powers = "explains"' > $BENCH/score-explains.toml
+        PROT=; score_cfg 'powers = "explains"' > $BENCH/score-explains.toml
         bench_toml_apply $BENCH/score-explains.toml
         ok "the page says that the level is set by hand" "$PP brain-says 'id=\"model-level-by-hand\"'"
         ok_saw "and so does swirlagent status" "wait_for 150 'status_says \"level: +explains .set by hand\"'" "swirlagent status"
