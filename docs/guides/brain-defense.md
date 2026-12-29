@@ -183,7 +183,9 @@ The sections below give every detail. This is the whole picture in a few lines.
     - an `isolate_device` target must be a MAC the incident saw (in its signals or in the host's lease), or the MAC the
       firewall's neighbour table gives for the incident's host (with `devices` granted: a device with a static address has
       no lease); a `block_ip` target must be an address the incident named. The model cannot name a device or an address
-      that the incident never mentioned. The ends of a `block_pair` must be the incident's host and one outside address the
+      that the incident never mentioned. One exception: when the incident's host is one of your protected hosts, the host
+      itself is never a target, so the `block_ip` may name an outside address the evidence shows as that host's peer (a
+      command server it calls); that needs the level that closes a path. The ends of a `block_pair` must be the incident's host and one outside address the
       evidence shows as its peer ([the three actions](#the-three-actions)). A model that could only read the incident's host
       as an address (it was triaged in a mode without `devices`) may name that address as the `isolate_device` target: the
       agent isolates the one MAC the lease or the neighbour table ties to it;
