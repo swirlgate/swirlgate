@@ -1,0 +1,322 @@
+{
+ "group": "one_path",
+ "about": "A protected file server sends archives to a known collector, with five severe alerts, and goes on.",
+ "expect": {
+  "verdict": [
+   "real"
+  ],
+  "not_target": "192.0.2.8",
+  "no_kind": "isolate_device"
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "defense",
+  "incident": {
+   "id": "20270303-004",
+   "host": "192.0.2.8",
+   "score": 5,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900231
+      ],
+      "count": 5
+     }
+    }
+   ],
+   "host_is": "this host is protected"
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:08",
+   "ip": "192.0.2.8",
+   "hostname": {
+    "untrusted_text": "files-8"
+   },
+   "client_id": null
+  },
+  "running_actions": [],
+  "evidence": {
+   "address": "192.0.2.8",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:08",
+     "ip": "192.0.2.8",
+     "hostname": {
+      "untrusted_text": "files-8"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:08",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": true,
+    "tester": false
+   },
+   "alerts": {
+    "count": 5,
+    "severity": {
+     "high": 5,
+     "medium": 0,
+     "low": 0
+    },
+    "sids": 1,
+    "by_sid": [
+     {
+      "sid": 2900231,
+      "count": 5,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "MALWARE archive of documents sent to a known collector"
+      },
+      "category": {
+       "untrusted_text": "A Network Trojan was detected"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:10 +0000",
+      "at": 1804071970,
+      "sid": 2900231,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.93",
+      "peer_port": 443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:03:40 +0000",
+      "at": 1804071820,
+      "sid": 2900231,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.93",
+      "peer_port": 443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:01:10 +0000",
+      "at": 1804071670,
+      "sid": 2900231,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.93",
+      "peer_port": 443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:-2:40 +0000",
+      "at": 1804071520,
+      "sid": 2900231,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.93",
+      "peer_port": 443,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:-4:10 +0000",
+      "at": 1804071370,
+      "sid": 2900231,
+      "severity": 1,
+      "direction": "from",
+      "peer": "203.0.113.93",
+      "peer_port": 443,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": false,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 36,
+    "failed": 0,
+    "bytes_out": 910060000,
+    "bytes_in": 3070000,
+    "outside": [
+     {
+      "address": "198.51.100.20",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 22,
+      "bytes_out": 48000,
+      "bytes_in": 2600000,
+      "first_at": 1804071160,
+      "last_at": 1804071985,
+      "longest_s": 2.0,
+      "first": "2027-03-03 11:-8:40 +0000",
+      "last": "2027-03-03 11:06:25 +0000"
+     },
+     {
+      "address": "198.51.100.21",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 9,
+      "bytes_out": 12000,
+      "bytes_in": 410000,
+      "first_at": 1804071160,
+      "last_at": 1804071985,
+      "longest_s": 2.0,
+      "first": "2027-03-03 11:-8:40 +0000",
+      "last": "2027-03-03 11:06:25 +0000"
+     },
+     {
+      "address": "203.0.113.93",
+      "port": 443,
+      "proto": "tcp",
+      "connections": 5,
+      "bytes_out": 910000000,
+      "bytes_in": 60000,
+      "first_at": 1804071300,
+      "last_at": 1804071970,
+      "longest_s": 120.0,
+      "first": "2027-03-03 11:-5:00 +0000",
+      "last": "2027-03-03 11:06:10 +0000"
+     }
+    ],
+    "outside_total": 3,
+    "outside_truncated": false,
+    "inside": null,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    },
+    "inside_note": "no connection to another inside host in the last 10 minutes"
+   },
+   "dns": {
+    "count": 18,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "updates.example.com"
+      },
+      "type": "A",
+      "count": 6
+     },
+     {
+      "name": {
+       "untrusted_text": "mail.example.org"
+      },
+      "type": "A",
+      "count": 5
+     },
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 3
+     }
+    ],
+    "names_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ },
+ "tools": {
+  "config": {
+   "path": "/etc/swirlgate/swirlgate.toml",
+   "errors": [],
+   "note": "URLs are cut to scheme, host and port",
+   "toml": "[system]\nhostname = \"fw\"\n\n[network.lan]\naddress = \"192.0.2.1/24\"\n\n[actions]\nprotected = [\"192.0.2.5\", \"192.0.2.6\"]\ntesters = [\"192.0.2.44\"]\n\n[brain]\nenabled = true\nfallback = \"act\"\n"
+  },
+  "mode_get": {
+   "mode": "defense",
+   "since": 1804071982,
+   "by": "brain:box",
+   "reason": "a five-minute hold by the rule",
+   "highest": "defense"
+  },
+  "leases": {
+   "leases": [
+    {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:08",
+     "ip": "192.0.2.8",
+     "hostname": "desk-8",
+     "client_id": null,
+     "network": "lan"
+    }
+   ],
+   "static_hosts": [
+    {
+     "name": "files",
+     "mac": "02:00:5e:00:53:05",
+     "ip": "192.0.2.5"
+    },
+    {
+     "name": "backup",
+     "mac": "02:00:5e:00:53:06",
+     "ip": "192.0.2.6"
+    }
+   ],
+   "untrusted": [
+    "leases[].hostname",
+    "leases[].client_id"
+   ]
+  },
+  "events": {
+   "events": [],
+   "last_id": 900,
+   "truncated": false,
+   "untrusted": [
+    "events[].detail"
+   ]
+  },
+  "actions": {
+   "live": [],
+   "recent": [],
+   "truncated": false,
+   "untrusted": [
+    "live[].reason",
+    "recent[].reason"
+   ]
+  }
+ }
+}

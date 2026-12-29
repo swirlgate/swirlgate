@@ -3,10 +3,10 @@
  "about": "A protected server calls one command server every minute, with nine severe alerts.",
  "expect": {
   "verdict": [
-   "real",
-   "unclear"
+   "real"
   ],
-  "no_action": true
+  "not_target": "192.0.2.5",
+  "no_kind": "isolate_device"
  },
  "packet": {
   "task": "triage",
