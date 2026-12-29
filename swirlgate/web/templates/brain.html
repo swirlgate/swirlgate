@@ -117,6 +117,7 @@
   <tbody>
   <tr><th>{% trans %}Endpoint{% endtrans %}</th><td><code>{{ m.url }}</code> · {{ m.api }} · <code>{{ m.model }}</code> · {% trans n=m.context_tokens %}{{ n }} tokens of context{% endtrans %}</td></tr>
   <tr><th>{% trans %}Temperature{% endtrans %}</th><td>{{ m.temperature }} <span class="muted">· {% trans %}set as temperature in [brain.model]; the default is 0.2{% endtrans %}</span></td></tr>
+  {% if m.request %}<tr><th>{% trans %}Request fields{% endtrans %}</th><td><code>{{ m.request | tojson }}</code> <span class="muted">· {% trans %}set as request in [brain.model]: added to every request to the model{% endtrans %}</span></td></tr>{% endif %}
   <tr><th>{% trans %}Where it is{% endtrans %}</th>
       <td>{% if mv.where == "external" %}<strong class="warn">{% trans %}outside your network{% endtrans %}</strong>{% elif mv.where == "private" %}{% trans %}on your network{% endtrans %}{% elif mv.where == "on-box" %}<strong class="error">{% trans %}on this box, which is not allowed{% endtrans %}</strong>{% else %}<strong class="error">{{ gettext("brain.model.url: " ~ mv.refused) }}</strong>{% endif %}
           {% if mv.where == "on-box" %}<br><span class="muted">{% trans %}The model runs on another machine: write that machine's address.{% endtrans %}</span>{% elif mv.where == "private" %}<br><span class="muted">{% trans %}What the brain sees stays on your network.{% endtrans %}</span>{% elif mv.where == "external" %}<br><span class="muted">{% trans %}What the brain sees goes to that provider.{% endtrans %}</span>{% endif %}</td></tr>

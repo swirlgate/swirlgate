@@ -90,7 +90,7 @@ ADDONS = [
 # the legacy spelling the loader turns into [[dns.feed]] and never writes back.
 NOT_KEYS = {"dns.feed", "dns.doh", "dns.policy", "dns.blocklists", "brain.grants", "brain.model", "brain.thresholds"}
 
-TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "list[str]": "list of strings"}
+TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "list[str]": "list of strings", "dict": "table"}
 
 
 def type_name(annotation: str) -> tuple[str, bool]:

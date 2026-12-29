@@ -535,7 +535,8 @@ def _brain_model_answers(client, conn, running, link):
     import time
     from swirlgate import brain, db
     from tests.conftest import EXAMPLE
-    model = '\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8080/v1"\nmodel = "m"\n'
+    model = ('\n[brain.model]\napi = "openai"\nurl = "http://192.168.50.20:8080/v1"\nmodel = "m"\n'
+             'request = { reasoning_budget_tokens = 1024 }\n')        # the row of the owner's own request fields
     before, now, texts = running.read_text(), int(time.time()), []
     for ok, since, fallback in ((True, now, "act"), (False, now, "act"), (False, now - 7200, "act"), (False, now - 7200, "notify")):
         running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)

@@ -1949,7 +1949,9 @@ def _brain_config(ctx: Context, args: dict) -> dict:
     model = None if m is None else {"api": m.api, "url": m.url, "model": m.model,
                                     "context_tokens": m.context_tokens,
                                     # only when it is not the default: an agent that is sent none asks with 0.2
-                                    **({"temperature": m.temperature} if m.temperature != 0.2 else {})}
+                                    **({"temperature": m.temperature} if m.temperature != 0.2 else {}),
+                                    # the owner's own fields for every request, only when there are some
+                                    **({"request": m.request} if m.request else {})}
     if model is not None and (found := brain_egress.addresses(ctx.running(), ctx.sys_root)):
         model["addresses"] = found
     a = ctx.running().actions
@@ -2297,7 +2299,7 @@ TOOLS = (
                              "reason": {"type": "string", "minLength": 1, "maxLength": brain_proposals.REASON_MAX}}}},
           "cannot": {"type": "string", "enum": list(brain_proposals.CANNOT)}},
          writes=True, required=("request",)),
-    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, and for a model given "
+    Tool("brain_config", "brain", "The owner's model for the brain (api, url, model, context_tokens, temperature when it is not 0.2, the owner's own request fields when there are some, and for a model given "
          "by name the `addresses` this box resolved it to), what to do when the model does not answer ('fallback'), the owner's protected hosts and declared "
          "testers ('actions'), the limits on actions ('limits'; `extend_actions`: `action_extend` is there for an agent of your "
          "version, in the modes that grant it), the polling settings, the counts behind the scan, failed-sign-in, alert, refusal and DNS-burst signals ('thresholds', present only when one is not its default), and whether the owner shares a triggered device's logs in every mode ('incident_reads'), and with a model 'powers': the owner's setting for what its answers "

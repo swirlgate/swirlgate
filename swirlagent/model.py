@@ -14,6 +14,10 @@ the agent runs with; the Anthropic API takes 0 to 1, so it is sent as at most 1 
 that answers HTTP 400 and names the temperature (a model that takes no sampling settings) is asked again at once
 without it, and this object leaves it out from then on (`on_temperature_refused` tells the holder, so a
 replacement object for the same endpoint can start without it).
+
+The owner's own fields (`request` in `cfg`, from `[brain.model] request`): fields of the model server's own, such as a
+cap on thinking, added to every request as they are. A field the agent sets itself is never taken from there
+(RESERVED: the firewall refuses it in the config, and this object drops it again).
 Neutral formats (what the loop speaks; the adapters translate):
 
   message   {"role": "system"|"user", "text": str}
@@ -233,10 +237,24 @@ def _id(raw, n: int) -> str:
     return raw if isinstance(raw, str) and raw else f"call_{n}"
 
 
+# The fields of a request that are the agent's own: never taken from the owner's `request` table
+RESERVED = frozenset({"model", "messages", "system", "tools", "tool_choice", "functions", "function_call", "stream",
+                      "max_tokens", "max_completion_tokens", "temperature", "n", "response_format"})
+
+
+def own_fields(request) -> dict:
+    """The owner's `request` table as it goes into a request: what is no table is nothing, and a field that is the
+    agent's own is left out."""
+    if not isinstance(request, dict):
+        return {}
+    return {k: v for k, v in request.items() if isinstance(k, str) and k not in RESERVED}
+
+
 class Model:
     def __init__(self, api: str, url: str, model: str, key: str | None = None, *, context_tokens: int = 32768,
                  connect_timeout: float = CONNECT_TIMEOUT, read_timeout: float = READ_TIMEOUT,
-                 temperature: float | None = DEFAULT_TEMPERATURE, addresses: list[str] | None = None) -> None:
+                 temperature: float | None = DEFAULT_TEMPERATURE, addresses: list[str] | None = None,
+                 request: dict | None = None) -> None:
         if api not in ("openai", "anthropic"):
             raise ModelError(f"unknown model api '{api}'")
         parts = urllib.parse.urlsplit(url or "")
@@ -253,6 +271,7 @@ class Model:
         self.on_unreachable = None              # called when a model by name answered at none of its addresses, or has none
         self.unlisted = False                   # the last probe's list did not name `model`
         self.temperature = temperature          # None: left out of the request (the server refused it)
+        self.request = own_fields(request)      # the owner's own fields, added to every request
         self.on_temperature_refused = None      # called once when the server refused it
 
     @classmethod
@@ -267,7 +286,7 @@ class Model:
         return cls(str(cfg.get("api", "")), str(cfg.get("url", "")), str(cfg.get("model", "")), key,
                    context_tokens=ctx if isinstance(ctx, int) and not isinstance(ctx, bool) else 32768,
                    temperature=float(temp) if usable else DEFAULT_TEMPERATURE,
-                   addresses=found if isinstance(found, list) else None, **kw)
+                   addresses=found if isinstance(found, list) else None, request=cfg.get("request"), **kw)
 
     def __repr__(self) -> str:                  # the key must not leak through a log line or a traceback
         return f"Model({self.api}, {self.url!r}, {self.model!r})"
@@ -400,7 +419,7 @@ class Model:
                                                                  "parameters": t.get("schema") or {"type": "object"}}}
                              for t in tools]
             body["tool_choice"] = "auto"
-        return body
+        return {**self.request, **body}
 
     def _openai_reply(self, out: dict) -> Reply:
         try:
@@ -454,7 +473,7 @@ class Model:
             body["tools"] = [{"name": t["name"], "description": t.get("description", ""),
                               "input_schema": t.get("schema") or {"type": "object"}} for t in tools]
             body["tool_choice"] = {"type": "auto"}
-        return body
+        return {**self.request, **body}
 
     def _anthropic_reply(self, out: dict) -> Reply:
         blocks = out.get("content")

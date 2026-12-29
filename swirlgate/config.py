@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextvars
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -661,6 +662,48 @@ class BrainModel:
     allow_external: bool = False
     temperature: float = 0.2          # what the agent asks the model with (0-2); a server's own default is not used
     powers: str = "measured"          # what the agent lets its answers do: BRAIN_POWERS
+    request: dict = field(default_factory=dict)       # fields the agent adds to every request: model_request_problem
+
+
+# `[brain.model] request`: fields of the model server's own (a cap on thinking, a sampling setting the server names in
+# its own way) that the agent adds to every request as they are written. Not the fields the agent itself sets.
+MODEL_REQUEST_RESERVED = ("model", "messages", "system", "tools", "tool_choice", "functions", "function_call", "stream",
+                          "max_tokens", "max_completion_tokens", "temperature", "n", "response_format")
+MODEL_REQUEST_KEYS, MODEL_REQUEST_TEXT, MODEL_REQUEST_BYTES = 16, 200, 1024
+_MODEL_REQUEST_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+MODEL_REQUEST_SHAPE = (f"a table of at most {MODEL_REQUEST_KEYS} fields of the model server's own: each name a letter, then "
+                       "letters, digits and '_' (at most 64), each value a number, true or false, a text of at most "
+                       f"{MODEL_REQUEST_TEXT} characters, or one table of such values; at most {MODEL_REQUEST_BYTES} bytes as JSON")
+
+
+def _request_value(v, deep: bool) -> bool:
+    if isinstance(v, bool) or (isinstance(v, int) and abs(v) < 2 ** 53):
+        return True
+    if isinstance(v, float):
+        return v == v and abs(v) != float("inf")
+    if isinstance(v, str):
+        return len(v) <= MODEL_REQUEST_TEXT and not any(_control_character(ch) for ch in v)
+    return (deep and isinstance(v, dict) and 0 < len(v) <= MODEL_REQUEST_KEYS
+            and all(isinstance(k, str) and _MODEL_REQUEST_KEY_RE.match(k) and _request_value(x, False) for k, x in v.items()))
+
+
+def model_request_problem(request) -> tuple[str, str] | None:
+    """What is wrong with `[brain.model] request`, as (the key's path below `brain.model`, the words), or None."""
+    if not isinstance(request, dict):
+        return "request", MODEL_REQUEST_SHAPE
+    for key in request:
+        if isinstance(key, str) and key in MODEL_REQUEST_RESERVED:
+            return f"request.{key}", ("the brain sets this field of a request itself"
+                                      + (": use [brain.model] temperature" if key == "temperature" else
+                                         ": use [brain.model] model" if key == "model" else ""))
+    if len(request) > MODEL_REQUEST_KEYS:
+        return "request", MODEL_REQUEST_SHAPE
+    for key, value in request.items():
+        if not isinstance(key, str) or not _MODEL_REQUEST_KEY_RE.match(key) or not _request_value(value, True):
+            return f"request.{key}" if isinstance(key, str) and _MODEL_REQUEST_KEY_RE.match(key) else "request", MODEL_REQUEST_SHAPE
+    if len(json.dumps(request, separators=(",", ":")).encode()) > MODEL_REQUEST_BYTES:
+        return "request", MODEL_REQUEST_SHAPE
+    return None
 
 
 def model_endpoint(url) -> tuple[str, int, str] | None:
@@ -3116,6 +3159,8 @@ def _validate_brain_model(m: BrainModel, err, retired_address=None) -> None:
                                        "min(temperature, 1) there")
     if m.powers not in BRAIN_POWERS:
         err("brain.model.powers", f"one of {', '.join(BRAIN_POWERS)}")
+    if (problem := model_request_problem(m.request)) is not None:
+        err(f"brain.model.{problem[0]}", problem[1])
     if not isinstance(m.allow_external, bool):
         err("brain.model.allow_external", "true or false")
         return
@@ -3354,6 +3399,8 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
             del data["brain"]["model"]["temperature"]                 # the default stays out of the file
         if isinstance(data["brain"].get("model"), dict) and data["brain"]["model"].get("powers") == "measured":
             del data["brain"]["model"]["powers"]
+        if isinstance(data["brain"].get("model"), dict) and not data["brain"]["model"].get("request"):
+            data["brain"]["model"].pop("request", None)               # an empty table stays out of the file
         th = data["brain"].get("thresholds")
         if th is not None:
             th = {k: v for k, v in th.items() if v != BRAIN_THRESHOLDS[k][0]}

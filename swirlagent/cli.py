@@ -174,6 +174,17 @@ def cmd_score(args, term: Terminal, ctl: Callable) -> int:
         settings = {"api": args.api, "url": args.url, "model": args.model, "context_tokens": args.context_tokens,
                     "temperature": args.temperature}
         try:
+            if args.request is not None:
+                fields = json.loads(args.request)
+                if not isinstance(fields, dict) or set(fields) & model_mod.RESERVED:
+                    raise ValueError
+                settings["request"] = fields
+        except ValueError:
+            term.say("--request takes a JSON object of the model server's own fields, such as "
+                     "'{\"reasoning_budget_tokens\": 1024}', and none of the fields the brain sets itself ("
+                     + ", ".join(sorted(model_mod.RESERVED)) + ").")
+            return 1
+        try:
             key = Path(args.key_file).read_text().strip() if args.key_file else None
             raw = {**settings, **({"addresses": found} if (found := _addresses(args.url)) else {})}
             model = model_mod.Model.from_config(raw, key)
@@ -331,6 +342,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="how much one request may hold, in tokens (default 32768)")
     hand.add_argument("--temperature", type=float, default=0.2,
                       help="the sampling temperature the model is asked with (default 0.2)")
+    hand.add_argument("--request", metavar="JSON",
+                      help="fields of the model server's own to add to every request, as in [brain.model] request: a JSON "
+                           "object, such as '{\"reasoning_budget_tokens\": 1024}'")
     hand.add_argument("--key-file", help="a file that holds the API key")
     sub.add_parser("run", help="run the agent (what the systemd unit starts)")
     return ap
