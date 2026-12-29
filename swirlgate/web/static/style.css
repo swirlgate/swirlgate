@@ -1,6 +1,6 @@
 /* Palette blocks: :root is the dark default. The light values live in two blocks that must stay in
    sync: the media query for a browser that asks for light, and the data-theme hook a per-user
-   setting sets. A named theme (terminal) is one more data-theme block with every colour in it.
+   setting sets. A named theme (terminal, graphite) is one more data-theme block with every colour in it.
 
    Design tokens also live in :root only: they are not colour, so the light blocks do not repeat
    them. A named theme may change its typeface and its corners, nothing else. Component rules
@@ -87,7 +87,7 @@
 /* A browser that asks for light gets the light palette, unless the page says
    otherwise: data-theme="dark" keeps the defaults above, a named theme brings its own. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="terminal"]) {
+  :root:not([data-theme="dark"]):not([data-theme="terminal"]):not([data-theme="graphite"]) {
     color-scheme: light;
 
     --bg: #fafafa;
@@ -194,6 +194,46 @@
   --radius-pill: 0;
 }
 
+/* Graphite: a dark palette of greys with no hue of its own, so the only colours on a page are the
+   ones that report a state. The accent is the text's own light grey; a link is told apart by its
+   underline (the rules after the layout section). It names typefaces a machine may have and adds
+   no font file. Chosen by the user only; no browser setting leads here. */
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+
+  --bg: #111111;
+  --panel: #191919;
+  --panel-2: #222222;
+  --line: #2e2e2e;
+  --text: #ededed;
+  --muted: #a1a1a1;
+  --accent: #ededed;
+  --accent-ink: #111111;
+  --ok: #3ecf8e;
+  --danger: #ff6369;
+  --warn: #f5a524;
+
+  --selection: #3d3d3d;
+  --field: #0d0d0d;
+  --code-bg: #0a0a0a;
+  --alert-line: #5c2b2e;
+  --alert-bg: #1f1516;
+  --row-line: #242424;
+  --row-hover: #1e1e1e;
+  --hover-line: #444444;
+  --hover-bg: #2a2a2a;
+  --danger-line: #7a3538;
+  --danger-ink: #ff8a8f;
+  --danger-hover: #331a1c;
+  --warn-ink: #1f1400;
+  --focus-ring: rgba(237, 237, 237, .18);
+  --ok-glow: rgba(62, 207, 142, .6);
+
+  --font-sans: "IBM Plex Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
 /* Motion is the one token the theme cannot carry: the user's own setting wins. */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -271,6 +311,15 @@ header nav .nav-button { background: none; border: none; font: inherit; cursor: 
 header nav a:hover, header nav .nav-button:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
 header nav a.active { background: var(--accent); color: var(--accent-ink); }
 header nav a.active:hover { color: var(--accent-ink); }
+/* Graphite's accent is the text colour, so a filled pill would be a white block: the group in use
+   is underlined instead, like the tab below it. */
+html[data-theme="graphite"] header nav a.active,
+html[data-theme="graphite"] header nav a.active:hover {
+  background: none;
+  color: var(--text);
+  border-radius: 0;
+  box-shadow: var(--shadow-tab);
+}
 /* Docs is a way out, not a group: a gap sets it apart from the six groups before it */
 header nav .docs-link { margin-left: var(--space-4); }
 
@@ -279,8 +328,8 @@ header nav .docs-link { margin-left: var(--space-4); }
 header nav .theme-toggle .nav-button { display: inline-flex; align-items: center; }
 header nav .theme-toggle .to-dark { display: none; }
 @media (prefers-color-scheme: light) {
-  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-light { display: none; }
-  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-dark { display: inline-flex; }
+  html:not([data-theme="dark"]):not([data-theme="terminal"]):not([data-theme="graphite"]) header nav .theme-toggle .to-light { display: none; }
+  html:not([data-theme="dark"]):not([data-theme="terminal"]):not([data-theme="graphite"]) header nav .theme-toggle .to-dark { display: inline-flex; }
 }
 html[data-theme="light"] header nav .theme-toggle .to-light { display: none; }
 html[data-theme="light"] header nav .theme-toggle .to-dark { display: inline-flex; }
@@ -336,6 +385,13 @@ h1 + h2 { margin-top: 0; }
 /* Terminal marks a section heading the way a plain-text file does; the empty text after the slash
    keeps the marks out of what a screen reader says. */
 html[data-theme="terminal"] h2::before { content: "## " / ""; color: var(--ok); }
+/* Graphite: a page's section headings are quiet labels, and a link in the text is underlined,
+   since its colour is the text's own. A link drawn as a button is not. */
+html[data-theme="graphite"] main > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
+html[data-theme="graphite"] main a:not(.button),
+html[data-theme="graphite"] footer a { text-decoration: underline; text-decoration-color: var(--hover-line); text-underline-offset: 3px; }
+html[data-theme="graphite"] main a:not(.button):hover,
+html[data-theme="graphite"] footer a:hover { text-decoration-color: var(--text); }
 
 p { margin: var(--space-4) 0; }
 
@@ -360,6 +416,9 @@ footer {
 }
 .banner.pending { border-left-color: var(--warn); }
 .banner a { font-weight: var(--weight-semibold); }
+/* Graphite: no bar on the left (it would be white); a waiting apply is told by the whole frame. */
+html[data-theme="graphite"] .banner { border-left: var(--border-w) solid var(--line); background: var(--panel-2); }
+html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
 
 .panel {
   margin: 0 0 var(--space-5);
@@ -422,6 +481,21 @@ footer {
 .spark polyline.down { stroke: var(--accent); }
 .spark polyline.up { stroke: var(--ok); }
 
+/* Graphite: a section's cards are one strip, cut by lines of the border's colour (the gap shows
+   the strip's own background), and each card grows so a row has no empty end. A card has no frame
+   of its own, so a warning or a critical figure is told by the figure's colour alone. The label is
+   a plain word and the figure is in the text typeface, one step larger. */
+html[data-theme="graphite"] .cards {
+  gap: var(--border-w);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--line);
+  overflow: hidden;
+}
+html[data-theme="graphite"] .card { flex: 1 1 auto; border: none; border-radius: 0; }
+html[data-theme="graphite"] .card .label { font-size: var(--text-sm); font-weight: var(--weight-regular); text-transform: none; letter-spacing: 0; }
+html[data-theme="graphite"] .card .value { font-family: var(--font-sans); font-size: var(--text-xl); font-weight: var(--weight-medium); line-height: var(--leading-tight); letter-spacing: -.01em; }
+
 /* tables */
 
 .table-wrap {
@@ -449,6 +523,9 @@ thead th {
   letter-spacing: .08em;
   white-space: nowrap;
 }
+
+/* Graphite: the header row has the table's own ground and a line under it. */
+html[data-theme="graphite"] thead th { background: none; border-bottom: var(--border-w) solid var(--line); }
 
 tbody tr + tr { border-top: var(--border-w) solid var(--row-line); }
 tbody tr:hover { background: var(--row-hover); }

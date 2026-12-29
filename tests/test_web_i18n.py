@@ -1749,7 +1749,7 @@ def test_an_unknown_theme_shows_its_error_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     r = client.post("/account/theme", data={"csrf": csrf, "theme": "neon"}, follow_redirects=False)
     assert r.status_code == 400
-    assert "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin." in r.text
+    assert "Görünüm: Otomatik, Açık, Koyu, Terminal ya da Grafit seçin." in r.text
 
 
 def test_the_password_page_and_its_messages_are_turkish(env, real_tr):
@@ -1882,7 +1882,7 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
         "The current password is wrong.", "The two new passwords differ.",
         "Use at least 10 characters.", "Use at least 4 different characters.",
         "Too many failed attempts. Wait %(minutes)s min and try again.",
-        "Appearance: choose Auto, Light, Dark or Terminal.", "Language: choose English or Türkçe.",
+        "Appearance: choose Auto, Light, Dark, Terminal or Graphite.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}
     missing = {a for a in asked if a not in catalog} - shown_elsewhere

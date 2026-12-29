@@ -116,6 +116,7 @@ of them is a config change, so nothing waits on the Changes page.
 | Light | The light colours, whatever the browser asks. |
 | Dark | The dark colours, whatever the browser asks. |
 | Terminal | A dark, green-on-black look with every word in a fixed-width typeface and square corners. |
+| Graphite | A dark look in neutral greys: the only colours on a page are the ones that report a state, the cards of a section sit in one strip, and a link is underlined. It uses IBM Plex Sans or Inter where your machine has one of them, and the system's typeface otherwise. |
 
-The sun and moon button in the header switches between Light and Dark with one click. Terminal is chosen
-on **System → Users** only.
+The sun and moon button in the header switches between Light and Dark with one click. Terminal and Graphite
+are chosen on **System → Users** only.

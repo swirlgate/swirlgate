@@ -104,3 +104,41 @@ def test_widening_the_list_keeps_each_choice_and_every_session(tmp_path):
         conn.execute("UPDATE users SET theme = 'neon' WHERE username = 'owner'")
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(users)")]
     assert "theme" in columns and "theme_wide" not in columns
+
+
+def test_graphite_is_a_theme_a_user_can_pick(tmp_path):
+    conn = db.connect(tmp_path)
+    users.create_first_admin(conn, "admin", PASSWORD)
+    user = users.authenticate(conn, "admin", PASSWORD)
+    users.set_theme(conn, user.id, "graphite")
+    assert users.authenticate(conn, "admin", PASSWORD).theme == "graphite"
+
+
+def test_the_fifth_word_keeps_each_choice_and_every_session(tmp_path):
+    """A box whose column knew four words: after the upgrade each user still has their choice,
+    terminal among them, nobody was signed out, and the column takes the fifth word."""
+    conn = sqlite3.connect(tmp_path / "swirlgate.db", isolation_level=None)
+    upto = next(i for i, s in enumerate(db.MIGRATIONS) if "theme_next" in s)
+    for i, script in enumerate(db.MIGRATIONS[:upto], start=1):
+        for statement in filter(str.strip, script.split(";")):
+            conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {i}")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO users (username, password_hash, role, created_at, theme) "
+                     "VALUES ('early', 'x', 'admin', 0, 'graphite')")
+    for name, theme in (("owner", "terminal"), ("guest", "light"), ("third", "auto")):
+        conn.execute("INSERT INTO users (username, password_hash, role, created_at, theme) "
+                     "VALUES (?, 'x', 'admin', 0, ?)", (name, theme))
+    conn.execute("INSERT INTO sessions (token_hash, user_id, csrf, created_at, seen_at) "
+                 "SELECT 'h', id, 'c', 0, 0 FROM users WHERE username = 'owner'")
+    conn.close()
+
+    conn = db.connect(tmp_path)
+    themes = dict(conn.execute("SELECT username, theme FROM users").fetchall())
+    assert themes == {"owner": "terminal", "guest": "light", "third": "auto"}
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+    conn.execute("UPDATE users SET theme = 'graphite' WHERE username = 'guest'")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE users SET theme = 'neon' WHERE username = 'owner'")
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(users)")]
+    assert "theme" in columns and "theme_next" not in columns

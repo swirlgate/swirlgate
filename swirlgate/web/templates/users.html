@@ -84,6 +84,8 @@
     {% trans %}Dark{% endtrans %}</label>
   <label class="check"><input type="radio" name="theme" value="terminal" {% if me.theme == "terminal" %}checked{% endif %}>
     {% trans %}Terminal — dark, in a fixed-width typeface{% endtrans %}</label>
+  <label class="check"><input type="radio" name="theme" value="graphite" {% if me.theme == "graphite" %}checked{% endif %}>
+    {% trans %}Graphite — dark, in neutral greys{% endtrans %}</label>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 </details>

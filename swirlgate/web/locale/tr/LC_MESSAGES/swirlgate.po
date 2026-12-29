@@ -204,6 +204,9 @@ msgstr "Koyu"
 msgid "Terminal — dark, in a fixed-width typeface"
 msgstr "Terminal — koyu, eş aralıklı yazı tipiyle"
 
+msgid "Graphite — dark, in neutral greys"
+msgstr "Grafit — koyu, nötr gri tonlarda"
+
 msgid "Save"
 msgstr "Kaydet"
 
@@ -242,8 +245,8 @@ msgstr "Dil kaydedildi."
 msgid "Password changed. Your other sessions were signed out."
 msgstr "Şifre değiştirildi. Diğer oturumlarınız kapatıldı."
 
-msgid "Appearance: choose Auto, Light, Dark or Terminal."
-msgstr "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin."
+msgid "Appearance: choose Auto, Light, Dark, Terminal or Graphite."
+msgstr "Görünüm: Otomatik, Açık, Koyu, Terminal ya da Grafit seçin."
 
 msgid "Language: choose English or Türkçe."
 msgstr "Dil: English ya da Türkçe seçin."

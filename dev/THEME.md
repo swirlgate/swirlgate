@@ -1,6 +1,6 @@
 # Console theme guide
 
-Read this before touching the console's look. One stylesheet, three palettes (dark, light, terminal), a handful of rules
+Read this before touching the console's look. One stylesheet, four palettes (dark, light, terminal, graphite), a handful of rules
 the tests enforce. Nothing here is optional: the tests named below fail the build when broken.
 
 ## 1. How it works
@@ -12,11 +12,12 @@ the tests enforce. Nothing here is optional: the tests named below fail the buil
 ```
 :root { … }                                          ← dark palette, the default; color-scheme: dark
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="terminal"]) { … }
+  :root:not([data-theme="dark"]):not([data-theme="terminal"]):not([data-theme="graphite"]) { … }
                                                      ← light, when the browser asks and the user said Auto
 }
 :root[data-theme="light"] { … }                      ← light, forced by the user's choice
 :root[data-theme="terminal"] { … }                   ← terminal, a named theme: only the user's choice leads here
+:root[data-theme="graphite"] { … }                   ← graphite, a named theme too
 ```
 
 The two light blocks must hold **the same values** — a test compares them. There is deliberately
@@ -28,10 +29,25 @@ and its corners (`--radius`, `--radius-sm`, `--radius-pill` are 0). It adds no f
 stack is the system's. Rules that only it needs are written `html[data-theme="terminal"] …`, never
 `:root[…] …`: a selector that starts with `:root` is read as a palette block by the tests.
 
+**Graphite** is the second named theme: a dark palette of greys with no hue, so the only colours on a
+page report a state. Its `--accent` is the text's own light grey, which is why it has rules of its own
+(`html[data-theme="graphite"] …`, each next to the rule it changes): a link in `main` and in the footer
+is underlined, the header's group in use is underlined instead of filled, a banner has no bar on its
+left, the cards of a section are one strip cut by lines, a card's label is a plain word and its figure
+is in the text typeface, a page's own `h2` is a quiet label and the table's header row has the table's
+ground. Those rules take every size, weight and space from the tokens, like any other rule. Its
+`--font-sans` names IBM Plex Sans and Inter before the system stack; it adds no font file either, so a
+machine without them shows the system's typeface. Its corners are `6px` and `4px`.
+
+A new named theme needs: its palette block, `:not([data-theme="…"])` in the light media block and in
+the header's two light-page rules, its name in `users.THEMES` and in a new migration that widens the
+column's CHECK (`swirlgate/db.py`), its radio on *System → Users*, its name in `NAMED_THEMES` in both
+theme tests, and its row in `docs/first-setup.md`.
+
 How the theme is chosen:
 
-- The signed-in user picks **Auto / Light / Dark / Terminal** under *System → Users* (Appearance, below Add a user). The choice is
-  stored per user (`users.theme`) and `base.html` writes `<html … data-theme="light|dark|terminal">` for
+- The signed-in user picks **Auto / Light / Dark / Terminal / Graphite** under *System → Users* (Appearance, below Add a user). The choice is
+  stored per user (`users.theme`) and `base.html` writes `<html … data-theme="light|dark|terminal|graphite">` for
   every choice but Auto.
 - **Auto** writes no attribute, so the browser's `prefers-color-scheme` decides via the media
   block. The sign-in and setup pages never carry the attribute — they are always Auto.
@@ -43,9 +59,10 @@ How the theme is chosen:
 | Light | any | light (`[data-theme="light"]`) |
 | Dark | any | dark (`:root`; the media block is skipped by `:not([data-theme="dark"])`) |
 | Terminal | any | terminal (`[data-theme="terminal"]`; the media block is skipped the same way) |
+| Graphite | any | graphite (`[data-theme="graphite"]`; the media block is skipped the same way) |
 
-The header's sun and moon button knows light and dark only. On a terminal page it shows the sun and
-goes to Light; the way back to Terminal is *System → Users*.
+The header's sun and moon button knows light and dark only. On a terminal or a graphite page it shows
+the sun and goes to Light; the way back to the named theme is *System → Users*.
 
 ## 2. Variable reference
 
@@ -151,7 +168,11 @@ Pick the nearest step by eye in every theme; never add a one-off value.
   `data-theme` block.
 - `test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches` — the terminal block overrides
   every dark colour variable, and the light media block and the header's light-page rules exclude it.
-- `test_dark_palette_contrast` / `test_light_palette_contrast` / `test_terminal_palette_contrast` —
+- `test_graphite_is_a_whole_dark_palette_no_browser_setting_reaches` — the same for graphite.
+- `test_no_palette_block_for_an_unknown_theme` — a `:root[data-theme="…"]` block names a theme a user
+  can pick (`users.THEMES`).
+- `test_dark_palette_contrast` / `test_light_palette_contrast` / `test_terminal_palette_contrast` /
+  `test_graphite_palette_contrast` —
   WCAG 2.1 AA (**4.5:1**) for these foreground/background pairs, in **every** palette:
   `--text` on `--bg` / `--panel` / `--panel-2`; `--muted` on `--bg` / `--panel` / `--panel-2`;
   `--accent` on `--bg` / `--panel`; `--ok` on `--bg` / `--panel`; `--danger` on `--bg` /
@@ -185,12 +206,12 @@ Other rules that bite UI work:
 ### Adding a new colour
 
 Name it by **role, not hue** (`--row-hover`, not `--grey-3`), and give it a value in **all
-four** palette blocks — the dark `:root`, the media-query block, the `[data-theme="light"]` block
-and the `[data-theme="terminal"]` block. The two light blocks must match exactly.
+five** palette blocks — the dark `:root`, the media-query block, the `[data-theme="light"]` block,
+the `[data-theme="terminal"]` block and the `[data-theme="graphite"]` block. The two light blocks must match exactly.
 
 ```css
 /* before — nowhere */
-/* after — one line in each of the four blocks */
+/* after — one line in each of the five blocks */
 :root {                              /* dark */
   --tooltip-bg: #26313f;
 }
@@ -204,6 +225,9 @@ and the `[data-theme="terminal"]` block. The two light blocks must match exactly
 }
 :root[data-theme="terminal"] {       /* terminal */
   --tooltip-bg: #1c2821;
+}
+:root[data-theme="graphite"] {       /* graphite */
+  --tooltip-bg: #2a2a2a;
 }
 ```
 
@@ -271,7 +295,7 @@ WEB=1 make test
 ```
 
 Then look at the console in **every theme**: sign in → *System → Users* → Appearance → Light, then
-Dark, then Terminal (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
+Dark, then Terminal, then Graphite (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
 and focus states.
 
 ## 7. Don'ts

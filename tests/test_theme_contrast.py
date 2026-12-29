@@ -2,7 +2,7 @@
 
 First: every colour literal lives inside a palette block (:root), and
 every var(...) used in the sheet is declared by some palette.
-Second: every palette (dark default, light, terminal) clears WCAG 2.1 AA
+Second: every palette (dark default, light, terminal, graphite) clears WCAG 2.1 AA
 contrast for the pairs the console actually paints as text.
 
 Pure Python: a small regex/brace parse over style.css, no CSS library.
@@ -110,11 +110,18 @@ def light_palette() -> dict:
     return blocks[0]
 
 
-def terminal_palette() -> dict:
+NAMED_THEMES = ("terminal", "graphite")   # dark palettes only the user's choice leads to
+
+
+def named_palette(name: str) -> dict:
     blocks = [decls for sel, decls, at in palettes(_source())
-              if sel == ':root[data-theme="terminal"]' and not at]
-    assert len(blocks) == 1, 'expected exactly one :root[data-theme="terminal"] palette'
+              if sel == f':root[data-theme="{name}"]' and not at]
+    assert len(blocks) == 1, f'expected exactly one :root[data-theme="{name}"] palette'
     return blocks[0]
+
+
+def terminal_palette() -> dict:
+    return named_palette("terminal")
 
 
 # --- every literal colour lives in a palette block -------------
@@ -177,6 +184,31 @@ def test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches():
     for line in text.splitlines():
         if line.lstrip().startswith('html:not([data-theme="dark"])'):
             assert ':not([data-theme="terminal"])' in line, f"a light-page rule that terminal would get: {line.strip()}"
+
+
+def test_graphite_is_a_whole_dark_palette_no_browser_setting_reaches():
+    """The same as for terminal: every colour has its graphite value, and the light media block and
+    the header's light-page rules step aside for it."""
+    text = _source()
+    graphite = named_palette("graphite")
+    assert graphite["color-scheme"] == "dark"
+    colors = {name for name, value in dark_palette().items() if value.startswith("#") or value.startswith("rgba")}
+    missing = sorted(colors - set(graphite))
+    assert not missing, f"graphite palette does not override: {missing}"
+    assert 'data-theme="graphite"' in media_sel_of(palettes(text))
+    for line in text.splitlines():
+        if line.lstrip().startswith('html:not([data-theme="dark"])'):
+            assert ':not([data-theme="graphite"])' in line, f"a light-page rule that graphite would get: {line.strip()}"
+
+
+def test_no_palette_block_for_an_unknown_theme():
+    """A data-theme block is one of the themes a user can pick: a block under another name would never be shown."""
+    from swirlgate import users
+    for selector, _decls, _at in palettes(_source()):
+        for name in re.findall(r'^:root\[data-theme="([a-z]+)"\]$', selector):
+            assert name in users.THEMES, f"palette block for a theme nobody can pick: {selector}"
+    for name in NAMED_THEMES:
+        assert name in users.THEMES
 
 
 def media_sel_of(blocks) -> str:
@@ -262,3 +294,7 @@ def test_light_palette_contrast():
 
 def test_terminal_palette_contrast():
     _check(terminal_palette(), "terminal")
+
+
+def test_graphite_palette_contrast():
+    _check(named_palette("graphite"), "graphite")

@@ -210,6 +210,14 @@ MIGRATIONS = [
     ALTER TABLE actions_wide RENAME TO actions;
     CREATE INDEX actions_expires ON actions (expires_at);
     """,
+    # A fifth appearance, 'graphite': the column is made again with the wider list, as for the fourth.
+    """
+    ALTER TABLE users ADD COLUMN theme_next TEXT NOT NULL DEFAULT 'auto'
+        CHECK (theme_next IN ('auto', 'light', 'dark', 'terminal', 'graphite'));
+    UPDATE users SET theme_next = theme;
+    ALTER TABLE users DROP COLUMN theme;
+    ALTER TABLE users RENAME COLUMN theme_next TO theme;
+    """,
 ]
 
 
