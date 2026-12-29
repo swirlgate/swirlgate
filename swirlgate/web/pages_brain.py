@@ -300,7 +300,8 @@ def register(app: FastAPI) -> None:
             section(cfg).model = BrainModel(api=fields["api"], url=fields["url"], model=fields["model"],
                                            context_tokens=tokens, allow_external=where == "external",
                                            temperature=old.temperature if old is not None else 0.2,
-                                           powers=old.powers if old is not None else "measured")
+                                           powers=old.powers if old is not None else "measured",
+                                           request=dict(old.request) if old is not None else {})
         step = SecretStep("brain-model-key", (), secret, brain_model.check, ("brain.model.key", "set"))
         resp = edit(request, session, conn, csrf, "brain.model", fn, "/brain",
                     lambda e: brain_page(request, session, conn, 400, e), step)

@@ -11,7 +11,9 @@ lists for the brain right now (`channel.tools()`). Then, per action:
 - a target that a running action already covers is skipped;
 - an `isolate_device` target must be a MAC the incident saw (its host, its signals' facts, or its host's lease row)
   or one the firewall's neighbour table maps to the incident's host address (a static-address device has no lease);
-- a `block_ip` target must be an address from the incident (its host or its signals' facts);
+- a `block_ip` target must be an address from the incident (its host or its signals' facts). When the incident's host is
+  one of the owner's protected hosts, it may also be an outside address the evidence shows as that host's peer: the host
+  itself is never a target, so the address it calls is what can be closed. That one needs the level a path needs;
 - a `block_pair` (one path of a device; only a verdict proposes one, the rules isolate) must have the incident's host as
   its inside end and, as its outside end, an address the evidence shows as that host's peer. One device gets one action: a
   running isolation of the device, or one the same verdict takes, covers it, and a running path keeps no isolation back.
@@ -188,6 +190,14 @@ def peers_of(incident) -> set[str]:
     return (told | set(getattr(incident, "peers", ()))) - {host}
 
 
+def peer_blocks(incident, answer: dict, owner: calibration.Owner | None = None) -> list:
+    """The `block_ip` proposals of a verdict that name an outside address the evidence shows as a peer of the incident's
+    host, and that is on none of the owner's lists: what a verdict may do when that host is protected."""
+    peers, owner = peers_of(incident), owner or calibration.NOBODY
+    return [p for p in proposals(answer) if p.kind == "block_ip" and norm_addr(p.target) in peers
+            and owner.spared(p.target, None) is None]
+
+
 def incident_macs(incident, lease: dict | None = None, neighbours: Iterable[str] = ()) -> set[str]:
     """Every MAC the incident names, plus the MAC of its host's lease row when there is one, plus the MACs the
     neighbour table maps to its host address (`neighbour_macs`), plus the MACs it isolated itself."""
@@ -287,13 +297,14 @@ def decide(incident, answer: dict, mode: str, *, listed: set[str], running: set[
     out = []
     taken = 0
     owner = owner or calibration.NOBODY
+    protected_host = owner.spared(incident.host, lease) == calibration.PROTECTED_WHY
     for p in props:
         d = Decision(p, _spared(owner, p.target, incident.host, lease, neighbours)
                      or (PERSON_RELEASED if names_of(p.target) & set(released) else None)
                      # The device on the incident's address now, on evidence another device's.
                      or (other[1] if other is not None and p.kind in ("isolate_device", "block_pair")
                          and names_of(p.target) & other[0] else None)
-                     or _check(p, listed, covered, addrs, macs, taken, ceiling, set(held), peers, host))
+                     or _check(p, listed, covered, addrs, macs, taken, ceiling, set(held), peers, host, protected_host))
         if d.go:
             taken += 1
             covered.add(norm_target(p.target))
@@ -306,7 +317,8 @@ def decide(incident, answer: dict, mode: str, *, listed: set[str], running: set[
         if d.go and d.proposal.kind != "isolate_device" and _covered(d.proposal, running, incident):
             d.why = COVERED
         # Last: the level is the reason only for a path that nothing else speaks against
-        if d.go and d.proposal.kind == "block_pair":
+        if d.go and (d.proposal.kind == "block_pair"
+                     or d.proposal.kind == "block_ip" and norm_addr(d.proposal.target) not in addrs):
             d.why = powers.why_not(level, powers.PAIR)
     return out
 
@@ -401,6 +413,7 @@ class Check(NamedTuple):
     held: set[str]
     peers: set[str] = frozenset()
     host: str | None = None
+    protected_host: bool = False
 
 
 def _not_granted(c: Check) -> str | None:
@@ -459,7 +472,7 @@ def _not_seen(c: Check) -> str | None:
 def _not_an_address(c: Check) -> str | None:
     if c.p.kind == "block_ip":
         target = norm_addr(c.p.target)
-        if target is None or target not in c.addrs:
+        if target is None or not (target in c.addrs or (c.protected_host and target in c.peers)):
             return "not an address from this incident"
     return None
 
@@ -508,8 +521,8 @@ CHECK_RULES = (
 
 def _check(p: Proposal, listed: set[str], covered: set[str], addrs: set[str], macs: set[str], taken: int,
            ceiling: int | None = None, held: set[str] = frozenset(), peers: set[str] = frozenset(),
-           host: str | None = None) -> str | None:
-    c = Check(p, listed, covered, addrs, macs, taken, ceiling, held, peers, host)
+           host: str | None = None, protected_host: bool = False) -> str | None:
+    c = Check(p, listed, covered, addrs, macs, taken, ceiling, held, peers, host, protected_host)
     for _, rule in CHECK_RULES:
         why = rule(c)
         if why is not None:

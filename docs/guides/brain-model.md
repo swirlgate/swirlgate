@@ -67,6 +67,33 @@ out from then on. The Brain page shows the value.
 temperature = 0.2     # 0-2, the default; a value equal to it is not written to the file
 ```
 
+### Fields of your model server's own
+
+Some settings have no common name: a cap on how long a model thinks is `reasoning_budget_tokens` on one server,
+`thinking_token_budget` or `thinking_budget_tokens` on another. `request` in `[brain.model]` is a table of such
+fields, and the agent adds them to every request as you wrote them. It is empty unless you fill it in.
+
+```toml
+[brain.model]
+request = { reasoning_budget_tokens = 1024 }     # your server's own name and value
+```
+
+- At most 16 fields. A value is a number, true or false, a text of at most 200 characters, or one table of such
+  values (`chat_template_kwargs = { enable_thinking = false }`).
+- A field the agent sets itself is refused: `model`, `messages`, `system`, `tools`, `tool_choice`, `stream`,
+  `max_tokens`, `temperature` and the like. The temperature has its own key above.
+- The agent does not know what a field does. A server that does not know one ignores it or refuses the request;
+  when the model stops answering after a change here, take the field out again.
+- A change here can change the answers, so a model on your own network is [measured](#when-it-is-measured) again.
+  To try a value before it goes into the config:
+  `swirlagent score --url http://192.0.2.20:8081/v1 --model NAME --request '{"reasoning_budget_tokens": 1024}'`
+  measures from where you run it and keeps nothing.
+- The Brain page shows the table when it is not empty.
+
+A cap on thinking is the usual reason. A local model that reasons before it answers spends most of an answer's time
+there, and its slowest answers are the ones where it reasons longest; a cap shortens those and leaves the others as
+they are. Measure before and after: too low a cap costs right answers.
+
 ### A hosted model
 
 Setting an endpoint outside your network asks first. On **Add-ons → Brain → Model** the form answers

@@ -4642,6 +4642,12 @@ msgstr "Sıcaklık"
 msgid "set as temperature in [brain.model]; the default is 0.2"
 msgstr "[brain.model] içinde temperature olarak ayarlanır; varsayılan 0,2"
 
+msgid "Request fields"
+msgstr "İstek alanları"
+
+msgid "set as request in [brain.model]: added to every request to the model"
+msgstr "[brain.model] içinde request olarak ayarlanır: modele giden her isteğe eklenir"
+
 msgid "Send through this channel"
 msgstr "Bu kanaldan gönder"
 

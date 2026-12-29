@@ -97,7 +97,7 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
 - `brain-act` includes the agent's version: it sends heartbeats in the agent's place that name 0.0.66 and the installed
   version, and looks which act tools are listed and taken. The installed version has to be 0.0.67 or newer.
 - `brain-score` measures scripted models at `full` and at `judges` and holds one to `explains` by hand, and checks what each
-  level does with a path, a false alarm and a rule's hold. Its model reads the measured set from the tree in
+  level does with a path, the address a protected host calls, a false alarm and a rule's hold. Its model reads the measured set from the tree in
   `/opt/swirlgate`, so that tree and the installed agent must be of one build. The agent makes two measurements for one
   reason six hours apart; the suite starts it afresh without its `score.json` instead of waiting. No real model is asked and
   nothing leaves the VM. `brain-host-view` asks for `host_view` on live Suricata and Zeek logs, with `[brain]

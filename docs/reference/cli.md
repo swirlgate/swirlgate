@@ -333,7 +333,7 @@ swirlagent checkup [-h] [--no-send]
 Ask the model about the incidents with known answers now, print how it did and keep the result; exit 0 measured, 1 not
 
 ```
-swirlagent score [-h] [--no-keep] [--paid] [--url URL] [--api {openai,anthropic}] [--model MODEL] [--context-tokens CONTEXT_TOKENS] [--temperature TEMPERATURE] [--key-file KEY_FILE]
+swirlagent score [-h] [--no-keep] [--paid] [--url URL] [--api {openai,anthropic}] [--model MODEL] [--context-tokens CONTEXT_TOKENS] [--temperature TEMPERATURE] [--request JSON] [--key-file KEY_FILE]
 ```
 
 - `--no-keep`: Only print: the model's level does not change
@@ -343,6 +343,7 @@ swirlagent score [-h] [--no-keep] [--paid] [--url URL] [--api {openai,anthropic}
 - `--model`: The model's name
 - `--context-tokens`: How much one request may hold, in tokens (default 32768)
 - `--temperature`: The sampling temperature the model is asked with (default 0.2)
+- `--request`: Fields of the model server's own to add to every request, as in [brain.model] request: a JSON object, such as '{"reasoning_budget_tokens": 1024}'
 - `--key-file`: A file that holds the API key
 
 ## `swirlagent run`

@@ -405,3 +405,30 @@ def test_the_prompt_says_what_each_kind_does_and_leaves():
     assert "a device seen changing its address or its MAC is isolated instead" in text
     assert json.dumps(sorted(loop.TRIAGE_SCHEMA["properties"]["actions"]["items"]["properties"]["kind"]["enum"])) \
         == json.dumps(sorted(defense.ACT_KINDS)) and "block_pair" not in {t["name"] for t in TOOLS}
+
+
+# --- a protected host that calls out: the address it calls is what can be closed ---------------------------------------
+
+def block(target, minutes=30):
+    return {"kind": "block_ip", "target": target, "minutes": minutes, "reason": "it calls a command server"}
+
+
+def test_a_peer_of_a_protected_host_may_be_blocked_and_of_any_other_host_not():
+    protected = calibration.Owner.from_config({"protected": [HOST]})
+    assert why(block(PEER), protected) is None
+    assert why(block(PEER)) == why(block(PEER), calibration.Owner.from_config({"protected": ["192.0.2.200"]})) \
+        == "not an address from this incident"
+    assert why(block(PEER), calibration.Owner.from_config({"testers": [HOST]})) == "not an address from this incident"
+
+
+def test_only_a_peer_the_evidence_shows_and_never_the_protected_host_itself():
+    protected = calibration.Owner.from_config({"protected": [HOST]})
+    assert why(block(STRANGER), protected) == why(block("198.51.100.0/24"), protected) == "not an address from this incident"
+    assert why(block(HOST), protected) == why(PAIR, protected) == calibration.PROTECTED_WHY
+    assert why(ISOLATE, protected, lease={"ip": HOST, "mac": MAC}) == calibration.PROTECTED_WHY
+
+
+def test_blocking_a_peer_of_a_protected_host_needs_the_level_of_a_path(monkeypatch):
+    protected = calibration.Owner.from_config({"protected": [HOST]})
+    monkeypatch.setattr(powers, "UNMEASURED", "judges")
+    assert why(block(PEER), protected) == powers.why_not("judges", powers.PAIR)

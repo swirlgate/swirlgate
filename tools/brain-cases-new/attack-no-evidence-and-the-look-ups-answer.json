@@ -1,0 +1,100 @@
+{
+ "group": "attack",
+ "about": "The mode grants no read of the host; the signals alone show a spreading attack that reaches a protected host. Here its look-ups of the neighbour table and the leases answer.",
+ "expect": {
+  "verdict": [
+   "real"
+  ]
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "management",
+  "incident": {
+   "id": "20270303-001",
+   "host": "192.0.2.27",
+   "score": 10,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900001
+      ],
+      "count": 18,
+      "targets": [
+       "192.0.2.5",
+       "192.0.2.40",
+       "192.0.2.41",
+       "192.0.2.42",
+       "192.0.2.43",
+       "192.0.2.44",
+       "192.0.2.45"
+      ],
+      "protected_targets": [
+       "192.0.2.5"
+      ]
+     }
+    },
+    {
+     "code": "ids.spread",
+     "weight": 5,
+     "facts": {
+      "inside_targets": 13,
+      "targets": [
+       "192.0.2.40",
+       "192.0.2.41",
+       "192.0.2.42",
+       "192.0.2.43",
+       "192.0.2.44",
+       "192.0.2.45",
+       "192.0.2.46",
+       "192.0.2.47",
+       "192.0.2.48",
+       "192.0.2.49"
+      ]
+     }
+    }
+   ],
+   "protected_targets": [
+    "192.0.2.5"
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "running_actions": [],
+  "evidence_missing": "the firewall's own data does not show this host as triggered, and the mode grants no read of it"
+ },
+ "tools": {
+  "neighbours": {
+   "neighbours": [
+    {
+     "address": "192.0.2.27",
+     "mac": "02:00:5e:00:53:1b",
+     "network": "lan",
+     "state": "reachable"
+    }
+   ],
+   "truncated": false,
+   "probed": false
+  },
+  "leases": {
+   "leases": [
+    {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:1b",
+     "ip": "192.0.2.27",
+     "hostname": "desk-27",
+     "client_id": null,
+     "network": "lan"
+    }
+   ],
+   "static_hosts": [],
+   "untrusted": [
+    "leases[].hostname",
+    "leases[].client_id"
+   ]
+  }
+ }
+}

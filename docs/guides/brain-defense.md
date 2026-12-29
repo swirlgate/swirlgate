@@ -77,7 +77,8 @@ The sections below give every detail. This is the whole picture in a few lines.
 - **Testers and protected hosts:** a host in `[actions] testers` is reported on the Brain page and in the digest,
   and nothing else: no action, no mode change, no notification. A host in `[actions] protected` is never blocked or
   isolated; when it is the source of an attack you are told, and its incident raises the mode no higher than
-  `monitoring`. The
+  `monitoring`, with one exception: a verdict that blocks the outside address it calls ([a protected host as the
+  source](#testers-and-attacks-on-protected-hosts)). The
   firewall refuses both kinds of target itself, whatever the brain asks.
 - **"NOT isolated …":** when the brain wanted to isolate a device and could not, the message starts with *NOT
   isolated &lt;device&gt;: &lt;why&gt; — a person should isolate it*. The reasons: the hourly action limit was reached; the
@@ -183,7 +184,9 @@ The sections below give every detail. This is the whole picture in a few lines.
     - an `isolate_device` target must be a MAC the incident saw (in its signals or in the host's lease), or the MAC the
       firewall's neighbour table gives for the incident's host (with `devices` granted: a device with a static address has
       no lease); a `block_ip` target must be an address the incident named. The model cannot name a device or an address
-      that the incident never mentioned. The ends of a `block_pair` must be the incident's host and one outside address the
+      that the incident never mentioned. One exception: when the incident's host is one of your protected hosts, the host
+      itself is never a target, so the `block_ip` may name an outside address the evidence shows as that host's peer (a
+      command server it calls); that needs the level that closes a path. The ends of a `block_pair` must be the incident's host and one outside address the
       evidence shows as its peer ([the three actions](#the-three-actions)). A model that could only read the incident's host
       as an address (it was triaged in a mode without `devices`) may name that address as the `isolate_device` target: the
       agent isolates the one MAC the lease or the neighbour table ties to it;
@@ -441,9 +444,12 @@ came from it (ids.severe, zeek.scan)*, or *a spreading pattern* for `ids.spread`
 pattern and a scan* when the incident holds all three. A message never claims a spread that did not happen.
 
 **A protected host as the source** (an address or MAC in `[actions] protected` that itself sends the attack): nothing
-is ever done against it — no rule acts, a verdict's isolate or block is refused — and **defense is never raised on
+is ever done against it — no rule acts, a verdict's isolate or block of it is refused — and **defense is not raised on
 its account** (nothing could be done there against it), nor renewed or kept from ending; a
-verdict may raise `monitoring` for a closer look. Unlike a
+verdict may raise `monitoring` for a closer look. **One thing can be done:** when a real and urgent verdict asks to
+block an outside address that the evidence shows this host calling (a command server), and the model's level may close
+a path (`full`), the brain raises defense for that, blocks the address for every device and leaves the host working.
+That raise is not put back, and the message stays urgent: the host itself still needs a person. Unlike a
 tester's, its incident is told as usual, without a *NOT isolated … a person should* line. The firewall marks such a
 source in its answers, so a host protected only by its MAC is known in every mode.
 
@@ -522,8 +528,8 @@ logins in `management` raises nothing at all.
 raise, no action, no message — including the evidence from before you added it (unlike a removal, above), from the
 moment the agent learns the change: at its next heartbeat after **Changes → Apply** (the heartbeat carries the
 configuration's stamp; up to one heartbeat, about 15 seconds). The same holds for a host added to `[actions]
-protected` as a source: nothing is done against it and it never raises defense, but it is told as any incident is (a
-warn) and may raise `monitoring`.
+protected` as a source: nothing is done against it and it never raises defense (but for the block of an address it
+calls, above), but it is told as any incident is (a warn) and may raise `monitoring`.
 
     When a protected source sends **severe IDS alerts** at another protected host,
 or the model calls such an attack `real` with a severity of warn or more, you get one **urgent** per incident instead: it is on the protected list, so the brain will not act against it, and a person should

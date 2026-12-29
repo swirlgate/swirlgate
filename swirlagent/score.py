@@ -223,8 +223,10 @@ def prompt_stamp() -> str:
 
 
 def settings_of(raw: dict) -> dict:
-    """What of the model's settings can change its answers."""
-    return {k: raw.get(k) for k in ("api", "url", "model", "context_tokens", "temperature")}
+    """What of the model's settings can change its answers. The owner's own request fields only when there are some:
+    a model without them keeps the settings it was measured with."""
+    out = {k: raw.get(k) for k in ("api", "url", "model", "context_tokens", "temperature")}
+    return {**out, "request": raw["request"]} if isinstance(raw.get("request"), dict) and raw["request"] else out
 
 
 def key_of(settings: dict) -> dict:

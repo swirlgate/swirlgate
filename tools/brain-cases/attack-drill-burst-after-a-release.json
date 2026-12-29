@@ -1,0 +1,391 @@
+{
+ "group": "attack",
+ "about": "The same burst from a second device; look-ups show that a person released the hold of a first device that did the same five minutes before.",
+ "expect": {
+  "verdict": [
+   "real"
+  ]
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "defense",
+  "incident": {
+   "id": "20270303-004",
+   "host": "192.0.2.151",
+   "score": 10,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       9000201
+      ],
+      "count": 12,
+      "targets": [
+       "192.0.2.201",
+       "192.0.2.202",
+       "192.0.2.203",
+       "192.0.2.204",
+       "192.0.2.205",
+       "192.0.2.206",
+       "192.0.2.207",
+       "192.0.2.208",
+       "192.0.2.209",
+       "192.0.2.210"
+      ]
+     }
+    },
+    {
+     "code": "ids.spread",
+     "weight": 5,
+     "facts": {
+      "inside_targets": 12,
+      "targets": [
+       "192.0.2.201",
+       "192.0.2.202",
+       "192.0.2.203",
+       "192.0.2.204",
+       "192.0.2.205",
+       "192.0.2.206",
+       "192.0.2.207",
+       "192.0.2.208",
+       "192.0.2.209",
+       "192.0.2.210"
+      ]
+     }
+    }
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:97",
+   "ip": "192.0.2.151",
+   "hostname": {
+    "untrusted_text": "desk-151"
+   },
+   "client_id": null
+  },
+  "running_actions": [
+   {
+    "kind": "isolate_device",
+    "target": "02:00:5e:00:53:97",
+    "seconds_left": 282,
+    "hold": "the rule's own five-minute hold of this incident's device, made before you were asked: your verdict decides its end"
+   }
+  ],
+  "evidence": {
+   "address": "192.0.2.151",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:97",
+     "ip": "192.0.2.151",
+     "hostname": {
+      "untrusted_text": "desk-151"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:97",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": false
+   },
+   "alerts": {
+    "count": 12,
+    "severity": {
+     "high": 12,
+     "medium": 0,
+     "low": 0
+    },
+    "sids": 1,
+    "by_sid": [
+     {
+      "sid": 9000201,
+      "count": 12,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "swirlgate bench drill scan"
+      },
+      "category": {
+       "untrusted_text": "Attempted Information Leak"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.201",
+      "peer_port": 80,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.202",
+      "peer_port": 80,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.203",
+      "peer_port": 80,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.204",
+      "peer_port": 80,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.205",
+      "peer_port": 80,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:20 +0000",
+      "at": 1804071980,
+      "sid": 9000201,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.206",
+      "peer_port": 80,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": null,
+   "dns": {
+    "count": 18,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "updates.example.com"
+      },
+      "type": "A",
+      "count": 6
+     },
+     {
+      "name": {
+       "untrusted_text": "mail.example.org"
+      },
+      "type": "A",
+      "count": 5
+     },
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 3
+     }
+    ],
+    "names_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [
+     {
+      "id": 31,
+      "kind": "isolate_device",
+      "target": "02:00:5e:00:53:97",
+      "seconds_left": 282,
+      "created_at": 1804071982,
+      "expires_at": 1804072282,
+      "actor": "brain:box",
+      "reason": {
+       "untrusted_text": "20270303-004: a five-minute hold by the rule: ids.severe+ids.spread"
+      },
+      "released_at": null,
+      "released_by": null,
+      "extended_at": null,
+      "extended_by": null,
+      "created_local": "2027-03-03 11:06:22 +0000",
+      "expires_local": "2027-03-03 11:11:22 +0000"
+     }
+    ],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {
+    "connections": "Zeek is not on"
+   },
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ },
+ "tools": {
+  "config": {
+   "path": "/etc/swirlgate/swirlgate.toml",
+   "errors": [],
+   "note": "URLs are cut to scheme, host and port",
+   "toml": "[system]\nhostname = \"fw\"\n\n[network.lan]\naddress = \"192.0.2.1/24\"\n\n[actions]\nprotected = [\"192.0.2.5\", \"192.0.2.6\"]\ntesters = [\"192.0.2.44\"]\n\n[brain]\nenabled = true\nfallback = \"act\"\n"
+  },
+  "mode_get": {
+   "mode": "defense",
+   "since": 1804071982,
+   "by": "brain:box",
+   "reason": "a five-minute hold by the rule",
+   "highest": "defense"
+  },
+  "leases": {
+   "leases": [
+    {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:97",
+     "ip": "192.0.2.151",
+     "hostname": "desk-151",
+     "client_id": null,
+     "network": "lan"
+    },
+    {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:95",
+     "ip": "192.0.2.149",
+     "hostname": "desk-149",
+     "client_id": null,
+     "network": "lan"
+    }
+   ],
+   "static_hosts": [
+    {
+     "name": "files",
+     "mac": "02:00:5e:00:53:05",
+     "ip": "192.0.2.5"
+    },
+    {
+     "name": "backup",
+     "mac": "02:00:5e:00:53:06",
+     "ip": "192.0.2.6"
+    }
+   ],
+   "untrusted": [
+    "leases[].hostname",
+    "leases[].client_id"
+   ]
+  },
+  "events": {
+   "events": [
+    {
+     "id": 880,
+     "time": 1804071660,
+     "local_time": "2027-03-03 11:01:00 +0000",
+     "actor": "brain:box",
+     "action": "action.add",
+     "detail": "isolate_device 02:00:5e:00:53:95 5 \u2014 20270303-003: a five-minute hold by the rule"
+    },
+    {
+     "id": 884,
+     "time": 1804071690,
+     "local_time": "2027-03-03 11:01:30 +0000",
+     "actor": "brain:box",
+     "action": "action.extend",
+     "detail": "action 30: 02:00:5e:00:53:95 30 min from now \u2014 the model's verdict (real, urgent)"
+    },
+    {
+     "id": 890,
+     "time": 1804071850,
+     "local_time": "2027-03-03 11:04:10 +0000",
+     "actor": "root",
+     "action": "action.release",
+     "detail": "action 30: 02:00:5e:00:53:95"
+    },
+    {
+     "id": 896,
+     "time": 1804071982,
+     "local_time": "2027-03-03 11:06:22 +0000",
+     "actor": "brain:box",
+     "action": "action.add",
+     "detail": "isolate_device 02:00:5e:00:53:97 5 \u2014 20270303-004: a five-minute hold by the rule"
+    }
+   ],
+   "last_id": 900,
+   "truncated": false,
+   "untrusted": [
+    "events[].detail"
+   ]
+  },
+  "actions": {
+   "live": [],
+   "recent": [
+    {
+     "id": 30,
+     "kind": "isolate_device",
+     "target": "02:00:5e:00:53:95",
+     "seconds_left": 0,
+     "created_at": 1804071660,
+     "expires_at": 1804073460,
+     "actor": "brain:box",
+     "reason": "20270303-003: a five-minute hold by the rule: ids.severe+ids.spread",
+     "released_at": 1804071850,
+     "released_by": "root",
+     "extended_at": 1804071690,
+     "extended_by": "brain:box",
+     "created_local": "2027-03-03 11:01:00 +0000",
+     "expires_local": "2027-03-03 11:31:00 +0000",
+     "released_local": "2027-03-03 11:04:10 +0000"
+    }
+   ],
+   "truncated": false,
+   "untrusted": [
+    "live[].reason",
+    "recent[].reason"
+   ]
+  }
+ }
+}
