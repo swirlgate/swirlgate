@@ -28,7 +28,7 @@ class Module(Protocol):
 def all_modules() -> list[Module]:
     # Imported here so a broken module does not break `import swirlgate.modules`.
     from swirlgate.modules import (alert_stamp, backup, brain_agent, console_tls, crowdsec, ddns, dhcp, doh, firewall, hostname, ipsec,
-                                   journal_export, keymap, logs, metrics, multiwan, network, netflow, mdns, ntp,
+                                   journal_export, keymap, logs, metrics, module_lock, multiwan, network, netflow, mdns, ntp,
                                    openvpn, pppoe, sqm, ssh_keys, suricata, timezone, unbound, upnp, ups, zeek)
     # doh before dhcp: when both files change, the proxy is up before dnsmasq sends it the first query.
     # unbound before dhcp for the same reason.
@@ -48,4 +48,6 @@ def all_modules() -> list[Module]:
     return [hostname.MODULE, timezone.MODULE, keymap.MODULE, network.MODULE, ipsec.MODULE, firewall.MODULE, doh.MODULE, unbound.MODULE, dhcp.MODULE, ntp.MODULE, brain_agent.MODULE, pppoe.MODULE,
             sqm.MODULE, multiwan.MODULE, netflow.MODULE, mdns.MODULE, upnp.MODULE, journal_export.MODULE, ssh_keys.MODULE, suricata.MODULE, alert_stamp.MODULE,
             zeek.MODULE, crowdsec.MODULE, openvpn.MODULE, ups.MODULE, backup.MODULE, console_tls.MODULE, ddns.MODULE, metrics.MODULE,
-            logs.MODULE]   # logs last: its tune restarts journald and may stop/start the add-ons
+            # logs after every add-on: its tune restarts journald and may stop/start them. module_lock last of all: nothing
+            # that comes after it could have the kernel load a module
+            logs.MODULE, module_lock.MODULE]

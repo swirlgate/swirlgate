@@ -144,6 +144,9 @@ class System:
     # Where logs live. None = "auto": in RAM when the root disk is flash (SD, eMMC, USB), on disk
     # otherwise (swirlgate/storage.py). "disk" / "ram" pin it.
     logs: str | None = None
+    # Once the box is up, the kernel loads no further module until the next boot (modules/module_lock.py). Switching it off
+    # opens nothing before that boot.
+    module_lock: bool = False
 
 
 @dataclass
@@ -2024,6 +2027,8 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         err("system.keymap", "an XKB layout such as us or de, with an optional variant (tr:f)")
     if cfg.system.logs is not None and cfg.system.logs not in ("auto", "disk", "ram"):
         err("system.logs", "auto, disk or ram")
+    if not isinstance(cfg.system.module_lock, bool):
+        err("system.module_lock", "true or false")
 
     for name in _dupes(cfg.ports, lambda p: p.name):
         err("port", f"name '{name}' used twice")
@@ -3391,6 +3396,8 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
     """The config as swirlgate writes it. A retired key is not written, so a config that is saved loses it;
     `keep_retired` writes it as the file had it, to compare two files or to rewrite one nobody asked to change."""
     data: dict = {"system": _clean(cfg.system)}
+    if data["system"].get("module_lock") is False:
+        del data["system"]["module_lock"]     # the default stays out of the file
     if cfg.ipv6 is not None:
         data["ipv6"] = _clean(cfg.ipv6)
     for key, attr in _LISTS.items():

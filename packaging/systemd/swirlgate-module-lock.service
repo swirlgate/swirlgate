@@ -1,0 +1,46 @@
+# [system] module_lock: loads every kernel module swirlgate can ask for (the rendered list) and then has the kernel load
+# no other until the next boot (swirlgate/module_lock.py). An apply that switches the setting on starts it too. Stopping it opens
+# nothing: the kernel takes kernel.modules_disabled one way.
+#
+# As late as a boot allows: after the network is up, after the services and add-ons that swirlgate runs, and after the
+# mounts of fstab, so that what each of them loads by itself is there. A unit of the list that this box does not have or
+# does not start holds nothing up.
+[Unit]
+Description=swirlgate: no further kernel module until the next boot
+Wants=network-online.target
+After=network-online.target remote-fs.target swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service
+After=swirlgate-pppoe.service swirlgate-pppoe-sessions.service swirlgate-multiwan.service swirlgate-sqm.service
+After=swirlgate-netflow.service swirlgate-mdns.service swirlgate-upnp.service swirlgate-dnsmasq.service swirlgate-doh.service
+After=swirlgate-suricata.service swirlgate-zeek.service crowdsec.service crowdsec-firewall-bouncer.service
+After=swirlgate-openvpn.service strongswan.service swirlgate-unbound.service
+After=swirlgate-ups-driver.service swirlgate-upsd.service swirlgate-upsmon.service
+After=swirlgate-node-exporter.service swirlgate-metrics.service swirlagent.service
+ConditionPathExists=/run/swirlgate/module-lock
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I -m swirlgate.module_lock
+TimeoutStartSec=180
+# Root with one capability, the one that loads modules. ProtectKernelModules= would take it away, and
+# ProtectKernelTunables= would make the switch in /proc/sys read-only.
+CapabilityBoundingSet=CAP_SYS_MODULE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
