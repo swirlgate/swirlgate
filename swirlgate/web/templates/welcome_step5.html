@@ -10,12 +10,19 @@
 {% endif %}
 
 {% if mgmt %}
+<div class="with-help">
 <label class="check"><input type="checkbox" name="move" value="on"{% if not lan %} disabled{% endif %}{% if vals.move %} checked{% endif %}>
   {% trans %}Move management onto the LAN{% endtrans %}</label>
+{% if lan %}
+{% call help("move", _("Move management onto the LAN"), "first-setup/#2-the-setup-wizard") %}
+<p>{% trans %}The LAN's own zone decides what may reach the console from there.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 {% endif %}
 {% if lan %}
 {% if mgmt %}
-<p class="help">{% trans name=lan.name, ports=lan.ports | join(", ") %}Ticked, the management port joins <code>{{ name }}</code> ({{ ports }}) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them. The LAN's own zone decides what may reach the console from there.{% endtrans %}</p>
+<p class="help">{% trans name=lan.name, ports=lan.ports | join(", ") %}Ticked, the management port joins <code>{{ name }}</code> ({{ ports }}) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them.{% endtrans %}</p>
 <div class="panel" role="alert">
   <h2>{% trans %}After you apply this{% endtrans %}</h2>
   <p class="help">{% trans addr=lan_address or gettext("the address of %(name)s") % {"name": lan.name} %}The console answers on the LAN address — <code>{{ addr }}</code> — and no longer on a separate management port. Leave this unticked if you want to keep the two apart.{% endtrans %}</p>

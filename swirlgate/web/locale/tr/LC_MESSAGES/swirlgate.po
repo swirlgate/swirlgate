@@ -525,8 +525,11 @@ msgstr "Geri"
 msgid "Skip the rest"
 msgstr "Kalanı atla"
 
-msgid "Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href=\"/changes\">Changes</a> page already shows it. Nothing is applied until you apply it yourself."
-msgstr "Sonraki, bu cevabı hazırlanan yapılandırmaya hemen yazar; burada dursanız bile yaptıklarınız korunur ve <a href=\"/changes\">Değişiklikler</a> sayfası onu zaten gösterir. Siz kendiniz uygulamadıkça hiçbir şey uygulanmaz."
+msgid "Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href=\"/changes\">Changes</a> page already shows it."
+msgstr "Sonraki, bu cevabı hazırlanan yapılandırmaya hemen yazar; burada dursanız bile yaptıklarınız korunur ve <a href=\"/changes\">Değişiklikler</a> sayfası onu zaten gösterir."
+
+msgid "Nothing is applied until you apply it yourself."
+msgstr "Siz kendiniz uygulamadıkça hiçbir şey uygulanmaz."
 
 # the wizard's own refusals, printed by the shell (pages_welcome.py's English sentences, translated where
 # they are shown). The ones built around a port or a network name are not here: they stay English.
@@ -601,8 +604,11 @@ msgstr[0] "Yapılandırma zaten %(count)s anahtar içeriyor; Güvenlik sayfası 
 msgid "Public key for <code>%(user)s</code>"
 msgstr "<code>%(user)s</code> için açık anahtar"
 
-msgid "Paste the <em>public</em> half of a key you already have (<code>cat ~/.ssh/id_ed25519.pub</code>). A key here is a shell on this box as <code>%(user)s</code>; it is staged like every other change and appears in the audit log. Leave it empty and you can still log in as <code>%(user)s</code> on the box's own screen; on a box from the swirlgate installer, SSH takes keys only."
-msgstr "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın (<code>cat ~/.ssh/id_ed25519.pub</code>). Buraya girilen anahtar, bu kutuda <code>%(user)s</code> olarak bir shell demektir; diğer her değişiklik gibi hazırlanır ve denetim kaydına girer. Boş bırakırsanız kutunun kendi ekranında <code>%(user)s</code> olarak yine oturum açabilirsiniz; swirlgate kurulum aracından gelen bir kutuda SSH yalnızca anahtar kabul eder."
+msgid "Paste the <em>public</em> half of a key you already have (<code>cat ~/.ssh/id_ed25519.pub</code>)."
+msgstr "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın (<code>cat ~/.ssh/id_ed25519.pub</code>)."
+
+msgid "A key here is a shell on this box as <code>%(user)s</code>; it is staged like every other change and appears in the audit log. Leave it empty and you can still log in as <code>%(user)s</code> on the box's own screen; on a box from the swirlgate installer, SSH takes keys only."
+msgstr "Buraya girilen anahtar, bu kutuda <code>%(user)s</code> olarak bir shell demektir; diğer her değişiklik gibi hazırlanır ve denetim kaydına girer. Boş bırakırsanız kutunun kendi ekranında <code>%(user)s</code> olarak yine oturum açabilirsiniz; swirlgate kurulum aracından gelen bir kutuda SSH yalnızca anahtar kabul eder."
 
 # welcome_step3.html, the internet link. A port's note is pages_welcome.py's English, translated here (the
 # one naming another network stays English). dhcp/pppoe/static are config values and stay, as do the example
@@ -610,8 +616,14 @@ msgstr "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştır
 msgid "— pick a port —"
 msgstr "— bir port seçin —"
 
-msgid "The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>: the internet link cannot go there, or the setup would cut itself off. Move the management port onto the new network later, in the last steps."
-msgstr "Hiçbir ağa ait olmayan portlar. Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir: internet bağlantısı oraya konamaz, yoksa kurulum kendini keser. Yönetim portunu son adımlarda yeni ağa taşıyın."
+msgid "The ports that belong to no network."
+msgstr "Hiçbir ağa ait olmayan portlar."
+
+msgid "The port this console is reached through is marked <em>management, in use</em>: the internet link cannot go there, or the setup would cut itself off."
+msgstr "Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir: internet bağlantısı oraya konamaz, yoksa kurulum kendini keser."
+
+msgid "Move the management port onto the new network later, in the last steps."
+msgstr "Yönetim portunu son adımlarda yeni ağa taşıyın."
 
 msgid "management, in use"
 msgstr "yönetim, kullanımda"
@@ -655,22 +667,34 @@ msgstr "tanımlı değil — swirlgate olmadan bağlantı kuramaz"
 msgid "Store the PPPoE password"
 msgstr "PPPoE şifresini kaydet"
 
-msgid "The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link. It never enters the config, the staged copy or the audit log, and this page never shows it back. A backup of the box holds it, as a restore needs it. Press <em>Next</em> after storing it, to write the login itself."
-msgstr "Şifre hemen bu kutuda, yalnızca root'un okuyabildiği şekilde tutulur ve uygulanmış bir PPPoE hattını yeniden arar. Yapılandırmaya, hazırlanan kopyaya ya da denetim kaydına girmez; bu sayfa onu bir daha göstermez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Kaydettikten sonra kullanıcı adının da yazılması için <em>Sonraki</em>'e basın."
+msgid "The password is kept on this box right away, readable only by root, and it redials an applied PPPoE link."
+msgstr "Şifre hemen bu kutuda, yalnızca root'un okuyabildiği şekilde tutulur ve uygulanmış bir PPPoE hattını yeniden arar."
+
+msgid "It never enters the config, the staged copy or the audit log, and this page never shows it back."
+msgstr "Yapılandırmaya, hazırlanan kopyaya ya da denetim kaydına girmez; bu sayfa onu bir daha göstermez."
+
+msgid "A backup of the box holds it, as a restore needs it. Press <em>Next</em> after storing it, to write the login itself."
+msgstr "Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Kaydettikten sonra kullanıcı adının da yazılması için <em>Sonraki</em>'e basın."
 
 # welcome_step4.html, the first LAN. "this LAN today" and "management, in use" are the port notes above.
 # `br-lan`, RFC 1918, the address placeholder and the lease are the box's own words.
 msgid "this LAN today"
 msgstr "bugünkü yerel ağ"
 
-msgid "The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either. Tick two or more and they become one switch (<code>br-lan</code>)."
-msgstr "Hiçbir ağa ait olmayan portlar. Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir; internet bağlantınızın portu da zaten dolu: yerel ağ ikisini de alamaz. İkiden fazlasını işaret ederseniz tek anahtar olurlar (<code>br-lan</code>)."
+msgid "The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either."
+msgstr "Bu konsola ulaşılan port <em>yönetim, kullanımda</em> diye işaretlenir; internet bağlantınızın portu da zaten dolu: yerel ağ ikisini de alamaz."
+
+msgid "Tick two or more and they become one switch (<code>br-lan</code>)."
+msgstr "İkiden fazlasını işaret ederseniz tek anahtar olurlar (<code>br-lan</code>)."
 
 msgid "Address this box takes, with its prefix"
 msgstr "Bu kutunun alacağı adres, önekiyle"
 
-msgid "Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you. This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there."
-msgstr "Bunu kullandığınız planla karşılaştırın: bu, özel (RFC 1918) alanda bir başlangıç noktası; sizin için seçilmiş bir adres değil. Bu kutu segmentin <code>.1</code> adresi olur; cihazlar konsolu, DNS'i ve DHCP'yi orada bulur."
+msgid "Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you."
+msgstr "Bunu kullandığınız planla karşılaştırın: bu, özel (RFC 1918) alanda bir başlangıç noktası; sizin için seçilmiş bir adres değil."
+
+msgid "This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there."
+msgstr "Bu kutu segmentin <code>.1</code> adresi olur; cihazlar konsolu, DNS'i ve DHCP'yi orada bulur."
 
 msgid "Hand out addresses on this LAN (DHCP)"
 msgstr "Bu yerel ağda adres ver (DHCP)"
@@ -681,8 +705,11 @@ msgstr "Havuzdaki ilk adres (segment içindeki numara)"
 msgid "Last address in the pool (number inside the segment)"
 msgstr "Havuzdaki son adres (segment içindeki numara)"
 
-msgid "With DHCP off nothing hands out addresses, so every device sets its own. The pool and the lease are the <a href=\"/dhcp\">DHCP</a> page's own settings; the lease stays at its default here (%(lease)s) until you change it there."
-msgstr "DHCP kapalıyken hiçbir şey adres vermez, her cihaz kendi adresini belirler. Havuz ve kiralama <a href=\"/dhcp\">DHCP</a> sayfasının kendi ayarlarıdır; kiralama orada değiştirene kadar burada varsayılanında kalır (%(lease)s)."
+msgid "With DHCP off nothing hands out addresses, so every device sets its own."
+msgstr "DHCP kapalıyken hiçbir şey adres vermez, her cihaz kendi adresini belirler."
+
+msgid "The pool and the lease are the <a href=\"/dhcp\">DHCP</a> page's own settings; the lease stays at its default here (%(lease)s) until you change it there."
+msgstr "Havuz ve kiralama <a href=\"/dhcp\">DHCP</a> sayfasının kendi ayarlarıdır; kiralama orada değiştirene kadar burada varsayılanında kalır (%(lease)s)."
 
 msgid "No internet link yet: this LAN gets its <em>lan → wan</em> forwarding as soon as step <em>Internet link</em> is done — run that step and this one again, or finish the wizard and tick the box on the <a href=\"/firewall\">Firewall</a> page."
 msgstr "Henüz internet bağlantısı yok: bu yerel ağın <em>lan → wan</em> yönlendirmesi, <em>İnternet bağlantısı</em> adımı biter bitmez gelir — o adımı ve bunu yeniden çalıştırın ya da sihirbazı bitirip <a href=\"/firewall\">Firewall</a> sayfasındaki kutuyu işaretleyin."
@@ -702,8 +729,11 @@ msgstr "Yönetim portu zaten <code>%(name)s</code> ağının içinde: burada de�
 msgid "Move management onto the LAN"
 msgstr "Yönetimi yerel ağa taşı"
 
-msgid "Ticked, the management port joins <code>%(name)s</code> (%(ports)s) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them. The LAN's own zone decides what may reach the console from there."
-msgstr "İşaretlerseniz yönetim portu <code>%(name)s</code> ağına (%(ports)s) katılır; <code>mgmt</code> ağı ve zone'u, adlarını kullanan yönlendirme, kural ya da port yönlendirme ile birlikte kalkar. Buradan konsola kimin ulaşabileceğine yerel ağın kendi zone'u karar verir."
+msgid "Ticked, the management port joins <code>%(name)s</code> (%(ports)s) and the <code>mgmt</code> network and zone go away, along with any forwarding, rule or port forwarding that named them."
+msgstr "İşaretlerseniz yönetim portu <code>%(name)s</code> ağına (%(ports)s) katılır; <code>mgmt</code> ağı ve zone'u, adlarını kullanan yönlendirme, kural ya da port yönlendirme ile birlikte kalkar."
+
+msgid "The LAN's own zone decides what may reach the console from there."
+msgstr "Buradan konsola kimin ulaşabileceğine yerel ağın kendi zone'u karar verir."
 
 msgid "After you apply this"
 msgstr "Bunu uyguladıktan sonra"
@@ -732,8 +762,11 @@ msgstr "Bu sihirbazın değiştirdikleri"
 msgid "step %(n)s"
 msgstr "adım %(n)s"
 
-msgid "A section with no step was changed on one of the normal pages, not here. Everything the wizard staged, line by line — the same diff the <a href=\"/changes\">Changes</a> page shows:"
-msgstr "Adımı olmayan bir bölüm burada değil, normal sayfalardan birinde değiştirildi. Sihirbazın hazırladığı her şey, satır satır — <a href=\"/changes\">Değişiklikler</a> sayfasının gösterdiği farkın aynısı:"
+msgid "A section with no step was changed on one of the normal pages, not here."
+msgstr "Adımı olmayan bir bölüm burada değil, normal sayfalardan birinde değiştirildi."
+
+msgid "Everything the wizard staged, line by line — the same diff the <a href=\"/changes\">Changes</a> page shows:"
+msgstr "Sihirbazın hazırladığı her şey, satır satır — <a href=\"/changes\">Değişiklikler</a> sayfasının gösterdiği farkın aynısı:"
 
 msgid "Apply installs the change and starts a countdown. Confirm it from the next page before the countdown ends, or the box puts the previous config back by itself — so a change that cuts you off undoes itself."
 msgstr "Uygula değişikliği kurar ve bir geri sayım başlatır. Geri sayım bitmeden sonraki sayfadan onaylayın; onaylamazsanız kutu önceki yapılandırmaya kendisi döner — böylece bağlantınızı kesen bir değişiklik kendini geri alır."

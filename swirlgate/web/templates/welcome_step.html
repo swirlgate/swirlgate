@@ -24,5 +24,10 @@
     <button>{% trans %}Skip the rest{% endtrans %}</button>
   </form>
 </div>
-<p class="help">{% trans %}Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href="/changes">Changes</a> page already shows it. Nothing is applied until you apply it yourself.{% endtrans %}</p>
+<div class="with-help">
+<p class="help">{% trans %}Nothing is applied until you apply it yourself.{% endtrans %}</p>
+{% call help("next", _("Next"), "explanation/how-it-works/#from-a-change-to-a-running-box") %}
+<p>{% trans %}Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href="/changes">Changes</a> page already shows it.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% endblock %}

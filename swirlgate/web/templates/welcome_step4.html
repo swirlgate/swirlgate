@@ -4,24 +4,37 @@
    1918 and the lease stay. #}
 <fieldset>
   <legend>{% trans %}Ports{% endtrans %}</legend>
+  {% call help("ports", _("Ports"), "guides/networks/#several-ports-as-one-switch-bridge") %}
+  <p>{% trans %}The ports that belong to no network.{% endtrans %} {% trans %}Tick two or more and they become one switch (<code>br-lan</code>).{% endtrans %}</p>
+  {% endcall %}
   {% for p in ports %}
   <label class="check"><input type="checkbox" name="ports" value="{{ p.name }}"{% if p.name in vals.ports %} checked{% endif %}{% if not p.free %} disabled{% endif %}>
     {{ p.name }}{% if p.note %} <span class="muted">— {{ gettext(p.note) }}</span>{% endif %}</label>
   {% endfor %}
-  <p class="help">{% trans %}The ports that belong to no network. The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either. Tick two or more and they become one switch (<code>br-lan</code>).{% endtrans %}</p>
+  <p class="help">{% trans %}The port this console is reached through is marked <em>management, in use</em>, and your internet link's port is already taken: the LAN cannot have either.{% endtrans %}</p>
 </fieldset>
 
+<div class="with-help">
 <label>{% trans %}Address this box takes, with its prefix{% endtrans %}
   <input name="address" value="{{ vals.address }}" placeholder="{{ lan_address }}"></label>
-<p class="help">{% trans %}Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you. This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there.{% endtrans %}</p>
+{% call help("address", _("Address this box takes, with its prefix"), "first-setup/#2-the-setup-wizard") %}
+<p>{% trans %}This box becomes <code>.1</code> of the segment, so its devices find the console, DNS and DHCP there.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}Check this against the plan you already use: it is a starting point in private (RFC 1918) space, not an address that was picked for you.{% endtrans %}</p>
 
+<div class="with-help">
 <label class="check"><input type="checkbox" name="dhcp" value="on"{% if vals.dhcp %} checked{% endif %}>
   {% trans %}Hand out addresses on this LAN (DHCP){% endtrans %}</label>
+{% call help("dhcp", _("Hand out addresses on this LAN (DHCP)"), "guides/networks/#dhcp") %}
+<p>{% trans lease=pool.lease %}The pool and the lease are the <a href="/dhcp">DHCP</a> page's own settings; the lease stays at its default here ({{ lease }}) until you change it there.{% endtrans %}</p>
+{% endcall %}
+</div>
 <label>{% trans %}First address in the pool (number inside the segment){% endtrans %}
   <input name="start" value="{{ vals.start }}" size="5" inputmode="numeric"></label>
 <label>{% trans %}Last address in the pool (number inside the segment){% endtrans %}
   <input name="end" value="{{ vals.end }}" size="5" inputmode="numeric"></label>
-<p class="help">{% trans lease=pool.lease %}With DHCP off nothing hands out addresses, so every device sets its own. The pool and the lease are the <a href="/dhcp">DHCP</a> page's own settings; the lease stays at its default here ({{ lease }}) until you change it there.{% endtrans %}</p>
+<p class="help">{% trans %}With DHCP off nothing hands out addresses, so every device sets its own.{% endtrans %}</p>
 {% if not has_wan %}
 <p class="help">{% trans %}No internet link yet: this LAN gets its <em>lan → wan</em> forwarding as soon as step <em>Internet link</em> is done — run that step and this one again, or finish the wizard and tick the box on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
 {% endif %}

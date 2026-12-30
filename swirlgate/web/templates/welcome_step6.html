@@ -14,13 +14,18 @@
 <ul class="error">{% for e in errors %}<li><code>{{ e.path }}</code>: {{ e.message }}</li>{% endfor %}</ul>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}What this wizard changed{% endtrans %}</h2>
+{% call help("changed", _("What this wizard changed"), "first-setup/#2-the-setup-wizard") %}
+<p>{% trans %}A section with no step was changed on one of the normal pages, not here.{% endtrans %}</p>
+{% endcall %}
+</div>
 <ul class="wizard-sections">
   {% for s in sections %}
   <li><code>{{ s.name }}</code>{% if s.step %} — <a href="/welcome/{{ s.step }}">{% trans n=s.step %}step {{ n }}{% endtrans %}</a>{% endif %}</li>
   {% endfor %}
 </ul>
-<p class="help">{% trans %}A section with no step was changed on one of the normal pages, not here. Everything the wizard staged, line by line — the same diff the <a href="/changes">Changes</a> page shows:{% endtrans %}</p>
+<p class="help">{% trans %}Everything the wizard staged, line by line — the same diff the <a href="/changes">Changes</a> page shows:{% endtrans %}</p>
 {% include "changes_diff.html" %}
 
 <p class="muted">{% trans %}Apply installs the change and starts a countdown. Confirm it from the next page before the countdown ends, or the box puts the previous config back by itself — so a change that cuts you off undoes itself.{% endtrans %}</p>
