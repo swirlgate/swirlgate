@@ -6192,3 +6192,12 @@ msgstr "beynin ajanı model ölçmek için fazla eski: swirlagent'ı yükseltin"
 
 msgid "a measurement was asked for less than six hours ago: ask again later"
 msgstr "altı saatten kısa bir süre önce bir ölçüm istendi: daha sonra yeniden isteyin"
+
+msgid "Sign in"
+msgstr "Oturum aç"
+
+msgid "Locked out? On the box's console:"
+msgstr "Giriş yapamıyor musunuz? Kutunun konsolunda:"
+
+msgid "Wrong username or password."
+msgstr "Kullanıcı adı ya da şifre yanlış."

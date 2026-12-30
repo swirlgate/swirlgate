@@ -195,12 +195,14 @@ LOOK_COOKIE = "swirlgate_look"
 LOOK_COOKIE_AGE = 365 * 24 * 3600
 
 
-def look_of(value: str | None) -> tuple[str, str]:
-    """The theme and the mode a look cookie names; the defaults for anything that is not two words of the two lists."""
-    theme, _, mode = (value or "").partition(".")
-    if theme in users.THEMES and mode in users.MODES:
-        return theme, mode
-    return users.THEMES[0], users.MODES[0]
+def look_of(value: str | None) -> tuple[str, str, str]:
+    """The theme, the mode and the language a look cookie names; the defaults for anything that is not words of the
+    three lists. A cookie of two words, as an earlier version wrote it, names no language: the first of the list."""
+    words = (value or "").split(".")
+    if len(words) in (2, 3) and words[0] in users.THEMES and words[1] in users.MODES \
+            and (len(words) == 2 or words[2] in users.LANGUAGES):
+        return words[0], words[1], words[2] if len(words) == 3 else users.LANGUAGES[0]
+    return users.THEMES[0], users.MODES[0], users.LANGUAGES[0]
 FAIL_LIMIT = 5
 FAIL_WINDOW = 60
 # Sources whose tries are kept in memory, the one longest without a try forgotten first. Each new source costs a
@@ -547,8 +549,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                **context) -> HTMLResponse:
         # The templates keep their gettext callables on the environment, so installing the catalog and
         # rendering are one critical section.
-        if "theme" not in context:      # nobody is signed in: the look this browser last had
-            context["theme"], context["mode"] = look_of(request.cookies.get(LOOK_COOKIE))
+        if "theme" not in context:      # nobody is signed in: the look and the language this browser last had
+            context["theme"], context["mode"], language = look_of(request.cookies.get(LOOK_COOKIE))
+            context["page_language"] = language
         with RENDER_LOCK:
             translate_as(language)
             return TEMPLATES.TemplateResponse(request, template,
@@ -634,14 +637,15 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         response.set_cookie(SESSION_COOKIE, users.start_session(conn, user), httponly=True,
                             samesite="lax", secure=request.url.scheme == "https",
                             max_age=users.SESSION_IDLE)
-        return remember_look(request, response, user.theme, user.mode)
+        return remember_look(request, response, user.theme, user.mode, user.language)
 
-    def remember_look(request: Request, response, theme: str, mode: str):
+    def remember_look(request: Request, response, theme: str, mode: str, language: str):
         # The cookie's value is put together from the two lists' own words, never from what was sent: a word that is in
         # neither list becomes the first of its list, so nothing a request carries can reach the header.
         theme = next((t for t in users.THEMES if t == theme), users.THEMES[0])
         mode = next((m for m in users.MODES if m == mode), users.MODES[0])
-        response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}", httponly=True, samesite="lax",
+        language = next((code for code in users.LANGUAGES if code == language), users.LANGUAGES[0])
+        response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}.{language}", httponly=True, samesite="lax",
                             secure=request.url.scheme == "https", max_age=LOOK_COOKIE_AGE)
         return response
 
@@ -1200,7 +1204,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         # the header's toggle comes back to the page it was clicked on; only a path on this console
         to = back_to if back_to.startswith("/") and not back_to.startswith("//") and "\\" not in back_to else None
         return remember_look(request, back(to or "/users?saved=theme"),
-                             theme or session.user.theme, mode or session.user.mode)
+                             theme or session.user.theme, mode or session.user.mode, session.user.language)
 
     @app.post("/account/language", dependencies=[Depends(check_origin)])
     def account_language(request: Request, csrf: str = Form(""), language: str = Form(""),
@@ -1212,7 +1216,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             users.set_language(conn, session.user.id, language)
         except users.UserError as e:
             return users_page_resp(request, session, conn, 400, language_error=str(e))
-        return back("/users?saved=language")
+        # the pages before the sign-in (and after the sign-out) are in the language this browser last had
+        return remember_look(request, back("/users?saved=language"), session.user.theme, session.user.mode, language)
 
 
     def users_page_resp(request, session, conn, status_code=200, error=None, pw_error=None,

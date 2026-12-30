@@ -1,7 +1,7 @@
 <!doctype html>
-{# <html lang> follows the signed-in user's choice; the pages reached before signing in (/setup, /login) are
-   English, the language the templates are written in. #}
-<html lang="{{ me.language if me else 'en' }}"{% if theme and theme != "swirlgate" %} data-theme="{{ theme }}"{% endif %}{% if mode and mode != "auto" %} data-mode="{{ mode }}"{% endif %}>
+{# <html lang> follows the signed-in user's choice; the pages reached before signing in (/setup, /login) are in the
+   language this browser last had (the look cookie), and English, the language the templates are written in, without one. #}
+<html lang="{{ me.language if me else (page_language or 'en') }}"{% if theme and theme != "swirlgate" %} data-theme="{{ theme }}"{% endif %}{% if mode and mode != "auto" %} data-mode="{{ mode }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

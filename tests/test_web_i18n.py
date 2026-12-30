@@ -138,11 +138,20 @@ def test_the_post_from_another_origin_is_refused(env):
     assert r.status_code == 403
 
 
-def test_the_signed_out_pages_stay_english(env, tr_catalog):
-    """The setup and sign-in pages have no user to ask, so they render in the source language."""
+def test_the_signed_out_pages_are_in_the_language_the_browser_last_had(env, real_tr):
+    """The setup and sign-in pages have no user to ask. A browser that never chose a language gets the source language;
+    one whose user chose Turkish keeps it across the sign-out, by the look cookie."""
     client, csrf, *_ = env
     client.post("/logout", data={"csrf": csrf})
-    assert '<html lang="en">' in client.get("/login").text
+    page = client.get("/login").text
+    assert '<html lang="en">' in page and "<h1>Sign in</h1>" in page
+    client.post("/login", data={"username": "admin", "password": PASSWORD})
+    set_language(client, csrf_of(client), "tr")
+    client.post("/logout", data={"csrf": csrf_of(client)})
+    page = client.get("/login").text
+    assert '<html lang="tr"' in page and "<h1>Oturum aç</h1>" in page and "Sign in" not in page
+    r = client.post("/login", data={"username": "admin", "password": "not-the-password"})
+    assert r.status_code == 401 and "Kullanıcı adı ya da şifre yanlış." in r.text
 
 
 def test_a_box_with_no_tr_catalog_falls_back_to_english(env, monkeypatch):
@@ -1587,6 +1596,9 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
         (tmp_path / name).write_text(text + "\n")
     pages += client.get("/").text                    # the disk-writes card's other mode, two fans, tracked connections
     pages += client.get("/?refresh=0").text          # auto-refresh stopped: the link to start it
+    from fastapi.testclient import TestClient
+    stranger = TestClient(client.app, base_url="https://swirlgate.test")      # nobody signed in: the sign-in page, and a refusal
+    pages += stranger.get("/login").text + stranger.post("/login", data={"username": "admin", "password": "not-it"}).text
     pages += _applying_texts(client, csrf, stage, priv, tmp_path)
     pages += _moved_texts(client, csrf, stage, running)
     was, priv.state = priv.state, {"state": "idle"}
