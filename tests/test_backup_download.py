@@ -18,6 +18,7 @@ import pytest
 
 from swirlgate import apply, backup, mcp, priv, privsock, verbs
 from swirlgate.web.app import FAIL_LIMIT
+from tests.test_web_brain_page import nav_free
 from tests.test_mcp_tools import Priv as McpPriv, ctx as mcp_ctx
 from tests.web_util import PASSWORD, env, viewer  # noqa: F401
 
@@ -173,7 +174,7 @@ def test_the_page_shows_the_form_the_warning(env):
     client, csrf, *_ = env
     page = client.get("/backup").text
     assert 'action="/backup/download"' in page and 'name="password"' in page
-    assert "Download a backup" in page and "WireGuard keys" in page and "brain" not in page.lower() and "javascript" not in page.lower()
+    assert "Download a backup" in page and "WireGuard keys" in page and "brain" not in nav_free(page).lower() and "javascript" not in page.lower()
     assert "<script" not in page
 
 
