@@ -67,8 +67,8 @@
     <input name="udp_ports" value="{{ values.udp_ports }}" placeholder="1900" maxlength="120"></label>
   <p class="help">{% trans %}They are watched on the box's own address in each network ticked below, and a port the box serves there is refused.{% endtrans %}</p>
   <fieldset>
-    <legend>{% trans %}Networks for the ports{% endtrans %}</legend>
-    {% call help("networks", _("Networks for the ports"), "guides/canary/#set-it-up") %}
+    <legend>{% trans %}Networks for the ports{% endtrans %} {{ help_button("networks", _("Networks for the ports")) }}</legend>
+    {% call help("networks", _("Networks for the ports"), "guides/canary/#set-it-up", button=false) %}
     <p>{% trans %}Only networks with devices behind them are listed: an uplink has none. Needed with ports, and only then.{% endtrans %}</p>
     {% endcall %}
     {% for n in nets %}

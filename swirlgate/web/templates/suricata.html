@@ -78,8 +78,8 @@
     {% endfor %}
   </fieldset>
   <fieldset>
-    <legend>{% trans %}Mode{% endtrans %}</legend>
-    {% call help("mode", _("Mode"), "guides/suricata/#from-ids-to-ips-on-the-console") %}
+    <legend>{% trans %}Mode{% endtrans %} {{ help_button("mode", _("Mode")) }}</legend>
+    {% call help("mode", _("Mode"), "guides/suricata/#from-ids-to-ips-on-the-console", button=false) %}
     <p>{% trans %}Traffic between the watched networks goes through Suricata; the rules marked Drop block it.{% endtrans %}</p>
     <p>{% trans %}Start in IDS: for a week or two look at the rules, turn off the noisy ones and mark those you want blocked with Drop. Switch to IPS once you are sure of the list.{% endtrans %}</p>
     {% endcall %}

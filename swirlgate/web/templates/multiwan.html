@@ -176,8 +176,8 @@
   <p class="help">{% trans %}It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only.{% endtrans %}</p>
 
   <fieldset>
-    <legend>{% trans %}Uplinks{% endtrans %}</legend>
-    {% call help("uplinks", _("Uplinks"), "guides/multiwan/#the-keys") %}
+    <legend>{% trans %}Uplinks{% endtrans %} {{ help_button("uplinks", _("Uplinks")) }}</legend>
+    {% call help("uplinks", _("Uplinks"), "guides/multiwan/#the-keys", button=false) %}
     <p>{% trans %}Restricted: a metered line, such as a mobile one, that carries only what a rule names, when the ordinary uplinks are down. It has no weight and no priority, and the box's own traffic does not use it.{% endtrans %}</p>
     <p>{% trans %}Weight: the share of new connections an uplink takes in balance mode; 0 keeps it as a standby that carries only when no other uplink is up. Priority: the order in failover mode (lower first), and which line the box's own traffic uses.{% endtrans %}</p>
     {% endcall %}
@@ -215,8 +215,8 @@
 
   {% if inside %}
   <fieldset>
-    <legend>{% trans %}Pin a network to an uplink{% endtrans %}</legend>
-    {% call help("pin", _("Pin a network to an uplink"), "guides/multiwan/#which-line-a-connection-takes") %}
+    <legend>{% trans %}Pin a network to an uplink{% endtrans %} {{ help_button("pin", _("Pin a network to an uplink")) }}</legend>
+    {% call help("pin", _("Pin a network to an uplink"), "guides/multiwan/#which-line-a-connection-takes", button=false) %}
     <p>{% trans %}Its connections that are already open stay where they are.{% endtrans %}</p>
     {% endcall %}
     <div class="table-wrap"><table>

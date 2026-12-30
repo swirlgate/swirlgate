@@ -51,8 +51,8 @@
   <label>{% trans %}Longest a flow waits before it is exported, seconds (60-86400){% endtrans %}
     <input name="maxlife" value="{{ netflow.maxlife if netflow else 300 }}" inputmode="numeric"></label>
   <fieldset>
-    <legend>{% trans %}Networks to watch{% endtrans %}</legend>
-    {% call help("networks", _("Networks to watch")) %}
+    <legend>{% trans %}Networks to watch{% endtrans %} {{ help_button("networks", _("Networks to watch")) }}</legend>
+    {% call help("networks", _("Networks to watch"), button=false) %}
     <p>{% trans %}IPv4 only, no sampling, and flows between swirlgate's own networks are not exported. A name is looked up when the exporter starts; an address keeps working when DNS does not. pmacctd counts the packets it sees and the ones the kernel dropped; it does not count the flows it sent.{% endtrans %}</p>
     {% endcall %}
     {% for n in static_nets %}

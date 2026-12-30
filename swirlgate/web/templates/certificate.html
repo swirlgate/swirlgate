@@ -74,8 +74,8 @@
   {% endcall %}
   </div>
   <fieldset>
-    <legend>{% trans %}Let's Encrypt{% endtrans %}</legend>
-    {% call help("acme", _("Let's Encrypt"), "guides/certificate/#lets-encrypt") %}
+    <legend>{% trans %}Let's Encrypt{% endtrans %} {{ help_button("acme", _("Let's Encrypt")) }}</legend>
+    {% call help("acme", _("Let's Encrypt"), "guides/certificate/#lets-encrypt", button=false) %}
     <p>{% trans %}swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet.{% endtrans %}</p>
     {% endcall %}
     <label>{% trans %}DNS provider{% endtrans %}
@@ -95,8 +95,8 @@
     <p class="help">{% trans %}certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored.{% endtrans %}</p>
   </fieldset>
   <fieldset>
-    <legend>{% trans %}A certificate file of my own{% endtrans %}</legend>
-    {% call help("file", _("A certificate file of my own"), "guides/certificate/#a-certificate-of-your-own") %}
+    <legend>{% trans %}A certificate file of my own{% endtrans %} {{ help_button("file", _("A certificate file of my own")) }}</legend>
+    {% call help("file", _("A certificate file of my own"), "guides/certificate/#a-certificate-of-your-own", button=false) %}
     <p>{% trans %}Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up.{% endtrans %}</p>
     {% endcall %}
     <label>{% trans %}Certificate (PEM, with its chain){% endtrans %}

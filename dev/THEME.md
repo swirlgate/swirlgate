@@ -309,7 +309,13 @@ every page has it). It is built on the `popover` attribute and needs no script:
 - The arguments: an id that is unique on the page (inside a loop, with the row's name in it), the words of the
   heading or field, and the heading of the guide that covers it, if one does. Link to a heading of plain ASCII: the
   site and GitHub make different anchors of any other character.
-- `.with-help` goes around a heading, a label, a button or a paragraph. After a `<legend>` the call stands alone.
+- **The button stands right after the words it is about**, everywhere: beside a heading; on a field's label line, after
+  the label's words, with the field below at the width of its neighbours; in a framed group, in the `<legend>` after
+  its words.
+- `.with-help` goes around a heading, a label, a button or a paragraph. For a label with its field the stylesheet lays
+  the label's words, the button and the field out together (the label's box is dissolved); nothing in the markup
+  changes, and a click on the words still reaches the field. In a framed group the button is written into the legend
+  with `{{ help_button(id, title) }}` and the box follows the legend with `{% call help(id, title, guide, button=false) %}`.
 - Never inside a `<p>`, a `<label>`, a `<summary>` or a table row: a browser moves the box out or swallows the button.
 - A condition around the text goes around the whole call, so that no "?" opens an empty box.
 - One "?" to a heading: a second text for the same heading goes into the box that is there, the page's own first. A

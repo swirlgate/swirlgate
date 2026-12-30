@@ -108,8 +108,8 @@
   {% if fe.outbound %}<p class="error">{{ gettext(fe.outbound) }}</p>{% endif %}
 
   <fieldset>
-    <legend>{% trans %}Other machines that may ask the local API{% endtrans %}</legend>
-    {% call help("remote", _("Other machines that may ask the local API"), "guides/crowdsec/#remote") %}
+    <legend>{% trans %}Other machines that may ask the local API{% endtrans %} {{ help_button("remote", _("Other machines that may ask the local API")) }}</legend>
+    {% call help("remote", _("Other machines that may ask the local API"), "guides/crowdsec/#remote", button=false) %}
     <p>{% trans %}The other machine is registered on this box with <code>cscli bouncers add</code>.{% endtrans %}</p>
     {% endcall %}
     {% for r in networks %}

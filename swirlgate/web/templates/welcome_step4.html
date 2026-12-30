@@ -3,8 +3,8 @@
    note is pages_welcome.py's English, translated where the row prints it; the address placeholder, `br-lan`, RFC
    1918 and the lease stay. #}
 <fieldset>
-  <legend>{% trans %}Ports{% endtrans %}</legend>
-  {% call help("ports", _("Ports"), "guides/networks/#several-ports-as-one-switch-bridge") %}
+  <legend>{% trans %}Ports{% endtrans %} {{ help_button("ports", _("Ports")) }}</legend>
+  {% call help("ports", _("Ports"), "guides/networks/#several-ports-as-one-switch-bridge", button=false) %}
   <p>{% trans %}The ports that belong to no network.{% endtrans %} {% trans %}Tick two or more and they become one switch (<code>br-lan</code>).{% endtrans %}</p>
   {% endcall %}
   {% for p in ports %}

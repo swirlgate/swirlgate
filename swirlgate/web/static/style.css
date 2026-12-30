@@ -912,26 +912,32 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
    are the line's, so what it holds keeps the distance it has without the button. */
 .with-help { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
 .with-help > * { margin: 0; }
+/* What stands beside the button may shrink and break; it does not push the button off the page. */
+.with-help > :not(.help-button) { min-width: 0; }
+.with-help > label > :is(input, select, textarea) { max-width: 100%; }
 .panel .with-help > * { margin: 0; }
-/* In a narrow form a field with a "?" is as wide as the fields above and below it: the button stands outside the form's
-   width, to its right. A phone has no room there, so the button shares the field's line. */
-@media (min-width: 40rem) {
-  .narrow .with-help:has(> label:not(.check)) { width: calc(100% + 24px + var(--space-3)); }
-}
-/* A stacked form may hold wide things (a table of choices), but its fields are as wide as a narrow form's, all of them,
-   and a "?" stands beside its field. */
-form.stack label:not(.check) { max-width: 30rem; }
-form.stack .with-help > label:not(.check) { flex: 0 1 30rem; }
-/* A panel around a narrow form is as wide as that form and its "?" need, not as wide as the page. */
-.panel:has(> form.narrow) { max-width: calc(30rem + 24px + var(--space-3) + 2 * var(--space-5) + 2 * var(--border-w)); }
+/* A stacked form may hold wide things (a table of choices), but its fields are as wide as a narrow form's, all of them. */
+form.stack label:not(.check), form.stack .with-help:has(> label:not(.check)) { max-width: 30rem; }
+/* A panel around a narrow form is as wide as that form, not as wide as the page. */
+.panel:has(> form.narrow) { max-width: calc(30rem + 2 * var(--space-5) + 2 * var(--border-w)); }
 .with-help:has(> h1) { margin: 0 0 var(--space-5); }
 .with-help:has(> h2) { margin: var(--space-7) 0 var(--space-4); }
 .with-help:has(> h3) { margin: var(--space-5) 0 var(--space-4); }
 .panel .with-help:has(> h2), .panel .with-help:has(> h3) { margin: 0 0 var(--space-2); }
 .with-help:has(> label) { margin: 0 0 var(--space-4); }
-/* A field under its label: the button stands beside the field, not beside the label's first line. */
-.with-help:has(> label:not(.check)) { align-items: flex-end; }
-.with-help > label:not(.check) { flex: 1 1 auto; min-width: 0; }
+/* A field under its label: the button stands on the label's line, right after its words, and the field below keeps
+   the width of the fields around it. The label's box is dissolved (`display: contents`), so that its words, the button
+   and the field are laid out together: words, button, then the field on a line of its own. A click on the words still
+   reaches the field, and the field is still named by them. A form whose fields stand in a row keeps the button after
+   its field. */
+form:not(.row):not(.inline) .with-help:has(> label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) {
+  flex-wrap: wrap; gap: var(--space-1) var(--space-2);
+}
+form:not(.row):not(.inline) .with-help > label:has(> :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) { display: contents; }
+form:not(.row):not(.inline) .with-help > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  order: 2; flex: 0 0 100%; margin-top: 0;
+}
+form:not(.row):not(.inline) .with-help > label + .help-button { order: 1; }
 form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin: 0; max-width: 100%; }
 
 .help-button {
@@ -949,13 +955,14 @@ form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin:
   line-height: var(--leading-tight);
 }
 .help-button:hover { color: var(--text); }
-.with-help > label:not(.check) + .help-button { margin-bottom: var(--space-3); }
 /* A label with its box to tick on the same line: the button is next to the two, on their line. */
 .with-help:has(> label > input[type="checkbox"]) { align-items: center; }
 .with-help > label:has(> input[type="checkbox"]) { flex: 0 1 auto; }
 .with-help > label:has(> input[type="checkbox"]) + .help-button { margin-bottom: 0; }
-/* In a frame the button is at the frame's right end, level with its first line. */
-fieldset > .help-button { float: right; margin-left: var(--space-3); }
+/* In a frame the button stands in the legend, after its words; a legend that is a choice keeps its radio and words on
+   the button's line. */
+legend .help-button { margin-left: var(--space-2); vertical-align: middle; }
+legend > label.check { display: inline-flex; vertical-align: middle; }
 
 .help-box {
   width: calc(100% - 2 * var(--space-5));

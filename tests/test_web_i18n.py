@@ -2221,7 +2221,7 @@ def test_a_tr_user_reads_step_four_in_turkish(env, real_tr):
     cfg.zones.append(Zone(name="lan", input="reject"))
     client.app.state.staging.save(cfg)
     page = client.get("/welcome/4").text
-    assert "<legend>Portlar</legend>" in page
+    assert "<legend>Portlar <button" in page
     assert "— bugünkü yerel ağ</span>" in page
     assert "<label>Bu kutunun alacağı adres, önekiyle" in page
     assert "Bu kutu segmentin <code>.1</code> adresi olur" in page

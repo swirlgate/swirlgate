@@ -54,8 +54,8 @@
     <p class="help">{% trans %}Mounting a disk or share there is yours to do. Run a backup once while it is mounted: from then on a run fails when it is not. Before that swirlgate cannot tell, and a directory with nothing mounted on it is the box's own disk.{% endtrans %}</p>
   </fieldset>
   <fieldset>
-    <legend><label class="check"><input type="radio" name="place" value="usb"{% if place == "usb" %} checked{% endif %}> {% trans %}A USB disk{% endtrans %}</label></legend>
-    {% call help("usb", _("A USB disk"), "guides/backup/#a-usb-disk") %}
+    <legend><label class="check"><input type="radio" name="place" value="usb"{% if place == "usb" %} checked{% endif %}> {% trans %}A USB disk{% endtrans %}</label> {{ help_button("usb", _("A USB disk")) }}</legend>
+    {% call help("usb", _("A USB disk"), "guides/backup/#a-usb-disk", button=false) %}
     <p>{% trans %}The disks plugged in now. swirlgate mounts the disk for the backup only and takes it off again: you can pull it at any other time.{% endtrans %}</p>
     {% endcall %}
     {% set chosen = backup.usb_uuid if backup else none %}
@@ -71,8 +71,8 @@
       {% else %}{% trans %}not a filesystem swirlgate writes to; format the disk as ext4, exFAT or FAT32.{% endtrans %}{% endif %}</p>{% endfor %}
   </fieldset>
   <fieldset>
-    <legend><label class="check"><input type="radio" name="place" value="nfs"{% if place == "nfs" %} checked{% endif %}> {% trans %}An NFS share{% endtrans %}</label></legend>
-    {% call help("nfs", _("An NFS share"), "guides/backup/#an-nfs-share") %}
+    <legend><label class="check"><input type="radio" name="place" value="nfs"{% if place == "nfs" %} checked{% endif %}> {% trans %}An NFS share{% endtrans %}</label> {{ help_button("nfs", _("An NFS share")) }}</legend>
+    {% call help("nfs", _("An NFS share"), "guides/backup/#an-nfs-share", button=false) %}
     <p>{% trans %}NFS version 4.1. The share is mounted for the backup only.{% endtrans %}</p>
     {% endcall %}
     {% if st and not st.nfs_client %}<p class="warn">{% trans %}Needs the NFS client, an add-on that is not on this box yet. <a href="/addons">Install the NFS client add-on first</a>.{% endtrans %}</p>{% endif %}

@@ -10,12 +10,15 @@
      </div>
 
    `id` is unique on the page, `title` is the words of the heading or field, `guide` is the heading of the
-   documentation that covers it, as a path below /docs/. After a <legend> the call stands alone, without the <div>.
+   documentation that covers it, as a path below /docs/. In a framed group the button stands in the <legend>, after its
+   words (`{{ help_button(id, title) }}`), and the box follows the legend (`{% call help(id, title, guide, button=false) %}`):
+   a box cannot stand inside a legend.
    What warns (a consequence, a refusal, an error) stays on the page: it never goes into a box. base.html imports
    this `with context`, since the words are translated. #}
-{% macro help(id, title, guide="") %}
-<button type="button" class="help-button" popovertarget="help-{{ id }}" aria-label="{% trans title=title %}Help: {{ title }}{% endtrans %}">?</button>
-<div popover class="help-box" id="help-{{ id }}" role="dialog" aria-labelledby="help-{{ id }}-title" tabindex="-1" autofocus>
+{% macro help_button(id, title) %}<button type="button" class="help-button" popovertarget="help-{{ id }}" aria-label="{% trans title=title %}Help: {{ title }}{% endtrans %}">?</button>{% endmacro %}
+{% macro help(id, title, guide="", button=true) %}
+{% if button %}{{ help_button(id, title) }}
+{% endif %}<div popover class="help-box" id="help-{{ id }}" role="dialog" aria-labelledby="help-{{ id }}-title" tabindex="-1" autofocus>
 <div class="help-head"><p id="help-{{ id }}-title">{{ title }}</p>
 <button type="button" class="help-button" popovertarget="help-{{ id }}" popovertargetaction="hide" aria-label="{% trans %}Close{% endtrans %}">×</button></div>
 {{ caller() }}
