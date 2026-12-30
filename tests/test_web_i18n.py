@@ -1695,6 +1695,11 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
                      "rules": [{"name": "game_pc", "uplink": "wan", "fallback": "any", "state": "fallback", "since": 1, "connections": 2, "addresses": None},
                                {"name": "bank", "uplink": "wan2", "fallback": "block", "state": "blocking", "since": 1, "connections": 0, "addresses": None}]}
     pages += client.get("/multiwan").text + client.get("/multiwan?edit=bank").text
+    # a tunnel the box dials, tied to an uplink: the field in the peer's form and the note beside its endpoint
+    client.post("/wireguard/add", data={"csrf": csrf, "name": "wg7", "address": "10.13.15.1/24", "zone": "lab"})
+    client.post("/wireguard/wg7/peers/add", data={"csrf": csrf, "peer": "far", "public_key": "D" * 42 + "E=",
+                                                  "allowed_ips": "10.13.15.2/32", "endpoint": "198.51.100.77:51820", "uplink": "wan2"})
+    pages += client.get("/wireguard").text
     priv.multiwan["rules"][1]["state"] = "backup"
     priv.multiwan["rules"][1]["using"] = "wan2"
     priv.multiwan.update(restricted_only=True, restricted_rules=1)
