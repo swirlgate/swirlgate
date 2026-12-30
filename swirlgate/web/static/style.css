@@ -918,6 +918,10 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 @media (min-width: 40rem) {
   .narrow .with-help:has(> label:not(.check)) { width: calc(100% + 24px + var(--space-3)); }
 }
+/* A stacked form may hold wide things (a table of choices), but its fields are as wide as a narrow form's, all of them,
+   and a "?" stands beside its field. */
+form.stack label:not(.check) { max-width: 30rem; }
+form.stack .with-help > label:not(.check) { flex: 0 1 30rem; }
 /* A panel around a narrow form is as wide as that form and its "?" need, not as wide as the page. */
 .panel:has(> form.narrow) { max-width: calc(30rem + 24px + var(--space-3) + 2 * var(--space-5) + 2 * var(--border-w)); }
 .with-help:has(> h1) { margin: 0 0 var(--space-5); }
