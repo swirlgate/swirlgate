@@ -184,3 +184,33 @@ def test_a_viewer_reads_the_verdict_and_health_without_the_forms(viewer):
     assert "1 warning · 6 checks · 1 accepted warning" in words(top(client))
     page = client.get("/health").text
     assert "2 security updates pending" in page and "/security/accept" not in page and "/security/withdraw" not in page
+
+
+def test_every_run_holds_a_database_connection_of_its_own_while_the_helper_reads():
+    """The read-only helper can open the console's database only while a connection holds it open; a run in the background
+    has no request's connection to lean on."""
+    from swirlgate.web.pages_health import Checks
+    seen = []
+
+    class Held:
+        open = True
+
+        def close(self):
+            Held.open = False
+
+    class Stage:
+        def priv(self, verb):
+            seen.append((verb, Held.open))
+            return 0, {"checks": [{"name": "disk", "level": "ok", "detail": ""}]}
+
+    checks = Checks(Stage(), lambda: Held())
+    assert checks.run().checks and seen == [("doctor", True)] and Held.open is False      # held during, closed after
+
+
+def test_the_console_gives_the_shared_checks_a_way_to_open_the_database(env):
+    client, *_ = env
+    held = client.app.state.checks._open_db()
+    try:
+        assert held.execute("SELECT 1").fetchone()[0] == 1
+    finally:
+        held.close()

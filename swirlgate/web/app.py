@@ -431,7 +431,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                 status_code=404)
     docs_policy = docs_csp(docs)
     app.state.staging = stage
-    app.state.checks = pages_health.Checks(stage)
+    app.state.checks = pages_health.Checks(stage, lambda: db.connect(state))
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state

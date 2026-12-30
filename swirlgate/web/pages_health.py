@@ -37,8 +37,12 @@ class Answer:
 class Checks:
     """The doctor's last answer, shared by the Health page and the Overview."""
 
-    def __init__(self, stage):
+    def __init__(self, stage, open_db=None):
         self._stage = stage                 # its `priv` is looked up at each run
+        # The read-only helper reads the console's database, which is in WAL mode: a reader that may not write can open
+        # it only while another connection holds it open. A request has one; a run in the background has none, and
+        # every check that reads the database would fail. So each run opens one of its own and closes it afterwards.
+        self._open_db = open_db
         self._lock = threading.Lock()
         self._last: Answer | None = None
         self._renewing: threading.Event | None = None
@@ -46,10 +50,15 @@ class Checks:
     def run(self) -> Answer:
         """Run the checks now and keep the answer, a failed run's too: an older verdict must not stand in for it."""
         at = time.monotonic()
+        held = None
         try:
+            held = self._open_db() if self._open_db is not None else None
             code, out = self._stage.priv("doctor")
         except Exception as e:              # in the background nobody else would hear of it
             code, out = 1, {"error": str(e)}
+        finally:
+            if held is not None:
+                held.close()
         out = out if isinstance(out, dict) else {}
         if not code and isinstance(out.get("checks"), list) and out["checks"]:
             answer = Answer(at, out["checks"])
