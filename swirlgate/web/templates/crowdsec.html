@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}CrowdSec · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>CrowdSec</h1>
+{% if installed %}
+{% call help("page", "CrowdSec", "guides/crowdsec/#what-it-does-with-nothing-else-in-your-network") %}
+<p>{% trans %}Bans are kept across every Apply.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>CrowdSec is an add-on, and it is not on this box yet.
 <a href="/addons">Install the CrowdSec add-on first</a>; its settings appear here once it is installed.</p>
 {% else %}
-<p class="muted">{% trans %}CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards. Bans are kept across every Apply. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards.{% endtrans %}</p>
 
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 

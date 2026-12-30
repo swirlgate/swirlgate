@@ -1635,8 +1635,14 @@ msgstr "MTU tam sayı olmalı"
 msgid "IPv6 · swirlgate"
 msgstr "IPv6 · swirlgate"
 
-msgid "The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway). Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it. A network left on <strong>off</strong> has no IPv6 at all."
-msgstr "Uplink IPv6 adresini ve iç ağlara dağıtılacak öneki operatörden alır (<strong>dhcpv6</strong>) ya da elle yazılır (<strong>static</strong>, ağ geçidiyle). İç ağlar operatörün verdiği önekten birer /64 alır (<strong>delegated</strong>) ya da kendi önekleri elle yazılır (<strong>static</strong>). Cihazlar adreslerini kendileri üretir (SLAAC) ve DNS sunucusu olarak swirlgate'i kullanır. Firewall zone'ları ve kuralları IPv6 için de geçerlidir. IPv6'da NAT olmadığı için port yönlendirme yoktur; bir cihaza erişim açmak için adresine kural yazmak yeter. <strong>off</strong> seçilen ağda IPv6 hiç olmaz."
+msgid "The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway)."
+msgstr "Uplink IPv6 adresini ve iç ağlara dağıtılacak öneki operatörden alır (<strong>dhcpv6</strong>) ya da elle yazılır (<strong>static</strong>, ağ geçidiyle)."
+
+msgid "Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it."
+msgstr "İç ağlar operatörün verdiği önekten birer /64 alır (<strong>delegated</strong>) ya da kendi önekleri elle yazılır (<strong>static</strong>). Cihazlar adreslerini kendileri üretir (SLAAC) ve DNS sunucusu olarak swirlgate'i kullanır. Firewall zone'ları ve kuralları IPv6 için de geçerlidir. IPv6'da NAT olmadığı için port yönlendirme yoktur; bir cihaza erişim açmak için adresine kural yazmak yeter."
+
+msgid "A network left on <strong>off</strong> has no IPv6 at all."
+msgstr "<strong>off</strong> seçilen ağda IPv6 hiç olmaz."
 
 msgid "Anti-spoofing"
 msgstr "Sahte kaynak engelleme"
@@ -2002,8 +2008,11 @@ msgstr "Reklam engelleme · swirlgate"
 msgid "Adblock (DNS blocklist)"
 msgstr "Reklam engelleme (DNS engelleme listesi)"
 
-msgid "swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it. The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "swirlgate bu listelerdeki her ad için NXDOMAIN yanıtı verir — arkasındaki hiçbir cihazda reklam ya da izleyici yüklenmez. Eklenen listeler her gün kendiliğinden indirilir; <em>Şimdi güncelle</em> ile elle de indirilebilir. İndirilemeyen bir liste son iyi kopyasını kullanır. Uygula, listeleri yeniden indirmez; kutudaki kopyaları kullanır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it."
+msgstr "swirlgate bu listelerdeki her ad için NXDOMAIN yanıtı verir — arkasındaki hiçbir cihazda reklam ya da izleyici yüklenmez."
+
+msgid "The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online."
+msgstr "Eklenen listeler her gün kendiliğinden indirilir; <em>Şimdi güncelle</em> ile elle de indirilebilir. İndirilemeyen bir liste son iyi kopyasını kullanır. Uygula, listeleri yeniden indirmez; kutudaki kopyaları kullanır."
 
 msgid "Never block (subdomains included)"
 msgstr "Hiç engellenmeyecekler (alt alan adları dahil)"
@@ -2041,8 +2050,11 @@ msgstr "<em>AI services</em>, büyük yapay zekâ sağlayıcılarının sohbet h
 msgid "Policies"
 msgstr "İlkeler"
 
-msgid "A policy gives some networks their own block list, e.g. a stricter one for IoT or guests, built from the feeds you pick here (an \"off\" feed is still fetched for a policy that uses it). These networks ask a second DNS server on this box; while it is down they have no DNS. A device with its own DNS-over-HTTPS goes around any DNS block list."
-msgstr "İlke, seçtiğiniz ağlara ayrı bir engelleme listesi verir (ör. IoT ya da misafir ağı için daha katı bir liste). Liste, burada seçtiğiniz kaynaklardan oluşur; genel listede kapalı bir kaynak da ilkede kullanılabilir. Bu ağların DNS'ini kutudaki ayrı bir servis yanıtlar; o servis durursa bu ağlarda DNS çalışmaz. Kendi şifreli DNS'ini (DoH) kullanan cihazlara hiçbir engelleme listesi işlemez."
+msgid "A policy gives some networks their own block list, e.g. a stricter one for IoT or guests, built from the feeds you pick here (an \"off\" feed is still fetched for a policy that uses it). These networks ask a second DNS server on this box; while it is down they have no DNS."
+msgstr "İlke, seçtiğiniz ağlara ayrı bir engelleme listesi verir (ör. IoT ya da misafir ağı için daha katı bir liste). Liste, burada seçtiğiniz kaynaklardan oluşur; genel listede kapalı bir kaynak da ilkede kullanılabilir. Bu ağların DNS'ini kutudaki ayrı bir servis yanıtlar; o servis durursa bu ağlarda DNS çalışmaz."
+
+msgid "A device with its own DNS-over-HTTPS goes around any DNS block list."
+msgstr "Kendi şifreli DNS'ini (DoH) kullanan cihazlara hiçbir engelleme listesi işlemez."
 
 msgid "Policy"
 msgstr "İlke"
@@ -5220,8 +5232,17 @@ msgid "Add user"
 msgstr "Kullanıcı ekle"
 
 # Ports
-msgid "A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page. A renamed or re-pinned port takes effect after a reboot."
-msgstr "Port, MAC adresiyle sabitlenmiş fiziksel ağ kartıdır. İki portu aynı ağa atamak onları köprüler. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca yaptığınız ayarlar aktif olur. Yeniden adlandırılan ya da yeniden sabitlenen port, yeniden başlatmadan sonra devreye girer."
+msgid "A port is a physical NIC, pinned by its MAC address."
+msgstr "Port, MAC adresiyle sabitlenmiş fiziksel ağ kartıdır."
+
+msgid "Assigning two ports to one network bridges them."
+msgstr "İki portu aynı ağa atamak onları köprüler."
+
+msgid "Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "<a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+
+msgid "A renamed or re-pinned port takes effect after a reboot."
+msgstr "Yeniden adlandırılan ya da yeniden sabitlenen port, yeniden başlatmadan sonra devreye girer."
 
 msgid "not found"
 msgstr "bulunamadı"
@@ -5241,8 +5262,11 @@ msgstr "Henüz port yok."
 msgid "VLANs"
 msgstr "VLAN'lar"
 
-msgid "A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it cannot be bridged with other ports — bridge its VLAN instead. The switch or access point on the other end must send the same VLAN id tagged."
-msgstr "VLAN, fiziksel bir port üzerindeki etiketli sanal porttur (802.1Q): diğer portlar gibi bir ağa ekleyebilirsiniz. Bu durumda fiziksel port trunk'a dönüşür; etiketsiz bir ağa sahip olabilir ama diğer portlarla köprülenemez — onun yerine VLAN'ı köprüleyebilirsiniz. Karşı uçtaki switch ya da erişim noktası aynı VLAN id'sinin etiketini göndermelidir."
+msgid "A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it cannot be bridged with other ports — bridge its VLAN instead."
+msgstr "VLAN, fiziksel bir port üzerindeki etiketli sanal porttur (802.1Q): diğer portlar gibi bir ağa ekleyebilirsiniz. Bu durumda fiziksel port trunk'a dönüşür; etiketsiz bir ağa sahip olabilir ama diğer portlarla köprülenemez — onun yerine VLAN'ı köprüleyebilirsiniz."
+
+msgid "The switch or access point on the other end must send the same VLAN id tagged."
+msgstr "Karşı uçtaki switch ya da erişim noktası aynı VLAN id'sinin etiketini göndermelidir."
 
 msgid "On port"
 msgstr "Port"
@@ -5278,8 +5302,11 @@ msgstr "MAC adresi"
 msgid "CrowdSec · swirlgate"
 msgstr "CrowdSec · swirlgate"
 
-msgid "CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards. Bans are kept across every Apply. Active once applied on the <a href=\"/changes\">Changes</a> page."
-msgstr "CrowdSec bu kutunun loglarını ve CrowdSec topluluk engelleme listesini okur; yasaklanan adresleri hem kutunun kendisinde hem port yönlendirmelerinin arkasında düşürür. Yasaklar her Uygula'dan sonra korunur. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards."
+msgstr "CrowdSec bu kutunun loglarını ve CrowdSec topluluk engelleme listesini okur; yasaklanan adresleri hem kutunun kendisinde hem port yönlendirmelerinin arkasında düşürür."
+
+msgid "Bans are kept across every Apply."
+msgstr "Yasaklar her Uygula'dan sonra korunur."
 
 msgid "Ban attackers (enabled)"
 msgstr "Saldırganları yasakla (etkin)"
@@ -5779,8 +5806,11 @@ msgstr "Multi-WAN · swirlgate"
 msgid "Multi-WAN"
 msgstr "Multi-WAN"
 
-msgid "Use two or more uplinks together. Each new connection leaves by one uplink, chosen by weight, and stays on it, so a download that opens several connections adds the lines up; one connection never uses two. If an uplink stops answering, new connections use the others. IPv6 is not balanced."
-msgstr "İki ya da daha fazla uplink'i birlikte kullanın. Her yeni bağlantı, ağırlığa göre seçilen tek bir uplink'ten çıkar ve o uplink'te kalır. Birden çok bağlantı açan bir indirme hatların hızını toplar; tek bir bağlantı iki hattı birden kullanmaz. Bir uplink yanıt vermeyi bırakırsa yeni bağlantılar diğerlerinden çıkar. IPv6 dengelenmez."
+msgid "Use two or more uplinks together."
+msgstr "İki ya da daha fazla uplink'i birlikte kullanın."
+
+msgid "Each new connection leaves by one uplink, chosen by weight, and stays on it, so a download that opens several connections adds the lines up; one connection never uses two. If an uplink stops answering, new connections use the others. IPv6 is not balanced."
+msgstr "Her yeni bağlantı, ağırlığa göre seçilen tek bir uplink'ten çıkar ve o uplink'te kalır. Birden çok bağlantı açan bir indirme hatların hızını toplar; tek bir bağlantı iki hattı birden kullanmaz. Bir uplink yanıt vermeyi bırakırsa yeni bağlantılar diğerlerinden çıkar. IPv6 dengelenmez."
 
 msgid "Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Değişiklikler <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
@@ -5935,8 +5965,11 @@ msgstr "Nereye"
 msgid "Service"
 msgstr "Servis"
 
-msgid "A rule chooses the uplink for new connections by who starts them, where they go and what they are. The first rule that matches decides; everything else is shared by weight. A connection keeps its uplink, and its replies come back on it."
-msgstr "Kural, yeni bağlantıların uplink'ini kimin başlattığına, nereye gittiğine ve ne olduğuna göre seçer. Eşleşen ilk kural karar verir; geri kalan her şey ağırlığa göre paylaşılır. Bağlantı uplink'ini korur ve yanıtları o uplink'ten döner."
+msgid "A rule chooses the uplink for new connections by who starts them, where they go and what they are."
+msgstr "Kural, yeni bağlantıların uplink'ini kimin başlattığına, nereye gittiğine ve ne olduğuna göre seçer."
+
+msgid "The first rule that matches decides; everything else is shared by weight. A connection keeps its uplink, and its replies come back on it."
+msgstr "Eşleşen ilk kural karar verir; geri kalan her şey ağırlığa göre paylaşılır. Bağlantı uplink'ini korur ve yanıtları o uplink'ten döner."
 
 msgid "Matches"
 msgstr "Eşleşen"
