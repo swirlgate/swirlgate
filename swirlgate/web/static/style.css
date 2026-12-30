@@ -913,6 +913,13 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 .with-help { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
 .with-help > * { margin: 0; }
 .panel .with-help > * { margin: 0; }
+/* In a narrow form a field with a "?" is as wide as the fields above and below it: the button stands outside the form's
+   width, to its right. A phone has no room there, so the button shares the field's line. */
+@media (min-width: 40rem) {
+  .narrow .with-help:has(> label:not(.check)) { width: calc(100% + 24px + var(--space-3)); }
+}
+/* A panel around a narrow form is as wide as that form and its "?" need, not as wide as the page. */
+.panel:has(> form.narrow) { max-width: calc(30rem + 24px + var(--space-3) + 2 * var(--space-5) + 2 * var(--border-w)); }
 .with-help:has(> h1) { margin: 0 0 var(--space-5); }
 .with-help:has(> h2) { margin: var(--space-7) 0 var(--space-4); }
 .with-help:has(> h3) { margin: var(--space-5) 0 var(--space-4); }
