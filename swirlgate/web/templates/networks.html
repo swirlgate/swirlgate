@@ -110,13 +110,14 @@
   {% endcall %}
   </div>
   <p class="help">{% trans %}If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
-  {% if not multiwan and uplinks %}<label class="check"><input type="checkbox" name="together" value="on"{% if f.together %} checked{% endif %}> {% trans uplinks=uplinks | join(", ") %}Use it together with {{ uplinks }} (Multi-WAN){% endtrans %}</label>
-  <div class="with-help">
-  <p class="help">{% trans %}For a second line to the internet: this switches <a href="/multiwan">Multi-WAN</a> on in the same change, and new connections are shared between the lines.{% endtrans %}</p>
+  {% if not multiwan and uplinks %}<div class="with-help">
+  <label class="check"><input type="checkbox" name="together" value="on"{% if f.together %} checked{% endif %}> {% trans uplinks=uplinks | join(", ") %}Use it together with {{ uplinks }} (Multi-WAN){% endtrans %}</label>
   {% call help("together", _("Multi-WAN"), "guides/multiwan/#what-it-does-and-what-it-does-not") %}
   <p>{% trans %}Leave it off for a network of your own devices.{% endtrans %}</p>
   {% endcall %}
-  </div>{% endif %}
+  </div>
+  <p class="help">{% trans %}For a second line to the internet: this switches <a href="/multiwan">Multi-WAN</a> on in the same change, and new connections are shared between the lines.{% endtrans %}</p>
+{% endif %}
   <button>{% trans %}Add{% endtrans %}</button>
 </form>
 </details>

@@ -10,7 +10,12 @@
 <form method="post" action="/welcome/{{ step.n }}" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% include form_partial %}
-  <div class="actions"><button>{% trans %}Next{% endtrans %}</button></div>
+  <div class="actions"><div class="with-help">
+  <button>{% trans %}Next{% endtrans %}</button>
+  {% call help("next", _("Next"), "explanation/how-it-works/#from-a-change-to-a-running-box") %}
+  <p>{% trans %}Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href="/changes">Changes</a> page already shows it.{% endtrans %}</p>
+  {% endcall %}
+  </div></div>
 </form>
 {# The internet-link step's PPPoE password has its own form. Its inputs sit inside the step's form above and point here with
    form="wz-pppoe-password"; the form itself must be outside it: a <form> inside a <form> is dropped by the
@@ -24,10 +29,5 @@
     <button>{% trans %}Skip the rest{% endtrans %}</button>
   </form>
 </div>
-<div class="with-help">
 <p class="help">{% trans %}Nothing is applied until you apply it yourself.{% endtrans %}</p>
-{% call help("next", _("Next"), "explanation/how-it-works/#from-a-change-to-a-running-box") %}
-<p>{% trans %}Next writes this answer to the staged config straight away, so stopping here keeps what you have done — and the <a href="/changes">Changes</a> page already shows it.{% endtrans %}</p>
-{% endcall %}
-</div>
 {% endblock %}

@@ -641,6 +641,9 @@ msgstr[0] "Yapılandırma zaten %(count)s anahtar içeriyor; SSH anahtarları sa
 msgid "Public key for <code>%(user)s</code>"
 msgstr "<code>%(user)s</code> için açık anahtar"
 
+msgid "Public key for %(user)s"
+msgstr "%(user)s için açık anahtar"
+
 msgid "Paste the <em>public</em> half of a key you already have (<code>cat ~/.ssh/id_ed25519.pub</code>)."
 msgstr "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın (<code>cat ~/.ssh/id_ed25519.pub</code>)."
 
