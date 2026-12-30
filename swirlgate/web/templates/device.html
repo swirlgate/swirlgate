@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{# Stays as it is: addresses, MACs, ports, protocols, the names of networks, rules and uplinks, a person's notes. What the
+   device or a stranger chose (a host name, a DNS name, a server's name) is in quotation marks, and the heading has the
+   administrator's name for the device or its address, never the device's own. #}
+{% block title %}{% trans %}Device · swirlgate{% endtrans %}{% endblock %}
+{% macro whole(yes) %}{% if yes %} <span class="muted">({% trans %}the whole network{% endtrans %})</span>{% endif %}{% endmacro %}
+{% macro kind(a) %}{% if a.kind == kinds.isolate %}{% trans %}Isolate device{% endtrans %}{% elif a.kind == kinds.pair %}{% trans %}Block one path{% endtrans %}{% else %}{% trans %}Block address{% endtrans %}{% endif %}{% endmacro %}
+{% macro back(read) %}{% if not read.complete %}<p class="help">{% if read.covered_minutes is not none %}{% trans n=read.covered_minutes %}The log is large: only its last {{ n }} minutes were read.{% endtrans %}{% else %}{% trans %}The log is large: only its newest part was read.{% endtrans %}{% endif %}</p>{% endif %}{% endmacro %}
+{% macro unread() %}<p class="muted">{% trans %}The log could not be read, or there is none yet.{% endtrans %}</p>{% endmacro %}
+{% block main %}
+{% if not d %}
+<h1>{% trans %}Device{% endtrans %}</h1>
+<p class="error">{% trans %}This is not the MAC address of a device, nor an address of a device on one of this box's inside networks.{% endtrans %}</p>
+<p><a href="/devices">{% trans %}All devices{% endtrans %}</a></p>
+{% else %}
+<h1>{{ d.name or about or d.key }}</h1>
+{% if not table_read %}<p class="error">{% trans %}The neighbour table could not be read: what follows may be incomplete.{% endtrans %}</p>{% endif %}
+{% if not seen and table_read %}<p class="warn">{% trans %}The box does not know this device now: it has no lease and no entry in the neighbour table.{% endtrans %}</p>{% endif %}
+<div class="table-wrap"><table>
+  <tbody>
+  {% if d.said %}<tr><th scope="row">{% trans %}Calls itself{% endtrans %}</th><td><q>{{ d.said }}</q> <span class="muted">({% trans %}named by the device{% endtrans %})</span></td></tr>{% endif %}
+  <tr><th scope="row">{% trans %}Address{% endtrans %}</th><td>{{ about or d.addresses[0] or "—" }}{% if d.addresses | length > 1 %} <span class="muted">{% trans %}also:{% endtrans %}</span> {% for a in d.addresses if a != about %}<a href="/devices/{{ a }}">{{ a }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
+  <tr><th scope="row">{% trans %}MAC{% endtrans %}</th><td>{% if d.mac %}<code>{{ d.mac }}</code>{% else %}—{% endif %}</td></tr>
+  <tr><th scope="row">{% trans %}Network{% endtrans %}</th><td>{% for n in d.networks %}{{ n }}{% if ports[n] %} <span class="muted">({% if ports[n] | length == 1 %}{% trans port=ports[n][0] %}port {{ port }}{% endtrans %}{% else %}{% trans ports=ports[n] | join(", ") %}one of the ports {{ ports }}{% endtrans %}{% endif %})</span>{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td></tr>
+  <tr><th scope="row">{% trans %}Lease{% endtrans %}</th><td>{% if d.lease %}{{ d.lease.ip }}, {% if d.lease.expires %}{% trans expires=d.lease.expires | ts %}until {{ expires }}{% endtrans %}{% else %}{% trans %}never ends{% endtrans %}{% endif %}{% else %}{% trans %}none{% endtrans %}{% endif %}</td></tr>
+  <tr><th scope="row">{% trans %}Last seen{% endtrans %}</th><td>{% if d.now %}{% trans %}now{% endtrans %}{% elif d.seen %}{{ d.seen | ts }}{% elif d.state %}{% trans %}earlier{% endtrans %}{% else %}—{% endif %}</td></tr>
+  <tr><th scope="row">{% trans %}Sent since the last apply{% endtrans %}</th><td>{% if sent is not none %}{{ sent | bytes }}{% else %}—{% endif %} <a href="/traffic">{% trans %}Traffic{% endtrans %}</a></td></tr>
+  </tbody>
+</table></div>
+
+{% if about %}
+<h2>{% trans n=minutes %}The last {{ n }} minutes{% endtrans %}</h2>
+<h3>{% trans %}Alerts{% endtrans %}</h3>
+{% if off.alerts %}<p class="muted">{% trans %}<a href="/suricata">Suricata</a> is off, so this box records no alerts.{% endtrans %}</p>
+{% elif "alerts" in missing %}{{ unread() }}
+{% else %}{% set al = got.alerts %}
+{% if not watched.suricata %}<p class="muted">{% trans name=net %}Suricata does not watch the network {{ name }}: only what crossed a watched network can be here.{% endtrans %}</p>{% endif %}
+{% if al.count %}
+<p>{% trans high=al.severity.high, medium=al.severity.medium, low=al.severity.low %}{{ high }} high · {{ medium }} medium · {{ low }} low{% endtrans %}</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>SID</th><th>{% trans %}Signature{% endtrans %}</th><th>{% trans %}Category{% endtrans %}</th><th>{% trans %}Sev{% endtrans %}</th><th>{% trans %}Alerts{% endtrans %}</th></tr></thead>
+  <tbody>{% for r in al.by_sid %}
+  <tr><td><a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a></td><td>{{ r.signature or "—" }}{% if r.expected %} <span class="tag">{% trans %}expected{% endtrans %}</span>{% endif %}</td><td>{{ r.category or "—" }}</td><td>{{ r.severity }}</td><td>{{ r.count }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<details>
+  <summary>{% trans %}Newest alerts{% endtrans %} <span class="muted">{{ al.rows | length }}</span></summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{% trans %}Time{% endtrans %}</th><th>SID</th><th>{% trans %}Direction{% endtrans %}</th><th>{% trans %}Other end{% endtrans %}</th><th>{% trans %}Proto{% endtrans %}</th></tr></thead>
+    <tbody>{% for r in al.rows %}
+    <tr><td>{{ r.at | ts }}</td><td>{{ r.sid }}</td><td>{% if r.direction == "from" %}{% trans %}from it{% endtrans %}{% else %}{% trans %}to it{% endtrans %}{% endif %}</td><td>{{ r.peer or "—" }}{% if r.peer_port is not none %} <span class="muted">{{ r.peer_port }}</span>{% endif %}{% set host = r.tls_server_name or r.http_host %}{% if host %}<br><q>{{ host }}</q>{% endif %}</td><td>{{ r.app_proto or r.proto or "—" }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% else %}<p class="muted">{% trans %}No alerts.{% endtrans %}</p>{% endif %}
+{{ back(al.read) }}
+{% endif %}
+
+{% if me.is_admin %}
+<h3>{% trans %}Connections{% endtrans %}</h3>
+{% if off.connections %}<p class="muted">{% trans %}<a href="/zeek">Zeek</a> is off, so this box keeps no list of connections.{% endtrans %}</p>
+{% elif "connections" in missing %}{{ unread() }}
+{% else %}{% set c = got.connections %}
+{% if not watched.zeek %}<p class="muted">{% trans name=net %}Zeek does not watch the network {{ name }}: only what crossed a watched network can be here.{% endtrans %}</p>{% endif %}
+<p>{% trans n=c.count, failed=c.failed, out=c.bytes_out | bytes, into=c.bytes_in | bytes %}To the outside: connections: {{ n }}, unanswered or refused: {{ failed }}, sent: {{ out }}, received: {{ into }}.{% endtrans %}
+  {% if c.inside %}{% trans hosts=c.inside.responders, n=c.inside.conns, failed=c.inside.failed, mins=(c.inside.window_s // 60) %}To other devices inside, in {{ mins }} minutes: devices: {{ hosts }}, connections: {{ n }}, unanswered or refused: {{ failed }}.{% endtrans %}{% else %}{% trans %}To other devices inside: nothing on record.{% endtrans %}{% endif %}</p>
+{% if reached %}<p>{% trans %}Addresses inside that it contacted or tried:{% endtrans %} {% for r in reached %}{% if r.path %}<a href="{{ r.path }}">{{ r.address }}</a>{% else %}{{ r.address }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if c.outside %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Outside address{% endtrans %}</th><th>{% trans %}Port{% endtrans %}</th><th>{% trans %}Connections{% endtrans %}</th><th>{% trans %}Sent{% endtrans %}</th><th>{% trans %}Received{% endtrans %}</th><th>{% trans %}Newest{% endtrans %}</th></tr></thead>
+  <tbody>{% for p in c.outside %}
+  <tr><td>{{ p.address }}</td><td>{{ p.port }}/{{ p.proto }}</td><td>{{ p.connections }}</td><td>{{ p.bytes_out | bytes }}</td><td>{{ p.bytes_in | bytes }}</td><td>{{ p.last_at | int | ts }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if c.outside_truncated %}<p class="help">{% trans n=c.outside | length, total=c.outside_total %}The {{ n }} with the most traffic, of {{ total }}.{% endtrans %}</p>{% endif %}
+{% endif %}
+<p class="help">{% trans %}A connection is listed when it ends: one that is still open is not here.{% endtrans %}</p>
+{{ back(c.read) }}
+{% endif %}
+
+<h3>{% trans %}DNS names{% endtrans %}</h3>
+{% if off.dns %}<p class="muted">{% trans %}The query log is off, so this box does not know which names the device asks for. The switch is on the <a href="/dns">DNS</a> page.{% endtrans %}</p>
+{% elif "dns" in missing %}{{ unread() }}
+{% elif got.dns.names %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name asked for{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Times{% endtrans %}</th></tr></thead>
+  <tbody>{% for x in got.dns.names %}
+  <tr><td><q>{{ x.name }}</q></td><td>{{ x.type }}</td><td>{{ x.count }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if got.dns.names_truncated %}<p class="help">{% trans %}The names it asked for most; the rest are left out.{% endtrans %}</p>{% endif %}
+{{ back(got.dns.read) }}
+{% else %}<p class="muted">{% trans %}It asked this box for no name.{% endtrans %}</p>{{ back(got.dns.read) }}{% endif %}
+{% else %}
+<p class="muted">{% trans %}Its connections and the names it asked for are shown to an admin only.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+
+<h2>{% trans %}Timed actions{% endtrans %}</h2>
+{% if "actions" not in got %}<p class="error">{% trans %}The root helper did not answer: the timed actions are not known.{% endtrans %}</p>
+{% elif got.actions.live or got.actions.ended %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}What{% endtrans %}</th><th>{% trans %}Address or device{% endtrans %}</th><th>{% trans %}State{% endtrans %}</th><th>{% trans %}Started by{% endtrans %}</th><th>{% trans %}Reason{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for a in got.actions.live %}<tr><td>{{ kind(a) }}</td><td><code>{{ a.target | replace(",", " ↔ ") }}</code></td><td><span class="error">{% trans expires=a.expires_at | ts %}until {{ expires }}{% endtrans %}</span></td><td>{{ a.actor }}</td><td>{{ a.reason or "—" }}</td></tr>
+  {% endfor %}
+  {% for a in got.actions.ended %}<tr><td>{{ kind(a) }}</td><td><code>{{ a.target | replace(",", " ↔ ") }}</code></td><td>{% if a.released_at %}{% trans who=a.released_by or "root" %}released by {{ who }}{% endtrans %}<br><span class="muted">{{ a.released_at | ts }}</span>{% else %}{% trans %}expired{% endtrans %}<br><span class="muted">{{ a.expires_at | ts }}</span>{% endif %}</td><td>{{ a.actor }}</td><td>{{ a.reason or "—" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p><a href="/firewall/actions">{% trans %}Actions{% endtrans %}</a></p>
+{% else %}<p class="muted">{% trans %}None, running or ended.{% endtrans %} <a href="/firewall/actions">{% trans %}Actions{% endtrans %}</a></p>{% endif %}
+
+<h2>{% trans %}Set for this device{% endtrans %}</h2>
+<p class="muted">{% trans %}As the running configuration has it. Each line is edited on the page it links to.{% endtrans %}</p>
+{% set unset %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endset %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Setting{% endtrans %}</th><th>{% trans %}Value{% endtrans %}</th><th>{% trans %}Page{% endtrans %}</th></tr></thead>
+  <tbody>
+  <tr><td>{% trans %}Static lease{% endtrans %}</td><td>{% for h in conf.hosts %}{% if me.is_admin %}<a href="/dhcp?edit={{ h.name | urlencode }}">{{ h.name }}</a>{% else %}{{ h.name }}{% endif %} {{ h.ip }}{% if not loop.last %}<br>{% endif %}{% else %}{{ unset }}{% endfor %}</td><td><a href="/dhcp">DHCP</a></td></tr>
+  <tr><td>{% trans %}Quarantine{% endtrans %}</td><td>{% if conf.quarantine %}{% set q = conf.quarantine %}<span class="error">{% trans %}quarantined{% endtrans %}</span> {% if me.is_admin %}<a href="/firewall/quarantine?edit={{ q.mac | urlencode }}">{{ q.name }}</a>{% else %}{{ q.name }}{% endif %}{% if q.note %}<br><span class="muted">{{ q.note }}</span>{% endif %}{% else %}{{ unset }}{% endif %}</td><td><a href="/firewall/quarantine">{% trans %}Quarantine{% endtrans %}</a></td></tr>
+  <tr><td>{% trans %}Time rules{% endtrans %}</td><td>{% for t in conf.timed %}{% set shown = namespace(w=t.window) %}{% for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun") %}{% set shown.w = shown.w | replace(day, gettext(day)) %}{% endfor %}{% if me.is_admin %}<a href="/firewall/rules?edit={{ t.rule.name | urlencode }}">{{ t.rule.name }}</a>{% else %}{{ t.rule.name }}{% endif %} {{ t.rule.target }}, {{ shown.w }}{{ whole(t.whole) }}{% if not loop.last %}<br>{% endif %}{% else %}{{ unset }}{% endfor %}</td><td><a href="/firewall/rules">{% trans %}Rules{% endtrans %}</a></td></tr>
+  <tr><td>{% trans %}Uplink{% endtrans %}</td><td>{% for n in conf.pins %}{{ n.uplink }}{{ whole(true) }}<br>{% endfor %}{% for r in conf.routes %}{% if me.is_admin %}<a href="/multiwan?edit={{ r.rule.name | urlencode }}">{{ r.rule.name }}</a>{% else %}{{ r.rule.name }}{% endif %} {{ r.uplinks }}{{ whole(r.whole) }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if not conf.pins and not conf.routes %}{{ unset }}{% endif %}</td><td><a href="/multiwan">Multi-WAN</a></td></tr>
+  <tr><td>{% trans %}Protected{% endtrans %}</td><td>{% if conf.protected %}{% for x in conf.protected %}<code>{{ x }}</code> {% endfor %}{% else %}{{ unset }}{% endif %}</td><td><a href="/firewall/actions">{% trans %}Actions{% endtrans %}</a></td></tr>
+  <tr><td>{% trans %}Tester{% endtrans %}</td><td>{% if conf.testers %}{% for x in conf.testers %}<code>{{ x }}</code> {% endfor %}{% else %}{{ unset }}{% endif %}</td><td><a href="/firewall/actions">{% trans %}Actions{% endtrans %}</a></td></tr>
+  <tr><td>{% trans %}Expected traffic{% endtrans %}</td><td>{% for x in conf.expected %}<code>{{ x.source }}</code> → {% if x.destination %}<code>{{ x.destination }}</code>{% else %}{% trans %}every destination{% endtrans %}{% endif %}, {% if x.port %}{% trans port=x.port %}port {{ port }}{% endtrans %}{% else %}{% trans %}every port{% endtrans %}{% endif %}{% if x.note %} <span class="muted">{{ x.note }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}{{ unset }}{% endfor %}</td><td><a href="/firewall/actions">{% trans %}Actions{% endtrans %}</a></td></tr>
+  </tbody>
+</table></div>
+
+{% if reports %}
+<h2>{% trans %}Incidents the brain reported{% endtrans %}</h2>
+<p class="muted">{% trans %}The reports that name this device. The words are the model's.{% endtrans %} <a href="/brain/reports">{% trans %}Reports{% endtrans %}</a></p>
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Time{% endtrans %}</th><th>{% trans %}Severity{% endtrans %}</th><th>{% trans %}Report{% endtrans %}</th></tr></thead>
+  <tbody>{% for r in reports %}
+  <tr><td>{{ r.at | ts }}</td><td><span class="{% if r.severity == 'urgent' %}error{% elif r.severity == 'warn' %}warn{% endif %}">{{ r.severity }}</span></td><td><q>{{ r.title }}</q></td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endif %}
+{% endblock %}

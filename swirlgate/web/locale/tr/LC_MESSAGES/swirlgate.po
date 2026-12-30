@@ -6201,3 +6201,214 @@ msgstr "Giriş yapamıyor musunuz? Kutunun konsolunda:"
 
 msgid "Wrong username or password."
 msgstr "Kullanıcı adı ya da şifre yanlış."
+
+# Status → Devices (devices.html, device.html)
+msgid "Devices · swirlgate"
+msgstr "Cihazlar · swirlgate"
+
+msgid "Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. A name in quotation marks is what the device calls itself."
+msgstr "DHCP kiralaması, sabit kiralaması ya da bu kutunun komşu tablosunda kaydı olan her cihaz. Tırnak içindeki ad, cihazın kendine verdiği addır."
+
+msgid "The neighbour table could not be read: devices without a lease are missing."
+msgstr "Komşu tablosu okunamadı: kiralaması olmayan cihazlar listede eksik."
+
+msgid "All networks"
+msgstr "Tüm ağlar"
+
+msgid "Last seen"
+msgstr "Son görülme"
+
+msgid "Marks"
+msgstr "İşaretler"
+
+msgid "now"
+msgstr "şimdi"
+
+msgid "earlier"
+msgstr "daha önce"
+
+msgid "alerts"
+msgstr "uyarı var"
+
+msgid "timed action"
+msgstr "süreli eylem"
+
+msgid "protected"
+msgstr "korunuyor"
+
+msgid "tester"
+msgstr "özel izinli"
+
+msgid "No device is known yet."
+msgstr "Henüz bilinen bir cihaz yok."
+
+msgid "Last seen: “now” is an entry the box has just checked, a time is when the device last asked for its lease, and “earlier” is an old entry without a time."
+msgstr "Son görülme: “şimdi” kutunun az önce doğruladığı bir kayıttır, saat cihazın kiralamasını en son istediği andır, “daha önce” ise zamanı bilinmeyen eski bir kayıttır."
+
+msgid "Alerts are those of the last %(n)s minutes."
+msgstr "Uyarılar son %(n)s dakikanındır."
+
+msgid "Alerts are not marked: Suricata is off or its log could not be read."
+msgstr "Uyarılar işaretlenmedi: Suricata kapalı ya da logu okunamadı."
+
+msgid "Device · swirlgate"
+msgstr "Cihaz · swirlgate"
+
+msgid "the whole network"
+msgstr "ağın tamamı"
+
+msgid "The log is large: only its last %(n)s minutes were read."
+msgstr "Log çok büyük: yalnızca son %(n)s dakikası okundu."
+
+msgid "The log is large: only its newest part was read."
+msgstr "Log çok büyük: yalnızca en yeni bölümü okundu."
+
+msgid "The log could not be read, or there is none yet."
+msgstr "Log okunamadı ya da henüz oluşmadı."
+
+msgid "This is not the MAC address of a device, nor an address of a device on one of this box's inside networks."
+msgstr "Bu, bir cihazın MAC adresi ya da bu kutunun iç ağlarındaki bir cihazın adresi değil."
+
+msgid "All devices"
+msgstr "Tüm cihazlar"
+
+msgid "The neighbour table could not be read: what follows may be incomplete."
+msgstr "Komşu tablosu okunamadı: aşağıdakiler eksik olabilir."
+
+msgid "The box does not know this device now: it has no lease and no entry in the neighbour table."
+msgstr "Kutu bu cihazı şu anda tanımıyor: ne kiralaması ne de komşu tablosunda kaydı var."
+
+msgid "Calls itself"
+msgstr "Kendine verdiği ad"
+
+msgid "also:"
+msgstr "ayrıca:"
+
+msgid "port %(port)s"
+msgstr "port %(port)s"
+
+msgid "one of the ports %(ports)s"
+msgstr "şu portlardan biri: %(ports)s"
+
+msgid "Lease"
+msgstr "Kiralama"
+
+msgid "never ends"
+msgstr "hiç bitmez"
+
+msgid "Sent since the last apply"
+msgstr "Son uygulamadan beri gönderdiği"
+
+msgid "The last %(n)s minutes"
+msgstr "Son %(n)s dakika"
+
+msgid "<a href=\"/suricata\">Suricata</a> is off, so this box records no alerts."
+msgstr "<a href=\"/suricata\">Suricata</a> kapalı olduğu için bu kutu uyarı kaydetmiyor."
+
+msgid "Suricata does not watch the network %(name)s: only what crossed a watched network can be here."
+msgstr "Suricata %(name)s ağını izlemiyor: burada yalnızca izlenen bir ağdan geçen trafik görünebilir."
+
+msgid "expected"
+msgstr "beklenen"
+
+msgid "Newest alerts"
+msgstr "En yeni uyarılar"
+
+msgid "Other end"
+msgstr "Karşı uç"
+
+msgid "from it"
+msgstr "cihazdan"
+
+msgid "to it"
+msgstr "cihaza"
+
+msgid "<a href=\"/zeek\">Zeek</a> is off, so this box keeps no list of connections."
+msgstr "<a href=\"/zeek\">Zeek</a> kapalı olduğu için bu kutu bağlantıların listesini tutmuyor."
+
+msgid "Zeek does not watch the network %(name)s: only what crossed a watched network can be here."
+msgstr "Zeek %(name)s ağını izlemiyor: burada yalnızca izlenen bir ağdan geçen trafik görünebilir."
+
+msgid "To the outside: connections: %(n)s, unanswered or refused: %(failed)s, sent: %(out)s, received: %(into)s."
+msgstr "Dışarıya: bağlantı: %(n)s, yanıtsız ya da reddedilen: %(failed)s, gönderilen: %(out)s, alınan: %(into)s."
+
+msgid "To other devices inside, in %(mins)s minutes: devices: %(hosts)s, connections: %(n)s, unanswered or refused: %(failed)s."
+msgstr "İçerideki diğer cihazlara, %(mins)s dakikada: cihaz: %(hosts)s, bağlantı: %(n)s, yanıtsız ya da reddedilen: %(failed)s."
+
+msgid "To other devices inside: nothing on record."
+msgstr "İçerideki diğer cihazlara: kayıt yok."
+
+msgid "Addresses inside that it contacted or tried:"
+msgstr "İçeride bağlandığı ya da bağlanmayı denediği adresler:"
+
+msgid "Newest"
+msgstr "En yeni"
+
+msgid "The %(n)s with the most traffic, of %(total)s."
+msgstr "Toplam %(total)s içinden en çok trafiği olan %(n)s."
+
+msgid "A connection is listed when it ends: one that is still open is not here."
+msgstr "Bir bağlantı bittiğinde listelenir: hâlâ açık olan burada görünmez."
+
+msgid "DNS names"
+msgstr "DNS adları"
+
+msgid "The query log is off, so this box does not know which names the device asks for. The switch is on the <a href=\"/dns\">DNS</a> page."
+msgstr "Sorgu günlüğü kapalı olduğu için bu kutu cihazın hangi adları sorduğunu bilmiyor. <a href=\"/dns\">DNS</a> sayfasından açılır."
+
+msgid "Name asked for"
+msgstr "Sorulan ad"
+
+msgid "Times"
+msgstr "Kaç kez"
+
+msgid "The names it asked for most; the rest are left out."
+msgstr "En çok sorduğu adlar; gerisi gösterilmiyor."
+
+msgid "It asked this box for no name."
+msgstr "Bu kutuya hiç ad sormadı."
+
+msgid "Its connections and the names it asked for are shown to an admin only."
+msgstr "Bağlantıları ve sorduğu adlar yalnızca yöneticiye gösterilir."
+
+msgid "Timed actions"
+msgstr "Süreli eylemler"
+
+msgid "The root helper did not answer: the timed actions are not known."
+msgstr "Kök yardımcı yanıt vermedi: süreli eylemler bilinmiyor."
+
+msgid "None, running or ended."
+msgstr "Çalışan ya da bitmiş eylem yok."
+
+msgid "Set for this device"
+msgstr "Bu cihaz için ayarlananlar"
+
+msgid "As the running configuration has it. Each line is edited on the page it links to."
+msgstr "Çalışan yapılandırmadaki haliyle. Her satır, bağlantısındaki sayfada düzenlenir."
+
+msgid "Value"
+msgstr "Değer"
+
+msgid "Page"
+msgstr "Sayfa"
+
+msgid "Static lease"
+msgstr "Sabit kiralama"
+
+msgid "Time rules"
+msgstr "Zaman kuralları"
+
+msgid "Tester"
+msgstr "Özel izinli cihaz"
+
+msgid "Incidents the brain reported"
+msgstr "Beynin bildirdiği olaylar"
+
+msgid "The reports that name this device. The words are the model's."
+msgstr "Bu cihazın adının geçtiği raporlar. Sözler modelindir."
+
+msgid "Severity"
+msgstr "Önem"
+
+msgid "Report"
+msgstr "Rapor"

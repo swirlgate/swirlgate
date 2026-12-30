@@ -236,6 +236,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
+            ("/devices", "status"),
             ("/traffic", "status"),
             ("/logs", "status"))             # Status → Logs (admin only)
 

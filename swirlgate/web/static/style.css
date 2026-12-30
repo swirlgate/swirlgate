@@ -895,6 +895,8 @@ nav.pager a, nav.pager span { min-width: 2rem; padding: var(--space-1) var(--spa
   border-radius: var(--radius); font-variant-numeric: tabular-nums; }
 nav.pager a { border: var(--border-w) solid var(--line); text-decoration: none; }
 nav.pager .current { font-weight: var(--weight-semibold); border: var(--border-w) solid currentColor; }
+/* Above a table (Status → Devices, a link per network) it needs the space the other way round. */
+nav.pager + .table-wrap { margin-top: var(--space-4); }
 /* A pager or SID link lands on #recent: keep its title and notice clear of the sticky header. */
 details#recent { scroll-margin-top: 7rem; }
 /* An old link to a part of the Brain page: clear of the header also on a phone, where it is three rows high. */

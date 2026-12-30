@@ -47,6 +47,7 @@ class FakePriv:
         self.data_audit_fail = False             # the helper's answer when its audit line could not be written
         self.alerts: list[dict] = []
         self.neigh: list[dict] = []               # what `neighbours` answers (the pairing reads it)
+        self.reads: dict[str, dict] = {}          # what the readers of one device's logs answer, by verb (the device page)
         self.zeek: dict = {"nodes": [], "logs": []}
         self.zeek_intel: dict = {"hours": 24, "available": False, "skipped": {}}
         self.metrics: dict | None = {"configured": False, "units": {}, "missing": [], "elsewhere": [],
@@ -275,6 +276,8 @@ class FakePriv:
             return 0, {"set": True, "restarted": False}
         if verb == "pppoe-status":
             return 0, self.pppoe
+        if verb in self.reads:
+            return 0, json.loads(json.dumps(self.reads[verb]))
         if verb == "neighbours":
             return 0, {"error": None, "neighbours": self.neigh}
         if verb == "metrics-status":
