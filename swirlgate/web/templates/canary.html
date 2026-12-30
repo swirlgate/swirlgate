@@ -34,29 +34,45 @@
 {% if me.is_admin %}
 <form method="post" action="/firewall/canary" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Decoy address{% endtrans %}
     <input name="address" value="{{ values.address }}" placeholder="192.168.10.250" maxlength="15"></label>
-  <p class="help">{% trans %}An address inside one of your networks that no device has and that DHCP will not hand out: outside the pool, not a static lease, not the box's own address. The last addresses of a network are a common choice. Leave it empty to use ports only.{% endtrans %}</p>
+  {% call help("address", _("Decoy address"), "guides/canary/#set-it-up") %}
+  <p>{% trans %}An address inside one of your networks that no device has and that DHCP will not hand out: outside the pool, not a static lease, not the box's own address. The last addresses of a network are a common choice. Leave it empty to use ports only.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   {% if nets %}<ul class="muted">{% for n in nets %}
     <li>{% if n.pool %}{% trans name=n.name, net=n.net, box=n.box, pool=n.pool, leases=n.leases %}{{ name }}: {{ net }}, the box is {{ box }}, DHCP pool {{ pool }}, static leases: {{ leases }}{% endtrans %}
       {% else %}{% trans name=n.name, net=n.net, box=n.box, leases=n.leases %}{{ name }}: {{ net }}, the box is {{ box }}, no DHCP pool, static leases: {{ leases }}{% endtrans %}{% endif %}</li>{% endfor %}
   </ul>{% endif %}
+  <div class="with-help">
   <label>{% trans %}TCP ports{% endtrans %}
     <input name="tcp_ports" value="{{ values.tcp_ports }}" placeholder="23,3389" maxlength="120"></label>
+  {% call help("ports", _("TCP ports"), "guides/canary/#set-it-up") %}
+  <p>{% trans %}Ports nothing on your network speaks, like 23 (telnet) or 3389 (remote desktop), as a list or a range: <code>23,5000-5010</code>.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <label>{% trans %}UDP ports{% endtrans %}
     <input name="udp_ports" value="{{ values.udp_ports }}" placeholder="1900" maxlength="120"></label>
-  <p class="help">{% trans %}Ports nothing on your network speaks, like 23 (telnet) or 3389 (remote desktop), as a list or a range: <code>23,5000-5010</code>. They are watched on the box's own address in each network ticked below, and a port the box serves there is refused.{% endtrans %}</p>
+  <p class="help">{% trans %}They are watched on the box's own address in each network ticked below, and a port the box serves there is refused.{% endtrans %}</p>
   <fieldset>
     <legend>{% trans %}Networks for the ports{% endtrans %}</legend>
+    {% call help("networks", _("Networks for the ports"), "guides/canary/#set-it-up") %}
+    <p>{% trans %}Only networks with devices behind them are listed: an uplink has none. Needed with ports, and only then.{% endtrans %}</p>
+    {% endcall %}
     {% for n in nets %}
     <label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"{% if n.name in values.networks %} checked{% endif %}>
       {{ n.name }} <span class="muted">({{ n.box }})</span></label>
     {% else %}<p class="muted">{% trans %}No network with devices behind it.{% endtrans %}</p>{% endfor %}
   </fieldset>
-  <p class="help">{% trans %}Only networks with devices behind them are listed: an uplink has none. Needed with ports, and only then.{% endtrans %}</p>
+  <div class="with-help">
   <label>{% trans %}TCP ports towards the internet{% endtrans %}
     <input name="wan_tcp_ports" value="{{ values.wan_tcp_ports }}" placeholder="23,3389" maxlength="120"></label>
-  <p class="help">{% trans %}Ports on the box's own address on every uplink, for services you do not offer to the internet; a port the box serves there is refused. With the <a href="/crowdsec">CrowdSec</a> add-on on, a source that tries one is banned for the ban duration set there, on its first try. A source address can be forged, so a ban can hit an address that did not try; for that reason these ports are refused while CrowdSec also drops connections from inside to a banned address. Tries from the internet send no notification: the hits above get one summary row a day.{% endtrans %}</p>
+  {% call help("wan", _("TCP ports towards the internet"), "guides/canary/#decoy-ports-towards-the-internet") %}
+  <p>{% trans %}Tries from the internet send no notification: the hits above get one summary row a day.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}Ports on the box's own address on every uplink, for services you do not offer to the internet; a port the box serves there is refused. With the <a href="/crowdsec">CrowdSec</a> add-on on, a source that tries one is banned for the ban duration set there, on its first try. A source address can be forged, so a ban can hit an address that did not try; for that reason these ports are refused while CrowdSec also drops connections from inside to a banned address.{% endtrans %}</p>
   {% if uplinks %}<p class="muted">{% trans names=uplinks %}Uplinks: {{ names }}{% endtrans %}</p>
   {% else %}<p class="muted">{% trans %}No uplink in the configuration.{% endtrans %}</p>{% endif %}
   <p class="help">{% trans %}An empty form turns the canary off.{% endtrans %}</p>

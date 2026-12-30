@@ -1483,8 +1483,11 @@ msgstr "Multi-WAN'ı da kapat"
 msgid "Use it together with %(uplinks)s (Multi-WAN)"
 msgstr "Şununla birlikte kullan: %(uplinks)s (Multi-WAN)"
 
-msgid "For a second line to the internet: this switches <a href=\"/multiwan\">Multi-WAN</a> on in the same change, and new connections are shared between the lines. Leave it off for a network of your own devices."
-msgstr "İnternete çıkan ikinci bir hat için: aynı değişiklikle <a href=\"/multiwan\">Multi-WAN</a> açılır ve yeni bağlantılar hatlar arasında paylaşılır. Kendi cihazlarınızın ağı için işaretlemeyin."
+msgid "For a second line to the internet: this switches <a href=\"/multiwan\">Multi-WAN</a> on in the same change, and new connections are shared between the lines."
+msgstr "İnternete çıkan ikinci bir hat için: aynı değişiklikle <a href=\"/multiwan\">Multi-WAN</a> açılır ve yeni bağlantılar hatlar arasında paylaşılır."
+
+msgid "Leave it off for a network of your own devices."
+msgstr "Kendi cihazlarınızın ağı için işaretlemeyin."
 
 msgid "the box for Multi-WAN is ticked, but this network is no uplink: that takes the proto dhcp or pppoe, or a gateway"
 msgstr "Multi-WAN kutusu işaretli ama bu ağ bir uplink değil: bunun için proto dhcp ya da pppoe olmalı ya da bir ağ geçidi girilmeli"
@@ -1531,8 +1534,11 @@ msgstr "Şifreyi değiştir"
 msgid "Store password"
 msgstr "Şifreyi kaydet"
 
-msgid "The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it. The login and the MTU are ordinary settings above."
-msgstr "Şifre hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/pppoe.secret) ve uygulanmış bir PPPoE hattını yeniden arar; yapılandırmaya ya da geçmişine asla girmez ve bu sayfa onu bir daha göstermez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Kullanıcı adı ve MTU yukarıdaki olağan ayarlardır."
+msgid "The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it."
+msgstr "Şifre hemen bu kutuda saklanır (yalnızca root, /etc/swirlgate/pppoe.secret) ve uygulanmış bir PPPoE hattını yeniden arar; yapılandırmaya ya da geçmişine asla girmez ve bu sayfa onu bir daha göstermez. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir."
+
+msgid "The login and the MTU are ordinary settings above."
+msgstr "Kullanıcı adı ve MTU yukarıdaki olağan ayarlardır."
 
 # the Networks routes' own refusals, shown on the page (translated where they are shown).
 msgid "give the network a name"
@@ -1598,8 +1604,11 @@ msgstr "sahte kaynak engelleme"
 msgid "No networks yet: add them on the <a href=\"/networks\">Networks</a> page."
 msgstr "Henüz ağ yok: onları <a href=\"/networks\">Ağlar</a> sayfasından ekleyin."
 
-msgid "Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6). Turn it off only for a network you route asymmetrically on purpose."
-msgstr "Sahte kaynak engelleme, kaynak adresi geldiği ağdan geri yönlendirilmeyecek bir paketi düşürür (hem IPv4 hem IPv6 için). Bunu yalnızca bilinçli olarak asimetrik yönlendirdiğiniz bir ağ için kapatın."
+msgid "Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6)."
+msgstr "Sahte kaynak engelleme, kaynak adresi geldiği ağdan geri yönlendirilmeyecek bir paketi düşürür (hem IPv4 hem IPv6 için)."
+
+msgid "Turn it off only for a network you route asymmetrically on purpose."
+msgstr "Bunu yalnızca bilinçli olarak asimetrik yönlendirdiğiniz bir ağ için kapatın."
 
 msgid "Unique local prefix"
 msgstr "Benzersiz yerel önek"
@@ -1745,8 +1754,11 @@ msgstr "üst akış sunucuları %(servers)s, şifresiz."
 msgid "the servers your internet connection hands out, unencrypted."
 msgstr "internet bağlantınızın verdiği sunucular, şifresiz."
 
-msgid "One of the three below answers the names this box does not know; the one in use is open. Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature."
-msgstr "Bu kutunun bilmediği adları aşağıdaki üç yoldan biri yanıtlar; kullanılan yol açık gelir. Üst akış sunucuları yalın yoldur: hızlıdır, şifresizdir ve sunucu her sorguyu görür. DNS over HTTPS sorguları seçtiğiniz sağlayıcıya giderken şifreler; sağlayıcı yine de görür. Unbound hiçbir sağlayıcıya sormaz: her yanıtı kendisi bulur ve imzasını doğrular."
+msgid "One of the three below answers the names this box does not know; the one in use is open."
+msgstr "Bu kutunun bilmediği adları aşağıdaki üç yoldan biri yanıtlar; kullanılan yol açık gelir."
+
+msgid "Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature."
+msgstr "Üst akış sunucuları yalın yoldur: hızlıdır, şifresizdir ve sunucu her sorguyu görür. DNS over HTTPS sorguları seçtiğiniz sağlayıcıya giderken şifreler; sağlayıcı yine de görür. Unbound hiçbir sağlayıcıya sormaz: her yanıtı kendisi bulur ve imzasını doğrular."
 
 msgid "Unbound is an add-on: <a href=\"/addons\">install it</a> to see it here."
 msgstr "Unbound bir eklentidir: burada görmek için <a href=\"/addons\">kurun</a>."
@@ -1876,8 +1888,11 @@ msgstr "x.ad, y.x.ad, … için de yanıtla"
 msgid "with subdomains"
 msgstr "alt alan adlarıyla"
 
-msgid "A record wins over a blocklist entry for the same name. Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href=\"/dhcp\">DHCP</a> page."
-msgstr "Bir kayıt, aynı ad engelleme listesinde olsa bile geçerlidir. Kayıtlar yalnızca DHCP'nin açık olduğu ağlarda işe yarar, çünkü yalnızca o ağlardaki cihazlar DNS için swirlgate'e sorar (<a href=\"/dhcp\">DHCP</a> sayfasına bakın)."
+msgid "A record wins over a blocklist entry for the same name."
+msgstr "Bir kayıt, aynı ad engelleme listesinde olsa bile geçerlidir."
+
+msgid "Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href=\"/dhcp\">DHCP</a> page."
+msgstr "Kayıtlar yalnızca DHCP'nin açık olduğu ağlarda işe yarar, çünkü yalnızca o ağlardaki cihazlar DNS için swirlgate'e sorar (<a href=\"/dhcp\">DHCP</a> sayfasına bakın)."
 
 msgid "Names answered NXDOMAIN"
 msgstr "NXDOMAIN yanıtı verilen adlar"
@@ -4865,8 +4880,11 @@ msgstr "PPPoE şifresi (yalnız pppoe): saklı olanı korumak için boş bırak�
 msgid "PPPoE password (pppoe only, optional)"
 msgstr "PPPoE şifresi (yalnız pppoe, isteğe bağlı)"
 
-msgid "The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
-msgstr "PPPoE şifresini eklediğinizde yalnızca root erişimiyle saklanır; yapılandırmaya ve geçmişine girmez. Bir daha gösterilmez. Değişiklikler sayfasından uygulanmaz veya geri alınırsa şifre silinir. Girilmiş şifreyi korumak için şifre alanını sonraki işlemlerde boş bırakın; yeni şifre girerseniz hemen eskinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
+msgid "The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply."
+msgstr "PPPoE şifresini eklediğinizde yalnızca root erişimiyle saklanır; yapılandırmaya ve geçmişine girmez. Bir daha gösterilmez."
+
+msgid "If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
+msgstr "Değişiklikler sayfasından uygulanmaz veya geri alınırsa şifre silinir. Girilmiş şifreyi korumak için şifre alanını sonraki işlemlerde boş bırakın; yeni şifre girerseniz hemen eskinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
 msgid "DNS API token (optional)"
 msgstr "DNS API belirteci (isteğe bağlı)"
@@ -5484,8 +5502,11 @@ msgstr "Bu portlardan birine erişim deneyen kaynağı yasaklayan bir şey yok: 
 msgid "TCP ports towards the internet"
 msgstr "İnternete bakan TCP portları"
 
-msgid "Ports on the box's own address on every uplink, for services you do not offer to the internet; a port the box serves there is refused. With the <a href=\"/crowdsec\">CrowdSec</a> add-on on, a source that tries one is banned for the ban duration set there, on its first try. A source address can be forged, so a ban can hit an address that did not try; for that reason these ports are refused while CrowdSec also drops connections from inside to a banned address. Tries from the internet send no notification: the hits above get one summary row a day."
-msgstr "Kutunun her uplink'teki kendi adresinde, internete sunmadığınız servislerin portları; kutunun orada sunduğu bir port reddedilir. <a href=\"/crowdsec\">CrowdSec</a> eklentisi açıkken, bunlardan birine erişim deneyen kaynak ilk denemesinde, orada ayarlanan yasak süresi boyunca yasaklanır. Kaynak adresi sahte olabilir; bu yüzden yasak, deneme yapmamış bir adrese de gelebilir. Aynı nedenle, CrowdSec içeriden yasaklı bir adrese giden bağlantıları da düşürürken bu portlar reddedilir. İnternetten gelen denemeler bildirim göndermez: yukarıdaki isabetlere günde bir özet satırı yazılır."
+msgid "Ports on the box's own address on every uplink, for services you do not offer to the internet; a port the box serves there is refused. With the <a href=\"/crowdsec\">CrowdSec</a> add-on on, a source that tries one is banned for the ban duration set there, on its first try. A source address can be forged, so a ban can hit an address that did not try; for that reason these ports are refused while CrowdSec also drops connections from inside to a banned address."
+msgstr "Kutunun her uplink'teki kendi adresinde, internete sunmadığınız servislerin portları; kutunun orada sunduğu bir port reddedilir. <a href=\"/crowdsec\">CrowdSec</a> eklentisi açıkken, bunlardan birine erişim deneyen kaynak ilk denemesinde, orada ayarlanan yasak süresi boyunca yasaklanır. Kaynak adresi sahte olabilir; bu yüzden yasak, deneme yapmamış bir adrese de gelebilir. Aynı nedenle, CrowdSec içeriden yasaklı bir adrese giden bağlantıları da düşürürken bu portlar reddedilir."
+
+msgid "Tries from the internet send no notification: the hits above get one summary row a day."
+msgstr "İnternetten gelen denemeler bildirim göndermez: yukarıdaki isabetlere günde bir özet satırı yazılır."
 
 msgid "Uplinks: %(names)s"
 msgstr "Uplink'ler: %(names)s"
@@ -5499,8 +5520,11 @@ msgstr "Son günlük satırdan beri internetten: %(attempts)s deneme, %(sources)
 msgid "UDP ports"
 msgstr "UDP portları"
 
-msgid "Ports nothing on your network speaks, like 23 (telnet) or 3389 (remote desktop), as a list or a range: <code>23,5000-5010</code>. They are watched on the box's own address in each network ticked below, and a port the box serves there is refused."
-msgstr "Ağınızda hiçbir şeyin kullanmadığı portlar, örneğin 23 (telnet) ya da 3389 (uzak masaüstü); liste ya da aralık olarak: <code>23,5000-5010</code>. Aşağıda işaretlediğiniz her ağda kutunun kendi adresinde izlenirler; kutunun orada sunduğu bir port reddedilir."
+msgid "Ports nothing on your network speaks, like 23 (telnet) or 3389 (remote desktop), as a list or a range: <code>23,5000-5010</code>."
+msgstr "Ağınızda hiçbir şeyin kullanmadığı portlar, örneğin 23 (telnet) ya da 3389 (uzak masaüstü); liste ya da aralık olarak: <code>23,5000-5010</code>."
+
+msgid "They are watched on the box's own address in each network ticked below, and a port the box serves there is refused."
+msgstr "Aşağıda işaretlediğiniz her ağda kutunun kendi adresinde izlenirler; kutunun orada sunduğu bir port reddedilir."
 
 msgid "Networks for the ports"
 msgstr "Portlar için ağlar"

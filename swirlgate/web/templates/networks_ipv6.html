@@ -48,7 +48,12 @@
   {% endfor %}
   </tbody>
 </table></div>
-<p class="help">{% trans %}Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6). Turn it off only for a network you route asymmetrically on purpose.{% endtrans %}</p>
+<div class="with-help">
+<p class="help">{% trans %}Turn it off only for a network you route asymmetrically on purpose.{% endtrans %}</p>
+{% call help("antispoof", _("Anti-spoofing"), "guides/firewall/#anti-spoofing") %}
+<p>{% trans %}Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6).{% endtrans %}</p>
+{% endcall %}
+</div>
 
 <h2>{% trans %}Unique local prefix{% endtrans %}</h2>
 <p class="muted">{% trans example="<prefix>:<subnet>::/64" %}Optional. A ULA /48 (inside <code>fd00::/8</code>) gives every delegated network a second, stable /64 — <code>{{ example }}</code> — that keeps working when the provider's prefix changes or is missing. Pick a random one (RFC 4193); every delegated network then needs a subnet number.{% endtrans %}</p>
