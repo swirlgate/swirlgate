@@ -1867,8 +1867,8 @@ import json
 from pathlib import Path
 from swirlgate import config
 cfg, _ = config.load(Path("$BENCH/multi.toml"))
-cfg.wireguard.append(config.Wireguard(name="wgt", address="10.77.0.1/24", zone="home"))
-cfg.wireguard_peers.append(config.WireguardPeer(interface="wgt", name="far", public_key=Path("$BENCH/up.pub").read_text().strip(),
+cfg.wireguard.append(config.Wireguard(name="wg7", address="10.77.0.1/24", zone="home"))
+cfg.wireguard_peers.append(config.WireguardPeer(interface="wg7", name="far", public_key=Path("$BENCH/up.pub").read_text().strip(),
                                                 allowed_ips=["10.77.0.2/32"], endpoint="198.51.100.1:51820", keepalive=1,
                                                 uplink=json.loads(sys.argv[1])))
 Path("$BENCH/tunnel.toml").write_text(config.dumps(cfg))
@@ -1891,13 +1891,13 @@ multiwan_tunnel_test() {
     while ip route show default | grep -q 'dev eth0'; do ip route del default dev eth0; done
     ok "both uplinks take new connections" "wait_for 90 'nft list chain ip swirlgate_multiwan prerouting | grep -q \"numgen inc mod 2\"'"
     in_ up ip link add wgup type wireguard
-    in_ up wg set wgup private-key $BENCH/up.key listen-port 51820 peer "$(wg show wgt public-key)" allowed-ips 10.77.0.1/32
+    in_ up wg set wgup private-key $BENCH/up.key listen-port 51820 peer "$(wg show wg7 public-key)" allowed-ips 10.77.0.1/32
     in_ up ip addr add 10.77.0.2/24 dev wgup; in_ up ip link set wgup up
     ok "the tunnel is up" "wait_for 30 tunnel_alive"
     ok "and comes from wan2's address" "wait_for 10 \"tunnel_from | grep -q '^10\\.65\\.'\""
     ok "it carries: the far side answers through it" "ping -c1 -W3 10.77.0.2"
     eq "the rule is the tunnel's and is the box's own: nothing in prerouting" "nft list chain ip swirlgate_multiwan prerouting | grep -c 'rule WG0'" "0"
-    ok "swirlgate uplinks names it as the tunnel" "$CTL uplinks | grep -q 'tunnel wgt/far .*active'"
+    ok "swirlgate uplinks names it as the tunnel" "$CTL uplinks | grep -q 'tunnel wg7/far .*active'"
     echo "-- the key names the other line"
     tunnel_config '"wan"'
     $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
@@ -1916,7 +1916,7 @@ multiwan_tunnel_test() {
     $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
     ok "the control: alive on wan2" "wait_for 30 tunnel_alive && tunnel_from | grep -q '^10\\.65\\.'"
     systemctl stop swirlgate-pppoe@wan2.service
-    ok "the rule blocks" "wait_for 40 \"$CTL uplinks | grep -q 'tunnel wgt/far .*blocking'\""
+    ok "the rule blocks" "wait_for 40 \"$CTL uplinks | grep -qi 'tunnel wg7/far .*blocking'\""
     sleep 12
     no "the tunnel is not alive by the other line" "tunnel_alive"
     no "and the far side never heard it from wan" "tunnel_from | grep -q '^10\\.64\\.'"
@@ -1926,7 +1926,7 @@ multiwan_tunnel_test() {
     in_ up ip link del wgup 2>/dev/null
     sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
-    rm -f /etc/swirlgate/pppoe*.secret /etc/swirlgate/wireguard/wgt.*; ip link del lan7 2>/dev/null; restore_resolver
+    rm -f /etc/swirlgate/pppoe*.secret /etc/swirlgate/wireguard/wg7.*; ip link del lan7 2>/dev/null; restore_resolver
     networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }

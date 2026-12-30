@@ -57,8 +57,10 @@ ROUND_DEADLINE = 1.5               # seconds for a whole round of one uplink, ev
 # The mark's rule comes before the source address's: a packet the box sends from one uplink's address that the
 # connection's mark sends out of another (a lookup of a provider's resolver, whose address the table of that uplink
 # owns) must follow the mark, and masquerade then gives it the address of the line it leaves by. Only a packet with
-# no mark is sent by its source address.
-SUPPRESS_PRIO, BLOCK_PRIO, OIF_PRIO, MARK_PRIO, FROM_PRIO, UNREACH_PRIO = 100, 110, 160, 200, 250, 300
+# no mark is sent by its source address. A mark whose uplink has no route just now (its session is gone) is answered
+# unreachable before the source address is looked at: a connection of the box's own that a rule gave to that uplink
+# carries the other uplink's address as its source, and the source's rule would let it out by the other line.
+SUPPRESS_PRIO, BLOCK_PRIO, OIF_PRIO, MARK_PRIO, UNREACH_PRIO, FROM_PRIO = 100, 110, 160, 200, 230, 250
 METRIC_BASE, METRIC_STEP, METRIC_SICK = 100, 100, 900
 METRIC_RESTRICTED = 950          # a restricted uplink's default in main: behind every other, and nothing unmarked may use it
 PREFIX_METRIC = 1000              # a connected prefix this service adds to main: behind the kernel's own, if it has one

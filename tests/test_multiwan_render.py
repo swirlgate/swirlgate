@@ -298,7 +298,7 @@ def test_the_policy_band_for_two_uplinks():
     assert rules[161] == ["from", "all", "oif", "up2", "lookup", "102"]
     assert rules[250] == ["from", "203.0.113.17/32", "lookup", "101"]
     assert rules[200] == ["from", "all", "fwmark", "0x10000/0xff0000", "lookup", "101"]
-    assert rules[300] == ["from", "all", "fwmark", "0x10000/0xff0000", "unreachable"]
+    assert rules[230] == ["from", "all", "fwmark", "0x10000/0xff0000", "unreachable"]
     assert all(multiwan.RULE_BAND[0] <= p <= multiwan.RULE_BAND[1] for p in rules)
     assert 251 in multiwan.desired_rules(s, {"wan1": "x", "wan2": "y"}) and 251 not in multiwan.desired_rules(s, {})
 
@@ -394,7 +394,7 @@ def test_a_packet_with_a_mark_follows_the_mark_before_it_follows_its_source_addr
     rules = multiwan.desired_rules(settings_of(TWO), {"wan1": "203.0.113.17", "wan2": "198.51.100.9"})
     assert rules and min(p for p, w in rules.items() if "fwmark" in w and "lookup" in w) < \
         min(p for p, w in rules.items() if w[1].endswith("/32"))
-    assert multiwan.MARK_PRIO < multiwan.FROM_PRIO < multiwan.UNREACH_PRIO
+    assert multiwan.MARK_PRIO < multiwan.UNREACH_PRIO < multiwan.FROM_PRIO
 
 
 def test_the_entry_point_writes_only_while_the_section_is_applied(tmp_path, monkeypatch):
@@ -421,3 +421,12 @@ def test_the_unit_writes_the_file_outside_its_sandbox_and_a_helper_unit_exists()
     helper = (Path(__file__).resolve().parent.parent / "packaging/systemd/swirlgate-multiwan-resolver.service").read_text()
     assert "ConditionPathExists=/run/swirlgate/multiwan-settings.json" in helper and "Type=oneshot" in helper
     assert "ProtectSystem" not in helper
+
+
+def test_a_mark_whose_uplink_has_no_route_is_refused_before_the_source_address_is_looked_at():
+    """A connection of the box's own that a rule gave to one uplink carries the other uplink's address as its source. While
+    the first uplink's table is empty that packet must be answered unreachable, not sent out by the uplink its source names."""
+    rules = multiwan.desired_rules(settings_of(TWO), {"wan1": "203.0.113.17", "wan2": "198.51.100.9"})
+    refused = [p for p, w in rules.items() if "fwmark" in w and w[-1] == "unreachable" and w[3] != "0xff0000/0xff0000"]
+    by_source = [p for p, w in rules.items() if w[1].endswith("/32")]
+    assert refused and by_source and max(refused) < min(by_source)
