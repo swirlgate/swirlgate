@@ -336,7 +336,7 @@ def run_scheduled(root: Path = Path("/"), now: float | None = None, emit: Callab
         why = textclean.clean(str(e), 300) or type(e).__name__
         keep(False, why)
         if not failed_before:             # told once: the nights that follow fail for the same reason, and the doctor warns
-            emit("system", "warn", "The backup failed", f"{why}. System → Backup shows the last run and the last good one.",
+            emit("system", "warn", "The backup failed", f"{why}. System → Maintenance → Backup shows the last run and the last good one.",
                  source="swirlgate-backup", opens="backup")
         raise BackupError(why) from e
     finally:

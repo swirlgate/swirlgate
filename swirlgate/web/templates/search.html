@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{% trans %}Search{% endtrans %} · swirlgate{% endblock %}
+{% block main %}
+<h1>{% trans %}Search{% endtrans %}</h1>
+{% if query and not found %}<p>{% trans %}No page matches <strong>{{ query }}</strong>. These are all the pages:{% endtrans %}</p>
+{% elif not query %}<p class="help">{% trans %}All the pages. Type a page's name, or a word for what you want to set.{% endtrans %}</p>{% endif %}
+<ul class="results">
+  {% for r in results %}
+  <li>
+    <a href="{{ r.entry.url }}">{{ gettext(r.entry.name) }}</a>
+    <span class="help">{% for part in r.entry.trail %}{{ gettext(part) }}{% if not loop.last %} → {% endif %}{% endfor %}</span>
+    {% if r.words %}<div class="help">{{ gettext(r.words) }}</div>{% endif %}
+    {% if r.labels or r.keys %}<div>{% for label in r.labels %}<span class="tag">{{ gettext(label) }}</span> {% endfor %}{% for key in r.keys %}<code>{{ key }}</code> {% endfor %}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

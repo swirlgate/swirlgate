@@ -1,4 +1,4 @@
-"""The System → Snapshots page.
+"""The System → Maintenance → Snapshots page.
 
 The fake helper answers with the shapes swirlgate/snapshots.py produces (tests/test_snapshots.py owns
 them); here the page's job is to render them, gate the actions on admin, and ask the helper — with

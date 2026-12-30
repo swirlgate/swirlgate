@@ -1,4 +1,4 @@
-"""System → Backup → "Download a backup".
+"""System → Maintenance → Backup → "Download a backup".
 
 The archive is made by the root helper (`swirlgate-priv backup-download`, one verb, no argument) in
 memory, travels to the console as one base64 line, and goes to the browser as an attachment. Tested here:

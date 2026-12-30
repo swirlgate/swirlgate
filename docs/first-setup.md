@@ -100,7 +100,7 @@ ends.
   apt run takes one (and `timezone` warns *UTC* only if you skipped the wizard or never chose a zone: the
   wizard's first step sets it); a legacy-BIOS machine has a third, `secure-boot`
   (*booted in legacy BIOS mode*). Each warning names its fix.
-- **System → Backup**: point the nightly backup at a disk or a share ([Backup](guides/backup.md)).
+- **System → Maintenance → Backup**: point the nightly backup at a disk or a share ([Backup](guides/backup.md)).
 - **Firewall**: check the zones the wizard made, then add what your network needs
   ([Firewall](guides/firewall.md)).
 
@@ -130,3 +130,20 @@ The theme and Auto are chosen on **System → Users**.
 The sign-in page has no user to ask, so it shows the look the last person who signed in from this browser
 had; the browser keeps that in a cookie that names the theme and the mode and nothing else. A browser
 that has not signed in yet gets Swirlgate in Auto.
+
+## 6. Finding a page
+
+The top row of the console has the menus, the row under it the pages of the menu you are in. Some entries stand for several
+pages that belong together; those show as a strip of tabs under the menu:
+
+| Entry | Its tabs |
+|---|---|
+| **Firewall → Blocking** | Quarantine, Block feeds, Block countries, Canary |
+| **Network → Names** | DNS, Adblock, DHCP, mDNS, Dynamic DNS |
+| **Network → VPN** | WireGuard, and OpenVPN and IPsec once their [add-ons](guides/addons.md) are installed |
+| **System → Maintenance** | Updates, Snapshots, History, Backup, Export |
+
+The **Search** field in the header finds a page by its name, by what it is for, by a label on it or by a key of the
+[configuration file](reference/configuration.md) (`masquerade`, `lease`), in the console's language of your account. A
+page's exact name goes straight to that page; an empty search lists every page. It looks for pages and settings, not in your
+data: a device's name or an address finds nothing.

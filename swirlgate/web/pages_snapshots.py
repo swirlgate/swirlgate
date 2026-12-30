@@ -1,4 +1,4 @@
-"""System → Snapshots: snapper's list, and the OS rollback it makes possible.
+"""System → Maintenance → Snapshots: snapper's list, and the OS rollback it makes possible.
 
 Everything live comes from the root helper (`priv("snapshots-status")`): the mount table, snapper's
 list and the subvolume ids are root's to read, and the console only sees the fixed fields

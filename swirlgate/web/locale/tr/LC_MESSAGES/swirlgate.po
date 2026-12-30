@@ -104,6 +104,16 @@ msgstr "Karantina"
 msgid "Block feeds"
 msgstr "Engelleme listeleri"
 
+# the entries that stand for several pages, shown as a strip of tabs ("Names", DNS to dynamic DNS, is further down)
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Blocking"
+msgstr "Engelleme"
+
+msgid "Maintenance"
+msgstr "Bakım"
+
 msgid "Install"
 msgstr "Kur"
 
@@ -1814,8 +1824,8 @@ msgstr "Özel adreslerle yanıt verebilen alan adları (rebind istisnaları)"
 msgid "Log every query (name, type, asking device) to the journal"
 msgstr "Her soruyu (ad, tür, soran cihaz) loga yaz"
 
-msgid "Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector."
-msgstr "Varsayılan olarak kapalı: log, her cihazın gezinti geçmişidir. Açıkken gezinti geçmişi loglara yansır ve Log Export (Sistem → Log Export) DNS sorgularını ve DHCP olaylarını log sunucusuna iletir."
+msgid "Off by default: the log is each device's browsing history. With it on, a journal export (System → Maintenance → Export) carries the queries and DHCP events to the collector."
+msgstr "Varsayılan olarak kapalı: log, her cihazın gezinti geçmişidir. Açıkken gezinti geçmişi loglara yansır ve Log Export (Sistem → Bakım → Log Export) DNS sorgularını ve DHCP olaylarını log sunucusuna iletir."
 
 # only with the AI add-on installed
 msgid "An MCP client with the <em>traffic</em> scope can read them too."
@@ -1956,7 +1966,7 @@ msgid "The block list has never been built."
 msgstr "Engelleme listesi hiç üretilmedi."
 
 msgid "Names"
-msgstr "Ad"
+msgstr "Adlar"
 
 msgid "comes with the package"
 msgstr "paketle birlikte gelir"
@@ -5196,8 +5206,8 @@ msgstr "bu kutu kendisi bir NFS paylaşımı bağlıyor (şu anda ya da /etc/fst
 msgid "rpcbind is on this box already and is enabled or running: the add-on would mask it, and an NFS version 3 mount or an NFS server of your own needs it. If nothing here does, run systemctl disable --now rpcbind.socket rpcbind.service, then install the add-on"
 msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu maskeler; oysa size ait bir NFS sürüm 3 bağlantısı ya da NFS sunucusu ona gerek duyar. Burada kullanan yoksa systemctl disable --now rpcbind.socket rpcbind.service komutunu çalıştırın, sonra eklentiyi kurun"
 
-msgid "Lets the nightly backup go to an NFS share (System → Backup)."
-msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
+msgid "Lets the nightly backup go to an NFS share (System → Maintenance → Backup)."
+msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Bakım → Yedekleme)."
 
 msgid "MCP access for AI clients, and what the brain needs from the firewall."
 msgstr "AI istemcileri için MCP erişimi ve beynin firewall'dan ihtiyaç duydukları."
@@ -5282,7 +5292,7 @@ msgstr "başka bir süreç dpkg kilidini tutuyor"
 msgid "%(unit)s is running"
 msgstr "%(unit)s çalışıyor"
 
-# ddns.html, Network → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
+# ddns.html, Network → Names → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
 # updater or the provider say (the last error) are the box's own words and stay.
 msgid "Dynamic DNS"
 msgstr "Dinamik DNS"
@@ -6412,3 +6422,172 @@ msgstr "Önem"
 
 msgid "Report"
 msgstr "Rapor"
+
+# the search in the header (search.html), and the words each page is found by (swirlgate/web/search.py)
+msgid "Search"
+msgstr "Ara"
+
+msgid "Search the console"
+msgstr "Konsolda ara"
+
+msgid "No page matches <strong>%(query)s</strong>. These are all the pages:"
+msgstr "<strong>%(query)s</strong> ile eşleşen sayfa yok. Bütün sayfalar:"
+
+msgid "All the pages. Type a page's name, or a word for what you want to set."
+msgstr "Bütün sayfalar. Bir sayfanın adını ya da ayarlamak istediğiniz şeyi anlatan bir sözcük yazın."
+
+msgid "uptime, load, memory, temperature, disk, power, leases"
+msgstr "çalışma süresi, yük, bellek, sıcaklık, disk, güç, kiralar"
+
+msgid "bandwidth, usage per network and per device"
+msgstr "bant genişliği, ağ ve cihaz başına kullanım"
+
+msgid "journal, errors, what the services wrote"
+msgstr "günlük, hatalar, servislerin yazdıkları"
+
+msgid "who changed what, sign-ins"
+msgstr "kim neyi değiştirdi, oturum açmalar"
+
+msgid "LAN, WAN, bridge, address, uplink, PPPoE, internet connection"
+msgstr "LAN, WAN, köprü, adres, uplink, PPPoE, internet bağlantısı"
+
+msgid "network cards, MAC address, VLAN, cable"
+msgstr "ağ kartları, MAC adresi, VLAN, kablo"
+
+msgid "resolver, upstream servers, encrypted DNS, DoH, Unbound, local records"
+msgstr "çözümleyici, upstream sunucular, şifreli DNS, DoH, Unbound, yerel kayıtlar"
+
+msgid "ads, trackers, block lists, allowed names, parental control"
+msgstr "reklamlar, izleyiciler, engelleme listeleri, izin verilen adlar, ebeveyn denetimi"
+
+msgid "leases, static address, address pool, devices"
+msgstr "kiralar, sabit adres, statik IP, adres havuzu, cihazlar"
+
+msgid "Bonjour, Avahi, AirPlay, Chromecast, printers between networks"
+msgstr "Bonjour, Avahi, AirPlay, Chromecast, ağlar arasında yazıcı"
+
+msgid "public name, Cloudflare, changing address"
+msgstr "herkese açık ad, Cloudflare, değişen IP adresi"
+
+msgid "time, clock, time servers"
+msgstr "zaman, saat, zaman sunucuları"
+
+msgid "game consoles, NAT-PMP, PCP, automatic port mappings"
+msgstr "oyun konsolları, NAT-PMP, PCP, otomatik port açma"
+
+msgid "two internet lines, failover, load balancing, policy routing"
+msgstr "iki internet hattı, yedek hat, yük dengeleme, kurala göre yönlendirme"
+
+msgid "bufferbloat, latency, bandwidth limit, traffic shaping, QoS"
+msgstr "bufferbloat, gecikme, hız sınırı, trafik şekillendirme, QoS"
+
+msgid "prefix delegation, router advertisements, anti-spoofing"
+msgstr "prefix delegation, router duyuruları, sahte adres koruması"
+
+msgid "remote access, phone, tunnel, peers, QR code"
+msgstr "uzaktan erişim, telefon, tünel, eşler, QR kodu"
+
+msgid "remote access, client profiles, certificates"
+msgstr "uzaktan erişim, istemci profilleri, sertifikalar"
+
+msgid "site-to-site tunnel, IKEv2, strongSwan, preshared key"
+msgstr "iki yeri bağlayan tünel, IKEv2, strongSwan, ön paylaşımlı anahtar"
+
+msgid "zone policy, NAT, masquerade, which network reaches which"
+msgstr "zone politikası, NAT, masquerade, hangi ağ hangisine erişir"
+
+msgid "allow, reject, drop, open a port, schedule"
+msgstr "izin ver, reddet, düşür, port açma, zamanlama"
+
+msgid "port forwarding, DNAT, reach a server from outside"
+msgstr "port yönlendirme, DNAT, bir sunucuya dışarıdan erişim"
+
+msgid "cut a device off by its MAC address"
+msgstr "bir cihazı MAC adresiyle ağdan kesme"
+
+msgid "threat lists, bad addresses, blocklist from a URL"
+msgstr "tehdit listeleri, kötü adresler, URL'den alınan kara liste"
+
+msgid "GeoIP, country database"
+msgstr "GeoIP, ülke veritabanı"
+
+msgid "decoy, honeypot, intruder alarm"
+msgstr "yem adres, honeypot, davetsiz misafir alarmı"
+
+msgid "timed block, isolate a device, protected addresses, testers"
+msgstr "süreli engelleme, cihaz yalıtma, korunan adresler, test makineleri"
+
+msgid "install and remove: Suricata, Zeek, CrowdSec, OpenVPN, IPsec, UPS, metrics, AI, NFS"
+msgstr "kurma ve kaldırma: Suricata, Zeek, CrowdSec, OpenVPN, IPsec, UPS, metrikler, AI, NFS"
+
+msgid "intrusion detection, IDS, IPS, alerts, rules"
+msgstr "saldırı tespiti, IDS, IPS, uyarılar, kurallar"
+
+msgid "connection logs, network monitoring, threat intel"
+msgstr "bağlantı logları, ağ izleme, tehdit istihbaratı"
+
+msgid "bans, community blocklist, attackers"
+msgstr "yasaklar, topluluk kara listesi, saldırganlar"
+
+msgid "battery, power cut, shut down in time"
+msgstr "kesintisiz güç kaynağı, pil, elektrik kesintisi, zamanında kapanma"
+
+msgid "tokens for AI clients"
+msgstr "AI istemcileri için token'lar"
+
+msgid "AI agent, mode, online, offline, detection thresholds"
+msgstr "AI ajanı, kip, çevrimiçi, çevrimdışı, tespit eşikleri"
+
+msgid "language model, endpoint, API key, measurement"
+msgstr "dil modeli, uç nokta, API anahtarı, ölçüm"
+
+msgid "what the brain may read and do, limits"
+msgstr "beynin neyi okuyup ne yapabileceği, sınırlar"
+
+msgid "daily window, Wake-on-LAN"
+msgstr "günlük pencere, Wake-on-LAN"
+
+msgid "incidents, daily digest"
+msgstr "olaylar, günlük özet"
+
+msgid "apply, discard, compare with the running configuration"
+msgstr "uygulama, vazgeçme, çalışan yapılandırmayla karşılaştırma"
+
+msgid "confirm, roll back, countdown"
+msgstr "onaylama, geri alma, geri sayım"
+
+msgid "host name, time zone, keyboard, setup wizard, kernel modules"
+msgstr "makine adı, saat dilimi, klavye, kurulum sihirbazı, çekirdek modülleri"
+
+msgid "accounts, password, viewer, administrator, language, theme, dark mode"
+msgstr "hesaplar, şifre, parola, izleyici, yönetici, dil, tema, koyu kip"
+
+msgid "SSH keys, health check, doctor"
+msgstr "SSH anahtarları, sağlık denetimi, doctor"
+
+msgid "upgrade, packages, security fixes, reboot, shut down"
+msgstr "yükseltme, paketler, güvenlik düzeltmeleri, yeniden başlatma, kapatma"
+
+msgid "roll the system back, btrfs, snapper"
+msgstr "sistemi geri alma, btrfs, snapper"
+
+msgid "earlier configurations, bring one back"
+msgstr "önceki yapılandırmalar, birini geri getirme"
+
+msgid "restore, USB disk, NFS share, download"
+msgstr "geri yükleme, USB disk, NFS paylaşımı, indirme"
+
+msgid "NetFlow, IPFIX, log server, collector"
+msgstr "NetFlow, IPFIX, log sunucusu, toplayıcı"
+
+msgid "Prometheus, Grafana, node exporter"
+msgstr "Prometheus, Grafana, node exporter"
+
+msgid "Telegram, webhook, messages, alarms"
+msgstr "Telegram, webhook, mesajlar, alarmlar"
+
+msgid "TLS, HTTPS, Let's Encrypt, browser warning"
+msgstr "TLS, HTTPS, Let's Encrypt, tarayıcı uyarısı"
+
+msgid "device, host, lease, MAC, last seen"
+msgstr "cihaz, host, kiralama, MAC, son görülme"

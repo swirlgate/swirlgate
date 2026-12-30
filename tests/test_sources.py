@@ -282,7 +282,7 @@ def test_the_doctor_names_a_late_source_its_error_and_its_page(tmp_path):
     state(tmp_path, ok=NOW - 3 * DAY, tried=NOW - 60, entries=4, error="HTTP Error 404: Not Found")
     c = check(tmp_path, ONE)
     assert c.level == "warn" and "block feed 'drop' has not updated since" in c.detail
-    assert "HTTP Error 404: Not Found" in c.detail and "Firewall → Block feeds" in c.fix
+    assert "HTTP Error 404: Not Found" in c.detail and "Firewall → Blocking → Block feeds" in c.fix
     assert "hush" not in c.detail + c.fix
     state(tmp_path, ok=NOW - DAY, tried=NOW, entries=4, error="HTTP Error 404: Not Found")
     c = check(tmp_path, ONE)

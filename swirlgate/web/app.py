@@ -39,7 +39,7 @@ from swirlgate import (__version__, actions, addon_summary, alert_stamp, audit, 
                        status, storage, sysinfo, users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
-from swirlgate.web import login_rows, signin_wait
+from swirlgate.web import login_rows, search, signin_wait
 from swirlgate.web.hostcheck import HostCheck
 from swirlgate.web.staging import MOVED_UNDER_STAGED, NO_PORT_MATCHES, NOTHING_TO_ROLL_BACK, REBASE_REFUSED, SWEEP_FAILED, SWEEP_REMOVED, Staging, apply_audit_detail, apply_failed
 
@@ -226,8 +226,8 @@ def log_login(outcome: str, ip: str, username: str = "") -> None:
 GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network"), ("/dhcp", "network"),
             ("/ntp", "network"), ("/ddns", "network"), ("/mdns", "network"), ("/upnp", "network"), ("/multiwan", "network"), ("/adblock", "network"), ("/wireguard", "network"),
             ("/firewall", "firewall"), ("/addons", "addons"),
-            ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "addons"),
-            ("/ipsec", "addons"), ("/ups", "addons"),
+            ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "network"),
+            ("/ipsec", "network"), ("/ups", "addons"),
             ("/mcp-tokens", "addons"), ("/brain", "brain"),
             ("/changes", "changes"),
             ("/general", "system"),
@@ -238,7 +238,8 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/certificate", "system"),
             ("/devices", "status"),
             ("/traffic", "status"),
-            ("/logs", "status"))             # Status → Logs (admin only)
+            ("/logs", "status"),             # Status → Logs (admin only)
+            ("/search", ""))                 # in no group: the header marks none and there is no sub-menu
 
 
 # MCP and the brain belong to the AI add-on. With it off their pages go back to Add-ons, like the page of
@@ -373,6 +374,7 @@ def preload_templates() -> None:
         env.get_template(name)
     for language in users.LANGUAGES:      # the words too: a catalogue read late would be the new version's
         catalog(language)
+    search.index(env)
     _preloaded = True
 
 
@@ -1280,6 +1282,18 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     def audit_page(request: Request, session: users.Session = Depends(admin),
                    conn: sqlite3.Connection = Depends(get_conn)):
         return page(request, "audit.html", session, rows=audit.recent(conn))
+
+    @app.get("/search", response_class=HTMLResponse)
+    def search_page(request: Request, q: str = "", session: users.Session = Depends(current)):
+        """The header's search: a page's own name leads to it, anything else to a list. An empty field lists every page."""
+        index, words = search.index(TEMPLATES.env), catalog(session.user.language).gettext
+        query = " ".join(q[:search.QUERY_MAX].split())
+        entries = index.offered(session.user.is_admin, installed_addons())
+        if (url := index.exact(query, entries, words)) is not None:
+            return back(url)
+        found = index.find(query, entries, words)
+        return page(request, "search.html", session, query=query, found=bool(found),
+                    results=found or index.everything(entries))
 
     @app.get("/healthz")
     def healthz():

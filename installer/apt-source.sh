@@ -14,7 +14,7 @@ mkdir -p "$target/usr/share/keyrings" "$target/etc/apt/sources.list.d"
 cp "$medium/swirlgate.gpg" "$target/usr/share/keyrings/swirlgate.gpg"
 chmod 644 "$target/usr/share/keyrings/swirlgate.gpg"
 cat > "$target/etc/apt/sources.list.d/swirlgate.sources" <<'SRC'
-# swirlgate's own packages (docs: OS updates). System → Updates installs them; the nightly run does not.
+# swirlgate's own packages (docs: OS updates). System → Maintenance → Updates installs them; the nightly run does not.
 Types: deb
 URIs: http://apt.swirlgate.org
 Suites: stable

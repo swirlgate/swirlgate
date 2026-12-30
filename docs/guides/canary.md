@@ -14,9 +14,9 @@ the zone says and an address nobody holds stays silent.
 ## Set it up
 
 
-![Firewall → Canary: the decoy address and ports](../images/console/canary.png#gh-light-mode-only)
-![Firewall → Canary: the decoy address and ports](../images/console/canary-dark.png#gh-dark-mode-only)
-In the console, open **Firewall → Canary**. The form has the decoy address, the TCP and UDP ports (`23,5000-5010`) and the networks that carry the
+![Firewall → Blocking → Canary: the decoy address and ports](../images/console/canary.png#gh-light-mode-only)
+![Firewall → Blocking → Canary: the decoy address and ports](../images/console/canary-dark.png#gh-dark-mode-only)
+In the console, open **Firewall → Blocking → Canary**. The form has the decoy address, the TCP and UDP ports (`23,5000-5010`) and the networks that carry the
 ports; the networks that have devices behind them are listed with their range, DHCP pool and static leases, so you can
 pick an address outside them. Save stages the section like any other change: it shows on **Changes** and is applied
 with Apply and Confirm. Whatever the box refuses (see [What the box refuses](#what-the-box-refuses)) comes back above
@@ -122,7 +122,7 @@ for ten minutes; when that is full, a new source is neither logged nor banned un
 
 **Hits, and no notifications.** The internet tries common ports all day and nobody can act on each try, so a touch from
 the internet **never sends a notification**. All internet sources are summed into at most **one row a day** on
-**Firewall → Canary** and in the audit log: how many sources, how many attempts, which ports, and the first few addresses.
+**Firewall → Blocking → Canary** and in the audit log: how many sources, how many attempts, which ports, and the first few addresses.
 The first touch after you set the key writes a row at once; after that the next row comes a day later at the earliest
 and covers everything since the one before. In between, the page says how many attempts and sources are waiting
 for it. The attempts counted are the logged ones, which the [rate limits](#how-a-touch-is-seen) cap. The table
@@ -159,7 +159,7 @@ become a live device's (a DHCP lease or a neighbour entry for it), a service now
 For each source inside your networks it writes **one** hit per ten minutes, whatever it touched (the
 [internet side](#decoy-ports-towards-the-internet) is summed up instead, and sends nothing):
 
-- an entry in **Status → Audit** and a row in the **Hits** table on **Firewall → Canary** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
+- an entry in **Status → Audit** and a row in the **Hits** table on **Firewall → Blocking → Canary** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
   many times, with the device's name when the DHCP leases know it (a name a device gave itself is shown cut to
   printable text);
 - one `system` message to the [notification channels](notifications.md), at the `warn` level.

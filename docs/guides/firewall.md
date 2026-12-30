@@ -162,7 +162,7 @@ A device cut off by its MAC address: nothing it sends is forwarded, only DHCP re
 nothing reaches it but the box's DHCP replies and ARP (also what the box would route to it from another
 network or the internet, and what the box itself sends). This holds **also between the box's own LAN ports**: when a network bridges two or more of the box's
 ports (`ports = ["lan1", "lan2", "lan3"]`), a quarantined device on one port cannot reach the devices
-on the others either. The **Firewall → Quarantine** page adds and releases them. A MAC block feed's
+on the others either. The **Firewall → Blocking → Quarantine** page adds and releases them. A MAC block feed's
 devices are treated the same way. A device on a switch or access point behind one of the box's ports still
 reaches its neighbours there: see [What isolation can and cannot cut](#what-isolation-can-and-cannot-cut).
 
@@ -180,8 +180,8 @@ note = "phones home to an unknown server"
 ## Block feeds and countries
 
 A `[[block_feed]]` is a list of addresses fetched from a URL on a schedule and dropped in both
-directions, without an apply (**Firewall → Block feeds**; the *Add a feed* form opens with its arrow).
-`[geoip]` drops whole countries (**Firewall → Block countries**, [Block countries](geoip.md)).
+directions, without an apply (**Firewall → Blocking → Block feeds**; the *Add a feed* form opens with its arrow).
+`[geoip]` drops whole countries (**Firewall → Blocking → Block countries**, [Block countries](geoip.md)).
 [CrowdSec](crowdsec.md) adds addresses that attack the box, and those of the community list.
 
 In the console the feed's name in the table opens the add form, filled in; **Save** replaces the feed where it
@@ -197,7 +197,7 @@ the same step (a download that fails keeps the last good copy). Unlike the timed
 kernel's earlier content is carried over: a feed whose copy on disk cannot be read at that moment comes back
 **empty**, and every feed does when the list of feeds rendered with the ruleset cannot be read. The feeds' timer
 refills the sets from the copies every minute, so they are back once the copies can be read again, or after the
-next download that works (`sudo swirlgate-priv blockfeed-update` fetches every feed now). **Firewall → Block feeds** shows each feed's
+next download that works (`sudo swirlgate-priv blockfeed-update` fetches every feed now). **Firewall → Blocking → Block feeds** shows each feed's
 last update, entries and last error, and marks as *late* one that is on and has not updated for longer than twice its
 `every`; `swirlgate doctor` warns about the same feed in its `sources` line.
 
@@ -231,8 +231,8 @@ good list stays, the page says *no credential stored* and so does `swirlgate doc
 
 `auth` is set in the config file; the console's form leaves it as it is.
 
-![Firewall → Block feeds](../images/console/feeds.png#gh-light-mode-only)
-![Firewall → Block feeds](../images/console/feeds-dark.png#gh-dark-mode-only)
+![Firewall → Blocking → Block feeds](../images/console/feeds.png#gh-light-mode-only)
+![Firewall → Blocking → Block feeds](../images/console/feeds-dark.png#gh-dark-mode-only)
 
 ## Timed actions
 
@@ -326,7 +326,7 @@ someone. *Release* ends one now. Only administrators add and release; viewers se
 a device announced itself is marked as the device's own word. The page does not refresh by itself.
 
 The **Status** page says "N timed actions running" and links here while there are any. Two
-shortcuts start one without typing: **Isolate 30 min** on a device in **Network → DHCP**'s leases, and
+shortcuts start one without typing: **Isolate 30 min** on a device in **Network → Names → DHCP**'s leases, and
 **Block 30 min** on an alert in **Add-ons → Suricata** (on the address that is not one of the box's
 own networks; no button when both are inside).
 

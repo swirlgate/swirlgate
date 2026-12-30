@@ -529,7 +529,7 @@ which is about the on-box documentation and not about the certificate, and `allo
 ## `[ddns]`
 
 Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
-section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+section nothing is updated. The provider's API token is not here: set it on Network → Names → Dynamic DNS (it is kept in
 `/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
 itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only.
 

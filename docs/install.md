@@ -75,7 +75,7 @@ disk question again.
 Add the project's apt repository and install from it — the key, its fingerprint check and the source file
 are in [OS updates](guides/updates.md#where-swirlgate-itself-comes-from) (the key's fingerprint is
 `EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D`) — then `sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`;
-new versions then appear on System → Updates. `DEBIAN_FRONTEND=noninteractive` keeps the packages swirlgate depends on
+new versions then appear on System → Maintenance → Updates. `DEBIAN_FRONTEND=noninteractive` keeps the packages swirlgate depends on
 from stopping the install with questions of their own (the port-mapping engine asks three, and swirlgate configures it
 itself); without it, the default answer to each is fine.
 
@@ -176,7 +176,7 @@ port 5355) and `timezone` (UTC until you set a zone). Each names its fix, and no
     On a legacy-BIOS machine the third is `secure-boot` (*booted in legacy BIOS mode*), and `boot-entries` says SKIP. Every
   other warning names its fix ([Health checks](reference/doctor.md), [Hardening](explanation/hardening.md)).
 
-- System → Backup — point the nightly backup at a disk or share ([Backup](guides/backup.md)).
+- System → Maintenance → Backup — point the nightly backup at a disk or share ([Backup](guides/backup.md)).
 - `sudo swirlgate rollback` puts the running **config** back to the last confirmed one: it undoes an apply that is
   still waiting for its confirmation (exit code 0), and with nothing waiting it puts the confirmed text over
   `/etc/swirlgate/swirlgate.toml` if you edited that file and did not apply it: it asks first (`--yes` answers for a

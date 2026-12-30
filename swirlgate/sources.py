@@ -261,9 +261,9 @@ READERS: dict[str, Callable[[config.Config, Path, Run], list[dict]]] = {
     "dns_feed": _dns_feeds, "block_feed": _block_feeds, "geoip": _geoip, "suricata": _suricata,
     "zeek_intel": _zeek_intel}
 # kind -> (what a message calls a source of it, where it is edited)
-PLACES = {"dns_feed": ("DNS feed", "Network → Adblock"),
-          "block_feed": ("block feed", "Firewall → Block feeds"),
-          "geoip": ("country database", "Firewall → Block countries"),
+PLACES = {"dns_feed": ("DNS feed", "Network → Names → Adblock"),
+          "block_feed": ("block feed", "Firewall → Blocking → Block feeds"),
+          "geoip": ("country database", "Firewall → Blocking → Block countries"),
           "suricata": ("Suricata rule source", "`sources` under [suricata] in swirlgate.toml"),
           "zeek_intel": ("Zeek intel feed", "[[zeek.intel]] in swirlgate.toml")}
 

@@ -1,4 +1,4 @@
-/* Follows a running upgrade on System -> Updates.
+/* Follows a running upgrade on System -> Maintenance -> Updates.
    The upgrade restarts the console under itself for a few seconds to half a minute. A page that reloads
    by meta refresh and lands in that gap stays on the browser's error page; this script keeps asking for
    the run's state instead (a small JSON answer, not the page), carries on through refused connections, and

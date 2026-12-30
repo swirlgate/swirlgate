@@ -97,7 +97,7 @@ the console's certificate and key, which are not SSH keys). To make the first SS
 - Run `sudo swirlgate doctor` (it asks for the password you gave the installer) or open **System → Security**: no check should say FAIL. On a new box `snapshots` warns until the first apt run
   takes a snapshot, and `timezone` warns *UTC* until a zone is set: the wizard's first step makes you choose one,
   so after the wizard only `snapshots` is left. On a legacy-BIOS machine there is a `secure-boot` warning too.
-- Point the nightly backup at a disk or share under **System → Backup** ([Backup](guides/backup.md)).
+- Point the nightly backup at a disk or share under **System → Maintenance → Backup** ([Backup](guides/backup.md)).
 - Putting this box in place of the router you have now? Read [Replace a router](replace-a-router.md) first.
 
 ## When something is not as described

@@ -208,7 +208,7 @@ REGISTRY: dict[str, Addon] = {
     "nfs-client": Addon(
         name="nfs-client",
         title="NFS client",
-        summary="Lets the nightly backup go to an NFS share (System → Backup).",
+        summary="Lets the nightly backup go to an NFS share (System → Maintenance → Backup).",
         # rpcbind comes with nfs-common in any case; named, a removal takes it away again. Left behind with its mask
         # lifted, it would listen on port 111 from the next boot on.
         packages=("nfs-common", "rpcbind"),

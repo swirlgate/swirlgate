@@ -6,8 +6,8 @@ forwardings and rules as any other segment (Firewall page). A peer's tunnel addr
 `allowed_ips`; the networks it should reach through the tunnel go there too, and the firewall still
 decides.
 
-![Network → WireGuard](../images/console/wireguard.png#gh-light-mode-only)
-![Network → WireGuard](../images/console/wireguard-dark.png#gh-dark-mode-only)
+![Network → VPN → WireGuard](../images/console/wireguard.png#gh-light-mode-only)
+![Network → VPN → WireGuard](../images/console/wireguard-dark.png#gh-dark-mode-only)
 
 ```toml
 [[wireguard]]

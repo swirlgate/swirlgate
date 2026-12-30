@@ -86,6 +86,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | [Devices](guides/devices.md) | A list of the devices on your networks, and one page per device: who it is, its last 15 minutes, what is set for it | Built in |
 | [Setup wizard](first-setup.md) | The first sign-in walks through the box's basics, one thing a page, and stages the answers until the last page | Built in |
 | [Accounts, languages and appearance](first-setup.md#5-your-own-view-of-the-console) | Administrators and viewers; English and Turkish; three themes (swirlgate, terminal, graphite), each light and dark, every user's own choice | Built in |
+| [Search](first-setup.md#6-finding-a-page) | A field in the header finds a page by its name, by what it is for or by a setting on it, in the language of the account; no script | Built in |
 | [A trusted certificate](guides/certificate.md) | Let's Encrypt through a DNS challenge, or a certificate of your own, in place of the self-signed one; Let's Encrypt needs Debian's `certbot` | Built in |
 | [Command line](reference/cli.md) | `swirlgate` works on the config from a shell: check it, apply it, roll it back, look at the box | Built in |
 

@@ -7,7 +7,7 @@
 archive and point releases — get installed while nobody watches. What it never does:
 
 - **no automatic reboot.** A firewall reboots when its owner says so. When a kernel or a driver
-  needs one, the console shows it (Security page, and System → Updates with the packages that
+  needs one, the console shows it (Security page, and System → Maintenance → Updates with the packages that
   asked), and `swirlgate doctor` says so too.
 - **no `dist-upgrade`/`full-upgrade`, and no removals.** The nightly run and swirlgate's own run both
   use `upgrade`; with `--with-new-pkgs` a new dependency can come in, but a package is never
@@ -42,7 +42,7 @@ Signed-By: /usr/share/keyrings/swirlgate.gpg
 ```
 
 The nightly run above does **not** install swirlgate from it: Debian's default origins name Debian's own
-archives only, and this repository's origin is `Swirlgate`. A new swirlgate shows up on System → Updates
+archives only, and this repository's origin is `Swirlgate`. A new swirlgate shows up on System → Maintenance → Updates
 as a pending package (after "Check now", or the next nightly list refresh), and "Install now" or
 `sudo swirlgate upgrade` installs it with the rest of the set — the owner decides when, because upgrading
 the package restarts the console.
@@ -112,7 +112,7 @@ If `apt update` cannot reach apt.swirlgate.org, install the `.deb` from the rele
 <https://github.com/swirlgate/swirlgate/releases/latest> (`sudo apt install ./swirlgate_<version>_all.deb`). The
 release's signed `SHA256SUMS` lists the `.deb`: [how to check a download](../install-quick.md#what-you-need).
 
-## The page (System → Updates)
+## <a id="the-page-system-updates"></a>The page (System → Maintenance → Updates)
 
 The top line is what is pending and how old the package lists are (since the last refresh that worked: "Check
 now" or Debian's daily apt run; apt dates each list by its server, so the files alone can look hours old right
@@ -154,8 +154,8 @@ add-on runs `apt-get update` too, with the same rule. Both are refused — with 
 while apt is busy: Debian's daily units (the nightly run is one of them), an upgrade started here, or
 another process holding dpkg's lock.
 
-![System → Updates](../images/console/updates.png#gh-light-mode-only)
-![System → Updates](../images/console/updates-dark.png#gh-dark-mode-only)
+![System → Maintenance → Updates](../images/console/updates.png#gh-light-mode-only)
+![System → Maintenance → Updates](../images/console/updates-dark.png#gh-dark-mode-only)
 
 "Install now" runs the whole set in its own transient service, `swirlgate-upgrade.service`. That is
 deliberate: upgrading the swirlgate package restarts the console, and a child process of the console
@@ -438,7 +438,7 @@ clears it.
 
 What the box does then, at its next boot: the early boot step renders nothing, because it cannot tell which config
 is right before `/var/lib/swirlgate` is mounted. Once it is, swirlgate takes the **newest confirmed config in the
-history (System → History) that the installed version can render** and activates it. It says so three ways: the
+history (System → Maintenance → History) that the installed version can render** and activates it. It says so three ways: the
 `swirlgate-boot-state` unit ends red in the journal with the reason and the file it used (it is the only unit that
 fails for this: `swirlgate-render` ends normally and notes the reason, so `systemctl --failed` lists one unit that names
 the problem, not two; it goes away from the list when the fallback ends, or after a rollback or a confirm that leaves the box on its confirmed config with nothing unsettled), a notification goes out
@@ -546,7 +546,7 @@ After a run that changed packages the script asks `dpkg --audit` what is left un
   with, so space that was freed does not come back while a snapshot that still holds the files exists. The apt
   hook takes a pair around every run, including the one that failed for lack of space. Free the space where it is held:
   `sudo swirlgate snapshots` shows the pairs, the space and the old roots a rollback left; **Delete old root** on
-  System → Snapshots (or `swirlgate priv snapshots-drop-old-root NAME`) is the biggest single gain, and snapper's own
+  System → Maintenance → Snapshots (or `swirlgate priv snapshots-drop-old-root NAME`) is the biggest single gain, and snapper's own
   `sudo snapper -c root delete <number>` removes a pair you no longer need. Then `sudo dpkg --configure -a` and
   the run again. [Snapshots](snapshots.md#when-it-goes-wrong) has the rest.
 - **The run itself**: `journalctl -u swirlgate-upgrade` while it runs; after it, `last.log` holds the
