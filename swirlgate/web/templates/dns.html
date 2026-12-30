@@ -9,13 +9,18 @@
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% set source = "unbound" if unbound and unbound.on else ("doh" if dns.doh else "upstream") %}
 
+<div class="with-help">
 <h2>{% trans %}Where the answers come from{% endtrans %}</h2>
+{% call help("source", _("Where the answers come from"), "guides/unbound/#dns-over-https-or-unbound") %}
+<p>{% trans %}Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature.{% endtrans %}</p>
+{% endcall %}
+</div>
 <p><strong>{% trans %}Chosen:{% endtrans %}</strong>
   {% if source == "unbound" %}{% trans %}Unbound, this box's own resolver.{% endtrans %}
   {% elif source == "doh" %}{% trans names=dns.doh | map(attribute="name") | join(", ") %}DNS over HTTPS ({{ names }}).{% endtrans %}
   {% elif dns.upstream %}{% trans servers=dns.upstream | join(", ") %}the upstream servers {{ servers }}, unencrypted.{% endtrans %}
   {% else %}{% trans %}the servers your internet connection hands out, unencrypted.{% endtrans %}{% endif %}</p>
-<p class="help">{% trans %}One of the three below answers the names this box does not know; the one in use is open. Upstream servers are the plain way: quick, unencrypted, and the server sees every query. DNS over HTTPS encrypts the queries on the way to a provider you pick, which still sees them. Unbound asks no provider at all: it finds every answer itself and checks its signature.{% endtrans %}{% if not unbound %} {% trans %}Unbound is an add-on: <a href="/addons">install it</a> to see it here.{% endtrans %}{% endif %}</p>
+<p class="help">{% trans %}One of the three below answers the names this box does not know; the one in use is open.{% endtrans %}{% if not unbound %} {% trans %}Unbound is an add-on: <a href="/addons">install it</a> to see it here.{% endtrans %}{% endif %}</p>
 
 <details{% if source == "upstream" or error %} open{% endif %}>
 <summary>{% trans %}Upstream servers{% endtrans %}</summary>
@@ -175,7 +180,12 @@
   <label class="check" title="{% trans %}also answer x.name, y.x.name, …{% endtrans %}"><input type="checkbox" name="subdomains" value="on"> {% trans %}with subdomains{% endtrans %}</label>
   <button class="small">{% trans %}Add{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}A record wins over a blocklist entry for the same name. Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
+<div class="with-help">
+<p class="help">{% trans %}A record wins over a blocklist entry for the same name.{% endtrans %}</p>
+{% call help("records", _("Local DNS records"), "guides/dns/#local-records") %}
+<p>{% trans %}Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% endif %}
 </details>
 

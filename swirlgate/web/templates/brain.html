@@ -41,14 +41,25 @@
   {% if r.online %}<button name="online" value="0" class="small">{% trans %}Switch offline{% endtrans %}</button>
   {% else %}<button name="online" value="1" class="small primary">{% trans %}Switch online{% endtrans %}</button>{% endif %}
 </form>
-<p class="help">{% trans %}Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off. Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
+<div class="with-help">
+<p class="help">{% trans %}Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off.{% endtrans %}</p>
+{% call help("online", _("Switch offline") if r.online else _("Switch online"), "guides/brain-running/#the-switch") %}
+<p>{% trans %}Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/brain/mode" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200" size="40" required {% if not r.online %}disabled{% endif %}></label>
+  {% if r.online %}
+  {% call help("mode", _("Mode"), "guides/brain-permissions/#who-changes-the-mode") %}
+  <p>{% trans %}An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are on the <a href="/brain/permissions">Permissions</a> page.{% endtrans %}</p>
+  {% endcall %}
+  {% endif %}
+  </div>
   {% for m in v.perm.modes %}<button name="mode" value="{{ m }}" class="small{% if m == r.mode %} primary{% endif %}" {% if not r.online %}disabled{% endif %}>{{ m }}</button>{% endfor %}
 </form>
-{% if r.online %}<p class="help">{% trans %}An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are on the <a href="/brain/permissions">Permissions</a> page.{% endtrans %}</p>
-{% else %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}
+{% if not r.online %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}
 <form method="post" action="/brain/off" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="small danger">{% trans %}Switch the brain off{% endtrans %}</button>

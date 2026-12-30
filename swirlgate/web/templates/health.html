@@ -24,6 +24,11 @@
     {% endif %}</td></tr>{% endfor %}
   </tbody>
 </table></div>
-{% if me.is_admin %}<p class="help">{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes. A failing check cannot be accepted.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}<div class="with-help">
+<p class="help">{% trans %}A failing check cannot be accepted.{% endtrans %}</p>
+{% call help("accept", _("Accept")) %}
+<p>{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes.{% endtrans %}</p>
+{% endcall %}
+</div>{% endif %}
 {% endif %}
 {% endblock %}

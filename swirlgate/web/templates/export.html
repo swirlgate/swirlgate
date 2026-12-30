@@ -47,13 +47,15 @@
     <input name="maxlife" value="{{ netflow.maxlife if netflow else 300 }}" inputmode="numeric"></label>
   <fieldset>
     <legend>{% trans %}Networks to watch{% endtrans %}</legend>
+    {% call help("networks", _("Networks to watch")) %}
+    <p>{% trans %}IPv4 only, no sampling, and flows between swirlgate's own networks are not exported. A name is looked up when the exporter starts; an address keeps working when DNS does not. pmacctd counts the packets it sees and the ones the kernel dropped; it does not count the flows it sent.{% endtrans %}</p>
+    {% endcall %}
     {% for n in static_nets %}
     <label class="check"><input type="checkbox" name="networks" value="{{ n.name }}"
       {% if netflow and n.name in netflow.networks %} checked{% endif %}>
       {{ n.name }} <span class="muted">({{ n.device }})</span></label>
     {% else %}<p class="muted">{% trans %}No network with a static address.{% endtrans %}</p>{% endfor %}
   </fieldset>
-  <p class="help">{% trans %}IPv4 only, no sampling, and flows between swirlgate's own networks are not exported. A name is looked up when the exporter starts; an address keeps working when DNS does not. pmacctd counts the packets it sees and the ones the kernel dropped; it does not count the flows it sent.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}
@@ -75,7 +77,12 @@
     {% trans %}Upload this box's journal (off = nothing leaves the box){% endtrans %}</label>
   <label>{% trans %}Collector URL (http:// or https://, an IPv4 address or a name, and a port; an address keeps working when DNS does not){% endtrans %}
     <input name="url" value="{{ journal.url if journal else '' }}" placeholder="http://192.0.2.10:19532"></label>
-  <p class="help">{% trans %}Every log line swirlgate writes, and the box's own. If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines.{% endtrans %}</p>
+  <div class="with-help">
+  <p class="help">{% trans %}Every log line swirlgate writes, and the box's own.{% endtrans %}</p>
+  {% call help("journal", _("Journal")) %}
+  <p>{% trans %}If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}

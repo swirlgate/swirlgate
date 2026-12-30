@@ -33,8 +33,14 @@
   {% if networks %}{{ networks | selectattr("watched") | map(attribute="net.name") | join(", ") or gettext("nothing") }}{% endif %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Threat-intel feeds{% endtrans %}</h2>
-<p class="help">{% trans %}Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic. A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>.{% endtrans %}</p>
+{% call help("intel", _("Threat-intel feeds"), "guides/zeek/#threat-intel-feeds") %}
+<p>{% trans %}A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>.{% endtrans %}</p>
+{% if intel %}<p>{% trans %}Skipped lines held no indicator that Zeek can look for, or one that covers the box's own networks.{% endtrans %}</p>{% endif %}
+{% endcall %}
+</div>
+<p class="help">{% trans %}Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic.{% endtrans %}</p>
 {% if intel %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Matches, last 24 hours{% endtrans %}</th>{{ source_head() }}<th>{% trans %}Lines skipped{% endtrans %}</th></tr></thead>
@@ -48,12 +54,16 @@
   </tbody>
 </table></div>
 {{ source_unanswered(answered) }}
-<p class="help">{% trans %}Skipped lines held no indicator that Zeek can look for, or one that covers the box's own networks.{% endtrans %}</p>
 {% else %}<p class="muted">{% trans %}No feeds.{% endtrans %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Where it looks{% endtrans %}</h2>
-<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% call help("where", _("Where it looks"), "guides/zeek/#which-networks") %}
+<p>{% trans %}Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole.{% endtrans %}</p>
 
 <h2>{% trans %}Nodes{% endtrans %}</h2>
 <div class="table-wrap"><table>

@@ -565,7 +565,8 @@ h1 + h2 { margin-top: 0; }
 html[data-theme="terminal"] h2::before { content: "## " / ""; color: var(--ok); }
 /* Graphite: a page's section headings are quiet labels, and a link in the text is underlined,
    since its colour is the text's own. A link drawn as a button is not. */
-html[data-theme="graphite"] main > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
+html[data-theme="graphite"] main > h2,
+html[data-theme="graphite"] main > .with-help > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
 html[data-theme="graphite"] main a:not(.button),
 html[data-theme="graphite"] footer a { text-decoration: underline; text-decoration-color: var(--hover-line); text-underline-offset: 3px; }
 html[data-theme="graphite"] main a:not(.button):hover,
@@ -908,6 +909,63 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 .results { list-style: none; margin: 0; padding: 0; }
 .results li { padding: var(--space-3) 0; }
 .results li + li { border-top: var(--border-w) solid var(--row-line); }
+
+/* The "?" beside a heading or a field, and the box it opens (_help.html). The pair is a line of its own: the margins
+   are the line's, so what it holds keeps the distance it has without the button. */
+.with-help { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
+.with-help > * { margin: 0; }
+.panel .with-help > * { margin: 0; }
+.with-help:has(> h1) { margin: 0 0 var(--space-5); }
+.with-help:has(> h2) { margin: var(--space-7) 0 var(--space-4); }
+.with-help:has(> h3) { margin: var(--space-5) 0 var(--space-4); }
+.panel .with-help:has(> h2), .panel .with-help:has(> h3) { margin: 0 0 var(--space-2); }
+.with-help:has(> label) { margin: 0 0 var(--space-4); }
+/* A field under its label: the button stands beside the field, not beside the label's first line. */
+.with-help:has(> label:not(.check)) { align-items: flex-end; }
+.with-help > label:not(.check) { flex: 1 1 auto; min-width: 0; }
+form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin: 0; max-width: 100%; }
+
+.help-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+.help-button:hover { color: var(--text); }
+.with-help > label:not(.check) + .help-button { margin-bottom: var(--space-3); }
+/* A label with its box to tick on the same line: the button is next to the two, on their line. */
+.with-help:has(> label > input[type="checkbox"]) { align-items: center; }
+.with-help > label:has(> input[type="checkbox"]) { flex: 0 1 auto; }
+.with-help > label:has(> input[type="checkbox"]) + .help-button { margin-bottom: 0; }
+/* In a frame the button is at the frame's right end, level with its first line. */
+fieldset > .help-button { float: right; margin-left: var(--space-3); }
+
+.help-box {
+  width: calc(100% - 2 * var(--space-5));
+  max-width: 34rem;
+  max-height: 80vh;
+  margin: auto;
+  padding: var(--space-5);
+  overflow: auto;
+  border: var(--border-w) solid var(--hover-line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.help-box::backdrop { background: var(--bg); opacity: .6; }
+.help-box p { margin: var(--space-3) 0 0; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.help-head p { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
 .tag {
   display: inline-block;
   border: var(--border-w) solid var(--line);

@@ -78,13 +78,16 @@
       {% for z in zones %}<option value="{{ z.name }}"{% if z.name == f.zone %} selected{% endif %}>{{ z.name }}</option>{% endfor %}
     </select>
   </label>
+  <div class="with-help">
   <label>{% trans %}Port{% endtrans %}
     <select name="port" required>
       <option value="" disabled{% if not f.port %} selected{% endif %}>{% trans %}— pick a port —{% endtrans %}</option>
       {% for p in free_ports %}<option value="{{ p }}"{% if p == f.port %} selected{% endif %}>{{ p }}</option>{% endfor %}
-    </select>
-  </label>
-  <p class="help">{% trans %}Every port is already in a network? Assign a free one on the <a href="/ports">Ports</a> page first.{% endtrans %}</p>
+    </select></label>
+  {% call help("port", _("Port"), "guides/networks/#ports") %}
+  <p>{% trans %}Every port is already in a network? Assign a free one on the <a href="/ports">Ports</a> page first.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <label>{% trans %}Proto{% endtrans %}
     <select name="proto">
       {% for p in protos %}<option value="{{ p }}"{% if p == f.proto %} selected{% endif %}>{{ p }}</option>{% endfor %}
@@ -94,17 +97,33 @@
   <label>{% trans %}Gateway{% endtrans %} <input name="gateway" value="{{ f.gateway or "" }}" placeholder="192.168.5.254"></label>
   <label>{% trans %}PPPoE login (pppoe only){% endtrans %} <input name="username" value="{{ f.username or "" }}" placeholder="user@isp"></label>
   <label>{% trans %}PPPoE MTU (pppoe only){% endtrans %} <input name="mtu" value="{{ f.mtu or "" }}" placeholder="1492" inputmode="numeric"></label>
+  <div class="with-help">
   <label>{% trans %}PPPoE password (pppoe only, optional){% endtrans %} <input type="password" name="password" autocomplete="new-password" maxlength="128"></label>
-  <p class="help">{% trans %}The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply. If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+  {% call help("password", _("PPPoE password (pppoe only, optional)"), "guides/uplink/#pppoe") %}
+  <p>{% trans %}The password is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The network itself waits for Apply.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}If the change is discarded or rolled back, the password is removed with it. Leave it empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
   {% if not multiwan and uplinks %}<label class="check"><input type="checkbox" name="together" value="on"{% if f.together %} checked{% endif %}> {% trans uplinks=uplinks | join(", ") %}Use it together with {{ uplinks }} (Multi-WAN){% endtrans %}</label>
-  <p class="help">{% trans %}For a second line to the internet: this switches <a href="/multiwan">Multi-WAN</a> on in the same change, and new connections are shared between the lines. Leave it off for a network of your own devices.{% endtrans %}</p>{% endif %}
+  <div class="with-help">
+  <p class="help">{% trans %}For a second line to the internet: this switches <a href="/multiwan">Multi-WAN</a> on in the same change, and new connections are shared between the lines.{% endtrans %}</p>
+  {% call help("together", _("Multi-WAN"), "guides/multiwan/#what-it-does-and-what-it-does-not") %}
+  <p>{% trans %}Leave it off for a network of your own devices.{% endtrans %}</p>
+  {% endcall %}
+  </div>{% endif %}
   <button>{% trans %}Add{% endtrans %}</button>
 </form>
 </details>
 {% endif %}
 
 {% for pppoe in pppoe %}
+<div class="with-help">
 <h2>{% trans name=pppoe.net.name %}PPPoE ({{ name }}){% endtrans %}</h2>
+{% call help("pppoe-" ~ pppoe.net.name, _("PPPoE (%(name)s)") % {"name": pppoe.net.name}, "guides/uplink/#pppoe") %}
+{% if me.is_admin %}<p>{% trans %}The login and the MTU are ordinary settings above.{% endtrans %}</p>{% endif %}
+<p>{% trans %}A provider may only accept the MAC address of the router it knew before. Set the address the provider knows on the port's row of the <a href="/ports">Ports</a> page; it applies to this uplink's port like any other.{% endtrans %}</p>
+{% endcall %}
+</div>
 <p>{% if not pppoe.applied %}<span class="muted">{% trans %}Not applied yet: apply the change on the <a href="/changes">Changes</a> page.{% endtrans %}</span>
   {% elif pppoe.up %}<span class="ok">{% trans %}Connected{% endtrans %}</span> {% trans device=pppoe.net.device, address=pppoe.address, tail=(gettext(", peer %(peer)s") | replace("%(peer)s", pppoe.peer)) if pppoe.peer else "" %}on <code>{{ device }}</code>: {{ address }}{{ tail }}.{% endtrans %}
   {% else %}<span class="error">{% trans %}Not connected.{% endtrans %}</span>{% endif %}
@@ -116,8 +135,7 @@
   <input type="password" name="password" autocomplete="new-password" placeholder="{% trans %}PPPoE password{% endtrans %}" required>
   <button class="small">{% if pppoe.password_set %}{% trans %}Replace password{% endtrans %}{% else %}{% trans %}Store password{% endtrans %}{% endif %}</button>
 </form>
-<p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it. The login and the MTU are ordinary settings above.{% endtrans %}</p>
+<p class="help">{% trans %}The password is stored on this box right away (root only, /etc/swirlgate/pppoe.secret) and redials an applied PPPoE link; it is never in the config or its history, and this page never shows it back. A backup of the box holds it, as a restore needs it.{% endtrans %}</p>
 {% endif %}
 {% endfor %}
-{% if pppoe %}<p class="help">{% trans %}A provider may only accept the MAC address of the router it knew before. Set the address the provider knows on the port's row of the <a href="/ports">Ports</a> page; it applies to this uplink's port like any other.{% endtrans %}</p>{% endif %}
 {% endblock %}

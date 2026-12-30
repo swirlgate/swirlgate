@@ -5,15 +5,26 @@
    placeholder. #}
 {% block title %}{% trans %}Snapshots · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Snapshots{% endtrans %} &amp; {% trans %}OS rollback{% endtrans %}</h1>
+{% if rb.layout_ok %}
+{% call help("shell", _("Snapshots"), "guides/snapshots/#from-a-shell") %}
+<p>{% trans %}From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if s_error %}<p class="error">{{ gettext(s_error) }}</p>{% endif %}
 {% for e in st.errors or [] %}<p class="error">{{ e }}</p>{% endfor %}
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if not rb.layout_ok %}
+<div class="with-help">
 <p class="error">{% trans reason=rb.reason %}No OS rollback on this box: {{ reason }}.{% endtrans %}</p>
-<p class="help">{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/health">Status → Health</a>.{% endtrans %}</p>
+{% call help("layout", _("OS rollback"), "guides/snapshots/#a-box-whose-root-is-not-btrfs") %}
+<p>{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/health">Status → Health</a>.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% else %}
 
 {% if rb.staged %}
@@ -121,6 +132,5 @@
 <p class="muted">{% trans %}Nothing left behind by a rollback.{% endtrans %}</p>
 {% endif %}
 
-<p class="help">{% trans %}From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>.{% endtrans %}</p>
 {% endif %}
 {% endblock %}

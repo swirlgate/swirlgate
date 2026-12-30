@@ -45,14 +45,24 @@
   <label>{% trans %}What{% endtrans %} <select name="kind">
     <option value="block_ip">{% trans %}Block address{% endtrans %}</option>
     <option value="isolate_device">{% trans %}Isolate device{% endtrans %}</option></select></label>
+  <div class="with-help">
   <label>{% trans %}Address or device{% endtrans %} <input name="target" required maxlength="64" placeholder="203.0.113.9 / 02:00:00:00:00:01"></label>
+  {% call help("target", _("Address or device"), "guides/firewall/#timed-actions") %}
+  <p>{% trans %}An address or a prefix of at most /16 (IPv6: /32) to block; a MAC address to isolate.{% endtrans %} {% trans %}An administrator can force it with <code>swirlgate action --force</code> on the box.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <label>{% trans %}For{% endtrans %} <select name="minutes">
     {% for m in minutes %}<option value="{{ m }}"{% if m == 30 %} selected{% endif %}>{{ lifetime(m) }}</option>{% endfor %}</select></label>
   <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200"></label>
-  <p class="help">{% trans %}An address or a prefix of at most /16 (IPv6: /32) to block; a MAC address to isolate. A target on the protected list is refused here. An administrator can force it with <code>swirlgate action --force</code> on the box.{% endtrans %}</p>
+  <p class="help">{% trans %}A target on the protected list is refused here.{% endtrans %}</p>
   <button>{% trans %}Start{% endtrans %}</button>
 </form>
+<div class="with-help">
 <h3>{% trans %}Block one path{% endtrans %}</h3>
+{% call help("path", _("Block one path"), "guides/firewall/#timed-actions") %}
+<p>{% trans %}The inside address is one device's; the outside one may also be a prefix of at most /16 (IPv6: /32). Both are IPv4 or both IPv6.{% endtrans %}</p>
+{% endcall %}
+</div>
 <p class="muted">{% trans %}Drops what goes between one device and one outside address through this box, both ways; everything else of the device goes on. It is tied to the device's address: a device that takes another address, or that also uses an IPv6 address, is not covered there.{% endtrans %}</p>
 <form method="post" action="/firewall/actions/add" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="block_pair">
@@ -61,7 +71,7 @@
   <label>{% trans %}For{% endtrans %} <select name="minutes">
     {% for m in minutes %}<option value="{{ m }}"{% if m == 30 %} selected{% endif %}>{{ lifetime(m) }}</option>{% endfor %}</select></label>
   <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200"></label>
-  <p class="help">{% trans %}The inside address is one device's; the outside one may also be a prefix of at most /16 (IPv6: /32). Both are IPv4 or both IPv6. A protected address is refused on either side.{% endtrans %}</p>
+  <p class="help">{% trans %}A protected address is refused on either side.{% endtrans %}</p>
   <button>{% trans %}Start{% endtrans %}</button>
 </form>
 {% endif %}

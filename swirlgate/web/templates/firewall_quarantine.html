@@ -43,7 +43,12 @@
 </table></div>
 
 {% if me.is_admin %}
+<div class="with-help">
 <h2>{% trans %}Quarantine a device{% endtrans %}</h2>
+{% call help("add", _("Quarantine a device"), "guides/firewall/#quarantine") %}
+<p>{% trans %}A device can also be quarantined straight from its lease on the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/firewall/quarantine/add" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input name="mac" placeholder="aa:bb:cc:dd:ee:ff" required>
@@ -51,6 +56,5 @@
   <input name="note" placeholder="{% trans %}why (optional){% endtrans %}" maxlength="200">
   <button class="small danger">{% trans %}Quarantine{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}A device can also be quarantined straight from its lease on the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
 {% endif %}
 {% endblock %}

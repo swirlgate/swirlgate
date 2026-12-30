@@ -1,0 +1,24 @@
+{# The help of one heading or field: a "?" button and the box it opens over the page. No script: the button names the
+   box in `popovertarget`, and the browser opens it, closes it with Esc or a click outside, and gives the focus back to
+   the button. The box takes the focus when it opens (`autofocus`), so a screen reader reads its title and text.
+
+     <div class="with-help">
+     <h2>…</h2>
+     {% call help("where", _("Where it looks"), "guides/suricata/#ids-a-copy-of-the-traffic") %}
+     <p>…</p>
+     {% endcall %}
+     </div>
+
+   `id` is unique on the page, `title` is the words of the heading or field, `guide` is the heading of the
+   documentation that covers it, as a path below /docs/. After a <legend> the call stands alone, without the <div>.
+   What warns (a consequence, a refusal, an error) stays on the page: it never goes into a box. base.html imports
+   this `with context`, since the words are translated. #}
+{% macro help(id, title, guide="") %}
+<button type="button" class="help-button" popovertarget="help-{{ id }}" aria-label="{% trans title=title %}Help: {{ title }}{% endtrans %}">?</button>
+<div popover class="help-box" id="help-{{ id }}" role="dialog" aria-labelledby="help-{{ id }}-title" tabindex="-1" autofocus>
+<div class="help-head"><p id="help-{{ id }}-title">{{ title }}</p>
+<button type="button" class="help-button" popovertarget="help-{{ id }}" popovertargetaction="hide" aria-label="{% trans %}Close{% endtrans %}">×</button></div>
+{{ caller() }}
+{% if guide %}<p><a href="/docs/{{ guide }}" target="_blank" rel="noopener">{% trans %}Read in the guide{% endtrans %}</a></p>{% endif %}
+</div>
+{% endmacro %}

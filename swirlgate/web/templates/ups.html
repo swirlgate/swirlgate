@@ -56,9 +56,13 @@
     </select></label>
   <fieldset>
     <legend>{% trans %}This box, by USB{% endtrans %}</legend>
+    <div class="with-help">
     <label>{% trans %}Driver{% endtrans %}
       <select name="driver">{% for d in drivers %}<option value="{{ d }}"{% if form.driver == d %} selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
-    <p class="help">{% trans %}<code>usbhid-ups</code> fits most UPSes with a USB port. NUT's <a href="https://networkupstools.org/stable-hcl.html" rel="noopener noreferrer" target="_blank">hardware list</a> names the driver of each model.{% endtrans %}</p>
+    {% call help("driver", _("Driver"), "guides/ups/#which-driver") %}
+    <p>{% trans %}<code>usbhid-ups</code> fits most UPSes with a USB port. NUT's <a href="https://networkupstools.org/stable-hcl.html" rel="noopener noreferrer" target="_blank">hardware list</a> names the driver of each model.{% endtrans %}</p>
+    {% endcall %}
+    </div>
   </fieldset>
   <fieldset>
     <legend>{% trans %}Another machine with a NUT server{% endtrans %}</legend>
@@ -66,18 +70,32 @@
       <input name="server" value="{{ form.server }}" placeholder="192.0.2.10" maxlength="253"></label>
     <label>{% trans %}Name of the UPS there{% endtrans %}
       <input name="name" value="{{ form.name }}" placeholder="ups" maxlength="63"></label>
+    <div class="with-help">
     <label>{% trans %}User{% endtrans %}
       <input name="user" value="{{ form.user }}" maxlength="63" autocomplete="off"></label>
-    <p class="help">{% trans %}The user is an account of that NUT server with the role secondary; its password is set below.{% endtrans %}</p>
+    {% call help("user", _("User"), "guides/ups/#two-ways-to-connect") %}
+    <p>{% trans %}The user is an account of that NUT server with the role secondary; its password is set below.{% endtrans %}</p>
+    {% endcall %}
+    </div>
   </fieldset>
+  <div class="with-help">
   <label>{% trans %}Shut down after so many minutes on battery (optional){% endtrans %}
     <input name="shutdown_after" value="{{ form.shutdown_after }}" inputmode="numeric" maxlength="4"></label>
-  <p class="help">{% trans %}Empty: when the UPS says that its battery is low. For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss.{% endtrans %}</p>
+  {% call help("after", _("Shut down after so many minutes on battery (optional)"), "guides/ups/#when-the-box-shuts-down") %}
+  <p>{% trans %}Empty: when the UPS says that its battery is low.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 
 {% if form.shape == "server" %}
+<div class="with-help">
 <h2>{% trans %}Password for the NUT server{% endtrans %}</h2>
+{% call help("password", _("Password for the NUT server"), "guides/ups/#how-it-is-kept-apart") %}
+<p>{% trans %}It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/ups/password" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>{% trans %}Password{% endtrans %}
@@ -90,7 +108,7 @@
   <button class="small">{% trans %}Remove password{% endtrans %}</button>
 </form>
 {% endif %}
-<p class="help">{% trans %}It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back. NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere.{% endtrans %}</p>
+<p class="help">{% trans %}NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere.{% endtrans %}</p>
 {% endif %}
 {% endif %}
 {% endif %}

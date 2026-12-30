@@ -37,17 +37,25 @@
 {% if geo_error %}<p class="error">{{ gettext(geo_error) }}</p>{% endif %}
 <form method="post" action="/firewall/countries" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Country codes{% endtrans %} <input name="countries" value="{{ geoip.countries | join(' ') if geoip else '' }}"
     placeholder="RU CN" autocomplete="off" required></label>
-  <p class="help">{% trans %}Two-letter ISO 3166-1 codes, separated by spaces or commas.{% endtrans %}</p>
+  {% call help("codes", _("Country codes"), "guides/geoip/#what-it-does") %}
+  <p>{% trans %}Two-letter ISO 3166-1 codes, separated by spaces or commas.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <label>{% trans %}Direction{% endtrans %} <select name="direction">
     <option value="in"{% if not geoip or geoip.direction == "in" %} selected{% endif %}>{% trans %}in — traffic from them{% endtrans %}</option>
     <option value="both"{% if geoip and geoip.direction == "both" %} selected{% endif %}>{% trans %}both — also traffic to them{% endtrans %}</option>
   </select></label>
+  <div class="with-help">
   <label>{% trans %}Download every{% endtrans %} <select name="every">
     {% for e in ("1d", "2d", "3d", "7d") %}<option{% if (geoip.every if geoip else "7d") == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
   </select></label>
-  <p class="help">{% trans %}The DB-IP Lite file is published monthly; a week is plenty.{% endtrans %}</p>
+  {% call help("every", _("Download every"), "guides/geoip/#the-download") %}
+  <p>{% trans %}The DB-IP Lite file is published monthly; a week is plenty.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% if geoip %}
