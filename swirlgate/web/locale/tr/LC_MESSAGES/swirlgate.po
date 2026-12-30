@@ -1640,11 +1640,8 @@ msgstr "sahte kaynak engelleme"
 msgid "No networks yet: add them on the <a href=\"/networks\">Networks</a> page."
 msgstr "Henüz ağ yok: onları <a href=\"/networks\">Ağlar</a> sayfasından ekleyin."
 
-msgid "Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6)."
-msgstr "Sahte kaynak engelleme, kaynak adresi geldiği ağdan geri yönlendirilmeyecek bir paketi düşürür (hem IPv4 hem IPv6 için)."
-
-msgid "Turn it off only for a network you route asymmetrically on purpose."
-msgstr "Bunu yalnızca bilinçli olarak asimetrik yönlendirdiğiniz bir ağ için kapatın."
+msgid "Anti-spoofing drops a packet whose source address would not be routed back out of the network it came in on (both IPv4 and IPv6). Turn it off only for a network you route asymmetrically on purpose."
+msgstr "Sahte kaynak engelleme, kaynak adresi geldiği ağdan geri yönlendirilmeyecek bir paketi düşürür (hem IPv4 hem IPv6 için). Bunu yalnızca bilinçli olarak asimetrik yönlendirdiğiniz bir ağ için kapatın."
 
 msgid "Unique local prefix"
 msgstr "Benzersiz yerel önek"
@@ -3324,11 +3321,8 @@ msgstr "Şimdi kur"
 msgid "an upgrade is already running"
 msgstr "zaten bir yükseltme çalışıyor"
 
-msgid "Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded."
-msgstr "Şimdi kur, tamamını kendi hizmetiyle (<code>swirlgate-upgrade</code>) çalıştırır — konsol asla paket seçmez — ve konsolun kendisi yükseltilirken bile çalışmaya devam eder."
-
-msgid "It never removes a package and never reboots the box."
-msgstr "Asla paket kaldırmaz ve kutuyu asla yeniden başlatmaz."
+msgid "Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded. It never removes a package and never reboots the box."
+msgstr "Şimdi kur, tamamını kendi hizmetiyle (<code>swirlgate-upgrade</code>) çalıştırır — konsol asla paket seçmez — ve konsolun kendisi yükseltilirken bile çalışmaya devam eder. Asla paket kaldırmaz ve kutuyu asla yeniden başlatmaz."
 
 msgid "Package"
 msgstr "Paket"

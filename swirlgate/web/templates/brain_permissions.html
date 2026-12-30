@@ -36,7 +36,7 @@
       <li>{% trans failures=v.thresholds.now.login_failures, window=v.thresholds.now.login_window_minutes, minutes=perm.minutes %}Within {{ window }} minutes {{ failures }} or more sign-ins to this box failed from the device, the last of them in the last {{ minutes }} minutes.{% endtrans %}</li>
     </ul>
   </div>
-  <p>
+  <div>
     <div class="with-help">
     <label>{% trans %}The brain may enter up to{% endtrans %} <select name="may_enter" {% if not me.is_admin %}disabled{% endif %}>{% for m in perm.modes %}<option value="{{ m }}" {% if m == perm.may_enter %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
     {% if me.is_admin %}
@@ -46,7 +46,7 @@
     {% endif %}
     </div>
     <label>{% trans %}Defense lasts{% endtrans %} <input type="number" name="defense_minutes" min="10" max="1440" value="{{ perm.defense_minutes }}" {% if not me.is_admin %}disabled{% endif %}> {% trans %}minutes unless the brain renews it{% endtrans %}</label>
-  </p>
+  </div>
   {% if me.is_admin %}
   <p class="help">{% trans %}Active once applied on the Changes page.{% endtrans %}</p>
   <button class="small">{% trans %}Stage the permissions{% endtrans %}</button>

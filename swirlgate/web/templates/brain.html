@@ -59,7 +59,7 @@
   </div>
   {% for m in v.perm.modes %}<button name="mode" value="{{ m }}" class="small{% if m == r.mode %} primary{% endif %}" {% if not r.online %}disabled{% endif %}>{{ m }}</button>{% endfor %}
 </form>
-{% if r.online %}{% else %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}
+{% if not r.online %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}
 <form method="post" action="/brain/off" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="small danger">{% trans %}Switch the brain off{% endtrans %}</button>

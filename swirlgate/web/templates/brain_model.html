@@ -52,7 +52,7 @@
   <div class="with-help">
   <button class="small" {% if s.refusal %}disabled{% endif %}>{% trans %}Measure this model{% endtrans %}</button>
   {% call help("measure", _("Measure this model"), "guides/brain-model/#when-it-is-measured") %}
-  {% if s.outside %}{% trans %}The brain measures it at most once in six hours.{% endtrans %}{% else %}{% trans %}The brain also does it by itself: when the model or the questions change, and once a week.{% endtrans %}{% endif %}
+  <p>{% if s.outside %}{% trans %}The brain measures it at most once in six hours.{% endtrans %}{% else %}{% trans %}The brain also does it by itself: when the model or the questions change, and once a week.{% endtrans %}{% endif %}</p>
   {% endcall %}
   </div>
   {% if s.refusal %}<span class="muted" id="model-measure-refusal">{{ gettext(s.refusal) }}</span>{% endif %}
