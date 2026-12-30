@@ -507,6 +507,9 @@ html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex
 }
 .subnav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
 .subnav a.active { background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-tab); }
+/* Graphite: the page in use is marked as the group above it is, by the line under it alone */
+html[data-theme="graphite"] .subnav a.active,
+html[data-theme="graphite"] .subnav a.active:hover { background: none; border-radius: 0; }
 
 /* layout */
 
