@@ -11,16 +11,28 @@
 {% if me.is_admin %}
 <form method="post" action="/adblock/allow" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Never block (subdomains included){% endtrans %}
     <textarea name="allow" rows="2" placeholder="cdn.example.com">{{ dns.allow | join('\n') }}</textarea></label>
+  {% call help("allow", _("Never block (subdomains included)")) %}
+  <p>{% trans %}The never-block list takes effect on Save + Apply; no download is needed for it.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}The never-block list takes effect on Save + Apply; no download is needed for it.{% endtrans %}</p>
 {% else %}
 <p>{% trans names=dns.allow | join(", ") or "—" %}Never blocked: {{ names }}.{% endtrans %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Feeds{% endtrans %}</h2>
+{% if me.is_admin %}
+{% call help("feeds", _("Feeds"), "guides/dns/#block-ai-services-on-one-network") %}
+<p>{% trans %}<em>AI services</em> is a list of the chat services of the large AI providers that comes with swirlgate and needs no download; it changes when swirlgate is updated. Use it in a policy to block AI on one network. It is best effort: a device with its own DNS-over-HTTPS goes around it, and <code>block_doh</code> on the zone narrows that.{% endtrans %}</p>
+<p>{% trans %}Browser blocker lists such as EasyList work with rules inside a page; only lists of domain names can be used here.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 {% if feed %}
 <form method="post" action="/adblock/feeds/{{ editing_feed }}/edit" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -62,8 +74,7 @@
   <input name="url" placeholder="{% trans %}https://… (hosts, plain domains or ||domain^ lists){% endtrans %}" size="40">
   <button class="small">{% trans %}Add{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}<em>AI services</em> is a list of the chat services of the large AI providers that comes with swirlgate and needs no download; it changes when swirlgate is updated. Use it in a policy to block AI on one network. It is best effort: a device with its own DNS-over-HTTPS goes around it, and <code>block_doh</code> on the zone narrows that.{% endtrans %}</p>
-<p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Browser blocker lists such as EasyList work with rules inside a page; only lists of domain names can be used here.{% endtrans %}</p>
+<p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total.{% endtrans %}</p>
 {% endif %}
 
 <h2>{% trans %}Policies{% endtrans %}</h2>
@@ -96,9 +107,14 @@
   <fieldset><legend>{% trans %}Feeds{% endtrans %}</legend>
     {% for f in dns.feed %}<label class="check"><input type="checkbox" name="feeds" value="{{ f.name }}"{% if editing and f.name in editing.feeds %} checked{% endif %}> {{ f.name }}{% if not f.enabled %} <span class="muted">({% trans %}off{% endtrans %})</span>{% endif %}</label>{% endfor %}
   </fieldset>
+  <div class="with-help">
   <label>{% trans %}Own names{% endtrans %}
     <textarea name="block" rows="3" placeholder="ads.example.org">{% if editing %}{{ editing.block | join('\n') }}{% endif %}</textarea></label>
-  <p class="help">{% trans %}Names this policy blocks in addition to its feeds, one per line, each with everything below it. A name the never-blocked list above covers is refused here: take it out of one of the two.{% endtrans %}</p>
+  {% call help("policy-block", _("Own names"), "guides/dns/#add-a-name-the-list-does-not-have") %}
+  <p>{% trans %}Names this policy blocks in addition to its feeds, one per line, each with everything below it.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}A name the never-blocked list above covers is refused here: take it out of one of the two.{% endtrans %}</p>
   {% if editing %}<button>{% trans %}Save{% endtrans %}</button>
   <a href="/adblock#policy-form">{% trans %}Cancel{% endtrans %}</a>{% else %}<button>{% trans %}Add policy{% endtrans %}</button>{% endif %}
 </form>
@@ -118,8 +134,13 @@
 {% if me.is_admin %}
 <form method="post" action="/adblock/update" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <button class="small">{% trans %}Update now{% endtrans %}</button>
+  {% call help("update", _("Update now")) %}
+  <p>{% trans %}A feed that is down falls back to its last good copy.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 </form>
-<p class="help">{% trans %}Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes. A feed that is down falls back to its last good copy.{% endtrans %}</p>
+<p class="help">{% trans %}Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes.{% endtrans %}</p>
 {% endif %}
 {% endblock %}

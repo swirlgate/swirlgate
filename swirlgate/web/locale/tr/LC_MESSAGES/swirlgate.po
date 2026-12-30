@@ -1941,8 +1941,11 @@ msgstr "özel URL"
 msgid "https://… (hosts, plain domains or ||domain^ lists)"
 msgstr "https://… (hosts, düz alan adı ya da ||domain^ listesi)"
 
-msgid "Two or three feeds are usually enough; they overlap heavily — the table below shows the total. Browser blocker lists such as EasyList work with rules inside a page; only lists of domain names can be used here."
-msgstr "İki ya da üç liste genellikle yeter; büyük ölçüde örtüşürler — toplamı aşağıdaki tablo gösterir. EasyList gibi tarayıcı engelleyici listeleri sayfa içi kurallarla çalışır; burada yalnız alan adı listeleri kullanılabilir."
+msgid "Two or three feeds are usually enough; they overlap heavily — the table below shows the total."
+msgstr "İki ya da üç liste genellikle yeter; büyük ölçüde örtüşürler — toplamı aşağıdaki tablo gösterir."
+
+msgid "Browser blocker lists such as EasyList work with rules inside a page; only lists of domain names can be used here."
+msgstr "EasyList gibi tarayıcı engelleyici listeleri sayfa içi kurallarla çalışır; burada yalnız alan adı listeleri kullanılabilir."
 
 msgid "<em>AI services</em> is a list of the chat services of the large AI providers that comes with swirlgate and needs no download; it changes when swirlgate is updated. Use it in a policy to block AI on one network. It is best effort: a device with its own DNS-over-HTTPS goes around it, and <code>block_doh</code> on the zone narrows that."
 msgstr "<em>AI services</em>, büyük yapay zekâ sağlayıcılarının sohbet hizmetlerinin adlarından oluşan, swirlgate ile birlikte gelen ve indirme gerektirmeyen bir listedir; swirlgate güncellendiğinde değişir. Tek bir ağda yapay zekâyı engellemek için bir ilkede kullanın. En iyi çabayla çalışır: kendi DNS-over-HTTPS'i olan bir cihaz bunu aşar; bölgede <code>block_doh</code> bunu daraltır."
@@ -1977,8 +1980,11 @@ msgstr "%(name)s ilkesini düzenle"
 msgid "Own names"
 msgstr "Kendi adları"
 
-msgid "Names this policy blocks in addition to its feeds, one per line, each with everything below it. A name the never-blocked list above covers is refused here: take it out of one of the two."
-msgstr "Bu ilkenin listelerine ek olarak engellediği adlar; her satıra bir ad, altındaki her ad da dahil. Yukarıdaki hiç engellenmeyecekler listesinin kapsadığı bir ad burada reddedilir: adı ikisinden birinden çıkarın."
+msgid "Names this policy blocks in addition to its feeds, one per line, each with everything below it."
+msgstr "Bu ilkenin listelerine ek olarak engellediği adlar; her satıra bir ad, altındaki her ad da dahil."
+
+msgid "A name the never-blocked list above covers is refused here: take it out of one of the two."
+msgstr "Yukarıdaki hiç engellenmeyecekler listesinin kapsadığı bir ad burada reddedilir: adı ikisinden birinden çıkarın."
 
 msgid "Build status"
 msgstr "Üretim durumu"
@@ -2007,8 +2013,11 @@ msgstr "hiç indirilmedi"
 msgid "No feeds — nothing is blocked."
 msgstr "Liste yok — hiçbir şey engellenmiyor."
 
-msgid "Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes. A feed that is down falls back to its last good copy."
-msgstr "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır. Yeni bir liste eklediyseniz ya da bir listeyi değiştirdiyseniz önce <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayın. Açık olan her listeyi indirir; liste değiştiyse DNS servisi yeniden başlar. Birkaç dakika sürebilir. İndirilemeyen bir listenin son geçerli hali kullanılır."
+msgid "Runs the daily job right now on the <em>applied</em> config — Apply first if you have just added or changed a feed. It fetches every enabled feed and restarts dnsmasq if the list changed; it can take a few minutes."
+msgstr "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır. Yeni bir liste eklediyseniz ya da bir listeyi değiştirdiyseniz önce <a href=\"/changes\">Değişiklikler</a> sayfasından uygulayın. Açık olan her listeyi indirir; liste değiştiyse DNS servisi yeniden başlar. Birkaç dakika sürebilir."
+
+msgid "A feed that is down falls back to its last good copy."
+msgstr "İndirilemeyen bir listenin son geçerli hali kullanılır."
 
 # dns.html, the Unbound add-on's section: its status, the last names that failed, the switch, and the two refusals. A
 # name, a record type and the reason Unbound gives are its own words.
@@ -2422,8 +2431,8 @@ msgstr "Zeek bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">Z
 msgid "Zeek keeps a record of every connection on the networks you pick: who talked to whom, which names were asked, which sites were visited (connection, DNS, HTTP and TLS records). It does not record the content of the traffic. Active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "Zeek, seçtiğiniz ağlardaki her bağlantının kaydını tutar: kim kiminle konuştu, hangi adlar soruldu, hangi sitelere gidildi (bağlantı, DNS, HTTP ve TLS kayıtları). Trafiğin içeriğini kaydetmez. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "You pick what to watch by network; a network on several ports is watched as a whole. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
-msgstr "Dinlenecek yeri ağ olarak seçersiniz; ağ birkaç porta yayılıyorsa hepsi birlikte dinlenir. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
+msgid "Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
+msgstr "Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
 
 msgid "Nodes"
 msgstr "Düğümler"
@@ -2443,8 +2452,11 @@ msgstr "Düğüm yok."
 msgid "Threat-intel feeds"
 msgstr "Tehdit istihbaratı listeleri"
 
-msgid "Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic. A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>."
-msgstr "Zeek'in trafikte aradığı adres, ağ, alan adı, URL ve dosya özeti listeleri. Her eşleşme Zeek'in <code>intel.log</code> dosyasında bir satır, <code>notice.log</code> dosyasında bir bildirimdir; hiçbir şey engellenmez. Listeler <code>swirlgate.toml</code> içindeki <code>[[zeek.intel]]</code> tablolarıdır."
+msgid "Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic."
+msgstr "Zeek'in trafikte aradığı adres, ağ, alan adı, URL ve dosya özeti listeleri."
+
+msgid "A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>."
+msgstr "Her eşleşme Zeek'in <code>intel.log</code> dosyasında bir satır, <code>notice.log</code> dosyasında bir bildirimdir; hiçbir şey engellenmez. Listeler <code>swirlgate.toml</code> içindeki <code>[[zeek.intel]]</code> tablolarıdır."
 
 msgid "Matches, last 24 hours"
 msgstr "Eşleşme, son 24 saat"
@@ -3989,8 +4001,11 @@ msgstr "Ajanın paketi bu kutuda yok, bu yüzden izleme yapılmıyor. Beyni kapa
 msgid "Missing: a [brain] section in the applied configuration."
 msgstr "Eksik: uygulanmış yapılandırmada [brain] bölümü."
 
-msgid "The key stays on this box, in a file only root can read. The box hands it to the brain's agent when the agent starts, and shows it nowhere."
-msgstr "Anahtar bu kutuda, yalnızca root'un okuyabildiği bir dosyada saklanır. Kutu onu beynin ajanına ajan başlarken verir ve hiçbir yerde göstermez."
+msgid "The key stays on this box, in a file only root can read."
+msgstr "Anahtar bu kutuda, yalnızca root'un okuyabildiği bir dosyada saklanır."
+
+msgid "The box hands it to the brain's agent when the agent starts, and shows it nowhere."
+msgstr "Kutu onu beynin ajanına ajan başlarken verir ve hiçbir yerde göstermez."
 
 msgid "Agent version"
 msgstr "Ajan sürümü"
@@ -4238,8 +4253,11 @@ msgstr "Savunma süresi"
 msgid "minutes unless the brain renews it"
 msgstr "dakika, beyin yenilemezse"
 
-msgid "Active once applied on the Changes page. The brain may always go down a mode; it can go up only as far as set above."
-msgstr "Değişiklikler sayfasında uygulanınca aktif olur. Beyin her zaman daha düşük bir kipe inebilir; yukarı yalnızca yukarıda belirlenen kipe kadar çıkabilir."
+msgid "Active once applied on the Changes page."
+msgstr "Değişiklikler sayfasında uygulanınca aktif olur."
+
+msgid "The brain may always go down a mode; it can go up only as far as set above."
+msgstr "Beyin her zaman daha düşük bir kipe inebilir; yukarı yalnızca yukarıda belirlenen kipe kadar çıkabilir."
 
 msgid "While a device is triggered, its logs are shared with the model: its alerts, its connections, the DNS names it asked for and its lease, whatever the mode grants. It ends 15 minutes after the last trigger."
 msgstr "Bir cihaz tetiklendiğinde, tetikleme boyunca o cihazın logları modelle paylaşılacaktır: uyarıları, bağlantıları, sorduğu DNS adları ve kira kaydı; modun izinleri ne olursa olsun. Son tetiklemeden 15 dakika sonra sona erer."
@@ -4389,8 +4407,11 @@ msgstr "Model adı"
 msgid "Context tokens"
 msgstr "Bağlam belirteci"
 
-msgid "openai is any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata and the like); anthropic is the Anthropic API. For a model on your network write its address, not its name: a name is treated as outside your network. An endpoint outside your network asks you to confirm first."
-msgstr "openai, OpenAI uyumlu herhangi bir uç noktadır (Ollama, llama.cpp, vLLM, Strata ve benzerleri); anthropic, Anthropic API'sidir. Ağınızdaki bir model için adını değil adresini yazın: ad yazılırsa model ağınızın dışında sayılır. Ağınızın dışındaki bir uç nokta için önce onayınız istenir."
+msgid "openai is any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata and the like); anthropic is the Anthropic API."
+msgstr "openai, OpenAI uyumlu herhangi bir uç noktadır (Ollama, llama.cpp, vLLM, Strata ve benzerleri); anthropic, Anthropic API'sidir."
+
+msgid "For a model on your network write its address, not its name: a name is treated as outside your network. An endpoint outside your network asks you to confirm first."
+msgstr "Ağınızdaki bir model için adını değil adresini yazın: ad yazılırsa model ağınızın dışında sayılır. Ağınızın dışındaki bir uç nokta için önce onayınız istenir."
 
 msgid "Stage the model"
 msgstr "Modeli hazırla"
@@ -4745,8 +4766,11 @@ msgstr "Çevrimdışı yap"
 msgid "Switch online"
 msgstr "Çevrimiçi yap"
 
-msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off. Running timed actions keep their time. Switching it online starts with its health check."
-msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve modeli kapalıyken alarm üretilmez. Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
+msgid "Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off."
+msgstr "Çevrimdışıyken firewall beyni yok sayar: beyin araç kullanamaz ve modeli kapalıyken alarm üretilmez."
+
+msgid "Running timed actions keep their time. Switching it online starts with its health check."
+msgstr "Çalışan süreli eylemler sürelerini korur. Çevrimiçi yapıldığında önce sağlık denetimi çalışır."
 
 msgid "The mode can be set only while the brain is online."
 msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
@@ -4775,8 +4799,14 @@ msgstr "Model makinesinin Wake-on-LAN MAC adresi"
 msgid "Stage the schedule"
 msgstr "Zamanlamayı hazırla"
 
-msgid "Leave a field empty for no window or no packet. The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks. This stages the change like any other setting; it takes effect with Changes → Apply."
-msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın. Paket, modelin adresinin bulunduğu ağa gönderilir; bu yüzden modelin URL'sinde bu kutunun ağlarından birindeki bir makinenin adresi yazmalıdır. Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
+msgid "Leave a field empty for no window or no packet."
+msgstr "Pencere ya da paket istemiyorsanız alanı boş bırakın."
+
+msgid "The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks."
+msgstr "Paket, modelin adresinin bulunduğu ağa gönderilir; bu yüzden modelin URL'sinde bu kutunun ağlarından birindeki bir makinenin adresi yazmalıdır."
+
+msgid "This stages the change like any other setting; it takes effect with Changes → Apply."
+msgstr "Bu, değişikliği diğer ayarlar gibi hazırlar; Değişiklikler → Uygula ile yürürlüğe girer."
 
 msgid "pick online or offline"
 msgstr "çevrimiçi ya da çevrimdışı seçin"
@@ -4847,8 +4877,14 @@ msgstr "[brain.model] içinde temperature olarak ayarlanır; varsayılan 0,2"
 msgid "Request fields"
 msgstr "İstek alanları"
 
-msgid "Fields of your model server's own, as a JSON object: the agent adds them to every request as you wrote them, and does not know what they do. A server that does not know a field ignores it or refuses the request. A change here has the model measured again. Empty the field to take them away."
-msgstr "Model sunucunuzun kendi alanları, bir JSON nesnesi olarak: ajan bunları her isteğe yazdığınız gibi ekler ve ne işe yaradıklarını bilmez. Bir alanı tanımayan sunucu onu yok sayar ya da isteği reddeder. Buradaki bir değişiklik modelin yeniden ölçülmesine yol açar. Alanları kaldırmak için kutuyu boşaltın."
+msgid "Fields of your model server's own, as a JSON object: the agent adds them to every request as you wrote them, and does not know what they do."
+msgstr "Model sunucunuzun kendi alanları, bir JSON nesnesi olarak: ajan bunları her isteğe yazdığınız gibi ekler ve ne işe yaradıklarını bilmez."
+
+msgid "A server that does not know a field ignores it or refuses the request. A change here has the model measured again."
+msgstr "Bir alanı tanımayan sunucu onu yok sayar ya da isteği reddeder. Buradaki bir değişiklik modelin yeniden ölçülmesine yol açar."
+
+msgid "Empty the field to take them away."
+msgstr "Alanları kaldırmak için kutuyu boşaltın."
 
 msgid "set as request in [brain.model]: added to every request to the model"
 msgstr "[brain.model] içinde request olarak ayarlanır: modele giden her isteğe eklenir"

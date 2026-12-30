@@ -37,11 +37,18 @@
     </ul>
   </div>
   <p>
+    <div class="with-help">
     <label>{% trans %}The brain may enter up to{% endtrans %} <select name="may_enter" {% if not me.is_admin %}disabled{% endif %}>{% for m in perm.modes %}<option value="{{ m }}" {% if m == perm.may_enter %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    {% if me.is_admin %}
+    {% call help("enter", _("The brain may enter up to"), "guides/brain-permissions/#who-changes-the-mode") %}
+    <p>{% trans %}The brain may always go down a mode; it can go up only as far as set above.{% endtrans %}</p>
+    {% endcall %}
+    {% endif %}
+    </div>
     <label>{% trans %}Defense lasts{% endtrans %} <input type="number" name="defense_minutes" min="10" max="1440" value="{{ perm.defense_minutes }}" {% if not me.is_admin %}disabled{% endif %}> {% trans %}minutes unless the brain renews it{% endtrans %}</label>
   </p>
   {% if me.is_admin %}
-  <p class="help">{% trans %}Active once applied on the Changes page. The brain may always go down a mode; it can go up only as far as set above.{% endtrans %}</p>
+  <p class="help">{% trans %}Active once applied on the Changes page.{% endtrans %}</p>
   <button class="small">{% trans %}Stage the permissions{% endtrans %}</button>
   {% endif %}
 </form>
