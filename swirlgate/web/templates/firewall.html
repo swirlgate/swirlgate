@@ -73,12 +73,21 @@
     {% for p in policies %}<option value="{{ p }}"{% if p == "reject" %} selected{% endif %}>{{ p }}</option>{% endfor %}
   </select></label>
   <label>{% trans %}Masquerade{% endtrans %} <input type="checkbox" name="masquerade" value="on"></label>
+  <div class="with-help">
   <label>{% trans %}Force DNS{% endtrans %} <input type="checkbox" name="force_dns" value="on"></label>
+  {% call help("force-dns", _("Force DNS"), "guides/firewall/#dns-forcing") %}
+  <p>{% trans %}Force DNS: plain DNS (port 53) from the zone is answered by swirlgate whatever server a device asked, so the blocklist and the per-device query log cannot be skipped; DNS-over-TLS (853) is refused. DNS-over-HTTPS looks like any other HTTPS and is not stopped by it.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}Every network in the zone needs DHCP on.{% endtrans %}</p>
+  <div class="with-help">
   <label>{% trans %}Block DoH{% endtrans %} <input type="checkbox" name="block_doh" value="on"></label>
+  {% call help("block-doh", _("Block DoH"), "guides/firewall/#blocking-encrypted-dns-doh") %}
+  <p>{% trans %}Block DoH: a device with its own encrypted DNS (a browser's secure DNS, Android's private DNS) never asks swirlgate, so the blocklists do not apply to it. With this on, the big public DoH and DoT servers are refused — by name, by address and on port 853 — and the device falls back to swirlgate's DNS. A private DoH server is not on the list.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <button>{% trans %}Add zone{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}Force DNS: plain DNS (port 53) from the zone is answered by swirlgate whatever server a device asked, so the blocklist and the per-device query log cannot be skipped; DNS-over-TLS (853) is refused. DNS-over-HTTPS looks like any other HTTPS and is not stopped by it. Every network in the zone needs DHCP on.{% endtrans %}</p>
-<p class="help">{% trans %}Block DoH: a device with its own encrypted DNS (a browser's secure DNS, Android's private DNS) never asks swirlgate, so the blocklists do not apply to it. With this on, the big public DoH and DoT servers are refused — by name, by address and on port 853 — and the device falls back to swirlgate's DNS. A private DoH server is not on the list.{% endtrans %}</p>
 </details>
 
 <h2>{% trans %}Forwarding{% endtrans %}</h2>

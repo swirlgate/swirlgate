@@ -35,7 +35,12 @@
 
 {% if form %}
 <section class="panel wide">
+<div class="with-help">
 <h2>{% trans name=editing %}Edit rule {{ name }}{% endtrans %}</h2>
+{% call help("edit", _("Edit rule %(name)s") % {"name": editing}, "guides/firewall/#rules") %}
+<p>{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/firewall/rules/{{ editing }}/edit" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="was" value="{{ form.was }}">
@@ -43,7 +48,6 @@
   <button>{% trans %}Save{% endtrans %}</button>
   <a href="/firewall/rules">{% trans %}Cancel{% endtrans %}</a>
 </form>
-<p class="help">{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
 </section>
 {% endif %}
 
