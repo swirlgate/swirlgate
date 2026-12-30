@@ -104,4 +104,39 @@
 {% elif testers %}
 <ul>{% for p in testers %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
 {% else %}<p class="muted">—</p>{% endif %}
+<h2>{% trans %}Expected traffic{% endtrans %}</h2>
+<p class="muted">{% trans %}Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain. Alerts about malware, exploits, scans or command servers always count. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% if expected %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Destination{% endtrans %}</th><th>{% trans %}Port{% endtrans %}</th><th>{% trans %}Note{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for x in expected %}
+  <tr>
+    <td><code>{{ x.source }}</code>{% if x.broad %}<br><span class="warn">{% trans %}Several devices and every destination: this entry hides the most. Name a destination if you can.{% endtrans %}</span>{% endif %}</td>
+    <td>{% if x.destination %}<code>{{ x.destination }}</code>{% else %}{% trans %}every destination{% endtrans %}{% endif %}</td>
+    <td>{% if x.port %}{{ x.port }}{% else %}{% trans %}every port{% endtrans %}{% endif %}</td>
+    <td>{{ x.note or "—" }}</td>
+    {% if me.is_admin %}<td><form method="post" action="/firewall/actions/expected/remove">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="source" value="{{ x.source }}">
+      <input type="hidden" name="destination" value="{{ x.destination or "" }}">
+      <input type="hidden" name="port" value="{{ x.port or "" }}">
+      <button>{% trans %}Remove{% endtrans %}</button>
+    </form></td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% elif not me.is_admin %}<p class="muted">—</p>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/firewall/actions/expected" class="narrow">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Source: an address, a prefix, a MAC or the name of a network{% endtrans %} <input name="source" required maxlength="64" placeholder="192.0.2.40" list="expected-networks"></label>
+  <datalist id="expected-networks">{% for n in networks %}<option value="{{ n }}"></option>{% endfor %}</datalist>
+  <label>{% trans %}Destination: an address or a prefix (empty: every destination){% endtrans %} <input name="destination" maxlength="64" placeholder="198.51.100.10"></label>
+  <label>{% trans %}Port at the destination (empty: every port){% endtrans %} <input name="port" inputmode="numeric" maxlength="5" placeholder="443"></label>
+  <label>{% trans %}Note{% endtrans %} <input name="note" maxlength="200"></label>
+  <button>{% trans %}Add{% endtrans %}</button>
+</form>
+{% endif %}
 {% endblock %}

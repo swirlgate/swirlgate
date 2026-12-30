@@ -1039,6 +1039,16 @@ def _certificate_pages(client, csrf, stage, priv):
     return texts
 
 
+def _expected_flow_pages(client, csrf):
+    """The expected flows on Firewall -> Actions: what the form refuses, and the list with an entry that hides a lot. The
+    entry is taken out again."""
+    post = lambda path, **kw: client.post(f"/firewall/actions/expected{path}", data={"csrf": csrf, **kw}).text    # noqa: E731
+    texts = [post(""), post("", source="192.0.2.40", port="x"), post("", source="192.0.2.40\n192.0.2.41"),
+             post("/remove", source="192.0.2.40"), post("", source="192.0.2.0/24")]
+    post("/remove", source="192.0.2.0/24")
+    return texts
+
+
 def _actions_pages(client, csrf, tmp_path):
     """The Firewall -> Actions page: empty, with a running and an ended action, a device's own name,
     the helper's refusal, and the helper not answering."""
@@ -1066,6 +1076,7 @@ def _actions_pages(client, csrf, tmp_path):
     priv.act_fail = None
     texts.append(client.post("/firewall/actions/protected",           # a refused line, the form's error
                              data={"csrf": csrf, "protected": "nope"}).text)
+    texts += _expected_flow_pages(client, csrf)
     from swirlgate import db
     import time
     conn = db.connect(tmp_path / "console")
@@ -5090,3 +5101,15 @@ def test_the_upnp_page_wraps_its_own_words(env, pseudo_tr):
         assert left == set(), left
     joined = "".join(pages)
     assert "⟦UPnP and port mapping⟧" in joined and "⟦Remove⟧" in joined and "⟦Open mappings⟧" in joined
+
+
+def test_a_tr_user_reads_the_expected_flows_in_turkish(env, real_tr):
+    client, csrf, *_ = env
+    set_language(client, csrf, "tr")
+    *refused, listed = _expected_flow_pages(client, csrf)
+    for page, words in zip(refused, ("bir kaynak yazın", "1 ile 65535 arasında", "tek bir kaynak", "böyle bir giriş artık yok")):
+        assert words in page
+    assert "<h2>Beklenen trafik</h2>" in listed and "en çok uyarıyı bu giriş gizler" in listed
+    assert "sayfasında uygulanınca aktif olur" in listed and "her hedef" in listed and "her port" in listed
+    for english in ("Expected traffic", "hides the most", "every destination", "every port", "Source:", "Destination:"):
+        assert english not in listed
