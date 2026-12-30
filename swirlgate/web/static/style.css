@@ -811,6 +811,12 @@ legend { color: var(--muted); font-size: var(--text-sm); text-transform: upperca
 /* A phone's line is short: a frame may be narrower than its widest word, a row's field no wider than the row, and a
    ticked option's text breaks. */
 fieldset { min-width: 0; }
+/* A frame in a narrow form that holds a table is as wide as its table needs, up to the page's width: the fields around
+   it stay narrow, and the table scrolls sideways only where the page has no room for it. */
+.narrow fieldset:has(.table-wrap) {
+  width: max-content; min-width: 100%;
+  max-width: min(calc(100vw - 2 * var(--space-6)), calc(74rem - 2 * var(--space-6)));
+}
 form.row label, form.row input, form.row select { max-width: 100%; }
 
 /* A legend that is itself a choice (a radio and its label): the label's own margin would lift it off the frame's line. */
