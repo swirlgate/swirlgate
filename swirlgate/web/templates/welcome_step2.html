@@ -2,7 +2,7 @@
    The count is Jinja's plural form, so the sentence is not cut around it (Turkish has one plural form: the .po
    carries one msgstr). #}
 {% if existing %}
-<p class="help">{% trans count=existing | length %}The config already holds {{ count }} key; the Security page lists and removes them. A key added here is added to that list.{% pluralize %}The config already holds {{ count }} keys; the Security page lists and removes them. A key added here is added to that list.{% endtrans %}</p>
+<p class="help">{% trans count=existing | length %}The config already holds {{ count }} key; the SSH keys page lists and removes them. A key added here is added to that list.{% pluralize %}The config already holds {{ count }} keys; the SSH keys page lists and removes them. A key added here is added to that list.{% endtrans %}</p>
 {% endif %}
 <label>{% trans user=user %}Public key for <code>{{ user }}</code>{% endtrans %}
   <textarea name="key" rows="4" placeholder="ssh-ed25519 AAAA… you@your-laptop"></textarea></label>

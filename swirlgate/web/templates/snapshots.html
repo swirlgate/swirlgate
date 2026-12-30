@@ -13,7 +13,7 @@
 
 {% if not rb.layout_ok %}
 <p class="error">{% trans reason=rb.reason %}No OS rollback on this box: {{ reason }}.{% endtrans %}</p>
-<p class="help">{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/security">System → Security</a>.{% endtrans %}</p>
+<p class="help">{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/health">Status → Health</a>.{% endtrans %}</p>
 {% else %}
 
 {% if rb.staged %}

@@ -236,7 +236,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
-            ("/traffic", "status"),
+            ("/health", "status"), ("/traffic", "status"),
             ("/logs", "status"))             # Status → Logs (admin only)
 
 
@@ -271,7 +271,7 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/firewall/countries", "guides/geoip/"), ("/firewall/canary", "guides/canary/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
            ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"), ("/ups", "guides/ups/"),
            ("/changes", "explanation/how-it-works/"),
-           ("/security", "explanation/hardening/"),
+           ("/health", "reference/doctor/"), ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
            ("/mcp-tokens", "guides/mcp/"),
            ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),

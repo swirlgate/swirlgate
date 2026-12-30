@@ -177,8 +177,8 @@ _ALL = (
     _admin("upnp-remove", "remove one port mapping (PROTO:PORT, the external port): the engine restarts without it", "MAPPING"),
     _ro("journal-status", "the journal uploader: state, restarts, its last lines"),
     # the system
-    # the Security page
-    _ro("doctor", "swirlgate doctor's checks as one JSON line (the Security page)"),
+    # the Health page
+    _ro("doctor", "swirlgate doctor's checks as one JSON line (the Health page)"),
     # root writes /var/lib/swirlgate/accepted-warnings.json; the actor on stdin is the audit row's
     _admin("doctor-accept", "accept the warning a doctor check has now (one JSON object on STDIN: check, key, reason, actor; never a failing check)",
            stdin=STDIN_REQUEST),

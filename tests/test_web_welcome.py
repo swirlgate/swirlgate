@@ -177,7 +177,7 @@ def test_step_two_stages_the_key_for_the_box_account(env):
     assert not errors and [(k.user, k.key) for k in cfg.ssh_keys] == [("swirlgateadmin", ED)]
     assert "[[ssh_key]]" in stage.text()
     assert "swirlgateadmin" in client.get("/welcome/2").text     # the page names the account
-    # the staged key is an ordinary one: the Security page lists it like a key added there
+    # the staged key is an ordinary one: the SSH keys page lists it like a key added there
     assert ED_FP in client.get("/security").text
 
 

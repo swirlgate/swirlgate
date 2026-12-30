@@ -3,9 +3,9 @@
 
 # Health checks (doctor)
 
-`sudo swirlgate doctor` (and System → Security in the console) runs these checks and prints one line each: **OK**, **WARN** (works, but look at it), **FAIL** (something is wrong) or **SKIP** (does not apply to this box, or needs root to look). Each line that is not OK carries the fix for that case. Run without `sudo`, the checks that need root say so and skip.
+`sudo swirlgate doctor` (and Status → Health in the console) runs these checks and prints one line each: **OK**, **WARN** (works, but look at it), **FAIL** (something is wrong) or **SKIP** (does not apply to this box, or needs root to look). Each line that is not OK carries the fix for that case. Run without `sudo`, the checks that need root say so and skip.
 
-A warning you have read and decided to live with can be **accepted** (`sudo swirlgate doctor accept CHECK --reason TEXT`, or **Accept** on System → Security): it is listed as **ACCEPT** with who accepted it and when, and is a warning again when what the check finds changes. A failing check cannot be accepted. `sudo swirlgate doctor withdraw CHECK` takes it back. The exit code is 1 when a check fails and 0 otherwise, an accepted warning included; `--json` keeps the level `warn` and adds `key` and `accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).
+A warning you have read and decided to live with can be **accepted** (`sudo swirlgate doctor accept CHECK --reason TEXT`, or **Accept** on Status → Health): it is listed as **ACCEPT** with who accepted it and when, and is a warning again when what the check finds changes. A failing check cannot be accepted. `sudo swirlgate doctor withdraw CHECK` takes it back. The exit code is 1 when a check fails and 0 otherwise, an accepted warning included; `--json` keeps the level `warn` and adds `key` and `accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).
 
 ## `sysctl`
 

@@ -321,7 +321,7 @@ def check_sshd(root: Path, run: Run, is_root: bool) -> Check:
         return Check("ssh", "ok", "keys only, no root login, no forwarding, no package version in the banner")
     if not (root / SSHD_DROPIN).exists():
         return Check("ssh", "fail", "hardening not installed: " + ", ".join(wrong),
-                     "add an admin's SSH key (console: Security page, or ~/.ssh/authorized_keys), "
+                     "add an admin's SSH key (console: System → SSH keys, or ~/.ssh/authorized_keys), "
                      "then: apt reinstall swirlgate")
     return Check("ssh", "fail", "overridden: " + ", ".join(wrong),
                  "a drop-in sorting before 10-swirlgate.conf (or sshd_config itself) sets these")
@@ -1439,7 +1439,7 @@ def check_ssh_keys(root: Path, run: Run, is_root: bool) -> Check:
                      "AuthorizedKeysFile: add " + SWIRLGATE_KEYS + " there")
     if missing:
         return Check("ssh-keys", "warn", "keys for a user this box does not have: " + ", ".join(missing),
-                     "create the user, or remove the key on the Security page")
+                     "create the user, or remove the key under System → SSH keys")
     n = len(cfg.ssh_keys)
     return Check("ssh-keys", "ok", f"{n} key{'s' if n != 1 else ''} for {', '.join(users)}")
 
@@ -2802,7 +2802,7 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
 
 # The names in the warning change every night; the key of the finding does not, so that accepting it lasts.
 STAYED_FIX = ("let the box delete files there, or delete the old archives yourself before the place is full; if it is meant "
-              "to keep everything, accept this warning on the Security page")
+              "to keep everything, accept this warning on the Health page")
 
 
 def check_backup(root: Path, run: Run, now: float | None = None) -> Check:

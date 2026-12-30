@@ -128,8 +128,8 @@ msgstr "Genel"
 msgid "Users"
 msgstr "Kullanıcılar"
 
-msgid "Security"
-msgstr "Güvenlik"
+msgid "Health"
+msgstr "Sağlık"
 
 msgid "Updates"
 msgstr "Güncellemeler"
@@ -581,9 +581,9 @@ msgstr "Sihirbazı atla"
 # welcome_step2.html, the SSH key step. The account name (swirlgateadmin) and the example key in the
 # placeholder are the box's own words. The count sentence is one msgid in two English forms; Turkish says
 # the same thing either way, so the one plural form carries it.
-msgid "The config already holds %(count)s key; the Security page lists and removes them. A key added here is added to that list."
-msgid_plural "The config already holds %(count)s keys; the Security page lists and removes them. A key added here is added to that list."
-msgstr[0] "Yapılandırma zaten %(count)s anahtar içeriyor; Güvenlik sayfası onları listeler ve kaldırır. Buraya eklenen anahtar o listeye eklenir."
+msgid "The config already holds %(count)s key; the SSH keys page lists and removes them. A key added here is added to that list."
+msgid_plural "The config already holds %(count)s keys; the SSH keys page lists and removes them. A key added here is added to that list."
+msgstr[0] "Yapılandırma zaten %(count)s anahtar içeriyor; SSH anahtarları sayfası onları listeler ve kaldırır. Buraya eklenen anahtar o listeye eklenir."
 
 msgid "Public key for <code>%(user)s</code>"
 msgstr "<code>%(user)s</code> için açık anahtar"
@@ -2104,8 +2104,8 @@ msgstr "Açık eşlemeler"
 msgid "The list could not be read from the root helper."
 msgstr "Liste yetkili yardımcıdan okunamadı."
 
-msgid "The engine is not running: apply the change, then check Security."
-msgstr "Motor çalışmıyor: değişikliği uygulayın, sonra Güvenlik sayfasına bakın."
+msgid "The engine is not running: apply the change, then check Health."
+msgstr "Motor çalışmıyor: değişikliği uygulayın, sonra Sağlık sayfasına bakın."
 
 msgid "Inside"
 msgstr "İç"
@@ -2428,11 +2428,14 @@ msgstr "Henüz log yok."
 msgid "zeek.networks: pick at least one network to watch"
 msgstr "zeek.networks: izlemek için en az bir ağ seçin"
 
-# security.html. A check's own name (sysctl), its detail and fix, a user name, a key type (ssh-ed25519), a
+# health.html and security.html (the SSH keys). A check's own name (sysctl), its detail and fix, a user name, a key type (ssh-ed25519), a
 # fingerprint and a comment are the box's or the tool's own words; so are the key formats named in the help
 # line.
-msgid "Security · swirlgate"
-msgstr "Güvenlik · swirlgate"
+msgid "Health · swirlgate"
+msgstr "Sağlık · swirlgate"
+
+msgid "SSH keys · swirlgate"
+msgstr "SSH anahtarları · swirlgate"
 
 msgid "What <code>swirlgate doctor</code> finds on this box, read when this page opens."
 msgstr "<code>swirlgate doctor</code>'ın bu kutuda buldukları; bu sayfa her açıldığında baştan kontrol edilir."
@@ -2503,7 +2506,7 @@ msgstr "ed25519 (önerilen), ECDSA, FIDO (sk-) anahtarları ya da en az 3072 bit
 msgid "Add key"
 msgstr "Anahtar ekle"
 
-# the Security page's own refusal, shown by its remove form.
+# the SSH keys page's own refusal, shown by its remove form.
 msgid "that key is not in the config any more"
 msgstr "o anahtar artık yapılandırmada değil"
 
@@ -3085,8 +3088,8 @@ msgstr "Şu an: bir sonraki yeniden başlatmaya kadar kilitli."
 msgid "Now: still locked until the next reboot. Switching the lock off does not open it."
 msgstr "Şu an: bir sonraki yeniden başlatmaya kadar hâlâ kilitli. Ayarı kapatmak kilidi açmaz."
 
-msgid "Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Security page say why it is open."
-msgstr "Şu an: kilitli değil. Kilit, ayar uygulanınca kapanır; ayar zaten uygulandıysa kilidin neden açık olduğunu Güvenlik sayfasındaki sağlık denetimleri söyler."
+msgid "Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Health page say why it is open."
+msgstr "Şu an: kilitli değil. Kilit, ayar uygulanınca kapanır; ayar zaten uygulandıysa kilidin neden açık olduğunu Sağlık sayfasındaki denetimler söyler."
 
 msgid "Now: not locked."
 msgstr "Şu an: kilitli değil."
@@ -3335,8 +3338,8 @@ msgstr "Geri yükleme"
 msgid "No OS rollback on this box: %(reason)s."
 msgstr "Bu kutuda işletim sistemi geri yükleme yok: %(reason)s."
 
-msgid "An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href=\"/security\">System → Security</a>."
-msgstr "swirlgate'in ISO'sundan yapılan bir kurulum <code>/</code> dizinini btrfs üzerine, snapshot'larını kendi alt birimlerinde tutarak yazar; Debian'ın snapper kancası her apt çalışmasının öncesinde ve sonrasında bir çift kopya alır. Bu kutu ondan önce kurulmuş ya da düzeni o değil — yolu yeniden kurmaktır. doctor'ın gördükleri: <a href=\"/security\">Sistem → Güvenlik</a>."
+msgid "An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href=\"/health\">Status → Health</a>."
+msgstr "swirlgate'in ISO'sundan yapılan bir kurulum <code>/</code> dizinini btrfs üzerine, snapshot'larını kendi alt birimlerinde tutarak yazar; Debian'ın snapper kancası her apt çalışmasının öncesinde ve sonrasında bir çift kopya alır. Bu kutu ondan önce kurulmuş ya da düzeni o değil — yolu yeniden kurmaktır. doctor'ın gördükleri: <a href=\"/health\">Durum → Sağlık</a>."
 
 msgid "A rollback to snapshot %(number)s is staged."
 msgstr "Snapshot %(number)s için geri yükleme hazırlandı."
@@ -4816,7 +4819,7 @@ msgstr "API anahtarı (isteğe bağlı)"
 msgid "The key is stored on this box as soon as you press the button (root only; never in the config or its history, and never shown back; a backup of the box holds it). The model itself waits for Apply; if the change is not applied or is rolled back, a key stored for a model not yet applied is removed. Leave the key empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
 msgstr "Anahtar, düğmeye bastığınız anda bu kutuda saklanır (yalnızca root; yapılandırmaya ve geçmişine girmez, bir daha da gösterilmez; kutunun yedeği onu içerir). Modelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa, henüz uygulanmamış bir model için saklanan anahtar silinir. Saklı anahtarı korumak için alanı boş bırakın; yeni anahtar hemen eskisinin yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
-# Security: accepted warnings.
+# Health: accepted warnings.
 msgid "Accepted"
 msgstr "Kabul edildi"
 

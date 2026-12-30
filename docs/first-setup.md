@@ -59,7 +59,7 @@ reaches the box until the last page.
    in over the network. This step is how the first SSH login becomes possible: once you have applied and
    confirmed, `ssh swirlgateadmin@192.168.2.1` works from the LAN with that key. SSH answers only on networks
    whose zone accepts input (on a new box: the LAN, not the uplink). You can add a key later on
-   **System → Security** (*SSH keys*).
+   **System → SSH keys**.
 3. **Internet link** — which port faces your provider, and how it gets an address: DHCP, PPPoE (user name
    and password) or a fixed address. See [Internet uplink](guides/uplink.md).
 4. **First LAN** — the ports your own devices go on, the address the box takes there, and whether
@@ -95,7 +95,7 @@ ends.
 
 ## 4. Check the box
 
-- **System → Security** shows what `swirlgate doctor` says. No line should say *Fail*. Lines for features
+- **Status → Health** shows what `swirlgate doctor` says. No line should say *Fail*. Lines for features
   you have not set up say *Skipped*, and on a fresh box `snapshots` warns *no snapshots yet* until the first
   apt run takes one (and `timezone` warns *UTC* only if you skipped the wizard or never chose a zone: the
   wizard's first step sets it); a legacy-BIOS machine has a third, `secure-boot`

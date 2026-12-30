@@ -415,7 +415,7 @@ ability: systemd builds sandboxes with it. On a kernel without this Debian setti
 themselves this way stop working for ordinary users until you override the setting. To do that, put
 `kernel.unprivileged_userns_clone = 1` in `/etc/sysctl.d/99-local.conf` and run `sudo sysctl --system`; later upgrades
 keep your value. `swirlgate doctor` (`sysctl`) then warns and names the setting. Accept that warning
-(`sudo swirlgate doctor accept sysctl`, or the console's Security page) and it stays on the list, marked as accepted. The
+(`sudo swirlgate doctor accept sysctl`, or the console's Health page) and it stays on the list, marked as accepted. The
 same goes for io_uring, below. The other settings in the file are different: one that is overridden is a failure and
 cannot be accepted.
 
@@ -569,15 +569,15 @@ What this does not cover:
 - **Code running in the unit.** `CAP_SYS_ADMIN` can undo the read-only file system. The sandbox bounds mistakes and
   leaves an attacker inside this unit close to root. The unit runs for seconds a night and reads nothing from the target but names.
 
-## In place: Security page and SSH keys
+## In place: Health page and SSH keys
 
 | What | Where | Notes |
 |---|---|---|
-| Security page | console, System → Security | `swirlgate doctor`'s checks through the read-only root verb `doctor`; viewers see it too |
-| SSH keys from the console | `[[ssh_key]] user/key` → `/run/swirlgate/ssh/<user>.keys` | staged and applied like any section, with a confirm window |
+| Health page | console, Status → Health | `swirlgate doctor`'s checks through the read-only root verb `doctor`; viewers see it too |
+| SSH keys from the console (System → SSH keys) | `[[ssh_key]] user/key` → `/run/swirlgate/ssh/<user>.keys` | staged and applied like any section, with a confirm window |
 | Check | `swirlgate doctor` | `ssh-keys`: sshd really reads swirlgate's files (`sshd -T`), and the keys' users exist |
 
-**Security page.** The page is `swirlgate/web/pages_security.py`. `doctor` is a read-only verb the console may ask for.
+**Health page.** The page is `swirlgate/web/pages_health.py`. `doctor` is a read-only verb the console may ask for.
 
 **SSH keys from the console.** The code is `swirlgate/modules/ssh_keys.py`. sshd reads the keys through `/etc/ssh/sshd_config.d/09-swirlgate-keys.conf`, next to `~/.ssh/authorized_keys`. The section is staged and applied like any section (confirm window: removing the key you use is undone unless confirmed).
 
@@ -595,7 +595,7 @@ is not hidden.
 | What | Where | Notes |
 |---|---|---|
 | The list | `/var/lib/swirlgate/accepted-warnings.json` | root's, 0640; not the configuration. Check, finding key, who, when, why, and the text accepted |
-| In the console | System → Security | **Accept** (with a reason) on a warning, **Withdraw** on an accepted one; admins only; the root verbs `doctor-accept` and `doctor-withdraw` |
+| In the console | Status → Health | **Accept** (with a reason) on a warning, **Withdraw** on an accepted one; admins only; the root verbs `doctor-accept` and `doctor-withdraw` |
 | On the box | `sudo swirlgate doctor accept CHECK [--reason TEXT]`, `sudo swirlgate doctor withdraw CHECK` | the same refusals and audit rows as the console |
 | Audit | `doctor.accept`, `doctor.withdraw`, `doctor.accept.lapsed` | the check's name and the reason; the actor is the signed-in name, or `root` |
 
@@ -613,7 +613,7 @@ command refuse it, and a list that names one is read as if it did not. A check t
 accept.
 
 **What it changes.** `swirlgate doctor` prints `ACCEPT` instead of `WARN`, with who accepted it and when, and without
-the advice; the Security page says *Accepted* in grey with the same. The check's **level stays `warn`** in
+the advice; the Health page says *Accepted* in grey with the same. The check's **level stays `warn`** in
 `swirlgate doctor --json` and in the answer of the `doctor` MCP tool, which gain two fields, `key` and `accepted`
 (`null`, or `by`, `at` and `reason`): everything that reads levels, the brain included, sees the same warning it saw
 before and can read the acceptance next to it. The exit code of `swirlgate doctor` is 1 when a check fails and 0
