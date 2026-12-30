@@ -34,6 +34,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data"       # the lists that ship 
 MAX_BYTES = 50 * 1024 * 1024
 NAME_RE = config.BLOCK_NAME_RE
 NEVER = config.NEVER_BLOCK
+NOT_YET = "not fetched yet"      # a feed that joined the config since the last fetch: no failure (sources.py)
 
 # Curated feeds the console offers as a starting point. Only lists in a format parse() handles
 # (hosts, plain domains or ||domain^): no EasyList (rule-based) and no `*.` wildcard exports.
@@ -255,7 +256,7 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
                                        "entries": len(names), "error": None, "from_cache": False}
         if names is None:
             if not cached:
-                why = "not fetched yet" if not fetch else "no cache to fall back on"
+                why = NOT_YET if not fetch else "no cache to fall back on"
                 seen[feed.name] = {"url": feed.url, "fetched_at": None, "entries": 0,
                                    "error": error or why, "from_cache": False}
                 if out.exists() and (not prev or prev_recs.get(feed.name, {}).get("entries")

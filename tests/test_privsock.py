@@ -118,7 +118,9 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
       client profile, its name checked against the running config;
     - ipsec-status reads a tunnel's state and traffic, never its key; ipsec-psk takes the tunnel's name
       on argv and its key on stdin, the way crowdsec-enroll takes the Console key."""
-    assert privsock.CONSOLE_VERBS == {"doctor", "ipv6-status", "dns-queries", "journal", "counters", "blockfeed-status", "blockfeed-update", "snapshots-status",
+    assert privsock.CONSOLE_VERBS == {"doctor", "ipv6-status", "dns-queries", "journal", "counters", "blockfeed-status",
+        "sources-status",                         # every downloaded source's last update and error (read only)
+         "blockfeed-update", "snapshots-status",
         "ssh-failures",                           # inside sshd failures (a cursor; read only)
         "apply", "confirm", "rollback", "state", "addons", "suricata-alerts", "zeek-status",
         "suricata-window",                        # the brain's `alerts` (minutes, host; read only)
