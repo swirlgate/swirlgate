@@ -1,7 +1,9 @@
-"""System → General: host name, time zone and keyboard, staged like every other edit.
+"""System → General: host name, time zone, keyboard and the module lock, staged like every other edit.
 
-POST /general: hostname (text), timezone (select), keymap (select). An empty choice takes the key
+POST /general: hostname (text), timezone (select), keymap (select), module_lock (checkbox). An empty choice takes the key
 out of the config again — the box keeps whatever it has."""
+
+import pytest
 
 from tests.web_util import env, viewer  # noqa: F401
 
@@ -174,3 +176,42 @@ def test_every_listed_zone_passes_the_config_check():
     assert names and all(ZONE_RE.match(z) for z in names)
     if "Etc/GMT+3" in zoneinfo.available_timezones():      # the host's tzdata has it: so must the list
         assert "Etc/GMT+3" in names
+
+
+def kernel(client, state):
+    p = client.app.state.sys_root / "proc/sys/kernel/modules_disabled"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{state}\n")
+
+
+def test_the_module_lock_is_a_checkbox_staged_with_the_rest(env):
+    client, csrf, stage, *_ = env
+    assert 'name="module_lock" value="on">' in zones_page(client)                 # off is the default
+    client.post("/general", data={"csrf": csrf, "hostname": "edge-01", "module_lock": "on"})
+    cfg = stage.load()[0]
+    assert cfg.system.module_lock is True and cfg.system.hostname == "edge-01"
+    page = zones_page(client)
+    assert 'name="module_lock" value="on" checked>' in page and "A device of a new kind" in page
+    client.post("/general", data={"csrf": csrf, "hostname": "edge-01"})           # what a browser sends for an empty box
+    assert stage.load()[0].system.module_lock is False and "module_lock" not in stage.text()
+
+
+@pytest.mark.parametrize("setting, state, said", [
+    ("on", 1, "Now: locked until the next reboot."),
+    ("", 1, "Now: still locked until the next reboot. Switching the lock off does not open it."),
+    ("on", 0, "Now: not locked. The lock closes when the setting is applied"),
+    ("", 0, "Now: not locked.</strong>")])
+def test_the_page_says_what_the_kernel_does_now(env, setting, state, said):
+    client, csrf, *_ = env
+    assert "Now:" not in zones_page(client)            # a kernel that does not say
+    kernel(client, state)
+    client.post("/general", data={"csrf": csrf, "module_lock": setting})
+    page = zones_page(client)
+    assert said in page and page.count("Now:") == 1
+
+
+def test_a_viewer_reads_the_state_of_the_lock(viewer):
+    client, *_ = viewer
+    kernel(client, 1)
+    page = client.get("/general").text
+    assert "Now: still locked" in page and 'name="module_lock"' not in page

@@ -192,6 +192,47 @@ def test_a_refused_module_that_is_loaded_is_named(tmp_path):
     assert doctor.check_modules(tmp_path).level == "warn"
 
 
+def lock_unit(text="LoadState=loaded\nActiveState=inactive\nResult=success\nUnitFileState=enabled\n", code=0):
+    return lambda argv: subprocess.CompletedProcess(argv, code, text, "")
+
+
+def test_the_module_lock_says_nothing_while_it_is_off_and_open(tmp_path):
+    assert doctor.check_module_lock(tmp_path, lock_unit()) is None                      # a kernel that does not say
+    put(tmp_path, "proc/sys/kernel/modules_disabled", "0\n")
+    assert doctor.check_module_lock(tmp_path, lock_unit()) is None
+
+
+def test_a_closed_module_lock_is_ok_and_one_switched_off_waits_for_the_reboot(tmp_path):
+    put(tmp_path, "proc/sys/kernel/modules_disabled", "1\n")
+    put(tmp_path, "run/swirlgate/module-lock", "nf_tables\n")
+    assert doctor.check_module_lock(tmp_path, lock_unit()).level == "ok"
+    (tmp_path / "run/swirlgate/module-lock").unlink()
+    c = doctor.check_module_lock(tmp_path, lock_unit())
+    assert c.level == "warn" and "still locked" in c.detail and "until the next reboot" in c.detail and c.fix.startswith("reboot")
+    hardened_tree(tmp_path)
+    assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["module-lock"] == c
+
+
+@pytest.mark.parametrize("unit, state", [
+    (lock_unit(), "enabled, inactive"),
+    (lock_unit("LoadState=loaded\nActiveState=failed\nResult=exit-code\nUnitFileState=enabled\n"), "enabled, failed, exit-code"),
+    (lock_unit("LoadState=masked\nActiveState=inactive\nResult=success\nUnitFileState=masked\n"), "masked, inactive"),
+    (lock_unit("", 1), "state unknown")])
+def test_a_module_lock_that_did_not_close_names_the_units_state(tmp_path, unit, state):
+    put(tmp_path, "proc/sys/kernel/modules_disabled", "0\n")
+    put(tmp_path, "run/swirlgate/module-lock", "nf_tables\n")
+    c = doctor.check_module_lock(tmp_path, unit)
+    assert c.level == "warn" and c.detail.endswith(f"(swirlgate-module-lock.service: {state})")
+    assert "journalctl -u swirlgate-module-lock.service" in c.fix and c.key == "module-lock:open"
+
+
+def test_a_module_lock_that_waits_for_the_boot_needs_time_only(tmp_path):
+    put(tmp_path, "proc/sys/kernel/modules_disabled", "0\n")
+    put(tmp_path, "run/swirlgate/module-lock", "nf_tables\n")
+    c = doctor.check_module_lock(tmp_path, lock_unit("ActiveState=activating\n"))
+    assert c.level == "warn" and c.fix == "wait until the unit has run"
+
+
 def cron_says(state):
     return lambda argv: subprocess.CompletedProcess(argv, 0 if state == "active" else 3, state + "\n", "")
 

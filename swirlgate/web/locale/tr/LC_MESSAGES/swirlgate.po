@@ -3057,6 +3057,30 @@ msgstr "Bulunduğunuz saat dilimi — zaman içeren kural ve loglar bu saat dili
 msgid "Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Seçeceğiniz klavye dili yapılandırma dosyasına <code>layout:variant</code> olarak yazılır. <a href=\"/changes\">Değişiklikler</a> sayfasında uyguladığınızda yeni klavye dili aktif olur."
 
+msgid "Module lock"
+msgstr "Modül kilidi"
+
+msgid "Once the box is up, the kernel loads no further module until the next reboot."
+msgstr "Kutu açıldıktan sonra çekirdek, bir sonraki yeniden başlatmaya kadar başka modül yüklemez."
+
+msgid "Now: locked until the next reboot."
+msgstr "Şu an: bir sonraki yeniden başlatmaya kadar kilitli."
+
+msgid "Now: still locked until the next reboot. Switching the lock off does not open it."
+msgstr "Şu an: bir sonraki yeniden başlatmaya kadar hâlâ kilitli. Ayarı kapatmak kilidi açmaz."
+
+msgid "Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Security page say why it is open."
+msgstr "Şu an: kilitli değil. Kilit, ayar uygulanınca kapanır; ayar zaten uygulandıysa kilidin neden açık olduğunu Güvenlik sayfasındaki sağlık denetimleri söyler."
+
+msgid "Now: not locked."
+msgstr "Şu an: kilitli değil."
+
+msgid "Lock the kernel's modules once the box is up"
+msgstr "Kutu açıldıktan sonra çekirdek modüllerini kilitle"
+
+msgid "A device of a new kind that you plug in later does not work until the lock is off and the box has rebooted."
+msgstr "Sonradan taktığınız yeni türde bir cihaz, kilit kapatılıp kutu yeniden başlatılana kadar çalışmaz."
+
 msgid "Run the setup wizard again"
 msgstr "Kurulum sihirbazını tekrar çalıştır"
 
