@@ -4362,8 +4362,14 @@ msgstr "Bir yönetici sınırsız olarak her kipi seçebilir. Kip, beynin hangi 
 msgid "Permissions"
 msgstr "İzinler"
 
-msgid "A mode is the set of tool groups ticked for it. The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there. Groups marked activity data show what your devices and people do: prefer a model on your own network for them."
-msgstr "Kip, kendisi için işaretlenen araç gruplarından oluşur. Beyin yalnızca o anki kipindeki araçları kullanabilir; başka her çağrı reddedilir. Kendi birkaç aracı (heartbeat ve kip) her zaman açıktır. Etkinlik verisi işaretli gruplar cihazlarınızın ve kullanıcıların ne yaptığını gösterir: bunlar için kendi ağınızdaki bir modeli tercih edin."
+msgid "A mode is the set of tool groups ticked for it."
+msgstr "Kip, kendisi için işaretlenen araç gruplarından oluşur."
+
+msgid "The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there."
+msgstr "Beyin yalnızca o anki kipindeki araçları kullanabilir; başka her çağrı reddedilir. Kendi birkaç aracı (heartbeat ve kip) her zaman açıktır."
+
+msgid "Groups marked activity data show what your devices and people do: prefer a model on your own network for them."
+msgstr "Etkinlik verisi işaretli gruplar cihazlarınızın ve kullanıcıların ne yaptığını gösterir: bunlar için kendi ağınızdaki bir modeli tercih edin."
 
 msgid "Group"
 msgstr "Grup"
@@ -4462,8 +4468,11 @@ msgstr "kip: management, monitoring, defense'ten biri"
 msgid "Reports"
 msgstr "Raporlar"
 
-msgid "What the brain wrote down, newest first. A report is text written by the model, which reads what devices on your network send: it is shown as plain text, and nothing in it is a link or an instruction."
-msgstr "Beynin yazdığı raporlar, en yenisi başta. Raporu model yazar ve model ağınızdaki cihazların gönderdiklerini okur: bu yüzden düz metin olarak gösterilir; içindeki hiçbir şey bağlantı ya da talimat değildir."
+msgid "What the brain wrote down, newest first."
+msgstr "Beynin yazdığı raporlar, en yenisi başta."
+
+msgid "A report is text written by the model, which reads what devices on your network send: it is shown as plain text, and nothing in it is a link or an instruction."
+msgstr "Raporu model yazar ve model ağınızdaki cihazların gönderdiklerini okur: bu yüzden düz metin olarak gösterilir; içindeki hiçbir şey bağlantı ya da talimat değildir."
 msgid "device names and addresses"
 msgstr "cihaz adları ve adresleri"
 
@@ -4947,8 +4956,11 @@ msgstr "Kip yalnızca beyin çevrimiçiyken değiştirilebilir."
 msgid "Schedule"
 msgstr "Zamanlama"
 
-msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off."
-msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir. Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. Ajan her zaman bu kutudadır; pencere, makinesi bütün gün açık olmayan bir model içindir. O makinenin MAC adresi yazılmışsa firewall, beyin çevrimiçi yapıldığında ona Wake-on-LAN paketi gönderir; onu hiçbir zaman kapatmaz."
+msgid "A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first."
+msgstr "Günlük pencere, bu kutunun yerel saatiyle, başlangıcında beyni çevrimiçi, bitişinde çevrimdışı yapar; bitişte süren bir savunma varsa önce onun bitmesi beklenir."
+
+msgid "A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off."
+msgstr "Elle yapılan geçiş, pencerenin bir sonraki başlangıcına ya da bitişine kadar geçerlidir. Ajan her zaman bu kutudadır; pencere, makinesi bütün gün açık olmayan bir model içindir. O makinenin MAC adresi yazılmışsa firewall, beyin çevrimiçi yapıldığında ona Wake-on-LAN paketi gönderir; onu hiçbir zaman kapatmaz."
 
 msgid "Next: online at %(at)s."
 msgstr "Sıradaki: %(at)s zamanında çevrimiçi."
@@ -4986,8 +4998,14 @@ msgstr "beyin çevrimdışı: önce çevrimiçi yapın"
 msgid "Detection thresholds"
 msgstr "Algılama eşikleri"
 
-msgid "The counts that decide when the brain is told of a scan, a run of failed logins, a burst of alerts, a string of refusals or a flood of DNS queries. The brain gets them at its next heartbeat after an apply. They are set in [brain.thresholds] of the configuration file; a value outside its range is refused."
-msgstr "Beynin bir taramayı, art arda başarısız girişleri, uyarı patlamasını, art arda reddedilen çağrıları ya da DNS sorgu selini ne zaman fark edeceğini belirleyen eşikler. Beyin bunları uygulamadan sonraki ilk heartbeat'inde alır. Yapılandırma dosyasının [brain.thresholds] bölümünde ayarlanır; aralığının dışındaki değer reddedilir."
+msgid "The counts that decide when the brain is told of a scan, a run of failed logins, a burst of alerts, a string of refusals or a flood of DNS queries."
+msgstr "Beynin bir taramayı, art arda başarısız girişleri, uyarı patlamasını, art arda reddedilen çağrıları ya da DNS sorgu selini ne zaman fark edeceğini belirleyen eşikler."
+
+msgid "The brain gets them at its next heartbeat after an apply."
+msgstr "Beyin bunları uygulamadan sonraki ilk heartbeat'inde alır."
+
+msgid "They are set in [brain.thresholds] of the configuration file; a value outside its range is refused."
+msgstr "Yapılandırma dosyasının [brain.thresholds] bölümünde ayarlanır; aralığının dışındaki değer reddedilir."
 
 msgid "Signal"
 msgstr "Sinyal"
@@ -6415,11 +6433,17 @@ msgstr "Ajanın paketi kurulu, ama konsolla eşleşmemiş. Düzeltmek için beyn
 msgid "The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the <a href=\"/brain/permissions\">permissions</a> and apply them, or switch the brain off."
 msgstr "Uygulanmış yapılandırmada [brain] bölümü yok, bu yüzden firewall ajanı reddediyor. <a href=\"/brain/permissions\">İzinleri</a> hazırlayıp uygulayın ya da beyni kapatın."
 
-msgid "The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it."
-msgstr "Beyin, bu kutuda çalışan bir ajandır: firewall'u seçtiğiniz modelle izler, gördüklerini size söyler ve koyduğunuz sınırlar içinde eylem yapar. Model başka yerde çalışır: sizin bir makinenizde ya da bir sağlayıcıda. Beyin isteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
+msgid "The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts."
+msgstr "Beyin, bu kutuda çalışan bir ajandır: firewall'u seçtiğiniz modelle izler, gördüklerini size söyler ve koyduğunuz sınırlar içinde eylem yapar."
 
-msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the <a href=\"/brain/permissions\">permissions</a> you set, and reports back. The firewall works the same without it."
-msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve verdiğiniz <a href=\"/brain/permissions\">izinler</a> içinde okur, size rapor verir. Firewall onsuz da aynı şekilde çalışır."
+msgid "The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it."
+msgstr "Model başka yerde çalışır: sizin bir makinenizde ya da bir sağlayıcıda. Beyin isteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
+
+msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the <a href=\"/brain/permissions\">permissions</a> you set, and reports back."
+msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve verdiğiniz <a href=\"/brain/permissions\">izinler</a> içinde okur, size rapor verir."
+
+msgid "The firewall works the same without it."
+msgstr "Firewall onsuz da aynı şekilde çalışır."
 
 msgid "The brain's settings are applied."
 msgstr "Beynin ayarları uygulanmış."
@@ -6452,8 +6476,11 @@ msgstr "Anladım: bu modeli ölç"
 msgid "What the model may decide"
 msgstr "Modelin neye karar verebileceği"
 
-msgid "The brain asks the model about made-up incidents whose right answer is known, and lets its answers do only what it has shown it can carry. This is the brain's own care: the firewall's permissions and limits hold at every level."
-msgstr "Beyin modele doğru cevabı bilinen uydurma olaylar sorar ve cevaplarının yalnızca, altından kalkabildiğini gösterdiği işleri yapmasına izin verir. Bu, beynin kendi önlemidir: firewall'un izinleri ve sınırları her düzeyde geçerlidir."
+msgid "The brain asks the model about made-up incidents whose right answer is known, and lets its answers do only what it has shown it can carry."
+msgstr "Beyin modele doğru cevabı bilinen uydurma olaylar sorar ve cevaplarının yalnızca, altından kalkabildiğini gösterdiği işleri yapmasına izin verir."
+
+msgid "This is the brain's own care: the firewall's permissions and limits hold at every level."
+msgstr "Bu, beynin kendi önlemidir: firewall'un izinleri ve sınırları her düzeyde geçerlidir."
 
 msgid "Its answers are shown to you as words only. They start, lengthen and end nothing: the rules decide alone, as with no model."
 msgstr "Cevapları size yalnızca söz olarak gösterilir. Hiçbir şeyi başlatmaz, uzatmaz ya da bitirmezler: model yokmuş gibi yalnızca kurallar karar verir."

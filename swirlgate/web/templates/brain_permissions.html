@@ -1,6 +1,13 @@
 {% extends "_brain.html" %}
 {% block title %}{% trans %}Brain permissions · swirlgate{% endtrans %}{% endblock %}
 {% block heading %}{% trans %}Permissions{% endtrans %}{% endblock %}
+{% block heading_help %}
+{% if not absent %}
+{% call help("page", _("Permissions"), "guides/brain-permissions/#modes-and-permissions") %}
+<p>{% trans %}The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+{% endblock %}
 {% block brain %}
 {% set perm = v.perm %}
 {% macro grow(g, kind, activity=false) %}
@@ -8,7 +15,7 @@
   {% for m in perm.modes %}<td><input type="checkbox" name="g_{{ m }}_{{ g }}" value="on" {% if g in perm.grants[m] %}checked{% endif %} {% if not me.is_admin %}disabled{% endif %}></td>{% endfor %}
   <td>{{ caller() }}{% if activity %} <strong>{% trans %}activity data{% endtrans %}</strong>{% endif %}</td></tr>
 {% endmacro %}
-<p class="muted">{% trans %}A mode is the set of tool groups ticked for it. The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there. Groups marked activity data show what your devices and people do: prefer a model on your own network for them.{% endtrans %}</p>
+<p class="muted">{% trans %}A mode is the set of tool groups ticked for it.{% endtrans %} {% trans %}Groups marked activity data show what your devices and people do: prefer a model on your own network for them.{% endtrans %}</p>
 {% if not perm.staged %}<p class="muted">{% trans %}Not set yet: these are proposed defaults, and nothing is granted until you stage and apply them.{% endtrans %}</p>{% endif %}
 <form method="post" action="/brain/grants" class="stack">
   <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -28,8 +28,13 @@
 <p class="muted">{% trans %}No model is set: the brain works without one (it checks and reports; it does not explain).{% endtrans %}</p>
 {% endif %}
 {% if v.score %}{% set s = v.score %}
+<div class="with-help">
 <h2 id="model-level">{% trans %}What the model may decide{% endtrans %}</h2>
-<p class="muted">{% trans %}The brain asks the model about made-up incidents whose right answer is known, and lets its answers do only what it has shown it can carry. This is the brain's own care: the firewall's permissions and limits hold at every level.{% endtrans %}</p>
+{% call help("level", _("What the model may decide"), "guides/brain-model/#what-the-model-may-decide") %}
+<p>{% trans %}This is the brain's own care: the firewall's permissions and limits hold at every level.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}The brain asks the model about made-up incidents whose right answer is known, and lets its answers do only what it has shown it can carry.{% endtrans %}</p>
 <p id="model-level-now"><span class="badge{% if s.level == "full" %} ok{% elif s.level == "explains" %} neutral{% endif %}">{{ s.level }}</span>
   {% if s.level == "explains" %}{% trans %}Its answers are shown to you as words only. They start, lengthen and end nothing: the rules decide alone, as with no model.{% endtrans %}
   {% elif s.level == "judges" %}{% trans %}It may isolate a device or block an address, lengthen a rule's five-minute hold, and end a hold it calls a false alarm. When it wants to close only one path of a device, that is written down for you and not done.{% endtrans %}

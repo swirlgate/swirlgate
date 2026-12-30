@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {# The frame of the Brain pages: the heading, the message of the last form, and the two questions a form can answer with
-   (calls that may be paid, a model outside the network), so a question shows on the page whose form asked it. `absent`:
+   (calls that may be paid, a model outside the network), so a question shows on the page whose form asked it.
+   `heading_help`: the "?" beside the heading. `absent`:
    the AI add-on is off, and the page has nothing to show or edit. #}
 {% block main %}
 {% macro leak(g) %}{% if g == "devices" %}{% trans %}device names and addresses{% endtrans %}{% elif g == "dns" %}{% trans %}the names your devices look up{% endtrans %}{% elif g == "traffic" %}{% trans %}traffic totals{% endtrans %}{% elif g == "health" %}{% trans %}the box's health and settings checks{% endtrans %}{% elif g == "config" %}{% trans %}your firewall configuration{% endtrans %}{% elif g == "alerts" %}{% trans %}detections and the audit trail{% endtrans %}{% elif g == "propose" %}{% trans %}the names and counts of Suricata rules that alerted, when you ask for rules to silence{% endtrans %}{% endif %}{% endmacro %}
+<div class="with-help">
 <h1>{% block heading %}{% endblock %}</h1>
+{% block heading_help %}{% endblock %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
 {% if confirm and confirm.kind == "measure" %}
