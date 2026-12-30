@@ -512,6 +512,16 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         from swirlgate.addons import zeek_status
         print(json.dumps(zeek_status.status(run)))
         return 0
+    if verb == "zeek-intel":
+        from swirlgate import config
+        from swirlgate.addons import zeek_matches
+        try:
+            cfg, _ = config.loads(paths.running.read_text())
+        except (OSError, ValueError):
+            print(json.dumps({"error": "no applied configuration"}))
+            return 2
+        print(json.dumps(zeek_matches.status(cfg, paths.root)))
+        return 0
     if verb == "zeek-scans":
         # The minute timer's window of inside connections per local origin (activity data: 0640).
         from swirlgate import addon_summary

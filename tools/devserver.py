@@ -432,6 +432,8 @@ class DemoPriv:
                     for i, f in enumerate(self.cfg.block_feeds)]
             rows += [r for r in sources.rows(self.cfg, SYSROOT, lambda argv: subprocess.CompletedProcess(argv, 1, "", ""))
                      if r["kind"] == "dns_feed"]
+            rows += [sources.row("zeek_intel", f.name, url=f.url, updated=now - 2_400, entries=8_214,
+                                 interval=config.every_seconds(f.every)) for f in config.zeek_intel(self.cfg)]
             if self.cfg.geoip:
                 rows.append(sources.row("geoip", sources.GEOIP_NAME, url=geoip.BASE, updated=now - 3 * 86_400,
                                         interval=config.every_seconds(self.cfg.geoip.every), entries=24_316))
@@ -559,6 +561,10 @@ class DemoPriv:
                  "severity": 2, "category": "A Network Trojan was detected"}]}
         if verb == "ups-status":
             return 0, {"configured": False, "secret_set": False}
+        if verb == "zeek-intel":
+            names = [f.name for f in config.zeek_intel(self.cfg)]
+            return 0, {"hours": 24, "available": True, "complete": True, "matches": {n: 2 for n in names},
+                       "skipped": {n: 17 for n in names}}
         if verb == "zeek-status":
             return 0, {"nodes": [
                 {"name": "logger", "type": "logger", "status": "running", "pid": 41102},

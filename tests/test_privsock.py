@@ -126,6 +126,7 @@ def test_the_console_verbs_are_exactly_the_pinned_set():
         "suricata-window",                        # the brain's `alerts` (minutes, host; read only)
         "suricata-host",                          # `host_view`'s alerts (minutes, one address; read only)
         "zeek-conns",                             # `host_view`'s connections (one address, minutes; read only)
+        "zeek-intel",                             # the Zeek page's matches per intel feed (counts, read only)
         "zeek-scans",                             # the brain's `scans` (the timer's 0640 file, read only)
         "crowdsec-status", "crowdsec-unban",      # the page's read and its one admin action
         "crowdsec-capi-check",                    # "check now", the same read with the CAPI cache skipped

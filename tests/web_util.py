@@ -48,6 +48,7 @@ class FakePriv:
         self.alerts: list[dict] = []
         self.neigh: list[dict] = []               # what `neighbours` answers (the pairing reads it)
         self.zeek: dict = {"nodes": [], "logs": []}
+        self.zeek_intel: dict = {"hours": 24, "available": False, "skipped": {}}
         self.metrics: dict | None = {"configured": False, "units": {}, "missing": [], "elsewhere": [],
                                      "snapshot_age": None, "last_scrape": None}
         self.wg: dict = {"interfaces": []}
@@ -372,6 +373,8 @@ class FakePriv:
             return 0, self.doh
         if verb == "wg-status":
             return 0, self.wg
+        if verb == "zeek-intel":
+            return 0, self.zeek_intel
         if verb == "zeek-status":
             return 0, self.zeek
         if verb == "openvpn-status":

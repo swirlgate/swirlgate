@@ -328,6 +328,11 @@ networks = ["iot", "home", "srv"]
 enabled = true
 networks = ["iot", "home", "srv"]
 
+[[zeek.intel]]
+name = "vendor"
+url = "https://feeds.example.org/indicators.txt"
+every = "1h"
+
 [metrics]
 enabled = true
 networks = ["srv"]
