@@ -154,7 +154,7 @@ def test_the_overview_card_exists_only_with_a_brain(brain_env):
     assert "brain" not in nav_free(admin.get("/").text).lower()
     paired_token(brain_env)
     page = admin.get("/").text
-    assert "<h2>Brain</h2>" in page and "alive" in page and "mode management" in page
+    assert '<div class="label"><a href="/brain">Brain</a></div>' in page and "<h2>Brain</h2>" not in page and "alive" in page and "mode management" in page
     conn.execute("UPDATE brain SET last_seen_at = ?", (1_000_000,))
     assert "silent" in admin.get("/").text
 

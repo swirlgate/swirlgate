@@ -530,7 +530,7 @@ def test_the_overview_card_shows_every_state_and_offline_is_not_a_warning(brain_
 
     def card():
         page = admin.get("/").text
-        return page.split("<h2>Brain</h2>", 1)[1].split("</div>\n</div>", 1)[0]
+        return page.split('<a href="/brain">Brain</a></div>', 1)[0].rsplit("<div", 2)[1] + page.split('<a href="/brain">Brain</a></div>', 1)[1].split("\n  </div>", 1)[0]
     assert "alive" in card() and "crit" not in card()
     admin.post("/brain/online", data={"csrf": csrf_of_page(admin), "online": "0"})
     assert "offline" in card() and "crit" not in card() and "warn" not in card()

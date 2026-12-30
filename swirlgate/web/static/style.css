@@ -590,6 +590,12 @@ html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
   background: var(--panel);
 }
 
+/* A row that is full uses the whole width: its cards grow, on every line they wrap to. A row counts as full
+   with three cards, or with two where the cards are wide ones (`wide`: the inspection and traffic rows, whose
+   two cards already take more than half the width). One card, or two small ones, keep their own width. */
+.cards.fill:has(> .card:nth-child(3)) > .card,
+.cards.fill.wide:has(> .card:nth-child(2)) > .card { flex: 1 1 auto; }
+
 .card .label {
   color: var(--muted);
   font-size: var(--text-xs);

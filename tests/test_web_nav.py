@@ -124,7 +124,7 @@ def test_nothing_but_the_brain_menu_mentions_ai_with_the_addon_off(env, ai_addon
     conn.execute("INSERT INTO brain (id, name, token_hash, paired_at, paired_by, last_seen_at) "
                  "VALUES (1, 'gpu-box', 'x', 1, 'admin', 1)")
     conn.close()
-    assert "<h2>Brain</h2>" in client.get("/").text                 # on: the card is there
+    assert '<div class="label"><a href="/brain">Brain</a></div>' in client.get("/").text      # on: the card is there
     ai_addon.on = False
     for path in ("/", "/traffic", "/networks", "/firewall", "/addons", "/changes", "/general", "/users",
                  "/certificate", "/dns", "/backup", "/security", "/audit"):

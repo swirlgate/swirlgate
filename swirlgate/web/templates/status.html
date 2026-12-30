@@ -25,7 +25,7 @@ form in this language and the slack sits at its end, not in the middle. -#}
 {% set widest_bytes = "1023.9 MiB" %}
 {% if cpu is not none or load or mem or uptime is not none or temps or disk or tracked or fans %}
 <h2>{% trans %}System{% endtrans %}</h2>
-<div class="cards">
+<div class="cards fill">
   {% if cpu is not none or load %}
   <div class="card {{ cpu | level("cpu") }}">
     <div class="label">{% trans %}CPU{% endtrans %}</div>
@@ -91,6 +91,15 @@ form in this language and the slack sits at its end, not in the middle. -#}
     <div class="sub">{% call(w) steady() %}{% trans pct=("100%" if w else tracked_pct | pct), limit=tracked.limit %}{{ pct }} of {{ limit }}{% endtrans %}{% endcall %}</div>
   </div>
   {% endif %}
+  {% if brain %}
+  <div class="card{% if brain.state == "silent" %} crit{% elif brain.model == "down" %} warn{% endif %}">
+    <div class="label"><a href="/brain">{% trans %}Brain{% endtrans %}</a></div>
+    <div class="value">{% if brain.state == "online" %}{% trans %}alive{% endtrans %}{% elif brain.state == "starting" %}{% trans %}starting…{% endtrans %}{% elif brain.state == "offline" %}{% trans %}offline{% endtrans %}{% else %}{% trans %}silent{% endtrans %}{% endif %}</div>
+    <div class="sub">{% trans mode=brain.mode %}mode {{ mode }}{% endtrans %}</div>
+    {% if brain.model == "waiting" %}<div class="sub">{% trans %}waiting for its model{% endtrans %}</div>
+    {% elif brain.model == "down" %}<div class="sub">{% trans %}its model does not answer{% endtrans %}</div>{% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endif %}
 {% if ups_card is not none %}{% from "_ups.html" import ups_state, ups_error with context %}{% set u = ups_card.get("ups") or {"error": "failed"} %}{% set watched = ups_card.get("units") and ups_card.units.monitor %}
@@ -108,21 +117,9 @@ form in this language and the slack sits at its end, not in the middle. -#}
   </div>
 </div>
 {% endif %}
-{% if brain %}
-<h2>{% trans %}Brain{% endtrans %}</h2>
-<div class="cards">
-  <div class="card{% if brain.state == "silent" %} crit{% elif brain.model == "down" %} warn{% endif %}">
-    <div class="label"><a href="/brain">{{ brain.name }}</a></div>
-    <div class="value">{% if brain.state == "online" %}{% trans %}alive{% endtrans %}{% elif brain.state == "starting" %}{% trans %}starting…{% endtrans %}{% elif brain.state == "offline" %}{% trans %}offline{% endtrans %}{% else %}{% trans %}silent{% endtrans %}{% endif %}</div>
-    <div class="sub">{% trans mode=brain.mode %}mode {{ mode }}{% endtrans %}</div>
-    {% if brain.model == "waiting" %}<div class="sub">{% trans %}waiting for its model{% endtrans %}</div>
-    {% elif brain.model == "down" %}<div class="sub">{% trans %}its model does not answer{% endtrans %}</div>{% endif %}
-  </div>
-</div>
-{% endif %}
 {% if ids_on or zeek_on or crowdsec_on %}{% set sur = addon.get("suricata") or {} %}{% set zk = addon.get("zeek") or {} %}{% set cs = addon.get("crowdsec") or {} %}
 <h2>{% trans %}Inspection{% endtrans %}</h2>
-<div class="cards">
+<div class="cards fill wide">
   {% if ids_on %}
   <div class="card{% if sur and not sur.running %} crit{% elif sur.drop_pct or sur.capture_warn %} warn{% endif %}">
     <div class="label"><a href="/suricata">Suricata</a></div>
@@ -162,7 +159,7 @@ form in this language and the slack sits at its end, not in the middle. -#}
 {% endif %}
 {% if networks %}
 <h2>{% trans %}Network traffic{% endtrans %}</h2>
-<div class="cards">
+<div class="cards fill wide">
   {% for t in traffic %}{% set rate = rates.get(t.device) %}
   <div class="card">
     <div class="label">{{ t.name }}</div>
