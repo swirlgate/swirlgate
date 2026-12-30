@@ -147,8 +147,8 @@ def test_step_one_stages_the_system_section(env):
     assert (cfg.system.hostname, cfg.system.timezone, cfg.system.keymap) == ("edge-01", ZONE, "tr:f")
     assert "[system]" in stage.text()
     assert "unapplied" in client.get("/").text                # staged, not applied
-    # the wizard never writes through root: `state` and `addons` (the menu) are reads, nothing else
-    assert not [c for c in client.app.state.staging.priv.calls if c not in ("state", "addons")]
+    # the wizard never writes through root: `state`, `addons` (the menu) and `doctor` (the Overview) are reads, nothing else
+    assert not [c for c in client.app.state.staging.priv.calls if c not in ("state", "addons", "doctor")]
 
 
 def test_step_one_without_a_time_zone_is_refused_and_the_answer_kept(env):
@@ -177,7 +177,7 @@ def test_step_two_stages_the_key_for_the_box_account(env):
     assert not errors and [(k.user, k.key) for k in cfg.ssh_keys] == [("swirlgateadmin", ED)]
     assert "[[ssh_key]]" in stage.text()
     assert "swirlgateadmin" in client.get("/welcome/2").text     # the page names the account
-    # the staged key is an ordinary one: the Security page lists it like a key added there
+    # the staged key is an ordinary one: the SSH keys page lists it like a key added there
     assert ED_FP in client.get("/security").text
 
 

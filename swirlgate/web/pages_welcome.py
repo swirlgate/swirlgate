@@ -204,7 +204,7 @@ def register(app: FastAPI) -> None:
         cfg.system.keymap = keymap.strip() or None
 
     # Step 2: the SSH key for swirlgateadmin. One optional textarea, checked by swirlgate/sshkeys.py as the
-    # Security page checks a key; empty stages nothing.
+    # SSH keys page checks a key; empty stages nothing.
 
     def step2_page(request: Request, session: users.Session, status_code: int = 200,
                    error: str | None = None, keep: dict | None = None):

@@ -39,7 +39,7 @@ from swirlgate import (__version__, actions, addon_summary, alert_stamp, audit, 
                        status, storage, sysinfo, users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
-from swirlgate.web import login_rows, search, signin_wait
+from swirlgate.web import login_rows, pages_health, search, signin_wait
 from swirlgate.web.hostcheck import HostCheck
 from swirlgate.web.staging import MOVED_UNDER_STAGED, NO_PORT_MATCHES, NOTHING_TO_ROLL_BACK, REBASE_REFUSED, SWEEP_FAILED, SWEEP_REMOVED, Staging, apply_audit_detail, apply_failed
 
@@ -236,6 +236,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
+            ("/health", "status"),
             ("/devices", "status"),
             ("/traffic", "status"),
             ("/logs", "status"),             # Status → Logs (admin only)
@@ -273,7 +274,7 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/firewall/countries", "guides/geoip/"), ("/firewall/canary", "guides/canary/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
            ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"), ("/ups", "guides/ups/"),
            ("/changes", "explanation/how-it-works/"),
-           ("/security", "explanation/hardening/"),
+           ("/health", "reference/doctor/"), ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
            ("/mcp-tokens", "guides/mcp/"),
            ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),
@@ -430,6 +431,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                 status_code=404)
     docs_policy = docs_csp(docs)
     app.state.staging = stage
+    app.state.checks = pages_health.Checks(stage)
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state
@@ -941,7 +943,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     # Until the wizard is finished or skipped an admin's status page asks for it; viewers never see it.
                     welcome_hint=session.user.is_admin and db.get_setting(conn, db.WELCOME_DONE) is None,
                     networks=running.networks, leases=status.leases(sys_root, running),
-                    running_errors=errors,
+                    running_errors=errors, verdict=pages_health.verdict(app.state.checks.latest()),
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
                     disk=disk, disk_pct=disk_pct, tracked=tracked, tracked_pct=tracked_pct,

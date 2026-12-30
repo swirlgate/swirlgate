@@ -14,7 +14,7 @@
 {# The menu labels are words, not sentences: they stay in the dicts below and go through gettext() where printed.
    The catalog holds each as a plain msgid; a label with no msgid shows in English. #}
 {% set SUBNAV = {
-  "status": [("/", "Overview"), ("/devices", "Devices"), ("/traffic", "Traffic"), ("/logs", "Logs"), ("/audit", "Audit")],
+  "status": [("/", "Overview"), ("/health", "Health"), ("/devices", "Devices"), ("/traffic", "Traffic"), ("/logs", "Logs"), ("/audit", "Audit")],
   "network": [("/networks", "Networks"), ("/ports", "Ports"), ("/dns", "Names"), ("/ntp", "NTP"), ("/upnp", "UPnP"),
               ("/multiwan", "Multi-WAN"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"), ("/wireguard", "VPN")],
   "firewall": [("/firewall", "Zones & forwarding"), ("/firewall/rules", "Rules"),
@@ -24,7 +24,7 @@
   "brain": [("/brain", "Status"), ("/brain/model", "Model"), ("/brain/permissions", "Permissions"), ("/brain/schedule", "Schedule"),
             ("/brain/reports", "Reports")],
   "changes": [("/changes", "Review"), ("/changes/pending", "Pending")],
-  "system": [("/general", "General"), ("/users", "Users"), ("/security", "Security"), ("/updates", "Maintenance"),
+  "system": [("/general", "General"), ("/users", "Users"), ("/security", "SSH keys"), ("/updates", "Maintenance"),
              ("/metrics", "Metrics"),
              ("/notifications", "Notifications"), ("/certificate", "Certificate")],
 } %}

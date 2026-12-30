@@ -173,7 +173,7 @@ def editor(app: FastAPI):
 
 def register(app: FastAPI) -> None:
     from swirlgate.web import (pages_adblock, pages_backup, pages_blockfeed, pages_brain, pages_crowdsec, pages_addons, pages_dhcp, pages_dns, pages_export,
-                           pages_devices, pages_firewall, pages_general, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_metrics, pages_networks, pages_ntp,
+                           pages_devices, pages_firewall, pages_general, pages_health, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_metrics, pages_networks, pages_ntp,
                            pages_notify, pages_actions, pages_certificate, pages_ddns, pages_canary, pages_multiwan,
                            pages_security, pages_snapshots, pages_suricata, pages_traffic, pages_updates, pages_upnp,
                            pages_openvpn, pages_ipsec, pages_ups, pages_welcome, pages_wireguard, pages_zeek)
@@ -200,6 +200,7 @@ def register(app: FastAPI) -> None:
     pages_adblock.register(app)
     pages_history.register(app)
     pages_export.register(app)
+    pages_health.register(app)
     pages_security.register(app)
     pages_canary.register(app)
     pages_welcome.register(app)

@@ -40,12 +40,21 @@ def test_a_devices_page_keeps_the_devices_tab(env):
     assert 'href="/docs/guides/devices/"' in header(html)
 
 
+def test_health_is_the_second_page_of_status_and_the_ssh_keys_stay_under_system(env):
+    client, *_ = env
+    html = client.get("/health").text
+    assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', subnav(html))[:2] == [("/", "Overview"), ("/health", "Health")]
+    assert '<a href="/health" class="active">' in subnav(html) and '<a href="/" class="active">Status' in header(html)
+    html = client.get("/security").text
+    assert '<a href="/security" class="active">SSH keys</a>' in subnav(html) and 'class="active">System' in header(html)
+
+
 def test_docs_link_follows_the_page_and_opens_a_new_tab(env):
     client, *_ = env
     for path, target in (("/", "/docs/"), ("/traffic", "/docs/"), ("/devices", "/docs/guides/devices/"), ("/firewall/rules", "/docs/guides/firewall/"),
                          ("/networks/ipv6", "/docs/guides/ipv6/"), ("/networks", "/docs/guides/networks/"),
                          ("/changes", "/docs/explanation/how-it-works/"), ("/users", "/docs/"),
-                         ("/security", "/docs/explanation/hardening/"), ("/firewall/canary", "/docs/guides/canary/")):
+                         ("/security", "/docs/explanation/hardening/"), ("/health", "/docs/reference/doctor/"), ("/firewall/canary", "/docs/guides/canary/")):
         head = header(client.get(path).text)
         assert f'<a class="docs-link" href="{target}" target="_blank" rel="noopener">' in head, path
 
@@ -136,7 +145,7 @@ def test_nothing_but_the_brain_menu_mentions_ai_with_the_addon_off(env, ai_addon
     assert '<div class="label"><a href="/brain">Brain</a></div>' in client.get("/").text      # on: the card is there
     ai_addon.on = False
     for path in ("/", "/traffic", "/networks", "/firewall", "/addons", "/changes", "/general", "/users",
-                 "/certificate", "/dns", "/backup", "/security", "/audit"):
+                 "/certificate", "/dns", "/backup", "/security", "/health", "/audit"):
         html = client.get(path).text
         head = header(html)
         assert head.count('<a href="/brain">Brain</a>') == 1

@@ -376,7 +376,7 @@ print("; ".join(" ".join(str(p).split()) for p in parts if p)[:600])' 2>/dev/nul
             else
                 echo "swirlgate: SSH still accepts passwords: no account that can become root (group sudo) has an SSH key yet."
             fi
-            echo "       Add one for each (console: System → Security, or ~/.ssh/authorized_keys), then: apt reinstall swirlgate"
+            echo "       Add one for each (console: System → SSH keys, or ~/.ssh/authorized_keys), then: apt reinstall swirlgate"
             # 09-swirlgate-keys.conf (the console's keys) still has to reach the running sshd
             [ -d /run/sshd ] || install -d -m 755 /run/sshd
             sshd -t 2>/dev/null && systemctl reload ssh.service >/dev/null 2>&1 || true

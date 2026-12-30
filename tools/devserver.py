@@ -341,7 +341,7 @@ def cert_status(cfg: config.Config, now: int) -> dict:
             "missing": []}
 
 
-# What `swirlgate doctor` would say on the demo box (System → Security): mostly ok, two things to see.
+# What `swirlgate doctor` would say on the demo box (Status → Health): mostly ok, two things to see.
 DOCTOR = [
     ("sysctl", "ok", "34 settings in effect", ""),
     ("ssh", "ok", "keys only, no root login", ""),

@@ -89,12 +89,12 @@ Next: [First setup](first-setup.md) walks through the wizard.
 The first time you connect, SSH asks you to trust the box's host key; the box's screen does not show it (it shows
 the console's certificate and key, which are not SSH keys). To make the first SSH login possible, paste your public key (the line from
 `cat ~/.ssh/id_ed25519.pub` on your computer) into the wizard's **SSH key** step, or later under
-**System → Security**; it takes effect when you apply and confirm, and then
+**System → SSH keys**; it takes effect when you apply and confirm, and then
 `ssh swirlgateadmin@192.168.2.1` works from the LAN.
 
 ## Right after the install
 
-- Run `sudo swirlgate doctor` (it asks for the password you gave the installer) or open **System → Security**: no check should say FAIL. On a new box `snapshots` warns until the first apt run
+- Run `sudo swirlgate doctor` (it asks for the password you gave the installer) or open **Status → Health**: no check should say FAIL. On a new box `snapshots` warns until the first apt run
   takes a snapshot, and `timezone` warns *UTC* until a zone is set: the wizard's first step makes you choose one,
   so after the wizard only `snapshots` is left. On a legacy-BIOS machine there is a `secure-boot` warning too.
 - Point the nightly backup at a disk or share under **System → Maintenance → Backup** ([Backup](guides/backup.md)).

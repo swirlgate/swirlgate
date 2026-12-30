@@ -7,7 +7,7 @@
 archive and point releases — get installed while nobody watches. What it never does:
 
 - **no automatic reboot.** A firewall reboots when its owner says so. When a kernel or a driver
-  needs one, the console shows it (Security page, and System → Maintenance → Updates with the packages that
+  needs one, the console shows it (Status → Health, and System → Maintenance → Updates with the packages that
   asked), and `swirlgate doctor` says so too.
 - **no `dist-upgrade`/`full-upgrade`, and no removals.** The nightly run and swirlgate's own run both
   use `upgrade`; with `--with-new-pkgs` a new dependency can come in, but a package is never
@@ -293,7 +293,7 @@ sudo dpkg --configure -a
 Fix the cause first when you know it (a service the package could not reach, a full disk). A package listed as
 `half-installed` may need `sudo apt install --reinstall <package>` instead.
 
-`swirlgate doctor` has a `packages` check for the same thing (System → Security shows it). It is OK when dpkg has
+`swirlgate doctor` has a `packages` check for the same thing (Status → Health shows it). It is OK when dpkg has
 finished every package. It is a warning, never a failure, and names each package with its version and state and the
 command above. It is skipped while apt or dpkg is busy.
 

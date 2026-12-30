@@ -140,7 +140,7 @@ def nav_free(html):
 def test_nothing_but_the_brain_page_mentions_a_brain_while_none_is_paired(env):
     admin, csrf, stage, priv, running = env
     # (System → Notifications lists "brain" as one of the three event classes: a channel filter, not a mention)
-    for path in ("/", "/networks", "/firewall", "/mcp-tokens", "/backup", "/security",
+    for path in ("/", "/networks", "/firewall", "/mcp-tokens", "/backup", "/security", "/health",
                  "/general", "/users", "/audit", "/changes"):
         r = admin.get(path)
         assert r.status_code == 200, path

@@ -23,7 +23,7 @@
     <td>{% trans %}Once the box is up, the kernel loads no further module until the next reboot.{% endtrans %}
       {%- if locked is not none %} <strong>{% if locked and system.module_lock %}{% trans %}Now: locked until the next reboot.{% endtrans %}
       {%- elif locked %}{% trans %}Now: still locked until the next reboot. Switching the lock off does not open it.{% endtrans %}
-      {%- elif system.module_lock %}{% trans %}Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Security page say why it is open.{% endtrans %}
+      {%- elif system.module_lock %}{% trans %}Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Health page say why it is open.{% endtrans %}
       {%- else %}{% trans %}Now: not locked.{% endtrans %}{% endif %}</strong>{% endif %}</td></tr>
   </tbody>
 </table></div>

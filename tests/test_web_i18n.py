@@ -273,7 +273,7 @@ def pseudo_tr(tmp_path, monkeypatch):
     msgids = {k for k in _tr_entries() if k}
     monkeypatch.setattr(web_app, "translate_as", lambda language: web_app.TEMPLATES.env.\
         install_gettext_callables(lambda s: f"⟦{s}⟧" if s in msgids else s,
-                                  lambda s, p, n: s if n == 1 else p))
+                                  lambda s, p, n: (f"⟦{s if n == 1 else p}⟧" if s in msgids else s if n == 1 else p)))
 
 
 def _banners_on(env, tmp_path):
@@ -1679,7 +1679,8 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
                                "key": "k1", "accepted": {"by": "admin", "at": 1790000000, "reason": "dev box"}},
                               {"name": "listen", "level": "warn", "detail": "unexpected: tcp 0.0.0.0:8123 python3",
                                "fix": "y", "key": "k2", "accepted": None}]}
-    pages += client.get("/security").text                # an accepted warning, and one that can be accepted
+    pages += client.get("/health").text                  # an accepted warning, and one that can be accepted
+    pages += _verdict_pages(client, priv)
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
     pages += _restart_pages(client)
@@ -1689,6 +1690,29 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     plain = html.unescape(pages)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages, plain)]
     assert missing == []
+
+
+def _verdict_pages(client, priv) -> str:
+    """The Overview with each verdict of the health checks: nothing found and one warning accepted, a failure and a warning,
+    an old answer, checks that could not run, and a first run that is not done."""
+    import dataclasses
+    from unittest import mock
+    from swirlgate.web import pages_health
+    kept, was, pages = client.app.state.checks, priv.doctor, ""
+    ok, accepted = {"name": "ssh", "level": "ok", "detail": "keys only"}, {"by": "admin", "at": 1790000000, "reason": ""}
+    warn = {"name": "sudo", "level": "warn", "detail": "passwordless sudo", "fix": "x", "key": "k1"}
+    for checks in ([{**warn, "accepted": accepted}], [{**ok, "level": "fail"}, warn]):
+        priv.doctor = {"checks": checks}
+        kept.run()
+        pages += client.get("/").text
+    kept._last = dataclasses.replace(kept._last, at=kept._last.at - 2 * pages_health.KEEP)
+    pages += client.get("/").text
+    for answer in (pages_health.Answer(0.0, [], "the helper died"), None):
+        with mock.patch.object(kept, "latest", return_value=answer):
+            pages += client.get("/").text
+    priv.doctor = was
+    kept.run()
+    return pages
 
 
 def _restart_pages(client) -> str:
@@ -1939,6 +1963,17 @@ def test_the_repo_catalog_translates_the_status_page(env, real_tr, tmp_path):
         assert english not in page
 
 
+def test_a_tr_user_reads_the_verdict_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    pages = _verdict_pages(client, priv)
+    for said in ("1 kontrol yapıldı, ilgilenmeniz gereken bir şey yok", "1 kabul edilmiş uyarı", "1 başarısız", "1 uyarı",
+                 ">Sağlık denetimleri</a> çalışıyor", "Denetimler yapılamadı: the helper died", "önce kontrol edildi"):
+        assert said in pages, said
+    for english in ("nothing to see to", "failure", "accepted warning", "ago</span>", "health checks"):
+        assert english not in pages
+
+
 def test_a_tr_user_reads_the_crowdsec_card_in_turkish(env, real_tr, tmp_path):
     """The CrowdSec card's lines in Turkish; the scenario name stays CrowdSec's own."""
     import json
@@ -2010,7 +2045,9 @@ def test_no_untranslated_word_is_left_in_the_two_page_bodies(env, pseudo_tr, tmp
     pages.append(client.get("/").text)
     client.app.state.staging.running.write_text('[system]\nhostname = "gw-test"\n')
     pages.append(client.get("/").text)               # no ports, no leases
-    bodies = [p.split("<main>")[1].split("</main>")[0] for p in pages]
+    # what the health checks found is the doctor's own text; the line above it is the page's
+    bodies = [re.sub(r'<ul class="findings">.*?</ul>', "", p.split("<main>")[1].split("</main>")[0], flags=re.S) for p in pages]
+    assert "⟦1 warning⟧" in bodies[0]
     users_page = client.get("/account").text         # -> /users
     sections = re.findall(r'<details class="own".*?</details>', users_page, re.S)
     assert len(sections) == 3
@@ -2146,7 +2183,7 @@ def test_a_tr_user_reads_step_two_in_turkish(env, real_tr):
         assert english not in page
     client.post("/welcome/2", data={"csrf": csrf, "key": ED})
     page = client.get("/welcome/2").text
-    assert "Yapılandırma zaten 1 anahtar içeriyor; Güvenlik sayfası onları listeler" in page
+    assert "Yapılandırma zaten 1 anahtar içeriyor; SSH anahtarları sayfası onları listeler" in page
     assert "The config already holds" not in page
 
 
@@ -4498,21 +4535,22 @@ def _canary_pages(client, csrf, stage):
 
 
 def _security_pages(client, csrf, stage, priv):
-    """The Security page in its shapes — the box's two doctor checks and no key, the same table
-    with a failed and a skipped check, the page of a helper that did not answer (the checks line),
+    """The Health and the SSH keys page in their shapes — the box's two doctor checks, the same table
+    with a failed and a skipped check, the page of a helper that did not answer (the checks line), no key,
     the key table with two keys, a remove of a key that is no longer there (the page's own refusal),
     and a refused add (root has no key here). The staged copy is put back afterwards, and the pages
     are read before anything is staged, so no "unapplied changes" banner rides along."""
     from tests.ssh_test_keys import ED, R3
     staged = stage.text()
     stage.discard()
-    texts = [client.get("/security").text]                              # two checks, no key
+    texts = [client.get("/health").text]                                # two checks
     priv.doctor = {"checks": [{"name": "ssh", "level": "fail", "detail": "root login is on", "fix": ""},
                               {"name": "ntp", "level": "skipped", "detail": "no ntp section", "fix": ""}]}
-    texts.append(client.get("/security").text)
+    texts.append(client.get("/health").text)
     priv.doctor_fail = True
-    texts.append(client.get("/security").text)                          # the checks could not run
+    texts.append(client.get("/health").text)                            # the checks could not run
     priv.doctor_fail = False
+    texts.append(client.get("/security").text)                          # no key
     client.post("/security/keys/add", data={"csrf": csrf, "user": "admin", "key": ED})
     client.post("/security/keys/add", data={"csrf": csrf, "user": "admin", "key": R3})
     texts.append(client.get("/security").text)                          # two keys
@@ -4523,16 +4561,16 @@ def _security_pages(client, csrf, stage, priv):
     return texts
 
 
-def test_a_tr_user_reads_the_security_page_in_turkish(env, real_tr):
-    """security.html: the h1 (the menu's word, reused), the intro line, the checks table's three
-    headers and its four level cells, the SSH keys heading, its long help line, the key table's four
+def test_a_tr_user_reads_the_health_and_ssh_keys_pages_in_turkish(env, real_tr):
+    """health.html: the h1 (the menu's word, reused), the intro line, the checks table's three
+    headers and its four level cells; security.html: the SSH keys heading, its long help line, the key table's four
     headers and its Remove button, the empty-keys line and the add form. A check's own name, detail
     and fix, a user name, a key type, a fingerprint and a comment stay as they are."""
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
-    checks, other_levels, helper_down, keys_page, gone, refused = _security_pages(client, csrf, stage, priv)
+    checks, other_levels, helper_down, no_keys, keys_page, gone, refused = _security_pages(client, csrf, stage, priv)
 
-    assert "<h1>Güvenlik</h1>" in checks and "<title>Güvenlik · swirlgate</title>" in checks
+    assert "<h1>Sağlık</h1>" in checks and "<title>Sağlık · swirlgate</title>" in checks
     assert "<code>swirlgate doctor</code>'ın bu kutuda buldukları" in checks
     for header in ("<th>Kontrol</th>", "<th>Sonuç</th>", "<th>Ayrıntı</th>"):
         assert header in checks
@@ -4541,24 +4579,24 @@ def test_a_tr_user_reads_the_security_page_in_turkish(env, real_tr):
     assert '<span class="muted">Atlandı</span>' in other_levels
     assert "Denetimler yapılamadı: " in helper_down and "the helper died" in helper_down
     assert "The checks could not run" not in helper_down
-    assert "<h2>SSH anahtarları</h2>" in keys_page
+    assert "<h1>SSH anahtarları</h1>" in keys_page and "<title>SSH anahtarları · swirlgate</title>" in keys_page
     assert "Buraya eklenen bir anahtar, firewall'da shell açar" in keys_page
     for header in ("<th>Kullanıcı</th>", "<th>Tür</th>", "<th>Parmak izi</th>", "<th>Yorum</th>"):
         assert header in keys_page
     assert ">Kaldır<" in keys_page and "admin" in keys_page
-    assert "Burada anahtar tanımlı değil." in checks and "No keys set here." not in checks
-    assert "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)" in checks
-    assert "özel anahtarı yapıştırmadığınıza dikkat edin" in checks and ">Anahtar ekle<" in checks
+    assert "Burada anahtar tanımlı değil." in no_keys and "No keys set here." not in no_keys
+    assert "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)" in no_keys
+    assert "özel anahtarı yapıştırmadığınıza dikkat edin" in no_keys and ">Anahtar ekle<" in no_keys
     assert "o anahtar artık yapılandırmada değil" in gone
     assert "that key is not in the config any more" not in gone
     assert "not root" in refused                       # config's own message, built around a name
     for english in ("<th>Check</th>", "<th>Result</th>", "SSH keys", "Add key", "Public key",
                     "No keys set here.", "recommended", "never the private key"):
-        assert english not in checks
+        assert english not in checks + no_keys
 
 
-def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
-    """The pseudo-locale check over the body of the Security page in its six shapes. What may stay
+def test_the_health_and_ssh_keys_pages_wrap_their_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the Health and the SSH keys page in their shapes. What may stay
     outside the marks is the doctor's own record (a check's name, its detail and its fix, both read
     from the box) and the config's own refusal, which is built around a name."""
     client, csrf, stage, priv, _ = env
@@ -4575,8 +4613,8 @@ def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
         body = part.split("<main>")[1].split("</main>")[0]
         body = re.sub(r"[A-Za-z0-9/+]{20,}", " ", body)      # a key blob and a fingerprint are not words
         assert _unmarked_words(body, allowed) == set(), body[:400]
-    assert "⟦SSH keys⟧" in pages[0] and "⟦No keys set here.⟧" in pages[0]
-    assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[3]
+    assert "⟦SSH keys⟧" in pages[3] and "⟦No keys set here.⟧" in pages[3]
+    assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[4]
 
 
 def test_the_canary_hits_wrap_their_own_words(env, pseudo_tr):
@@ -5121,7 +5159,7 @@ def test_a_tr_user_reads_the_snapshots_page_in_turkish(env, real_tr):
     assert ">Sil<" in drop_panel and "Bu, son geri yüklemenin değiştirdiği sistemdir" in drop_panel
     assert "Bu kutuda işletim sistemi geri yükleme yok: the root filesystem is ext4." in no_rollback
     assert "swirlgate'in ISO'sundan yapılan bir kurulum" in no_rollback
-    assert "Sistem → Güvenlik</a>" in no_rollback
+    assert "Durum → Sağlık</a>" in no_rollback
     assert "is not a snapshot this box can roll back to" in post_refused   # the route's own line
     assert "açıklama yok" in panel_staged and "tek bir snapshot" in panel_staged
     assert "bir apt çalışmasından önce" in panel and "açıklama yok" not in panel
