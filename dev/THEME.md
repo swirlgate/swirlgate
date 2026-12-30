@@ -309,19 +309,39 @@ every page has it). It is built on the `popover` attribute and needs no script:
 - The arguments: an id that is unique on the page (inside a loop, with the row's name in it), the words of the
   heading or field, and the heading of the guide that covers it, if one does. Link to a heading of plain ASCII: the
   site and GitHub make different anchors of any other character.
-- **The button stands right after the words it is about**, everywhere: beside a heading; on a field's label line, after
-  the label's words, with the field below at the width of its neighbours; in a framed group, in the `<legend>` after
-  its words.
-- `.with-help` goes around a heading, a label, a button or a paragraph. For a label with its field the stylesheet lays
-  the label's words, the button and the field out together (the label's box is dissolved); nothing in the markup
-  changes, and a click on the words still reaches the field. In a framed group the button is written into the legend
-  with `{{ help_button(id, title) }}` and the box follows the legend with `{% call help(id, title, guide, button=false) %}`.
-- Never inside a `<p>`, a `<label>`, a `<summary>` or a table row: a browser moves the box out or swallows the button.
+- **The button stands right after the words it is about**, on their line, everywhere: beside a heading, a button or a
+  ticked option; after a label's words, with the field below them (or, in a form whose fields stand in a row, after the
+  button on the same line); in a `<legend>`, a `<summary>` or a table row's own `<th>`, after its words. The box's title
+  is those words, or a part of them. A paragraph gets no "?": the button goes to the heading, field or option the
+  paragraph explains.
+- `.with-help` goes around a heading, a label or a button. For a label with its field the stylesheet lays the label's
+  words, the button and the field out together (the label's box is dissolved); a click on the words still reaches the
+  field. Words that hold a tag of their own (`<code>`), and the words of a label in a `form.row` or `form.inline`, go
+  into a `<span>`, so that they stay one piece and break before the button does.
+- In a framed group the button is written into the legend with `{{ help_button(id, title) }}` and the box follows the
+  legend with `{% call help(id, title, guide, button=false) %}`. A row's `<th>` is the same, with the box after the
+  table. Fields of one kind that repeat (one per uplink, one per row) each get a `help_button` of the same id, and
+  share one box.
+- A folded section: the button stands inside the `<summary>`, after its words, and the box stands **before the
+  `<details>`**, since a box inside a closed section is not painted. The browser leaves the section as it is when the
+  button is used, with the mouse or a key. A summary's name is made of all it holds, so it is told which words are its
+  name, or a screen reader would read the button's label as part of it:
+
+  ```html
+  {% call help("records", _("Local DNS records"), "guides/dns/#local-records", button=false) %}
+  <p>…</p>
+  {% endcall %}
+  <details>
+  <summary aria-labelledby="fold-records"><span id="fold-records">{% trans %}Local DNS records{% endtrans %}</span>
+    {{ help_button("records", _("Local DNS records")) }}</summary>
+  ```
+- The box never stands inside a `<p>`, a `<label>`, a `<summary>` or a table row, and the button never inside a `<p>` or
+  a `<label>`: a browser moves the box out or swallows the button.
 - A condition around the text goes around the whole call, so that no "?" opens an empty box.
 - One "?" to a heading: a second text for the same heading goes into the box that is there, the page's own first. A
   Brain page puts its call in the block `heading_help`, since its title is in `_brain.html`.
 
-`tests/test_web_help.py` checks the markup, the ids and that each guide link leads to a heading that exists.
+`tests/test_web_help.py` checks the markup, the ids, that each button stands after the words of its title, and that each guide link leads to a heading that exists.
 
 ## 6. Checklist before committing UI work
 

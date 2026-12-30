@@ -4,6 +4,8 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
+
 from tests.test_web_i18n import real_tr, set_language  # noqa: F401  (a fixture)
 from tests.web_util import env, viewer  # noqa: F401  (the fixtures)
 
@@ -15,10 +17,12 @@ PAGES = ["/", "/addons", "/adblock", "/audit", "/backup", "/brain", "/brain/mode
          "/brain/reports", "/brain/schedule", "/certificate", "/changes", "/crowdsec", "/ddns", "/devices", "/dhcp",
          "/dns", "/export", "/firewall",
          "/firewall/actions", "/firewall/canary", "/firewall/countries", "/firewall/feeds", "/firewall/quarantine",
-         "/firewall/redirects", "/firewall/rules", "/general", "/history", "/ipsec", "/logs", "/mcp-tokens", "/mdns",
+         "/firewall/redirects", "/firewall/rules", "/general", "/health", "/history", "/ipsec", "/logs", "/mcp-tokens", "/mdns",
          "/metrics", "/multiwan", "/networks", "/networks/ipv6", "/networks/sqm", "/notifications", "/ntp", "/openvpn", "/ports",
          "/security", "/snapshots", "/suricata", "/traffic", "/updates", "/upnp", "/ups", "/users", "/wireguard",
          "/zeek", *(f"/welcome/{n}" for n in range(1, 7))]
+# Where the words of a box's title stand nowhere on the page: the button is about the sentence beside it.
+BESIDE_A_SENTENCE = {"help-dropping": "suricata.html"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
@@ -50,6 +54,42 @@ class Help(HTMLParser):
                 pass
 
 
+class Words(HTMLParser):
+    """For each "?" that opens a box: the words it stands after. In a <legend>, a <summary> or a <th> those are the
+    element's own text up to the button; elsewhere the text of the element before it, without a field's own."""
+    HOLDERS = ("legend", "summary", "th")
+
+    def __init__(self, page: str):
+        super().__init__()
+        self.open: list[list] = [["", [], []]]        # tag, its text, the text of each element closed in it
+        self.after: dict[str, set[str]] = {}
+        self.titles: dict[str, str] = {}
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "button" and "popovertarget" in a and "popovertargetaction" not in a:
+            holder = next((e for e in self.open if e[0] in self.HOLDERS), None)
+            before = holder[1] if holder else (self.open[-1][2] or [""])[-1:]
+            self.after.setdefault(a["popovertarget"], set()).add(" ".join("".join(before).split()))
+        if tag not in VOID:
+            self.open.append([tag if a.get("id") is None or not a["id"].endswith("-title") else a["id"], [], []])
+
+    def handle_data(self, data):
+        if not {"select", "textarea"} & {e[0] for e in self.open}:
+            for e in self.open:
+                e[1].append(data)
+
+    def handle_endtag(self, tag):
+        while len(self.open) > 1:
+            name, text, _ = self.open.pop()
+            self.open[-1][2].append("".join(text))
+            if name.endswith("-title"):
+                self.titles[name.removesuffix("-title")] = " ".join("".join(text).split())
+            if name == tag or name.endswith("-title"):
+                break
+
+
 def pages(client, priv):
     priv.installed.update({"suricata", "zeek", "crowdsec", "openvpn", "ipsec", "ups", "metrics", "ai", "brain"})
     for path in PAGES:
@@ -69,7 +109,7 @@ def test_every_button_opens_the_box_that_is_labelled_by_its_title(env):
             assert a["type"] == "button", path                  # a "?" in a form never sends the form
             assert a["popovertarget"] in boxes and a["aria-label"].strip(), path
         openers = [a["popovertarget"] for a, _ in page.buttons if "popovertargetaction" not in a]
-        assert sorted(openers) == sorted(boxes), path
+        assert set(openers) == set(boxes), path             # several fields of one kind may share a box
         for a in boxes.values():
             assert a["role"] == "dialog" and a["aria-labelledby"] in page.ids, path
             assert "autofocus" in a and a["tabindex"] == "-1", path      # opening moves the reader into the box
@@ -77,9 +117,48 @@ def test_every_button_opens_the_box_that_is_labelled_by_its_title(env):
     assert seen > 0
 
 
+@pytest.mark.parametrize("lang", ["en", "tr"])
+def test_every_button_stands_right_after_the_words_its_box_is_titled_with(env, real_tr, lang):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, lang)
+    seen = 0
+    for path, text in pages(client, priv):
+        page = Words(text)
+        for box, words in page.after.items():
+            if box not in BESIDE_A_SENTENCE:
+                assert all(page.titles[box] in w for w in words), (path, box, page.titles[box], words)
+                seen += 1
+    assert seen > 50
+
+
+def test_no_button_stands_beside_a_paragraph():
+    """In every state of every page, the ones no test renders included."""
+    beside = [path.name for path in sorted(TEMPLATES.glob("*.html"))
+              for _ in re.findall(r'class="with-help">\s*(?:\{%[^%]*%\}\s*)*<p\b', path.read_text(encoding="utf-8"))]
+    assert beside == sorted(BESIDE_A_SENTENCE.values())
+
+
+def test_a_section_s_button_is_no_part_of_the_section_s_name():
+    """A <summary> is named by all it holds, the button's label too, unless it says which words are its name; and a box
+    inside a closed <details> is not painted, so it stands outside."""
+    seen = 0
+    for path in sorted(TEMPLATES.glob("*.html")):
+        text = path.read_text(encoding="utf-8")
+        for tag, body in re.findall(r"<summary([^>]*)>(.*?)</summary>", text, re.S):
+            if "help_button(" not in body:
+                continue
+            fold = re.search(r'aria-labelledby="(fold-(?:\{\{[^}]*\}\}|[^" {])*)', tag)
+            assert fold and f'<span id="{fold.group(1)}">' in body, (path.name, tag)
+            box = re.search(r"help_button\(([^,]+),", body).group(1)
+            before = text[:text.index(body)]
+            assert f"{{% call help({box}," in before[:before.rindex("<details")], (path.name, box)
+            seen += 1
+    assert seen > 0
+
+
 def test_a_box_stands_where_a_browser_leaves_it(env):
     """A browser closes an open <p> at a <div>, a <label> sends a click on its text to its field, and a <summary>
-    hides a button inside it from a screen reader."""
+    makes what it holds a part of its name."""
     client, csrf, stage, priv, running = env
     for path, text in pages(client, priv):
         for attrs, around in Help(text).boxes:
