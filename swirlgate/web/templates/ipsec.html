@@ -90,8 +90,13 @@
 <p class="help">{% trans %}A key set or generated here is stored at once, but a running tunnel keeps its old key: <strong>apply</strong> on the <a href="/changes">Changes</a> page to load it.{% endtrans %}</p>
 
 {% if me.is_admin %}
+{% if zones %}
+{% call help("add", _("Add a tunnel"), "guides/ipsec/#the-console-page", button=false) %}
+<p>{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
 <details>
-  <summary>{% trans %}Add a tunnel{% endtrans %}</summary>
+  <summary aria-labelledby="fold-add"><span id="fold-add">{% trans %}Add a tunnel{% endtrans %}</span> {% if zones %}{{ help_button("add", _("Add a tunnel")) }}{% endif %}</summary>
   {% if zones %}
   <form method="post" action="/ipsec/add" class="narrow">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -101,12 +106,7 @@
     <label class="check"><input type="checkbox" name="generate" value="1"> {% trans %}Make a key for me and show it once{% endtrans %}</label>
     <button>{% trans %}Add tunnel{% endtrans %}</button>
   </form>
-  <div class="with-help">
   <p class="help">{% trans %}A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply.{% endtrans %}</p>
-  {% call help("add", _("Add a tunnel"), "guides/ipsec/#the-console-page") %}
-  <p>{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
-  {% endcall %}
-  </div>
   {% else %}
   <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: a tunnel belongs to one.{% endtrans %}</p>
   {% endif %}

@@ -28,14 +28,12 @@
   {% else %}{% trans %}the servers your internet connection hands out, unencrypted.{% endtrans %}{% endif %}</p>
 <p class="help">{% trans %}One of the three below answers the names this box does not know; the one in use is open.{% endtrans %}{% if not unbound %} {% trans %}Unbound is an add-on: <a href="/addons">install it</a> to see it here.{% endtrans %}{% endif %}</p>
 
-<details{% if source == "upstream" or error %} open{% endif %}>
-<summary>{% trans %}Upstream servers{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}DNS servers you name, asked without encryption.{% endtrans %}</p>
-{% call help("upstream", _("Upstream servers")) %}
+{% call help("upstream", _("Upstream servers"), button=false) %}
 <p>{% trans %}Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change.{% endtrans %}</p>
 {% endcall %}
-</div>
+<details{% if source == "upstream" or error %} open{% endif %}>
+<summary aria-labelledby="fold-upstream"><span id="fold-upstream">{% trans %}Upstream servers{% endtrans %}</span> {{ help_button("upstream", _("Upstream servers")) }}</summary>
+<p class="muted">{% trans %}DNS servers you name, asked without encryption.{% endtrans %}</p>
 {% if me.is_admin %}
 <form method="post" action="/dns/settings" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -50,14 +48,12 @@
 {% endif %}
 </details>
 
-<details{% if source == "doh" or server or error %} open{% endif %}>
-<summary>{% trans %}DNS over HTTPS{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}The queries leave the box encrypted, to the provider you add here.{% endtrans %}</p>
-{% call help("doh", _("DNS over HTTPS"), "guides/unbound/#dns-over-https-or-unbound") %}
+{% call help("doh", _("DNS over HTTPS"), "guides/unbound/#dns-over-https-or-unbound", button=false) %}
 <p>{% trans %}Choose it when you trust a DNS provider more than the networks between you and it.{% endtrans %}</p>
 {% endcall %}
-</div>
+<details{% if source == "doh" or server or error %} open{% endif %}>
+<summary aria-labelledby="fold-doh"><span id="fold-doh">{% trans %}DNS over HTTPS{% endtrans %}</span> {{ help_button("doh", _("DNS over HTTPS")) }}</summary>
+<p class="muted">{% trans %}The queries leave the box encrypted, to the provider you add here.{% endtrans %}</p>
 {% if doh %}
 <p>{% if doh.answered %}<span class="ok">{% trans ms=doh.ms %}DoH is answering in {{ ms }} ms.{% endtrans %}</span>
   {% elif doh.active %}<span class="error">{% trans err=doh.error %}The proxy is running but nothing gets answered: {{ err }}{% endtrans %}</span>
@@ -125,14 +121,12 @@
 </details>
 
 {% if unbound %}
-<details{% if source == "unbound" or error %} open{% endif %}>
-<summary>{% trans %}Unbound{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures.{% endtrans %} {% trans %}It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty.{% endtrans %}</p>
-{% call help("unbound", _("Unbound")) %}
+{% call help("unbound", _("Unbound"), button=false) %}
 <p>{% trans %}No DNS provider sees the queries; your internet provider can still read them.{% endtrans %} {% trans %}See <a href="/docs/guides/unbound/">Unbound</a> in the documentation.{% endtrans %}</p>
 {% endcall %}
-</div>
+<details{% if source == "unbound" or error %} open{% endif %}>
+<summary aria-labelledby="fold-unbound"><span id="fold-unbound">{% trans %}Unbound{% endtrans %}</span> {{ help_button("unbound", _("Unbound")) }}</summary>
+<p class="muted">{% trans %}A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures.{% endtrans %} {% trans %}It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty.{% endtrans %}</p>
 {% if unbound.status %}
 {% set st = unbound.status %}
 <p>{% if st.validating %}<span class="ok">{% trans ms=st.ms %}Unbound answers and validates ({{ ms }} ms).{% endtrans %}</span>
@@ -161,15 +155,13 @@
 {% endif %}
 
 <h2>{% trans %}Names this box answers itself{% endtrans %}</h2>
-<details open>
-<summary>{% trans %}Local DNS records{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream.{% endtrans %}</p>
-{% call help("records", _("Local DNS records"), "guides/dns/#local-records") %}
+{% call help("records", _("Local DNS records"), "guides/dns/#local-records", button=false) %}
 <p>{% trans %}A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan).{% endtrans %}</p>
 {% if me.is_admin %}<p>{% trans %}Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>{% endif %}
 {% endcall %}
-</div>
+<details open>
+<summary aria-labelledby="fold-records"><span id="fold-records">{% trans %}Local DNS records{% endtrans %}</span> {{ help_button("records", _("Local DNS records")) }}</summary>
+<p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream.{% endtrans %}</p>
 {% if form %}
 <form method="post" action="/dns/records/{{ editing }}/edit" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -211,14 +203,12 @@
 {% endif %}
 </details>
 
-<details{% if dns.nxdomain or error %} open{% endif %}>
-<summary>{% trans %}Names answered NXDOMAIN{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream.{% endtrans %}</p>
-{% call help("nxdomain", _("Names answered NXDOMAIN"), "guides/dns/#names-answered-nxdomain") %}
+{% call help("nxdomain", _("Names answered NXDOMAIN"), "guides/dns/#names-answered-nxdomain", button=false) %}
 <p>{% trans %}A short hand-written list — the blocklists on the <a href="/adblock">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box.{% endtrans %}</p>
 {% endcall %}
-</div>
+<details{% if dns.nxdomain or error %} open{% endif %}>
+<summary aria-labelledby="fold-nxdomain"><span id="fold-nxdomain">{% trans %}Names answered NXDOMAIN{% endtrans %}</span> {{ help_button("nxdomain", _("Names answered NXDOMAIN")) }}</summary>
+<p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -246,14 +236,12 @@
 </details>
 
 <h2>{% trans %}Advanced{% endtrans %}</h2>
-<details{% if error %} open{% endif %}>
-<summary>{% trans %}Rebind exceptions and the query log{% endtrans %}</summary>
-<div class="with-help">
-<p class="muted">{% trans %}Most boxes leave both as they are.{% endtrans %}</p>
-{% call help("advanced", _("Rebind exceptions and the query log"), "guides/dns/#rebind-protection-and-loopback-answers") %}
+{% call help("advanced", _("Rebind exceptions and the query log"), "guides/dns/#rebind-protection-and-loopback-answers", button=false) %}
 <p>{% trans %}A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for.{% endtrans %}</p>
 {% endcall %}
-</div>
+<details{% if error %} open{% endif %}>
+<summary aria-labelledby="fold-advanced"><span id="fold-advanced">{% trans %}Rebind exceptions and the query log{% endtrans %}</span> {{ help_button("advanced", _("Rebind exceptions and the query log")) }}</summary>
+<p class="muted">{% trans %}Most boxes leave both as they are.{% endtrans %}</p>
 {% if me.is_admin %}
 <form method="post" action="/dns/settings" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">

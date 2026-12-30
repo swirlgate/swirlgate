@@ -24,15 +24,16 @@
     <label class="check"><input type="checkbox" name="enabled_{{ n.name }}" value="on"{% if q %} checked{% endif %}> {% trans %}Shape this uplink{% endtrans %}</label>
     <label>{% trans %}Download, Mbit/s{% endtrans %} <input name="download_{{ n.name }}" value="{{ q.download if q else '' }}" inputmode="numeric" placeholder="940"></label>
     <label>{% trans %}Upload, Mbit/s{% endtrans %} <input name="upload_{{ n.name }}" value="{{ q.upload if q else '' }}" inputmode="numeric" placeholder="74"></label>
+    <div class="with-help">
     <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead_{{ n.name }}" value="{{ q.overhead if q and q.overhead is not none else '' }}" inputmode="numeric"></label>
+    {{ help_button("overhead", _("Overhead, bytes")) }}
+    </div>
   </fieldset>
   {% endfor %}
-  <div class="with-help">
-  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line.{% endtrans %}</p>
-  {% call help("overhead", _("Overhead, bytes"), "guides/uplink/#what-the-shaper-does-on-a-pppoe-uplink") %}
+  {% call help("overhead", _("Overhead, bytes"), "guides/uplink/#what-the-shaper-does-on-a-pppoe-uplink", button=false) %}
   <p>{% trans %}E.g. fibre or Ethernet 44, VDSL with PPPoE 34 (26 without), cable (DOCSIS) 22 below 760 Mbit/s and 42 from there up; if unsure, 44 (see tc-cake(8)).{% endtrans %}</p>
   {% endcall %}
-  </div>
+  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}
@@ -47,13 +48,13 @@
   </select></label>
   <label>{% trans %}Download, Mbit/s{% endtrans %} <input name="download" value="{{ sqm.download if sqm else '' }}" inputmode="numeric" placeholder="940"></label>
   <label>{% trans %}Upload, Mbit/s{% endtrans %} <input name="upload" value="{{ sqm.upload if sqm else '' }}" inputmode="numeric" placeholder="74"></label>
-  <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead" value="{{ sqm.overhead if sqm and sqm.overhead is not none else '' }}" inputmode="numeric"></label>
   <div class="with-help">
-  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line.{% endtrans %}</p>
+  <label>{% trans %}Overhead, bytes{% endtrans %} <input name="overhead" value="{{ sqm.overhead if sqm and sqm.overhead is not none else '' }}" inputmode="numeric"></label>
   {% call help("overhead", _("Overhead, bytes"), "guides/uplink/#what-the-shaper-does-on-a-pppoe-uplink") %}
   <p>{% trans %}E.g. fibre or Ethernet 44, VDSL with PPPoE 34 (26 without), cable (DOCSIS) 22 below 760 Mbit/s and 42 from there up; if unsure, 44 (see tc-cake(8)).{% endtrans %}</p>
   {% endcall %}
   </div>
+  <p class="muted">{% trans %}empty = cake's conservative setting, which is right for an ADSL line and too much for anything else; set it if you know your line.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}

@@ -12,7 +12,9 @@
    `id` is unique on the page, `title` is the words of the heading or field, `guide` is the heading of the
    documentation that covers it, as a path below /docs/. In a framed group the button stands in the <legend>, after its
    words (`{{ help_button(id, title) }}`), and the box follows the legend (`{% call help(id, title, guide, button=false) %}`):
-   a box cannot stand inside a legend.
+   a box cannot stand inside a legend. In a folded section the button stands in the <summary> the same way, and the box
+   before the <details>: a box inside a closed one is not painted. Fields of one kind may share a box, each with its own
+   `help_button`. Every place is in dev/THEME.md, "Help text".
    What warns (a consequence, a refusal, an error) stays on the page: it never goes into a box. base.html imports
    this `with context`, since the words are translated. #}
 {% macro help_button(id, title) %}<button type="button" class="help-button" popovertarget="help-{{ id }}" aria-label="{% trans title=title %}Help: {{ title }}{% endtrans %}">?</button>{% endmacro %}

@@ -67,7 +67,14 @@
 <p>{% if netflow %}{% trans collector=netflow.collector, format=("IPFIX" if netflow.version == 10 else "NetFlow v9"), networks=netflow.networks | join(", ") %}To <code>{{ collector }}</code> ({{ format }}): {{ networks }}.{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Journal{% endtrans %}</h2>
+{% if me.is_admin %}
+{% call help("journal", _("Journal")) %}
+<p>{% trans %}If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 <p>{% if not journal %}<span class="muted">{% trans %}Off: no [journal_export] section, no log lines leave the box.{% endtrans %}</span>
   {% elif upload.active %}{% trans url=journal.url %}<span class="ok">Uploading</span> to <code>{{ url }}</code>{% endtrans %}{% if upload.restarts is not none %}
     &middot; {% trans n=upload.restarts %}{{ n }} restarts since boot{% endtrans %}{% endif %}.
@@ -82,12 +89,7 @@
     {% trans %}Upload this box's journal (off = nothing leaves the box){% endtrans %}</label>
   <label>{% trans %}Collector URL (http:// or https://, an IPv4 address or a name, and a port; an address keeps working when DNS does not){% endtrans %}
     <input name="url" value="{{ journal.url if journal else '' }}" placeholder="http://192.0.2.10:19532"></label>
-  <div class="with-help">
   <p class="help">{% trans %}Every log line swirlgate writes, and the box's own.{% endtrans %}</p>
-  {% call help("journal", _("Journal")) %}
-  <p>{% trans %}If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines.{% endtrans %}</p>
-  {% endcall %}
-  </div>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}

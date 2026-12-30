@@ -24,7 +24,7 @@
       <option value="all"{% if q.priority == "all" %} selected{% endif %}>{% trans %}Everything{% endtrans %}</option>
     </select></label>
   <div class="with-help">
-  <label>{% trans %}Source{% endtrans %}
+  <label><span>{% trans %}Source{% endtrans %}</span>
     <select name="source">
       <option value="swirlgate"{% if q.source == "swirlgate" %} selected{% endif %}>{% trans %}Swirlgate services{% endtrans %}</option>
       <option value="uplink"{% if q.source == "uplink" %} selected{% endif %}>{% trans %}Uplink{% endtrans %}</option>

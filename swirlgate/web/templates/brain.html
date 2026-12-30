@@ -34,35 +34,33 @@
       <td>{% if p.model == "up" %}<span class="ok">{% trans %}answers{% endtrans %}</span>
           {% elif p.model == "waiting" %}{% trans minutes=p.start_minutes %}waiting for it: it has {{ minutes }} minutes from the switch online{% endtrans %}
           {% else %}<span class="error">{% trans %}does not answer{% endtrans %}</span> · {% if p.fallback == "act" %}{% trans %}the brain works without it and still isolates the clearest attacks by rule{% endtrans %}{% else %}{% trans %}the brain works without it and only tells you what it sees{% endtrans %}{% endif %}{% endif %}</td></tr>{% endif %}
-  <tr><th>{% trans %}Mode{% endtrans %}</th>
+  <tr><th>{% trans %}Mode{% endtrans %}{% if me.is_admin and r.online %} {{ help_button("mode", _("Mode")) }}{% endif %}</th>
       <td><strong>{{ r.mode }}</strong> · {% trans since=(p.mode_since | ts), by=p.mode_by %}since {{ since }} by {{ by }}{% endtrans %}{% if r.mode_reason %} — {{ r.mode_reason }}{% endif %}
           {% if p.defense_ends %}<br><span class="muted">{% trans until=(p.defense_ends | ts) %}Defense falls back to monitoring at {{ until }} unless the brain renews it.{% endtrans %}</span>{% endif %}</td></tr>
   {% if p.actions %}<tr><th>{% trans %}Actions{% endtrans %}</th>
       <td>{% trans used=p.actions.used, limit=p.actions.limit %}Actions in the last hour: {{ used }} of {{ limit }}{% endtrans %}</td></tr>{% endif %}
   </tbody>
 </table></div>
+{% if me.is_admin and r.online %}
+{% call help("mode", _("Mode"), "guides/brain-permissions/#who-changes-the-mode", button=false) %}
+<p>{% trans %}An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are on the <a href="/brain/permissions">Permissions</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
 {% if me.is_admin %}
 <form method="post" action="/brain/online" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   {% if r.online %}<button name="online" value="0" class="small">{% trans %}Switch offline{% endtrans %}</button>
   {% else %}<button name="online" value="1" class="small primary">{% trans %}Switch online{% endtrans %}</button>{% endif %}
+  {% call help("online", _("Switch offline") if r.online else _("Switch online"), "guides/brain-running/#the-switch") %}
+  <p>{% trans %}Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 </form>
-<div class="with-help">
 <p class="help">{% trans %}Offline, the firewall treats the brain as absent: it has no tools, and no alarm is raised when its model is off.{% endtrans %}</p>
-{% call help("online", _("Switch offline") if r.online else _("Switch online"), "guides/brain-running/#the-switch") %}
-<p>{% trans %}Running timed actions keep their time. Switching it online starts with its health check.{% endtrans %}</p>
-{% endcall %}
-</div>
 <form method="post" action="/brain/mode" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="with-help">
   <label>{% trans %}Reason{% endtrans %} <input name="reason" maxlength="200" size="40" required {% if not r.online %}disabled{% endif %}></label>
-  {% if r.online %}
-  {% call help("mode", _("Mode"), "guides/brain-permissions/#who-changes-the-mode") %}
-  <p>{% trans %}An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are on the <a href="/brain/permissions">Permissions</a> page.{% endtrans %}</p>
-  {% endcall %}
-  {% endif %}
-  </div>
   {% for m in v.perm.modes %}<button name="mode" value="{{ m }}" class="small{% if m == r.mode %} primary{% endif %}" {% if not r.online %}disabled{% endif %}>{{ m }}</button>{% endfor %}
 </form>
 {% if not r.online %}<p class="help" id="mode-offline">{% trans %}The mode can be set only while the brain is online.{% endtrans %}</p>{% endif %}

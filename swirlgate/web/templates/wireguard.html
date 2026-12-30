@@ -63,7 +63,12 @@
   <form method="post" action="/wireguard/{{ r.wg.name }}/peers/{{ editing[1] }}/edit" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="was" value="{{ form.was }}">
+    <div class="with-help">
     <strong>{% trans name=editing[1] %}Edit {{ name }}{% endtrans %}</strong>
+    {% call help("peer", _("Edit %(name)s") % {"name": editing[1]}, "guides/wireguard/#editing-in-the-console") %}
+    <p>{% trans %}A preshared key is never shown and an edit leaves it as it is.{% endtrans %}</p>
+    {% endcall %}
+    </div>
     <input name="peer" value="{{ form.name }}" placeholder="{% trans %}name (phone){% endtrans %}" required>
     <input name="public_key" value="{{ form.public_key }}" placeholder="{% trans %}peer public key{% endtrans %}" size="46" required>
     <input name="allowed_ips" value="{{ form.allowed_ips }}" placeholder="10.8.0.2/32" required title="{% trans %}the peer's tunnel address; networks behind it, comma-separated{% endtrans %}">
@@ -75,12 +80,7 @@
     <button class="small">{% trans %}Save{% endtrans %}</button>
     <a href="/wireguard">{% trans %}Cancel{% endtrans %}</a>
   </form>
-  <div class="with-help">
   <p class="help">{% trans %}The public key is the peer's identity: changing it means the device must be given the new one.{% endtrans %}</p>
-  {% call help("peer", _("Edit %(name)s") % {"name": editing[1]}, "guides/wireguard/#editing-in-the-console") %}
-  <p>{% trans %}A preshared key is never shown and an edit leaves it as it is.{% endtrans %}</p>
-  {% endcall %}
-  </div>
   {% endif %}
   <form method="post" action="/wireguard/{{ r.wg.name }}/peers/add" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -101,14 +101,12 @@
   {% endif %}
 
   {% if r.public_key and r.wg.listen_port %}
+  {% call help("device-" ~ r.wg.name, _("Config for a new device"), "guides/wireguard/#handing-a-peer-its-key", button=false) %}
+  <p>{% trans zone=r.wg.zone %}Add the networks the device should reach through the tunnel to its AllowedIPs; the firewall still decides what zone <strong>{{ zone }}</strong> may open.{% endtrans %}</p>
+  {% endcall %}
   <details>
-    <summary>{% trans %}Config for a new device{% endtrans %}</summary>
-    <div class="with-help">
+    <summary aria-labelledby="fold-device-{{ r.wg.name }}"><span id="fold-device-{{ r.wg.name }}">{% trans %}Config for a new device{% endtrans %}</span> {{ help_button("device-" ~ r.wg.name, _("Config for a new device")) }}</summary>
     <p class="help">{% trans %}Make a key pair on the device itself (the WireGuard app does it, or <code>wg genkey | tee priv | wg pubkey</code>), add its public key above as a peer, then give it this:{% endtrans %}</p>
-    {% call help("device-" ~ r.wg.name, _("Config for a new device"), "guides/wireguard/#handing-a-peer-its-key") %}
-    <p>{% trans zone=r.wg.zone %}Add the networks the device should reach through the tunnel to its AllowedIPs; the firewall still decides what zone <strong>{{ zone }}</strong> may open.{% endtrans %}</p>
-    {% endcall %}
-    </div>
 <pre class="diff">[Interface]
 PrivateKey = &lt;the device's own private key&gt;
 Address = &lt;its address from Allowed IPs, e.g. a free one in {{ r.net or r.wg.address }}&gt;

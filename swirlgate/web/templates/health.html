@@ -20,15 +20,17 @@
       {% if c.level == "warn" and c.key and me.is_admin %}<form method="post" action="/security/accept" class="row">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="check" value="{{ c.name }}"><input type="hidden" name="key" value="{{ c.key }}">
         <input name="reason" maxlength="200" size="28" placeholder="{% trans %}why you accept it (optional){% endtrans %}">
-        <button class="small">{% trans %}Accept{% endtrans %}</button></form>{% endif %}
+        <div class="with-help"><button class="small">{% trans %}Accept{% endtrans %}</button> {{ help_button("accept", _("Accept")) }}</div></form>{% endif %}
     {% endif %}</td></tr>{% endfor %}
   </tbody>
 </table></div>
-{% if me.is_admin %}<div class="with-help">
-<p class="help">{% trans %}A failing check cannot be accepted.{% endtrans %}</p>
-{% call help("accept", _("Accept")) %}
+{% if me.is_admin %}<p class="help">{% trans %}A failing check cannot be accepted.{% endtrans %}</p>
+{# One box for the button after each warning's Accept. #}
+{% if doctor.checks | selectattr("level", "equalto", "warn") | selectattr("key") | rejectattr("accepted") | list %}
+{% call help("accept", _("Accept"), button=false) %}
 <p>{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes.{% endtrans %}</p>
 {% endcall %}
-</div>{% endif %}
+{% endif %}
+{% endif %}
 {% endif %}
 {% endblock %}

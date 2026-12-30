@@ -220,14 +220,12 @@
 {% endif %}
 
 {% if dropping %}
+{% call help("marked", _("Rules marked Drop"), "guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules", button=false) %}
+<p>{% trans %}Back to alert only takes a rule off this list.{% endtrans %}</p>
+{% endcall %}
 <details open>
-  <summary>{% trans %}Rules marked Drop{% endtrans %} <span class="muted">{{ dropping | length }}</span></summary>
-  <div class="with-help">
+  <summary aria-labelledby="fold-marked fold-marked-count"><span id="fold-marked">{% trans %}Rules marked Drop{% endtrans %}</span> {{ help_button("marked", _("Rules marked Drop")) }} <span id="fold-marked-count" class="muted">{{ dropping | length }}</span></summary>
   <p class="help">{% trans %}In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert.{% endtrans %}</p>
-  {% call help("marked", _("Rules marked Drop"), "guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules") %}
-  <p>{% trans %}Back to alert only takes a rule off this list.{% endtrans %}</p>
-  {% endcall %}
-  </div>
   <ul>
     {% for m in dropping %}
     <li>{{ names.get(m, m) }}{% if names.get(m) %} <span class="muted">({{ m }})</span>{% endif %}
