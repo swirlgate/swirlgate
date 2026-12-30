@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from swirlgate import apply
+from swirlgate import apply, sources
 from swirlgate.addons import REGISTRY, install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
@@ -1159,7 +1159,8 @@ def _feeds_pages(client, csrf, stage, priv):
     The reference box has no [[block_feed]] and no [geoip], which is where `No feeds.` and the
     `Block countries` summary come from. Then: two feeds, one switched off (`off`, `Turn on`), and
     a [geoip] with both directions, with a downloaded database and without one (the never-downloaded
-    line and its `last error`). The last fetch goes through a root helper that says nothing, which
+    line and its last error). A helper then answers with a feed whose credential is stored, one
+    without it and none for a third, which waits for Apply. The last fetch goes through a root helper that says nothing, which
     is what makes the page answer that the status may be out of date. Everything staged here goes
     back afterwards, and the fake helper's geo record with it.
     """
@@ -1180,7 +1181,11 @@ def _feeds_pages(client, csrf, stage, priv):
     priv.geo = {"geoip": {"tried": 1700000000, "error": "dbip-country-lite-2026-11.csv.gz: HTTP 404"}}
     texts.append(client.get("/firewall/countries").text)
     loud = stage.priv
-    silent = lambda verb, *a, **k: (1, {}) if verb == "blockfeed-status" else loud(verb, *a, **k)
+    add("signed", "ip")
+    rows = [sources.row("block_feed", "drop", secret=False), sources.row("block_feed", "mac-list", secret=True, updated=1)]
+    stage.priv = lambda verb, *a, **k: (0, {"sources": rows}) if verb == "sources-status" else loud(verb, *a, **k)
+    texts.append(client.get("/firewall/feeds").text)
+    silent = lambda verb, *a, **k: (1, {}) if verb == "sources-status" else loud(verb, *a, **k)
     stage.priv = silent
     texts.append(client.get("/firewall/feeds").text)
     stage.priv, priv.geo = loud, {}
@@ -3707,7 +3712,7 @@ def test_a_tr_user_reads_the_block_feeds_page_in_turkish(env, real_tr):
     page = client.get("/firewall/feeds").text
     assert "<h1>Engelleme listeleri</h1>" in page
     assert "<th>Tür</th>" in page and "<th>Sıklık</th>" in page and "<th>Girdi</th>" in page
-    assert "<th>Son başarı</th>" in page and "<th>Son hata</th>" in page
+    assert "<th>Son güncelleme</th>" in page and "<th>Son hata</th>" in page and ">gecikti<" in page
     assert ">Kapat<" in page and ">Sil<" in page and ">Şimdi güncelle<" in page
     assert "uygulanmış her listeyi hemen indirir" in page
     assert "İndirilemeyen bir liste son iyi halini korur." in page and "çekilen listeler direkt engellenir" in page
@@ -3729,19 +3734,19 @@ def test_a_tr_user_reads_the_countries_line_in_turkish(env, real_tr):
     page = client.get("/firewall/countries").text
     assert "<h2>Engellenen ülkeler</h2>" in page and "RU, CN" in page and "<th>Ülke</th>" in page
     assert "Bu ülkelerden gelen ve bu ülkelere giden trafik kutuda düşürülür" in page
-    assert "41233 aralık, güncelleme" in page
+    assert "<th>Son güncelleme</th>" in page and "<td>41233</td>" in page
     assert ">Ülkeleri engelleme" not in page and "Engellenen ülkeleri değiştir" in page
     assert "IP konum belirleme" in page and "DB-IP" in page and "/docs/guides/geoip/" in page
-    for english in ("ranges, updated", "Traffic from and to these countries", "Blocked countries",
-                    "the database has never downloaded", "IP geolocation by"):
+    for english in ("Last update", "Traffic from and to these countries", "Blocked countries",
+                    "never fetched", "IP geolocation by"):
         assert english not in page
     # the other direction, and a database that has never come down
     priv.geo = {"geoip": {"tried": 1700000000, "error": "dbip-country-lite-2026-11.csv.gz: HTTP 404"}}
     stage.write_text(stage.running_text() + '\n[geoip]\ncountries = ["DE"]\n')
     page = client.get("/firewall/countries").text
     assert "Bu ülkelerden gelen trafik kutuda düşürülür" in page
-    assert "veritabanı hiç indirilmedi" in page and ", son hata:" in page
-    assert "from these countries" not in page and "last error" not in page
+    assert "hiç indirilmedi" in page and "<th>Son hata</th>" in page
+    assert "from these countries" not in page and "Last error" not in page
 
 
 def test_a_tr_user_reads_the_helper_refusal_in_turkish(env, real_tr):
@@ -3749,7 +3754,7 @@ def test_a_tr_user_reads_the_helper_refusal_in_turkish(env, real_tr):
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
     loud = stage.priv
-    stage.priv = lambda verb, *a, **k: (1, {}) if verb == "blockfeed-status" else loud(verb, *a, **k)
+    stage.priv = lambda verb, *a, **k: (1, {}) if verb == "sources-status" else loud(verb, *a, **k)
     page = client.get("/firewall/feeds").text
     assert "Yetkili yardımcı cevap vermedi: yukarıdaki durum eskimiş olabilir." in page
     assert "The root helper did not answer" not in page
@@ -3914,8 +3919,7 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert "<title>Reklam engelleme · swirlgate</title>" in page
     assert "<h2>Listeler</h2>" in page and "<h2>İlkeler</h2>" in page
     assert "<h2>Üretim durumu</h2>" in page
-    assert "<th>Kaynak</th>" in page and "<th>Durum</th>" in page and "<th>Not</th>" in page
-    assert "<th>Son indirme</th>" in page and "<th>Ad</th>" in page
+    assert "<th>Kaynak</th>" in page and "<th>Durum</th>" in page and "liste yok" in page.lower()
     assert "Yok — hiçbir şey engellenmiyor." in page
     assert "Uygulanan ilke bulunmuyor: her ağ açık olan listeleri kullanır." in page
     assert "Engelleme listesi hiç üretilmedi." in page
@@ -3937,7 +3941,7 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert "<h3>strict ilkesini düzenle</h3>" in editing and ">Vazgeç<" in editing and "Edit policy" not in editing
     assert "Son üretim:" in page and " ad." in page
     assert "300 000 adın üzerinde: küçük bir kutuda dnsmasq çok bellek ister" in page
-    assert "önbellekten" in page and "hiç indirilmedi" in page
+    assert "<th>Son güncelleme</th>" in page and "hiç indirilmedi" in page and "paketle birlikte gelir" in page
     assert "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır." in page
     assert "İki ya da üç liste genellikle yeter" in page
     assert "burada yalnız alan adı listeleri kullanılabilir" in page

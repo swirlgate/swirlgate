@@ -110,7 +110,7 @@ def test_blocklist_status_table(env, tmp_path):
                                                "fetched_at": 1763590000, "entries": 9,
                                                "error": None, "from_cache": True}}}))
     text = client.get("/adblock").text
-    assert "7 names" in text and "from cache" in text
+    assert "7 names" in text and "<td>9</td>" in text
     p.write_text(json.dumps({"built_at": 1763600000, "entries": 400000,
                              "feeds": {"ads": {"url": "https://adblock.example.org/hosts.txt",
                                                "fetched_at": None, "entries": None,

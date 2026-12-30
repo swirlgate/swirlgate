@@ -24,10 +24,10 @@ def test_country_row_and_attribution(env):
                           "source": "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz"}}
     page = client.get("/firewall/countries").text
     assert "Blocked countries" in page and "<code>RU</code>" in page and "<code>CN</code>" in page
-    assert "RU, CN" in page and "41233 ranges" in page and "and to" in page
+    assert "RU, CN" in page and "<td>41233</td>" in page and "and to" in page
     assert "IP geolocation by" in page and 'href="https://db-ip.com"' in page
     assert "CC BY 4.0" in page and "/docs/guides/geoip/" in page
-    assert "last error" not in page.split("Blocked countries")[1]
+    assert 'class="error"' not in page.split("Blocked countries")[1]
 
 
 def test_country_row_says_why_it_failed(env):
@@ -35,7 +35,7 @@ def test_country_row_says_why_it_failed(env):
     stage_geoip(stage, '\n[geoip]\ncountries = ["DE"]\n')
     priv.geo = {"geoip": {"tried": 1700000000, "error": "dbip-country-lite-2026-11.csv.gz: HTTP Error 404"}}
     page = client.get("/firewall/countries").text
-    assert "the database has never downloaded" in page
+    assert "never fetched" in page
     assert "HTTP Error 404" in page
     assert "from these countries" in page and " and to " not in page.split("Blocked countries")[1]
 

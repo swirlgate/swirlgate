@@ -31,6 +31,7 @@ class FakePriv:
         # `env` fixture sets them. A fake without them (a test that builds its own) checks no record.
         self.running_path = None
         self.staged_path = None
+        self.sys_root = None                    # where the sources' state files of a test are
         self.actors: list[tuple[str, str]] = []  # (verb, who the call says asked), for the verbs that take an actor
         self.refusals_ok = False                # a call the socket would refuse answers as the socket does, not fails
         self.state = {"state": "idle"}
@@ -220,6 +221,28 @@ class FakePriv:
             if cfg is not None and has(cfg):
                 return cfg
         return None
+
+    def _sources(self):
+        """The rows of what is staged, as if it were applied: the DNS feeds from the state file a test wrote, a block
+        feed called `drop` fetched long ago, the country file as `geo` says."""
+        import subprocess
+        from pathlib import Path
+
+        from swirlgate import pending_secrets, sources
+        path = next((p for p in (self.staged_path, self.running_path) if p is not None and p.exists()), None)
+        cfg = pending_secrets.load(path) if path is not None else None
+        if cfg is None:
+            return []
+        rows = sources.rows(cfg, self.sys_root or Path("/nonexistent"),
+                            lambda argv: subprocess.CompletedProcess(argv, 1, "", ""))
+        for r in rows:
+            if (r["kind"], r["name"]) == ("block_feed", "drop"):
+                r.update(updated=1700000000, entries=812)
+            elif r["kind"] == "geoip":
+                rec = self.geo.get("geoip") or {}
+                r.update(updated=rec.get("ok"), entries=rec.get("entries"), error=rec.get("error"),
+                         error_at=rec.get("tried") if rec.get("error") else None)
+        return rows
 
     def _answer(self, verb, *args, input=None):
         self.calls.append(verb if not args else (verb, *args))
@@ -436,6 +459,8 @@ class FakePriv:
             if src == "uplink":
                 doc["includes"] = ["swirlgate-pppoe"]
             return 0, doc
+        if verb == "sources-status":
+            return 0, {"sources": self._sources()}
         if verb == "blockfeed-status":
             return 0, {"feeds": {"drop": {"ok": 1700000000, "tried": 1700000000, "entries": 812, "error": None}},
                        "geoip": self.geo}
@@ -669,7 +694,7 @@ def env(tmp_path, monkeypatch):
     r = client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
                                     "password2": PASSWORD}, follow_redirects=False)
     assert r.status_code == 303
-    priv.running_path, priv.staged_path = running, stage.staged_path
+    priv.running_path, priv.staged_path, priv.sys_root = running, stage.staged_path, tmp_path
     return client, csrf_of(client), stage, priv, running
 
 

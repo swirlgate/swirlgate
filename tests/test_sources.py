@@ -1,5 +1,5 @@
 """One row per source the box downloads (swirlgate/sources.py): what each kind's state says, what a row never holds,
-when a source is late, and the verb."""
+when a source is late, the verb, and the doctor's check."""
 import hashlib
 import json
 import os
@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from swirlgate import config, priv, source_secret, sources
+from swirlgate import config, doctor, priv, source_secret, sources
 from swirlgate.apply import Paths
 from tests.conftest import EXAMPLE
 
@@ -261,3 +261,66 @@ def test_a_page_tells_a_staged_source_from_a_silent_helper():
     a, b = sources.listed(rows, "block_feed", ["a", "b"], NOW + 9 * DAY)
     assert a["late"] is True and (b["on"], b["staged"]) == (None, True)
     assert sources.listed(None, "block_feed", ["a"], NOW)[0]["staged"] is False
+
+
+# --- the doctor's check ----------------------------------------------------------------------------
+
+def check(root, extra, run=silent, now=NOW, **kw):
+    put(root, "etc/swirlgate/swirlgate.toml", EXAMPLE.read_text() + extra, at=now)
+    return doctor.check_sources(root, run, kw.get("is_root", True), now=now)
+
+
+ONE = '\n[[block_feed]]\nname = "drop"\nurl = "https://lists.example/d.txt?token=hush"\n'
+
+
+def state(root, **rec):
+    put(root, "var/lib/swirlgate/block-feed/state.json", {"drop": rec})
+
+
+def test_the_doctor_names_a_late_source_its_error_and_its_page(tmp_path):
+    state(tmp_path, ok=NOW - 3 * DAY, tried=NOW - 60, entries=4, error="HTTP Error 404: Not Found")
+    c = check(tmp_path, ONE)
+    assert c.level == "warn" and "block feed 'drop' has not updated since" in c.detail
+    assert "HTTP Error 404: Not Found" in c.detail and "Firewall → Block feeds" in c.fix
+    assert "hush" not in c.detail + c.fix
+    state(tmp_path, ok=NOW - DAY, tried=NOW, entries=4, error="HTTP Error 404: Not Found")
+    c = check(tmp_path, ONE)
+    assert c.level == "ok" and "1 sources, none late" in c.detail
+
+
+def test_the_finding_is_the_same_while_the_time_and_the_error_change(tmp_path):
+    state(tmp_path, ok=NOW - 3 * DAY, error="a")
+    first = check(tmp_path, ONE)
+    state(tmp_path, ok=NOW - 4 * DAY, error="b")
+    assert doctor.finding(check(tmp_path, ONE)) == doctor.finding(first)
+
+
+def test_the_doctor_waits_after_a_boot(tmp_path):
+    state(tmp_path, ok=NOW - 30 * DAY)
+    put(tmp_path, "proc/uptime", "120.0 100.0\n")
+    assert check(tmp_path, ONE).level == "ok"
+    put(tmp_path, "proc/uptime", "3600.0 100.0\n")
+    assert check(tmp_path, ONE).level == "warn"
+
+
+def test_a_missing_credential_is_a_warning_with_its_command(tmp_path):
+    c = check(tmp_path, ONE + 'auth = "basic"\n')
+    assert c.level == "warn" and "no stored credential" in c.detail and "block-feed-secret drop" in c.fix
+    source_secret.write(tmp_path, "block_feed", "drop", "basic", "me:pw")
+    assert check(tmp_path, ONE + 'auth = "basic"\n').level == "ok"
+    assert check(tmp_path / "off", ONE + 'auth = "basic"\nenabled = false\n').level == "ok"
+
+
+def test_a_country_file_that_never_came_is_the_geoip_checks(tmp_path):
+    put(tmp_path, "var/lib/swirlgate/geoip/state.json", {"geoip": {"tried": NOW, "error": "404"}})
+    assert check(tmp_path, '\n[geoip]\ncountries = ["DE"]\n').level == "ok"
+    assert doctor.check_geoip(tmp_path).level == "warn"
+    put(tmp_path, "var/lib/swirlgate/geoip/state.json", {"geoip": {"tried": NOW, "ok": NOW - 20 * DAY, "error": "404"}})
+    c = check(tmp_path, '\n[geoip]\ncountries = ["DE"]\n')
+    assert c.level == "warn" and "country database" in c.detail
+
+
+def test_the_doctor_without_root_and_without_a_config(tmp_path):
+    assert doctor.check_sources(tmp_path, silent, False).level == "skip"
+    assert doctor.check_sources(tmp_path, silent, True).level == "ok"
+    assert check(tmp_path, "").detail == "nothing is downloaded on a schedule"

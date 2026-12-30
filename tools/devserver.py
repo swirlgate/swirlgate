@@ -24,6 +24,7 @@ import json
 import os
 import random
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -424,6 +425,17 @@ class DemoPriv:
             return 0, {"name": args[0], "installed": False}
         if verb == "crowdsec-status":
             return 0, crowdsec_status(now)
+        if verb == "sources-status":
+            from swirlgate import geoip, sources
+            rows = [sources.row("block_feed", f.name, url=f.url, on=f.enabled, updated=now - 1_800 - 600 * i,
+                                interval=config.every_seconds(f.every), entries=1_412 if f.kind == "ip" else 2)
+                    for i, f in enumerate(self.cfg.block_feeds)]
+            rows += [r for r in sources.rows(self.cfg, SYSROOT, lambda argv: subprocess.CompletedProcess(argv, 1, "", ""))
+                     if r["kind"] == "dns_feed"]
+            if self.cfg.geoip:
+                rows.append(sources.row("geoip", sources.GEOIP_NAME, url=geoip.BASE, updated=now - 3 * 86_400,
+                                        interval=config.every_seconds(self.cfg.geoip.every), entries=24_316))
+            return 0, {"sources": rows}
         if verb == "blockfeed-status":
             return 0, {"feeds": {f.name: {"ok": now - 1_800 - 600 * i, "tried": now - 1_800 - 600 * i,
                                           "entries": 1_412 if f.kind == "ip" else 2, "error": None}

@@ -4,14 +4,15 @@ where the root helper fetches every feed and refills the sets at once) and Firew
 from __future__ import annotations
 
 import sqlite3
+import time
 
 from fastapi import Depends, FastAPI, Form, Query, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import audit, users
+from swirlgate import audit, sources, users
 from swirlgate.config import BlockFeed, Config, Geoip
 from swirlgate.web.pages import (RECORD_GONE, STALE, FormError, apply_fields, check_unchanged, edit_form,
-                                 editor)
+                                 editor, source_rows)
 
 
 def feed_fields(name: str, url: str, kind: str, every: str) -> dict:
@@ -31,8 +32,7 @@ def register(app: FastAPI) -> None:
 
     def feeds_page(request: Request, session: users.Session, status_code: int = 200, error: str | None = None,
                    editing: str | None = None, draft: dict | None = None):
-        code, out = stage.priv("blockfeed-status")
-        state = out.get("feeds", {}) if not code and isinstance(out, dict) else None
+        rows = source_rows(stage)
         cfg = stage.load()[0]
         form = None
         if editing is not None and session.user.is_admin:
@@ -40,21 +40,16 @@ def register(app: FastAPI) -> None:
             if form is None and error is None:
                 error, status_code = RECORD_GONE, 404
         return page(request, "firewall_feeds.html", session, status_code, feeds=cfg.block_feeds,
-                    state=state, error=error, editing=editing if form else None, form=form)
+                    sources=sources.listed(rows, "block_feed", [f.name for f in cfg.block_feeds], time.time()),
+                    answered=rows is not None, error=error, editing=editing if form else None, form=form)
 
     def countries_page(request: Request, session: users.Session, status_code: int = 200,
                        error: str | None = None):
-        code, out = stage.priv("blockfeed-status")
-        geo = out.get("geoip", {}) if not code and isinstance(out, dict) else {}
         cfg = stage.load()[0]
-        geoip = None
-        if cfg.geoip is not None:
-            rec = geo.get("geoip") if isinstance(geo.get("geoip"), dict) else {}
-            rec = {"entries": rec.get("entries"), "ok": rec.get("ok"), "error": rec.get("error")}
-            geoip = {"countries": cfg.geoip.countries, "direction": cfg.geoip.direction,
-                     "every": cfg.geoip.every, "st": rec}
-        return page(request, "firewall_countries.html", session, status_code, geoip=geoip,
-                    status_known=not code and isinstance(out, dict), geo_error=error)
+        rows = source_rows(stage) if cfg.geoip is not None else []
+        return page(request, "firewall_countries.html", session, status_code, geoip=cfg.geoip,
+                    sources=sources.listed(rows, "geoip", [sources.GEOIP_NAME], time.time()),
+                    answered=rows is not None, geo_error=error)
 
     @app.get("/firewall/feeds", response_class=HTMLResponse)
     def feeds_view(request: Request, edit_name: str | None = Query(None, alias="edit"),

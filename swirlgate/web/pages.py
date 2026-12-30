@@ -99,6 +99,13 @@ TAKES_A_RECORD_OUT = frozenset({"notify.delete", "ipsec.delete", "networks.delet
                                 "console.tls"})
 
 
+def source_rows(stage) -> list[dict] | None:
+    """The rows of `sources-status` (swirlgate/sources.py), None when the root helper did not give them."""
+    code, out = stage.priv("sources-status")
+    found = out.get("sources") if not code and isinstance(out, dict) else None
+    return found if isinstance(found, list) else None
+
+
 def restore_staged(stage, previous: str | None) -> None:
     """Put the staged copy back as it was before an edit: the earlier text, or no staged copy at all."""
     if previous is None:
