@@ -327,6 +327,9 @@ class WireguardPeer:
     allowed_ips: list[str]
     endpoint: str | None = None         # "host:port" for peers swirlgate dials
     keepalive: int | None = None
+    # Only with [multiwan] and an endpoint: the uplink the tunnel to this peer leaves by, or a list (the first that is
+    # up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic.
+    uplink: str | list[str] | None = None
     # A second secret, and like the private key it is not in this file: the key itself lives in
     # /etc/swirlgate/wireguard/<interface>.<peer>.psk (modules/wireguard_keys.py). This only says the
     # peer has one.
@@ -2226,6 +2229,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         err("network", f"only one network may have a gateway (default route; a PPPoE network has one): "
                        f"{', '.join(gateways)}")
     _validate_multiwan(cfg, err)
+    _validate_tunnel_uplinks(cfg, err)
 
     for i, r in enumerate(cfg.routes):
         target, via = _net(r.target, BOTH), _ip(r.via, BOTH)
@@ -2968,6 +2972,93 @@ def multiwan_rule_shadows(cfg: Config) -> list[tuple[str, str]]:
                 out.append((later.name, earlier.name))
                 break
     return out
+
+
+def tunnel_rule_name(i: int) -> str:
+    """The name of the rule made from wireguard_peer[i]'s `uplink`. Upper case, which a [[multiwan.rule]] name cannot
+    be, so the two never meet as the name of an nft counter or set."""
+    return f"WG{i}"
+
+
+def tunnel_rule_label(cfg: Config, name: str) -> str:
+    """What the rule of a tunnel is called in the journal, `swirlgate uplinks` and the doctor."""
+    peer = cfg.wireguard_peers[int(name[2:])]
+    return f"tunnel {peer.interface}/{peer.name}"
+
+
+def multiwan_tunnel_rules(cfg: Config) -> list[MultiwanRule]:
+    """A rule for each tunnel that names its uplink: the box's own connections to the peer's endpoint (its address, or
+    its name as `domains`, and its UDP port) leave by that uplink, and are refused while it is down. They are tried
+    before the [[multiwan.rule]] tables and match nothing the box forwards."""
+    out = []
+    for i, peer in enumerate(cfg.wireguard_peers):
+        if peer.uplink is None or not isinstance(peer.endpoint, str) or not ENDPOINT_RE.match(peer.endpoint):
+            continue
+        host, _, port = peer.endpoint.rpartition(":")
+        r = MultiwanRule(name=tunnel_rule_name(i), uplink=peer.uplink, fallback="block", proto="udp", dest_port=port)
+        if _net(host) is not None:
+            r.dest = host
+        else:
+            r.domains = [host.lower()]
+        out.append(r)
+    return out
+
+
+def _validate_tunnel_uplinks(cfg: Config, err) -> None:
+    """`uplink` on a tunnel the box dials. What contradicts it is refused with both named: no [multiwan], no endpoint,
+    another peer at the same endpoint by another uplink, a [[multiwan.rule]] without a source that sends the same
+    endpoint elsewhere."""
+    up_names = [n.name for n in uplinks(cfg)]
+    seen: dict[str, tuple[int, list[str]]] = {}
+    for i, peer in enumerate(cfg.wireguard_peers):
+        if peer.uplink is None:
+            continue
+        p = f"wireguard_peer[{i}]"
+        if not multiwan_on(cfg):
+            err(f"{p}.uplink", "only with a [multiwan] section and two uplinks")
+            continue
+        if peer.endpoint is None:
+            err(f"{p}.uplink", "needs endpoint: an uplink is chosen for a tunnel this box dials, and a peer without an "
+                               "endpoint is answered on the uplink it came in by")
+            continue
+        if not isinstance(peer.endpoint, str) or not ENDPOINT_RE.match(peer.endpoint):
+            continue                                              # endpoint is refused where it is checked
+        named = [peer.uplink] if isinstance(peer.uplink, str) else \
+            [u for u in peer.uplink if isinstance(u, str)] if isinstance(peer.uplink, list) else []
+        if not named or (isinstance(peer.uplink, list) and len(named) != len(peer.uplink)) or any(u not in up_names for u in named):
+            err(f"{p}.uplink", "the name of an uplink, or a list of them (the first that is up): " + ", ".join(up_names))
+            continue
+        if len(set(named)) != len(named):
+            err(f"{p}.uplink", "an uplink is listed twice")
+            continue
+        host, _, port = peer.endpoint.rpartition(":")
+        host = host.lower()
+        if _net(host) is None and not any(n.name in cfg.dhcp for n in cfg.networks):
+            err(f"{p}.uplink", f"the endpoint is a name ({host}): names are learnt from the box's resolver, which runs only "
+                               "with a DHCP network ([dhcp.<name>]); there is none. Write the endpoint as an address")
+        key = f"{host}:{int(port)}"
+        if key in seen and seen[key][1] != named:
+            err(f"{p}.uplink", f"wireguard_peer[{seen[key][0]}] has the same endpoint ({peer.endpoint}) and names "
+                               f"'{', '.join(seen[key][1])}': one endpoint leaves by one uplink")
+        seen.setdefault(key, (i, named))
+        addr = _net(host)
+        for j, r in enumerate(cfg.multiwan.rule):
+            if _rule_sources(r) or not isinstance(r.domains, list):
+                continue
+            dests = multiwan_dests(r.dest) if r.dest is not None else None
+            names = [d for d in r.domains if isinstance(d, str)]
+            if addr is not None:
+                at_peer = bool(dests) and any(addr.subnet_of(_net(d)) for d in dests)
+            else:
+                at_peer = any(host == d or host.endswith("." + d) for d in names)
+            if not at_peer or r.proto == "tcp":
+                continue
+            if r.dest_port is not None and not any(lo <= int(port) <= hi for lo, hi in _port_spans(r.dest_port)):
+                continue
+            if multiwan_rule_uplinks(r) != named:
+                err(f"{p}.uplink", f"multiwan.rule[{j}] ('{r.name}') sends the box's connections to {host} by "
+                                   f"'{', '.join(multiwan_rule_uplinks(r))}' and this peer names '{', '.join(named)}': "
+                                   "name the same uplinks in both, or take one of the two away")
 
 
 def _rule_sources(r: MultiwanRule) -> list[str]:

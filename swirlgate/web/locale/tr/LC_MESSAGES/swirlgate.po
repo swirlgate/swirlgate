@@ -2266,6 +2266,15 @@ msgstr "sunucu:port (isteğe bağlı)"
 msgid "only for a peer this box dials"
 msgstr "yalnızca bu kutunun aradığı eş için"
 
+msgid "uplink (optional)"
+msgstr "uplink (isteğe bağlı)"
+
+msgid "only with an endpoint: the uplink this tunnel leaves by, or several separated by commas (the first that is up); empty, it follows the box's own traffic"
+msgstr "yalnızca uç noktası olan eş için: tünelin çıkacağı uplink ya da virgülle ayrılmış birkaç uplink (ayakta olan ilki); boş bırakılırsa tünel kutunun kendi trafiğini izler"
+
+msgid "(by %(names)s)"
+msgstr "(%(names)s üzerinden)"
+
 msgid "keepalive s"
 msgstr "keepalive sn"
 

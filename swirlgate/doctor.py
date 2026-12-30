@@ -2083,7 +2083,8 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
         problems.append(f"the box is on its restricted uplink: only the traffic of {st.get('restricted_rules', 0)} rule(s) passes and "
                         "everything else is refused at once; this is not an outage of the firewall, an ordinary uplink is down")
         fixes.append("restricted: check the ordinary uplink (its cable and modem); swirlgate uplinks shows why it is down and which rules still pass")
-    named = {u for r in cfg.multiwan.rule for u in config.multiwan_rule_uplinks(r)} | {n.uplink for n in cfg.networks if n.uplink}
+    named = {u for r in [*cfg.multiwan.rule, *config.multiwan_tunnel_rules(cfg)] for u in config.multiwan_rule_uplinks(r)} \
+        | {n.uplink for n in cfg.networks if n.uplink}
     for n in config.uplinks(cfg):
         if n.restricted and n.name not in named:
             problems.append(f"the restricted uplink {n.name} is named by no rule and no pin: it carries nothing, not even when "
@@ -2113,7 +2114,8 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
         if r.get("state") == "blocking" and r.get("since") and (now or time.time()) - r["since"] > 300:
             problems.append(f"rule {r['name']} has refused its connections for {int(((now or time.time()) - r['since']) // 60)} minutes: "
                             f"its uplink {r['uplink']} is down and the rule says block")
-            fixes.append(f"bring {r['uplink']} back, or set fallback = \"any\" on the rule if another line will do")
+            fixes.append(f"bring {r['uplink']} back, or give the peer's `uplink` a second name if another line will do" if r.get("own")
+                         else f"bring {r['uplink']} back, or set fallback = \"any\" on the rule if another line will do")
         elif r.get("state") == "active" and r.get("addresses") == 0 and r.get("since") \
                 and (now or time.time()) - r["since"] > 600:
             problems.append(f"rule {r['name']} names domains and its set of addresses is empty: no lookup has gone through "

@@ -34,7 +34,8 @@ import ipaddress
 import re
 from pathlib import Path
 
-from swirlgate.config import DNS_FORWARD_MAX, DNS_TCP_CONNECTIONS, DOH_CANARIES, Config, ConfigError, multiwan_on
+from swirlgate.config import (DNS_FORWARD_MAX, DNS_TCP_CONNECTIONS, DOH_CANARIES, Config, ConfigError, multiwan_on,
+                              multiwan_tunnel_rules)
 from swirlgate.modules import unbound
 from swirlgate.modules.ntp import served
 
@@ -128,13 +129,14 @@ def _dns_lines(cfg: Config) -> list[str]:
     and the canaries, the local records. The main instance and each [[dns.policy]] instance share it."""
     L: list[str] = []
     L += [f"rebind-domain-ok=/{d}/" for d in cfg.dns.rebind_domains]
-    if multiwan_on(cfg) and any(r.domains for r in cfg.multiwan.rule):
-        # [[multiwan.rule]] with names: dnsmasq adds the addresses a name resolves to (IPv4) to the rule's set in the
+    named = [*multiwan_tunnel_rules(cfg), *cfg.multiwan.rule] if multiwan_on(cfg) else []
+    if any(r.domains for r in named):
+        # [[multiwan.rule]] with names, and a tunnel with its own uplink whose endpoint is a name: dnsmasq adds the addresses a name resolves to (IPv4) to the rule's set in the
         # table the multi-uplink service owns, as the answer passes, so the rule's connections follow the name. Every
         # instance that serves a client carries these lines. The set may not exist yet (the service is not up): dnsmasq
         # logs the refusal and the next lookup adds the address.
         L += ["", "# names that choose an uplink ([[multiwan.rule]])"]
-        L += [f"nftset=/{'/'.join(r.domains)}/4#ip#swirlgate_multiwan#dom_{r.name}" for r in cfg.multiwan.rule if r.domains]
+        L += [f"nftset=/{'/'.join(r.domains)}/4#ip#swirlgate_multiwan#dom_{r.name}" for r in named if r.domains]
     if cfg.dns.log_queries:
         # to syslog (the journal), asynchronously so a slow journal never holds up an answer
         L += ["log-queries=extra", "log-async=50"]

@@ -36,7 +36,7 @@
       <td>{% if me.is_admin %}<a href="/wireguard?edit={{ r.wg.name | urlencode }}&amp;peer={{ x.peer.name | urlencode }}">{{ x.peer.name }}</a>{% else %}{{ x.peer.name }}{% endif %}</td>
       <td><code title="{{ x.peer.public_key }}">{{ x.peer.public_key[:2] }}…{{ x.peer.public_key[-4:] }}</code></td>
       <td>{{ x.peer.allowed_ips | join(", ") }}</td>
-      <td>{% if x.peer.endpoint %}{{ x.peer.endpoint }}{% if x.peer.keepalive %} <span class="muted">{% trans seconds=x.peer.keepalive %}(keepalive {{ seconds }} s){% endtrans %}</span>{% endif %}
+      <td>{% if x.peer.endpoint %}{{ x.peer.endpoint }}{% if x.peer.keepalive %} <span class="muted">{% trans seconds=x.peer.keepalive %}(keepalive {{ seconds }} s){% endtrans %}</span>{% endif %}{% if x.uplink %} <span class="muted">{% trans names=x.uplink %}(by {{ names }}){% endtrans %}</span>{% endif %}
           {% elif x.live and x.live.endpoint %}<span class="muted">{{ x.live.endpoint }}</span>{% else %}—{% endif %}</td>
       <td>{% if x.peer.preshared_key %}<span class="ok">{% trans %}on{% endtrans %}</span>{% else %}<span class="muted">{% trans %}off{% endtrans %}</span>{% endif %}</td>
       <td>{% if x.live and x.live.latest_handshake %}{{ x.live.latest_handshake | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td>
@@ -62,6 +62,7 @@
     <input name="allowed_ips" value="{{ form.allowed_ips }}" placeholder="10.8.0.2/32" required title="{% trans %}the peer's tunnel address; networks behind it, comma-separated{% endtrans %}">
     <input name="endpoint" value="{{ form.endpoint }}" placeholder="{% trans %}host:port (optional){% endtrans %}" title="{% trans %}only for a peer this box dials{% endtrans %}">
     <input name="keepalive" value="{{ form.keepalive }}" placeholder="{% trans %}keepalive s{% endtrans %}" size="6" inputmode="numeric" title="{% trans %}optional, for a peer behind NAT{% endtrans %}">
+    {% if uplinks %}<input name="uplink" value="{{ form.uplink }}" placeholder="{% trans %}uplink (optional){% endtrans %}" size="12" title="{% trans %}only with an endpoint: the uplink this tunnel leaves by, or several separated by commas (the first that is up); empty, it follows the box's own traffic{% endtrans %}">{% endif %}
     {% if form.preshared_key %}<span class="muted">{% trans %}preshared key: on (kept){% endtrans %}</span>
     {% else %}<label class="inline"><input type="checkbox" name="preshared_key">{% trans %}preshared key{% endtrans %}</label>{% endif %}
     <button class="small">{% trans %}Save{% endtrans %}</button>
@@ -76,6 +77,7 @@
     <input name="allowed_ips" placeholder="10.8.0.2/32" required title="{% trans %}the peer's tunnel address; networks behind it, comma-separated{% endtrans %}">
     <input name="endpoint" placeholder="{% trans %}host:port (optional){% endtrans %}" title="{% trans %}only for a peer this box dials{% endtrans %}">
     <input name="keepalive" placeholder="{% trans %}keepalive s{% endtrans %}" size="6" inputmode="numeric" title="{% trans %}optional, for a peer behind NAT{% endtrans %}">
+    {% if uplinks %}<input name="uplink" placeholder="{% trans %}uplink (optional){% endtrans %}" size="12" title="{% trans %}only with an endpoint: the uplink this tunnel leaves by, or several separated by commas (the first that is up); empty, it follows the box's own traffic{% endtrans %}">{% endif %}
     <label class="inline"><input type="checkbox" name="preshared_key" title="{% trans name=r.wg.name %}a second secret for this peer; swirlgate makes it on apply — read it back with `sudo swirlgate wg-psk {{ name }} <name>`{% endtrans %}">{% trans %}preshared key{% endtrans %}</label>
     <button class="small">{% trans %}Add peer{% endtrans %}</button>
   </form>
