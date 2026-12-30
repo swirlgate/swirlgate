@@ -2130,8 +2130,11 @@ msgstr "mDNS'in yansıtılacağı ağlar"
 msgid "No network with an address of its own."
 msgstr "Kendi adresi olan ağ yok."
 
-msgid "At least two networks. A network in the zone the default route leaves by is refused: the reflector would carry every <code>.local</code> query onto the uplink. The reflector announces nothing of its own and touches no other interface. If it is not installed, Apply says <code>apt install avahi-daemon</code>."
-msgstr "En az iki ağ seçmelisiniz. <code>.local</code> sorgularının operatör ağına gitmemesi için internete çıkan ağ (uplink) seçilemez. Yansıtıcı yalnızca seçilen ağlar arasında çalışır ve swirlgate'i ağda duyurmaz. <code>avahi-daemon</code> kurulu değilse Uygulama adımında kurulum komutu gösterilir."
+msgid "At least two networks. A network in the zone the default route leaves by is refused: the reflector would carry every <code>.local</code> query onto the uplink."
+msgstr "En az iki ağ seçmelisiniz. <code>.local</code> sorgularının operatör ağına gitmemesi için internete çıkan ağ (uplink) seçilemez."
+
+msgid "The reflector announces nothing of its own and touches no other interface. If it is not installed, Apply says <code>apt install avahi-daemon</code>."
+msgstr "Yansıtıcı yalnızca seçilen ağlar arasında çalışır ve swirlgate'i ağda duyurmaz. <code>avahi-daemon</code> kurulu değilse Uygulama adımında kurulum komutu gösterilir."
 
 msgid "Reflecting between %(networks)s."
 msgstr "%(networks)s arasında yansıtılıyor."
@@ -2594,8 +2597,11 @@ msgstr "Burada anahtar tanımlı değil."
 msgid "Public key (one line: type, key, optional comment)"
 msgstr "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)"
 
-msgid "ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits. Paste the <code>.pub</code> file, never the private key."
-msgstr "ed25519 (önerilen), ECDSA, FIDO (sk-) anahtarları ya da en az 3072 bit RSA. <code>.pub</code> dosyasını yapıştırın, özel anahtarı yapıştırmadığınıza dikkat edin."
+msgid "ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits."
+msgstr "ed25519 (önerilen), ECDSA, FIDO (sk-) anahtarları ya da en az 3072 bit RSA."
+
+msgid "Paste the <code>.pub</code> file, never the private key."
+msgstr "<code>.pub</code> dosyasını yapıştırın, özel anahtarı yapıştırmadığınıza dikkat edin."
 
 msgid "Add key"
 msgstr "Anahtar ekle"
@@ -3150,8 +3156,11 @@ msgstr "Bu kutunun logunu yükle (kapalıysa kutudan hiçbir şey çıkmaz)"
 msgid "Collector URL (http:// or https://, an IPv4 address or a name, and a port; an address keeps working when DNS does not)"
 msgstr "Toplayıcı URL'si (http:// ya da https://, IPv4 adresi ya da ad, ve port; adres DNS çalışmadığında da çalışır)"
 
-msgid "Every log line swirlgate writes, and the box's own. If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines."
-msgstr "swirlgate'in yazdığı her log kaydı ve kutunun kendi kayıtları. Toplayıcı kapalıysa yükleyici bekler ve kaldığı yerden devam eder; satır kaybetmez."
+msgid "Every log line swirlgate writes, and the box's own."
+msgstr "swirlgate'in yazdığı her log kaydı ve kutunun kendi kayıtları."
+
+msgid "If the collector is down the uploader waits and resumes from where it stopped; it does not lose lines."
+msgstr "Toplayıcı kapalıysa yükleyici bekler ve kaldığı yerden devam eder; satır kaybetmez."
 
 msgid "To <code>%(url)s</code>."
 msgstr "<code>%(url)s</code> adresine."
@@ -3309,8 +3318,11 @@ msgstr "Şimdi kur"
 msgid "an upgrade is already running"
 msgstr "zaten bir yükseltme çalışıyor"
 
-msgid "Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded. It never removes a package and never reboots the box."
-msgstr "Şimdi kur, tamamını kendi hizmetiyle (<code>swirlgate-upgrade</code>) çalıştırır — konsol asla paket seçmez — ve konsolun kendisi yükseltilirken bile çalışmaya devam eder. Asla paket kaldırmaz ve kutuyu asla yeniden başlatmaz."
+msgid "Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded."
+msgstr "Şimdi kur, tamamını kendi hizmetiyle (<code>swirlgate-upgrade</code>) çalıştırır — konsol asla paket seçmez — ve konsolun kendisi yükseltilirken bile çalışmaya devam eder."
+
+msgid "It never removes a package and never reboots the box."
+msgstr "Asla paket kaldırmaz ve kutuyu asla yeniden başlatmaz."
 
 msgid "Package"
 msgstr "Paket"
@@ -5022,8 +5034,11 @@ msgstr "neden kabul ettiğiniz (isteğe bağlı)"
 msgid "Accept"
 msgstr "Kabul et"
 
-msgid "A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes. A failing check cannot be accepted."
-msgstr "Bulguları kabul edebilirsiniz. Kabul edilenler bu listede kalır, kimin ve ne zaman kabul ettiği kaydedilir; denetimin bulduğu şey değiştiği anda yeniden uyarı oluşacaktır. Başarısız bir denetim maddesinin düzeltilmesi gerekir, kabul edilemez."
+msgid "A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes."
+msgstr "Bulguları kabul edebilirsiniz. Kabul edilenler bu listede kalır, kimin ve ne zaman kabul ettiği kaydedilir; denetimin bulduğu şey değiştiği anda yeniden uyarı oluşacaktır."
+
+msgid "A failing check cannot be accepted."
+msgstr "Başarısız bir denetim maddesinin düzeltilmesi gerekir, kabul edilemez."
 
 msgid "No port of this configuration matches a wired network card of this machine, so nothing was applied. The file looks like it was made for another machine. Compare the lists below; if you mean to apply it anyway, run swirlgate apply --allow-unmatched-ports FILE as root in a shell."
 msgstr "Bu yapılandırmanın hiçbir portu bu makinenin kablolu ağ kartlarından biriyle eşleşmiyor, bu yüzden hiçbir şey uygulanmadı. Dosya başka bir makine için hazırlanmış görünüyor. Aşağıdaki listeleri karşılaştırın; yine de uygulamak istiyorsanız kabukta root olarak swirlgate apply --allow-unmatched-ports DOSYA komutunu çalıştırın."

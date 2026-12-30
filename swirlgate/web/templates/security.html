@@ -24,7 +24,12 @@
     {% endif %}</td></tr>{% endfor %}
   </tbody>
 </table></div>
-{% if me.is_admin %}<p class="help">{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes. A failing check cannot be accepted.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}<div class="with-help">
+<p class="help">{% trans %}A failing check cannot be accepted.{% endtrans %}</p>
+{% call help("accept", _("Accept")) %}
+<p>{% trans %}A warning you have read and decided to live with can be accepted: it stays in this list, marked with who accepted it and when, and is a warning again as soon as what the check finds changes.{% endtrans %}</p>
+{% endcall %}
+</div>{% endif %}
 {% endif %}
 
 <h2>{% trans %}SSH keys{% endtrans %}</h2>
@@ -47,9 +52,14 @@
   <label>{% trans %}User{% endtrans %}
     {% if accounts %}<select name="user">{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
     {% else %}<input name="user" required>{% endif %}</label>
+  <div class="with-help">
   <label>{% trans %}Public key (one line: type, key, optional comment){% endtrans %}
     <textarea name="key" rows="3" required placeholder="ssh-ed25519 AAAA… admin@laptop">{{ form_key }}</textarea></label>
-  <p class="help">{% trans %}ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits. Paste the <code>.pub</code> file, never the private key.{% endtrans %}</p>
+  {% call help("key", _("Public key (one line: type, key, optional comment)")) %}
+  <p>{% trans %}ed25519 (recommended), ECDSA, FIDO (sk-) keys, or RSA of at least 3072 bits.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}Paste the <code>.pub</code> file, never the private key.{% endtrans %}</p>
   <button>{% trans %}Add key{% endtrans %}</button>
 </form>
 {% endif %}

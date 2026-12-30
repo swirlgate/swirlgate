@@ -57,7 +57,12 @@
   <button{% if busy.busy or upg.running %} disabled title="{{ (busy.reasons | map('reason') | join('; ')) or gettext('an upgrade is already running') }}"{% endif %}>{% trans %}Install now{% endtrans %}</button>
 </form>
 </div>
-<p class="help">{% trans %}Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded. It never removes a package and never reboots the box.{% endtrans %}</p>
+<div class="with-help">
+<p class="help">{% trans %}It never removes a package and never reboots the box.{% endtrans %}</p>
+{% call help("install", _("Install now"), "guides/updates/#what-the-last-manual-run-says") %}
+<p>{% trans %}Install now runs the whole set — the console never picks packages — in its own service (<code>swirlgate-upgrade</code>), which keeps running even while the console itself is upgraded.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% endif %}
 
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
