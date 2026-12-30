@@ -1007,8 +1007,11 @@ msgstr "Sunucu"
 msgid "Exported path"
 msgstr "Paylaşılan yol"
 
-msgid "NFS version 4.1. The share is mounted for the backup only. NFS does not encrypt: the archive crosses the network readable."
-msgstr "NFS sürüm 4.1. Paylaşım yalnızca yedek süresince bağlanır. NFS şifreleme yapmaz: arşiv ağdan okunabilir halde geçer."
+msgid "NFS version 4.1. The share is mounted for the backup only."
+msgstr "NFS sürüm 4.1. Paylaşım yalnızca yedek süresince bağlanır."
+
+msgid "NFS does not encrypt: the archive crosses the network readable."
+msgstr "NFS şifreleme yapmaz: arşiv ağdan okunabilir halde geçer."
 
 msgid "Folder on the disk or share"
 msgstr "Disk ya da paylaşımdaki klasör"
@@ -1052,8 +1055,14 @@ msgstr "Hemen yedek oluştur ve indir"
 msgid "Your password"
 msgstr "Şifreniz"
 
-msgid "Makes the archive now (same content as <code>sudo swirlgate backup</code>) and sends it to your browser; no copy stays on this box. It holds every secret the box has (WireGuard keys, the PPPoE password, console accounts, tokens): anyone who has the file has them. Keep it where only you can read it, never in a mail or a shared folder, and delete it when you no longer need it. Every download is written to the audit log."
-msgstr "Şifrenizi girerek yedeği şimdi (içeriği <code>sudo swirlgate backup</code> ile aynıdır) tarayıcınız üzerinden indirebilirsiniz. Bu kutuda yedeğin bir kopyası kalmaz. Kutunun bütün sırlarını içerir (WireGuard anahtarları, PPPoE şifresi, konsol hesapları, belirteçler). Her indirme denetim loguna yazılır."
+msgid "Makes the archive now (same content as <code>sudo swirlgate backup</code>) and sends it to your browser; no copy stays on this box."
+msgstr "Şifrenizi girerek yedeği şimdi (içeriği <code>sudo swirlgate backup</code> ile aynıdır) tarayıcınız üzerinden indirebilirsiniz."
+
+msgid "It holds every secret the box has (WireGuard keys, the PPPoE password, console accounts, tokens): anyone who has the file has them. Keep it where only you can read it, never in a mail or a shared folder, and delete it when you no longer need it."
+msgstr "Bu kutuda yedeğin bir kopyası kalmaz. Kutunun bütün sırlarını içerir (WireGuard anahtarları, PPPoE şifresi, konsol hesapları, belirteçler)."
+
+msgid "Every download is written to the audit log."
+msgstr "Her indirme denetim loguna yazılır."
 
 msgid "Wrong password."
 msgstr "Şifre yanlış."
