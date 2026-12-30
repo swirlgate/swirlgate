@@ -161,6 +161,8 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
   Needs a host whose `/` is btrfs — the default bench host is ext4 and the suite skips there with one line.
 - `pppoe-reboot-arm` or `multiwan-reboot-arm`, then `pppoe-reboot-check`, reboot the bench host too (a cold boot with one PPPoE
   session, or with two and `[multiwan]`).
+- `module-lock`: `[system] module_lock`. It locks the bench host's kernel, which only a reboot opens: run it last and reboot the
+  host after it. Suites that take modules out (`pppoe`) or need one that is not on swirlgate's list fail until then.
 - `reboot-arm` / `reboot-check` and `pin-arm` / `pin-check` reboot the bench host. Run them only when asked; after `*-arm`, wait for SSH to come back, then run `*-check`.
   `pin-arm` leaves two isolations of made-up MACs running over the reboot, one of them lengthened; `pin-check` looks for both and
   releases them.
