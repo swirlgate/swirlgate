@@ -326,6 +326,13 @@ WARN  suricata-sources  et/pro needs a secret code that is not stored: those rul
                         → swirlgate suricata-source-secret et/pro (root), then swirlgate apply
 ```
 
+### A source that stopped updating
+
+`suricata-update` goes on with the last copy when a download fails, and the job ends as a success. `swirlgate doctor`
+looks at each source by itself: one that has not arrived, or been found unchanged, for more than two days is named in
+the `sources` line with the reason from the job's log. `sudo swirlgate priv sources-status` prints the same for every
+source the box downloads.
+
 ## Turning off noisy rules
 
 Most alerts on a typical network come from a few rules that are not about attacks: Suricata's own

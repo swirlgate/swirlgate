@@ -150,6 +150,7 @@ url = "Where the list comes from: `https://…`, or `builtin:ai-services` for th
 kind = "`ip` (IPv4/IPv6 addresses and prefixes) or `mac`."
 every = "How often it is fetched, from `1m` to `7d`."
 enabled = "`false` keeps the feed in the config but stops using it."
+auth = "How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate block-feed-secret NAME`; until then the feed is not fetched and the doctor says so. Refused together with a user name in `url`, and with an `http://` `url`."
 
 [notify]
 _ = """A channel the box sends its messages through: Telegram or a webhook. The secret (the bot token, or

@@ -51,9 +51,10 @@ country takes effect from the last file that actually arrived, without a downloa
 The block-feed timer (`swirlgate-blockfeed.timer`, every minute) runs it: each source's own `every`
 decides what actually downloads, and `swirlgate-priv blockfeed-update` fetches everything now.
 `swirlgate-priv blockfeed-status` carries the record under `geoip`: entries, last success, last error.
-The Firewall → Block countries page shows it above the list, and `swirlgate doctor` warns when
-`[geoip]` is configured and the file has never downloaded — a country whose ranges never arrived
-matches nothing, and nothing else would notice.
+The Firewall → Block countries page shows the last update, the number of ranges and the last error below the
+list. `swirlgate doctor` warns when `[geoip]` is configured and the file has never downloaded (`geoip`: a country
+whose ranges never arrived matches nothing, and nothing else would notice), and when it has not updated for longer
+than twice `every` (`sources`).
 
 ## Licence and attribution
 

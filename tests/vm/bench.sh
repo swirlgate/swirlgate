@@ -89,6 +89,9 @@
 #                families (and DHCP still works through it), everything gone with ipv6 off
 #   bench.sh feeds        [[block_feed]] ip + mac from an http server on srv: blocked, quarantined (DHCP still
 #                works), own networks never loaded, refilled after an apply, last good list kept
+#   bench.sh feeds-auth   [[block_feed]] auth from an https server in the up netns that wants Basic auth: not asked without the
+#                stored credential (doctor names the command), fetched within a run once it is stored, the secret in no
+#                state file, status answer or log line, gone at the confirm that drops the feed. Its CA is trusted for the run
 #   bench.sh geoip        [geoip] countries from a local DB-IP-style CSV on srv (never the real feed):
 #                the fake upstream's /24 mapped to a made-up country and dropped from home, the file's
 #                own segment never loaded, doctor warn then ok, direction = "both" adds the daddr
@@ -4218,6 +4221,64 @@ feeds_test() {   # [[block_feed]] ip + mac from an http server on the srv segmen
     $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     no "without feeds the sets are gone" "nft list set inet swirlgate block_v4"
     ok "and home reaches the address again" "in_ c_home nc -z -w3 198.51.100.1 80"
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+feeds_auth_test() {   # [[block_feed]] auth = "basic" against an https server in the up netns
+    echo "== a block feed behind Basic auth"
+    teardown >/dev/null; setup >/dev/null; install_units
+    local SECRET=/etc/swirlgate/sources/block_feed/signed.secret SEEN=$BENCH/feedauth.seen SINCE
+    rm -f $SECRET $SEEN; SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+    umask 077; mkdir -p $BENCH/tls; umask 022
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=benchauth.invalid" -addext "subjectAltName=DNS:benchauth.invalid" \
+        -keyout $BENCH/tls/ak.pem -out $BENCH/tls/ac.pem >/dev/null 2>&1
+    # an interrupted run must not leave the CA trusted, the hosts entry or the credential
+    trap 'rm -f /usr/local/share/ca-certificates/swirlgate-bench-auth.crt /etc/swirlgate/sources/block_feed/signed.secret; sed -i "/benchauth.invalid/d" /etc/hosts; update-ca-certificates >/dev/null 2>&1' EXIT
+    cp $BENCH/tls/ac.pem /usr/local/share/ca-certificates/swirlgate-bench-auth.crt; update-ca-certificates >/dev/null
+    grep -q benchauth.invalid /etc/hosts || echo "100.64.0.1 benchauth.invalid" >> /etc/hosts
+    cat > $BENCH/feedauth.py <<'PY'
+import base64, http.server, ssl, sys
+WANT = "Basic " + base64.b64encode(b"bench:hush-hush").decode()
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == WANT
+        with open(sys.argv[3], "a") as f:
+            f.write(("signed" if ok else "refused") + "\n")
+        self.send_response(200 if ok else 401)
+        self.end_headers()
+        self.wfile.write(b"203.0.113.77\n" if ok else b"")
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("100.64.0.1", 18444), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(sys.argv[1], sys.argv[2])
+s.socket = ctx.wrap_socket(s.socket, server_side=True)
+s.serve_forever()
+PY
+    { cat $BENCH/bench.toml; printf '\n[[block_feed]]\nname = "signed"\nurl = "https://benchauth.invalid:18444/list.txt"\nauth = "basic"\nevery = "1d"\n'; } > $BENCH/feedauth.toml
+    $CTL apply --window 120 $BENCH/feedauth.toml >/dev/null && $CTL confirm >/dev/null
+    in_ up sh -c "python3 $BENCH/feedauth.py $BENCH/tls/ac.pem $BENCH/tls/ak.pem $SEEN >/dev/null 2>&1 &"; sleep 1
+    eq "the server answers the box, and refuses it without the credential" "curl -s -o /dev/null -w '%{http_code}' https://benchauth.invalid:18444/list.txt" "401"
+    rm -f $SEEN
+    systemctl start swirlgate-blockfeed.service
+    no "without a stored credential the server is not asked" "test -s $SEEN"
+    no "and nothing is loaded" "nft list set inet swirlgate block_v4 | grep -q 203.0.113.77"
+    ok "the doctor names the feed and the command" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(not (c[\"level\"] == \"warn\" and \"signed\" in c[\"detail\"] and \"block-feed-secret signed\" in c[\"fix\"]))'"
+    no "a credential that is not user:password is refused" "echo hush-hush | $CTL block-feed-secret signed"
+    ok "the command stores one from its input" "echo bench:hush-hush | $CTL block-feed-secret signed"
+    eq "the file is root's and the console group's" "stat -c '%U:%G %a' $SECRET" "root:swirlgate 640"
+    systemctl start swirlgate-blockfeed.service
+    ok "with it the list is fetched and loaded at the next run" "nft list set inet swirlgate block_v4 | grep -q 203.0.113.77"
+    eq "the server saw the credential and no request without it" "sort -u $SEEN" "signed"
+    eq "the status row says so" "swirlgate priv sources-status | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)[\"sources\"] if x[\"name\"] == \"signed\"][0]; print(r[\"entries\"], r[\"secret\"], r[\"error\"], r[\"updated\"] is not None)'" "1 True None True"
+    ok "the doctor is quiet" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(\"signed\" in c[\"detail\"])'"
+    no "the credential is in no state file, config or status answer" "{ cat /var/lib/swirlgate/block-feed/state.json /etc/swirlgate/swirlgate.toml; swirlgate priv sources-status; swirlgate priv blockfeed-status; } | grep -q -e hush-hush -e \"$(printf 'bench:hush-hush' | base64)\""
+    no "nor in the journal" "journalctl --since '$SINCE' --no-pager | grep -v 'feedauth\|bench.sh' | grep -q -e hush-hush -e \"$(printf 'bench:hush-hush' | base64)\""
+    $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    no "the confirm that drops the feed removes its credential" "test -e $SECRET"
+    rm -f /usr/local/share/ca-certificates/swirlgate-bench-auth.crt; sed -i "/benchauth.invalid/d" /etc/hosts; update-ca-certificates >/dev/null 2>&1
+    trap - EXIT
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -8720,7 +8781,7 @@ case "${1:-all}" in
     console-names) console_names_test ;;
     dns-flood) dns_flood_test ;;
     backup) backup_test ;;
-    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
+    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; feeds-auth) feeds_auth_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
     multiwan-share) multiwan_share_test ;; multiwan-purge) multiwan_purge_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;

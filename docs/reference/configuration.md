@@ -229,6 +229,7 @@ directions; `mac` feeds join the quarantine.
 | `kind` | string | `"ip"` | `ip` (IPv4/IPv6 addresses and prefixes) or `mac`. |
 | `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
 | `enabled` | boolean | `true` | `false` keeps the feed in the config but stops using it. |
+| `auth` | string | — | How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate block-feed-secret NAME`; until then the feed is not fetched and the doctor says so. Refused together with a user name in `url`, and with an `http://` `url`. |
 
 ## `[[notify]]`
 

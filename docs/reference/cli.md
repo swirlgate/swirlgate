@@ -163,6 +163,16 @@ swirlgate suricata-source-secret [-h] name
 
 - `name`: The source, as suricata-update list-sources names it (et/pro, scwx/ti)
 
+## `block-feed-secret`
+
+(root) Store the credential of a [[block_feed]] with `auth`: user:password for basic, the token for bearer (asked for, or read from stdin)
+
+```
+swirlgate block-feed-secret [-h] name
+```
+
+- `name`: The feed, as in [[block_feed]] (its `auth` applied first)
+
 ## `suricata-stats`
 
 (root) The newest inline packet counters of Suricata (ips mode) and why packets were dropped, read from its eve.json
