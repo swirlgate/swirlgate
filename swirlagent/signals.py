@@ -65,6 +65,11 @@ Design choices:
 * A rule of an informational or policy class is not `ids.severe` on its severity 1 alone (`informational`): the class
   description and the rule's name come with the `alerts` answer (`by_sid[].category`, `signature`), are only matched
   against fixed words and never kept. An unknown class counts as it always did.
+* Expected flows. The firewall matches the owner's `[[actions.expected]]` itself (it sees ports, pairs and MACs, the
+  agent does not) and names, per inside address, the rules whose alerts all were in such a flow (`expected`). Those of
+  an informational or policy class by this module's own reading are not counted for `ids.many`; nothing else reads the
+  list, so `ids.severe`, `ids.spread` and `zeek.scan` are what they are without it. The signal's time is then that of
+  the address's newest other alert, or a flow that goes on would keep renewing it.
 * Device-chosen text never enters `facts` (no signature, category, hostname, DNS name, user name, audit detail):
   only addresses that parse as addresses, SIDs, counts, and names of firewall checks/networks that match NAME_RE.
 * `login.failures` also fires at fewer failures when enough tries are for a name that is no account on the box: the
@@ -525,6 +530,24 @@ def _severe_pairs(suri: dict | None) -> dict[tuple[int, str], tuple[int, list[st
     return out
 
 
+def _expected_flows(suri: dict | None) -> tuple[dict[str, set[int]], dict[str, float]]:
+    """(host -> the rules that do not count towards ids.many, host -> the time of its newest alert that is none of them).
+    A rule the answer does not describe, or not as a weak one, stays counted; a host with such a rule keeps the time of its
+    newest alert of any kind. Both empty from a firewall that sends no `expected`."""
+    left: dict[str, set[int]] = {}
+    times: dict[str, float] = {}
+    weak = _info_sids(suri)
+    for e in _rows(suri, "expected"):
+        a = _ip(e.get("address"))
+        listed = {s for s in map(_int, e["sids"]) if s is not None} if isinstance(e.get("sids"), list) else set()
+        if a is None or not listed & weak:
+            continue
+        left[a] = listed & weak
+        if listed <= weak and (t := _int(e.get("other_last_at"))):
+            times[a] = float(t)
+    return left, times
+
+
 def _observe_ids(cur: Poll, state: SignalState) -> bool:
     """Record this poll's per-host SIDs and source->destination pairs; False when `alerts` cannot be windowed."""
     suri = _suricata(cur)
@@ -561,8 +584,11 @@ def _observe_ids(cur: Poll, state: SignalState) -> bool:
                 got = {d for d in map(_ip, listed[:IDS_SPREAD_LIST]) if d and d != a}
                 if got:
                     pairs[a] = got
-    state.ids.append((cur.at, {"hosts": hosts, "pairs": pairs, "counts": counts or {}, "last": _source_times(suri),
-                               "minutes": minutes}))
+    left, other = _expected_flows(suri)
+    hosts = {h: s - left.get(h, set()) for h, s in hosts.items() if h not in left or s - left[h]}
+    last = _source_times(suri)
+    state.ids.append((cur.at, {"hosts": hosts, "pairs": pairs, "counts": counts or {}, "last": last, "minutes": minutes,
+                               "many_last": {h: min(t, other.get(h, t)) for h, t in last.items()}}))
     return True
 
 
@@ -619,6 +645,7 @@ def _many_and_spread(state: SignalState) -> list[Signal]:
     th = state.th
     newest = state.ids[-1][1] if state.ids else {}
     last = newest.get("last", {})                      # the evidence's own time, when known
+    many_last = newest.get("many_last", {})
     now_many = set(newest.get("hosts", {}))
     now_spread = set(newest.get("pairs", {})) | set(newest.get("counts", {}))
     sids, dsts, counts = _ids_union(e for _, e in state.ids)
@@ -634,7 +661,7 @@ def _many_and_spread(state: SignalState) -> list[Signal]:
                                     or counts.get(h, 0) > p_counts.get(h, 0))
 
     out = [Signal("ids.many", h, IDS_MANY_WEIGHT, {"sids": sorted(s)[:MAX_SIDS_IN_FACTS], "distinct_sids": len(s)},
-                  fresh=many_fresh(h), at=last.get(h), after=None if last.get(h) else _ids_grew_after(state, h))
+                  fresh=many_fresh(h), at=many_last.get(h), after=None if last.get(h) else _ids_grew_after(state, h))
            for h, s in sorted(sids.items()) if _many_over(s, th)]
     out += [Signal("ids.spread", h, IDS_SPREAD_WEIGHT,
                    {"inside_targets": max(len(d), counts.get(h, 0)), "targets": sorted(d)[:MAX_SIDS_IN_FACTS]},

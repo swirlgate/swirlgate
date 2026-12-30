@@ -3846,6 +3846,31 @@ msgstr "Özel izinli cihazlar"
 msgid "Devices with a special permission, for example for a planned penetration test: addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them. One per line; active once applied on the <a href=\"/changes\">Changes</a> page."
 msgstr "Planlı sızma testi gibi durumlarda belirli cihazlara özel izin verebilirsiniz: adresler, MAC adresleri ya da en fazla /24 (IPv6: /120) aralıklar. Beyin onların uyarılarını raporlamaya devam eder ama onları engellemez ya da yalıtmaz. Satır başına bir giriş yapılmalıdır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
+# the expected flows on actions.html
+msgid "Expected traffic"
+msgstr "Beklenen trafik"
+
+msgid "Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain. Alerts about malware, exploits, scans or command servers always count. Active once applied on the <a href=\"/changes\">Changes</a> page."
+msgstr "Gece yedeği ya da medya kutusu gibi, bildiğiniz akışlar. Bu akışlardaki politika ve bilgi uyarıları artık beyin için bir olay oluşturmaz. Zararlı yazılım, istismar, tarama ve komuta sunucusu uyarıları her zaman sayılır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+
+msgid "Several devices and every destination: this entry hides the most. Name a destination if you can."
+msgstr "Birden çok cihaz ve bütün hedefler: en çok uyarıyı bu giriş gizler. Mümkünse bir hedef yazın."
+
+msgid "every destination"
+msgstr "her hedef"
+
+msgid "every port"
+msgstr "her port"
+
+msgid "Source: an address, a prefix, a MAC or the name of a network"
+msgstr "Kaynak: bir adres, bir adres aralığı, bir MAC ya da bir ağın adı"
+
+msgid "Destination: an address or a prefix (empty: every destination)"
+msgstr "Hedef: bir adres ya da adres aralığı (boş: her hedef)"
+
+msgid "Port at the destination (empty: every port)"
+msgstr "Hedefteki port (boş: her port)"
+
 # Turkish says the same thing either way, so the one plural form carries it.
 msgid "%(count)s timed action running"
 msgid_plural "%(count)s timed actions running"
@@ -5156,6 +5181,18 @@ msgstr "iki ucu da girin: içerideki bir adres ve dışarıdaki bir adres"
 
 msgid "pick one of the lifetimes in the list"
 msgstr "listedeki sürelerden birini seçin"
+
+msgid "give a source: an address, a prefix, a MAC or the name of a network"
+msgstr "bir kaynak yazın: bir adres, bir adres aralığı, bir MAC ya da bir ağın adı"
+
+msgid "port: a number from 1 to 65535, or nothing for every port"
+msgstr "port: 1 ile 65535 arasında bir sayı, her port için boş bırakın"
+
+msgid "one source for each entry"
+msgstr "her giriş için tek bir kaynak"
+
+msgid "there is no such entry any more"
+msgstr "böyle bir giriş artık yok"
 
 msgid "at most 64 entries"
 msgstr "en fazla 64 kayıt"

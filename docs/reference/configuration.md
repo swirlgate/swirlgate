@@ -23,6 +23,7 @@ Built-in sections:
 [`[[notify]]`](#notify) ·
 [`[geoip]`](#geoip) ·
 [`[actions]`](#actions) ·
+[`[[actions.expected]]`](#actions-expected) ·
 [`[dns]`](#dns) ·
 [`[[dns.feed]]`](#dns-feed) ·
 [`[[dns.doh]]`](#dns-doh) ·
@@ -267,6 +268,20 @@ the console (**Firewall → Actions**) or the command line (`swirlgate action`) 
 |---|---|---|---|
 | `protected` | list of strings | `[]` | Addresses, prefixes and MACs (a device's own: not multicast, broadcast or zero) no timed action may ever target (at most 64). An address inside a protected prefix is protected too. An action already running against a target you add is released when you confirm the change. Edited on **Firewall → Actions** (one value per line) or in the file. |
 | `testers` | list of strings | `[]` | The hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MACs, or prefixes of at most /24 (IPv6: /120), at most 64. The brain still reports their alerts and never blocks or isolates them; nothing else, a host's name least of all, tells the brain that a test is authorised (the brain guide, *Testers and attacks on protected hosts*). Edited on **Firewall → Actions** beside the protected list. |
+| `expected` | list[ExpectedFlow] | `[]` | `[[actions.expected]]` tables (their own section below): the flows you expect. |
+
+## <a id="actions-expected"></a>`[[actions.expected]]`
+
+A flow you expect (at most 64): the brain does not count its alerts of policy and informational classes toward an incident
+(see [Expected traffic](../guides/brain-permissions.md#expected-traffic)). An entry that another one covers, or whose source
+is in `testers`, is refused with both named. Edited on **Firewall → Actions** or in the file.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `source` | string | required | Who opens the connection: an address, a prefix, a device's MAC, or the name of an inside network or a WireGuard interface. |
+| `destination` | string | — | Where it goes: an address or a prefix, no domain name. Left out: every destination. |
+| `port` | integer | — | The port at the destination, 1-65535. Left out: every port. |
+| `note` | string | `""` | What this flow is, for you (at most 200 characters). |
 
 ## `[dns]`
 

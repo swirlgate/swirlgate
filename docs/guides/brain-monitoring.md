@@ -86,7 +86,7 @@ row per tool and hour (`mcp.call.<tool> ×N`).
 | Signal | It fires when | Weight |
 |---|---|---|
 | `ids.severe` | a Suricata alert of the highest severity has an address on your own networks at either end (an inside host attacking another inside host: the source only, see below); a rule of an informational or policy class does not count by its severity alone ([below](#a-rules-class-weighs-too)) | 5 |
-| `ids.many` | one inside host is in alerts of at least 5 different rules within 10 minutes (the default, [set per box](#the-thresholds-are-yours-to-set); Suricata's own protocol-anomaly rules count only with another rule of the host's; a low alert on a server's answer counts for its client) | 3 |
+| `ids.many` | one inside host is in alerts of at least 5 different rules within 10 minutes (the default, [set per box](#the-thresholds-are-yours-to-set); Suricata's own protocol-anomaly rules count only with another rule of the host's; a low alert on a server's answer counts for its client; policy and informational alerts of a flow you [expect](brain-permissions.md#expected-traffic) do not count) | 3 |
 | `ids.spread` | one inside host is the source of alerts toward at least 10 other inside hosts within 10 minutes (the default, [set per box](#the-thresholds-are-yours-to-set); the destinations of every round of the last 10 minutes together, so a slow spread counts as well as a burst) | 5 |
 | `zeek.scan` | one inside host, in the last 10 minutes, reached at least 10 other inside hosts or at least 50 ports of one, and at least 70 % of its connections got no answer (these are the defaults, [set per box](#the-thresholds-are-yours-to-set); needs Zeek and the `scans` tool; the hosts it reached most are its `targets`) | 5 |
 | `ban.local` | CrowdSec decided a ban of its own (not the community list); CrowdSec never bans an inside address, so this is about outside ones | 2 |
@@ -249,7 +249,8 @@ Detected*, or when the rule set's own name for it is `ET INFO` or `ET POLICY` an
 *Potentially Bad Traffic*). A class with an attack word in it (trojan, exploit, attack, privilege, denial of service,
 shellcode, executable code, malware, command and control, scan, successful) is never weak, whatever the rule is
 called, and a rule whose class the brain does not know counts as before. The weight stays 5. A weak rule still counts
-as one of the rules `ids.many` counts (five different ones from one host still make it), and the firewall's own
+as one of the rules `ids.many` counts (five different ones from one host still make it, unless you listed the flow as
+[expected traffic](brain-permissions.md#expected-traffic)), and the firewall's own
 severity counts in its alert statistics are unchanged. The brain reads the class from the `alerts` answer. One thing the firewall's per-source time (`severe_last_at`) cannot tell is
 whether the newest priority-1 alert of a host was a weak one: a weak alert of a host that also sent an attack-class rule
 can make that rule's repeated count look new once.

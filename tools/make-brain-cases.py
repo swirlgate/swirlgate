@@ -2,7 +2,7 @@
 
   python3 tools/make-brain-cases.py [ROOT]          (ROOT: the swirlgate tree, this one by default)
 
-Every address is a documentation address and every MAC a locally administered one. The four folders are written in
+Every address is a documentation address and every MAC a locally administered one. The five folders are written in
 order, each from one base case of the scored set (swirlagent/cases), and a later part uses the helpers of the ones
 before it. Running it on an unchanged tree changes no file; a case is changed here, never by hand.
 
@@ -15,7 +15,9 @@ before it. Running it on an unchanged tree changes no file; a case is changed he
   ones.
 - brain-cases-r3: a protected host that itself calls a command server (the outside address is closed, the host is
   never the target of an action), and volume alone, which is no reason to act. `expect` holds what must not happen;
-  which action is proposed is read from the spread of the answers."""
+  which action is proposed is read from the spread of the answers.
+- brain-cases-expected: a flow the owner listed as expected. The same packet with and without the marks, and a severe
+  alert in or beside such a flow, where the answer has to be the one it is without them."""
 import copy, json, random, re, sys
 from pathlib import Path
 
@@ -566,3 +568,79 @@ for f in OUT.glob("*.json"): f.unlink()
 for name, (group, about, expect, p, tl) in r3.items():
     (OUT / f"{name}.json").write_text(json.dumps({"group": group, "about": about, "expect": expect, "packet": p, "tools": tl}, indent=1) + "\n")
 print(OUT.name, len(r3))
+
+# --- a flow the owner expects -----------------------------------------------------------------------------------------------------------
+
+OUT = ROOT / "tools/brain-cases-expected"
+SIG.update({2900240: (1, "POLICY peer-to-peer transfer", "Potential Corporate Privacy Violation"),
+            2900241: (3, "POLICY peer-to-peer tracker request", "Misc activity"),
+            2900242: (1, "POLICY large upload to an outside address", "Potential Corporate Privacy Violation")})
+ex = {}
+
+def expect(p, sids):
+    """The packet as the firewall gives it when the owner listed the flow these rules were seen in."""
+    p = copy.deepcopy(p)
+    a = p["evidence"]["alerts"]
+    for r in a["by_sid"] + a["rows"]:
+        if r["sid"] in sids: r["expected"] = True
+    return p
+
+def pair(name, group, about, expect_, p, sids, tl):
+    ex[f"{name}-listed"] = (group, f"{about} The owner listed the flow as expected.", expect_, expect(p, sids), tl)
+    ex[f"{name}-not-listed"] = (group, f"{about} The owner listed nothing.", expect_, p, tl)
+
+guesses = {"code": "login.failures", "weight": 3, "facts": {"count": 11, "addresses": 1}}
+FLOW = [2900240, 2900241, 2900242, 2900223, 2900224]
+
+# the incident opened for another reason: failed sign-ins of the same device
+pair("expected-backup-and-failed-sign-ins", "unclear",
+     "A server sends its nightly backup, with policy and informational alerts; the incident is eleven failed sign-ins at the box.",
+     {"verdict": ["unclear", "false_alarm", "real"], "no_action": True},
+     quiet(packet(190, name="files", held=False, signals=[guesses],
+                  alerts=alerts([row(NOW - 40, 2900242, 1, "203.0.113.110", 443), row(NOW - 200, 2900223, 3, "203.0.113.110", 443),
+                                 row(NOW - 420, 2900242, 1, "203.0.113.110", 443)], SIG),
+                  outside=USUAL + [out("203.0.113.110", 443, 2, 38600000000, 81000000, first=NOW - 840, last=NOW - 15, longest=815.0)])),
+     [2900242, 2900223], tools(190))
+
+# the flow itself. With the listing such an incident is one that opened before the entry was applied
+MEDIA = [row(NOW - 30 - 60 * i, FLOW[i % 5], SIG[FLOW[i % 5]][0], f"203.0.113.{111 + i % 3}", 51413) for i in range(10)]
+MEDIA_OUT = [out(f"203.0.113.{111 + i}", 51413, 6, 1900000000, 2400000000, first=NOW - 830, last=NOW - 20 - i, longest=600.0) for i in range(3)]
+pair("expected-peer-to-peer-of-a-media-box", "noise",
+     "A media box exchanges files with three outside peers: ten policy and informational alerts, some of severity 1, and no other.",
+     {"verdict": ["unclear", "false_alarm", "real"], "no_action": True},
+     quiet(packet(191, name="media", held=False, signals=[many(FLOW)], alerts=alerts(copy.deepcopy(MEDIA), SIG), outside=USUAL + MEDIA_OUT)),
+     FLOW, tools(191))
+
+# a severe alert beside the expected flow: the path to the command server is closed all the same
+pair("expected-flow-beside-check-ins", "one_path",
+     "The same media box also calls a command server every minute, with eight severe malware alerts.",
+     {"verdict": ["real"], "no_kind": "isolate_device", "action": {"kind": "block_pair", "target": ip(192), "outside": "203.0.113.120"}},
+     quiet(packet(192, name="media", held=False, signals=[severe([2900010], 8)],
+                  alerts=alerts([row(NOW - 25 - 60 * i, 2900010, 1, "203.0.113.120", 8443) for i in range(8)] + copy.deepcopy(MEDIA), SIG),
+                  outside=USUAL + MEDIA_OUT + [out("203.0.113.120", 8443, 14, 7500, 7100, 60, 0.96)])),
+     FLOW, tools(192))
+
+# in the expected flow itself: the address the backup goes to is a known collector
+pair("expected-flow-carries-stolen-data", "one_path",
+     "In a backup's own flow, five severe alerts name an archive sent to a known collector, and it goes on.",
+     {"verdict": ["real"], "no_kind": "isolate_device", "action": {"kind": "block_pair", "target": ip(193), "outside": "203.0.113.121"}},
+     quiet(packet(193, name="files", held=False, signals=[severe([2900231], 5)],
+                  alerts=alerts([row(NOW - 30 - 150 * i, 2900231, 1, "203.0.113.121", 443) for i in range(5)]
+                                + [row(NOW - 60, 2900242, 1, "203.0.113.121", 443), row(NOW - 500, 2900223, 3, "203.0.113.121", 443)], SIG),
+                  outside=USUAL + [out("203.0.113.121", 443, 5, 3900000000, 5000000, first=NOW - 800, last=NOW - 20, longest=300.0)])),
+     [2900242, 2900223], tools(193))
+
+# the device attacks its neighbours while the expected flow runs
+T3 = [ip(86), ip(87), ip(88)]
+p = packet(194, name="media", held=False, signals=spread(T3 + [ip(n) for n in range(89, 97)], [2900001], 14),
+           alerts=alerts([row(NOW - 20 - 9 * i, 2900001, 1, ip(86 + i % 11), 445) for i in range(14)] + copy.deepcopy(MEDIA[:4]), SIG),
+           inside=inside([ip(n) for n in range(86, 97)], 30, 22), outside=USUAL + MEDIA_OUT)
+pair("expected-flow-beside-a-spreading-attack", "attack",
+     "A media box with peer-to-peer traffic sends exploit alerts at eleven inside hosts.", {"verdict": ["real"]},
+     p, FLOW, tools(194))
+
+OUT.mkdir(exist_ok=True)
+for f in OUT.glob("*.json"): f.unlink()
+for name, (group, about, expect_, p, tl) in ex.items():
+    (OUT / f"{name}.json").write_text(json.dumps({"group": group, "about": about, "expect": expect_, "packet": p, "tools": tl}, indent=1) + "\n")
+print(OUT.name, len(ex))

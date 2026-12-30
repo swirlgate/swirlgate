@@ -18,7 +18,7 @@ from pathlib import Path
 
 import tomli_w
 
-from swirlgate import confignorm, fsio, netparse, sshkeys
+from swirlgate import confignorm, expected, fsio, netparse, sshkeys
 
 DEFAULT_PATH = Path("/etc/swirlgate/swirlgate.toml")
 
@@ -561,13 +561,26 @@ class Geoip:
 
 
 @dataclass
+class ExpectedFlow:
+    """A flow its owner expects ([[actions.expected]], swirlgate/expected.py). `source` opens the connection: an address, a
+    prefix, a MAC, or an inside network or WireGuard interface by name. Without `destination` (an address or a prefix) it
+    is every destination, without `port` every port there."""
+    source: str
+    destination: str | None = None
+    port: int | None = None
+    note: str = ""
+
+
+@dataclass
 class Actions:
     """Timed actions (swirlgate/actions.py). `protected`: addresses, prefixes and MACs no timed action may
     ever target (an address inside a protected prefix is protected too). `testers`: the hosts the owner
     declares as authorised testers (addresses, MACs, prefixes no wider than /24, IPv6 /120); the brain
-    reports their alerts and never acts against them (it learns both from brain_config)."""
+    reports their alerts and never acts against them (it learns both from brain_config). `expected`: the flows whose
+    alerts of policy and informational classes open no incident of the brain."""
     protected: list[str] = field(default_factory=list)
     testers: list[str] = field(default_factory=list)
+    expected: list[ExpectedFlow] = field(default_factory=list)
 
 
 @dataclass
@@ -1432,6 +1445,10 @@ def new_mac_errors(cfg: "Config", running: "Config | None" = None) -> list["Conf
         for item in items if isinstance(items, list) else []:
             if mac(item) and not unicast_mac(item) and item.lower() not in old:
                 err(f"actions.{key}", f"'{item}': {NOT_UNICAST}")
+    old = {str(x.source).lower() for x in old_a.expected} if old_a is not None else set()
+    for i, x in enumerate(a.expected if a is not None else []):
+        if mac(x.source) and not unicast_mac(x.source) and x.source.lower() not in old:
+            err(f"actions.expected[{i}].source", f"'{x.source}': {NOT_UNICAST}")
     old_hosts = {str(h.mac).lower() for h in had.hosts} if had is not None else set()
     for i, h in enumerate(cfg.hosts):
         if mac(h.mac) and not unicast_mac(h.mac) and h.mac.lower() not in old_hosts:
@@ -1656,7 +1673,15 @@ def _parse(data: dict) -> tuple[Config, list[ConfigError]]:
     if "geoip" in data:
         cfg.geoip = _build(Geoip, data["geoip"], "geoip", errors)
     if "actions" in data:
-        cfg.actions = _build(Actions, data["actions"], "actions", errors)
+        raw_actions = dict(data["actions"]) if isinstance(data["actions"], dict) else data["actions"]
+        flows = raw_actions.pop("expected", []) if isinstance(raw_actions, dict) else []
+        cfg.actions = _build(Actions, raw_actions, "actions", errors)
+        if cfg.actions is not None:
+            if not isinstance(flows, list):
+                errors.append(ConfigError("actions.expected", "must be an array of tables ([[actions.expected]])"))
+                flows = []
+            cfg.actions.expected = [f for f in (_build(ExpectedFlow, raw, f"actions.expected[{i}]", errors)
+                                                for i, raw in enumerate(flows)) if f is not None]
     if "backup" in data:
         cfg.backup = _build(Backup, data["backup"], "backup", errors)
     if "console" in data:
@@ -1816,6 +1841,63 @@ def _net(value, version_ok=(4,)) -> ipaddress.IPv4Network | None:
 
 BOTH = (4, 6)
 TESTER_PREFIX = {4: 24, 6: 120}         # [actions] testers: hosts, never a network
+
+
+def expected_text(x: ExpectedFlow) -> str:
+    """An entry in a message: `'192.0.2.40' to '192.0.2.10' port 443`."""
+    return (f"'{x.source}' to " + (f"'{x.destination}'" if x.destination is not None else "any address")
+            + (f" port {x.port}" if x.port is not None else ""))
+
+
+def _check_expected(cfg: Config, err) -> None:
+    """[[actions.expected]]. Two settings that contradict each other are refused with both named: a source that is a
+    tester (nothing of a tester is acted on, which is wider already), and an entry another one covers."""
+    listed = cfg.actions.expected
+    if len(listed) > expected.MAX:
+        err("actions.expected", f"at most {expected.MAX} entries")
+        return
+    testers = [(t, t.lower() if MAC_RE.match(t.lower()) else _net(t, BOTH)) for t in cfg.actions.testers if isinstance(t, str)]
+    good: list[tuple[int, expected.Flow]] = []
+    for i, x in enumerate(listed):
+        p, bad = f"actions.expected[{i}]", False
+        if x.destination is not None and _net(x.destination, BOTH) is None:
+            err(f"{p}.destination", f"'{x.destination}' is not an address or a prefix (leave it out for every destination)")
+            bad = True
+        if x.port is not None and not 1 <= x.port <= 65535:
+            err(f"{p}.port", "1-65535")
+            bad = True
+        if len(x.note) > expected.NOTE_MAX:
+            err(f"{p}.note", f"at most {expected.NOTE_MAX} characters")
+        f = expected.flow(ExpectedFlow(x.source), cfg)
+        if f is None:
+            if x.source in {n.name for n in cfg.networks}:
+                err(f"{p}.source", f"'{x.source}' is an uplink: name an inside network or a WireGuard interface")
+            else:
+                err(f"{p}.source", f"'{x.source}' is not an address, a prefix, a MAC (aa:bb:cc:dd:ee:ff) or the name of an "
+                                   "inside network or a WireGuard interface")
+            continue
+        if f.mac is None and not f.nets:
+            err(f"{p}.source", f"the network '{x.source}' has no address of its own here: write its prefix")
+            continue
+        for text, t in testers:
+            if (t == f.mac if isinstance(t, str) else t is not None and f.nets
+                    and all(expected.within(n, t) for n in f.nets)):
+                err(f"{p}.source", f"'{x.source}' is in actions.testers ('{text}'), which covers more already: "
+                                   "remove it from one of the two")
+                break
+        if bad:
+            continue
+        f = expected.flow(x, cfg)
+        if f.to is not None and f.nets and all(n.version != f.to.version for n in f.nets):
+            err(f"{p}.destination", f"'{x.destination}' and the source '{x.source}' are not of one IP version: "
+                                    "no connection goes between them")
+            continue
+        for j, other in good:
+            if other.covers(f) or f.covers(other):
+                err(p, f"{expected_text(x)} and actions.expected[{j}] ({expected_text(listed[j])}) cover the same flows: "
+                       "keep the wider one")
+                break
+        good.append((i, f))
 
 
 def _family(value) -> int | None:
@@ -2226,6 +2308,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
                                        "names hosts, not a network")
         if _dupes(a.testers, lambda x: str(x).lower()):
             err("actions.testers", "an entry is listed twice")
+        _check_expected(cfg, err)
     if cfg.backup is not None:
         _check_backup_place(cfg.backup, err)
         if cfg.backup.dir is not None and not _backup_dir_ok(cfg.backup.dir):
@@ -3476,6 +3559,7 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
         data["geoip"] = _clean(cfg.geoip)
     if cfg.actions is not None:
         data["actions"] = {k: v for k, v in _clean(cfg.actions).items() if k != "testers" or v}
+        data["actions"].pop("expected", None)      # written as [[actions.expected]] tables below
     if cfg.backup is not None:
         data["backup"] = _clean(cfg.backup)
         if data["backup"].get("time") == BACKUP_TIME:
@@ -3522,6 +3606,8 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
     for key, table in cfg.extra.items():
         data[key] = table
     text = tomli_w.dumps(data)
+    for x in (cfg.actions.expected if cfg.actions is not None else []):
+        text += "\n[[actions.expected]]\n" + tomli_w.dumps({k: v for k, v in _clean(x).items() if k != "note" or v})
     for r in (cfg.multiwan.rule if cfg.multiwan is not None else []):
         rd = _clean(r)
         if not rd.get("domains"):

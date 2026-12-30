@@ -5,6 +5,8 @@
   POST /firewall/actions/{id}/release
   POST /firewall/actions/protected      protected: one address, prefix or MAC per line (staged)
   POST /firewall/actions/testers        testers: the same, no prefix wider than /24 (staged)
+  POST /firewall/actions/expected       source, destination, port, note: one more expected flow (staged)
+  POST /firewall/actions/expected/remove
 
 An action is not config: for it the page calls the root helper's verbs through the fake `priv` (the real verbs are
 tests/test_priv_actions.py's), stages nothing and writes no audit row itself — the helper does."""
@@ -344,3 +346,63 @@ def test_a_path_needs_both_ends_and_the_helpers_refusal_names_both(env):
 def test_a_viewer_has_no_form_for_a_path(viewer):
     client, *_ = viewer
     assert 'name="inside"' not in client.get("/firewall/actions").text
+
+
+# --- the expected flows (staged) ------------------------------------------------------------------------
+
+def expect(client, csrf, **kw):
+    data = {"csrf": csrf, "source": "192.0.2.40", "destination": "", "port": "", "note": ""} | kw
+    return client.post("/firewall/actions/expected", data=data, follow_redirects=False)
+
+
+def test_an_expected_flow_is_staged_shown_and_taken_out_again(env):
+    client, csrf, stage, *_ = env
+    client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": "192.0.2.50"})
+    r = expect(client, csrf, source=" 02:00:00:00:00:AA ", destination="198.51.100.10", port="443", note="backup <b>")
+    assert r.status_code == 303 and r.headers["location"] == "/firewall/actions"
+    assert expect(client, csrf).status_code == 303
+    one, two = stage.load()[0].actions.expected
+    assert (one.source, one.destination, one.port, one.note) == ("02:00:00:00:00:aa", "198.51.100.10", 443, "backup <b>")
+    assert (two.source, two.destination, two.port, two.note) == ("192.0.2.40", None, None, "")
+    page = client.get("/firewall/actions").text
+    assert "02:00:00:00:00:aa" in page and "backup &lt;b&gt;" in page and "every destination" in page
+    assert "hides the most" not in page
+    # the other lists' forms leave the flows alone
+    client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": ""})
+    assert len(stage.load()[0].actions.expected) == 2
+    gone = {"csrf": csrf, "source": one.source, "destination": one.destination, "port": "443"}
+    assert client.post("/firewall/actions/expected/remove", data=gone, follow_redirects=False).status_code == 303
+    assert stage.load()[0].actions.expected == [two]
+    r = client.post("/firewall/actions/expected/remove", data=gone)
+    assert r.status_code == 400 and "no such entry" in r.text
+    client.post("/firewall/actions/expected/remove", data={"csrf": csrf, "source": "192.0.2.40"})
+    assert stage.load()[0].actions is None
+
+
+def test_a_whole_network_to_everywhere_is_shown_with_a_warning(env):
+    client, csrf, stage, *_ = env
+    assert expect(client, csrf, source="192.0.2.0/24", destination="198.51.100.10").status_code == 303
+    assert "hides the most" not in client.get("/firewall/actions").text
+    assert expect(client, csrf, source="203.0.113.0/24").status_code == 303
+    assert client.get("/firewall/actions").text.count("hides the most") == 1
+
+
+def test_an_expected_flow_that_is_refused_stages_nothing_and_says_why(env):
+    client, csrf, stage, *_ = env
+    client.post("/firewall/actions/testers", data={"csrf": csrf, "testers": "192.0.2.50"})
+    for bad, words in (({"source": ""}, "give a source"), ({"source": "192.0.2.50"}, "actions.testers"),
+                       ({"destination": "files.example.com"}, "not an address or a prefix"), ({"port": "https"}, "port: a number"),
+                       ({"port": "70000"}, "1-65535"), ({"source": "192.0.2.40\n192.0.2.41"}, "one source for each entry")):
+        r = expect(client, csrf, **bad)
+        assert r.status_code == 400 and words in r.text, bad
+        assert stage.load()[0].actions.expected == []
+    assert expect(client, csrf).status_code == 303
+    r = expect(client, csrf, port="443")
+    assert r.status_code == 400 and "cover the same flows" in r.text
+
+
+def test_only_an_admin_edits_the_expected_flows(viewer):
+    client, csrf, stage = viewer
+    assert expect(client, csrf).status_code == 403
+    assert client.post("/firewall/actions/expected/remove", data={"csrf": csrf, "source": "x"}).status_code == 403
+    assert 'action="/firewall/actions/expected"' not in client.get("/firewall/actions").text
