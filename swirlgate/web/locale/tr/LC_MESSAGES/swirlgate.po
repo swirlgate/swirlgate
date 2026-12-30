@@ -1056,10 +1056,10 @@ msgid "Your password"
 msgstr "Şifreniz"
 
 msgid "Makes the archive now (same content as <code>sudo swirlgate backup</code>) and sends it to your browser; no copy stays on this box."
-msgstr "Şifrenizi girerek yedeği şimdi (içeriği <code>sudo swirlgate backup</code> ile aynıdır) tarayıcınız üzerinden indirebilirsiniz."
+msgstr "Şifrenizi girerek yedeği şimdi (içeriği <code>sudo swirlgate backup</code> ile aynıdır) tarayıcınız üzerinden indirebilirsiniz. Bu kutuda yedeğin bir kopyası kalmaz."
 
 msgid "It holds every secret the box has (WireGuard keys, the PPPoE password, console accounts, tokens): anyone who has the file has them. Keep it where only you can read it, never in a mail or a shared folder, and delete it when you no longer need it."
-msgstr "Bu kutuda yedeğin bir kopyası kalmaz. Kutunun bütün sırlarını içerir (WireGuard anahtarları, PPPoE şifresi, konsol hesapları, belirteçler)."
+msgstr "Kutunun bütün sırlarını içerir (WireGuard anahtarları, PPPoE şifresi, konsol hesapları, belirteçler): dosya kimdeyse bunlar da ondadır. Dosyayı yalnızca sizin okuyabileceğiniz bir yerde tutun, e-postayla göndermeyin ya da paylaşılan bir klasöre koymayın; işiniz bitince silin."
 
 msgid "Every download is written to the audit log."
 msgstr "Her indirme denetim loguna yazılır."
@@ -2220,8 +2220,11 @@ msgstr "chrony Debian varsayılanlarında çalışıyor."
 msgid "VPN interfaces on this box and the peers allowed to use them. An interface belongs to a zone: what its peers may reach is set on the <a href=\"/firewall\">Firewall</a> page, like any other zone. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Bu kutudaki VPN arayüzleri ve bu arayüzleri kullanan eşler. Bir arayüz bir zone'a aittir: eşlerinin neleri görebileceği, diğer tüm zone'larda olduğu gibi <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
-msgid "Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it. Peers are added by their <em>public</em> key only."
-msgstr "Her arayüzün özel anahtarı ilk uygulamada bu kutuda üretilir ve hiçbir yerde gösterilmez — ne yapılandırmada ne de geçmişte bulunur. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir. Eşler yalnızca <em>genel</em> anahtarlarıyla eklenir."
+msgid "Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it."
+msgstr "Her arayüzün özel anahtarı ilk uygulamada bu kutuda üretilir ve hiçbir yerde gösterilmez — ne yapılandırmada ne de geçmişte bulunur. Kutunun yedeği onu içerir, çünkü geri yükleme için gereklidir."
+
+msgid "Peers are added by their <em>public</em> key only."
+msgstr "Eşler yalnızca <em>genel</em> anahtarlarıyla eklenir."
 
 msgid "up"
 msgstr "çalışıyor"
@@ -2319,8 +2322,11 @@ msgstr "Ad değişmez: bu kutuda üretilen anahtar ve eşlerin yapılandırması
 msgid "preshared key: on (kept)"
 msgstr "önceden paylaşılan anahtar: açık (korunur)"
 
-msgid "The public key is the peer's identity: changing it means the device must be given the new one. A preshared key is never shown and an edit leaves it as it is."
-msgstr "Genel anahtar eşin kimliğidir: değiştirirseniz cihaza yenisi verilmelidir. Önceden paylaşılan anahtar hiçbir zaman gösterilmez ve düzenleme ona dokunmaz."
+msgid "The public key is the peer's identity: changing it means the device must be given the new one."
+msgstr "Genel anahtar eşin kimliğidir: değiştirirseniz cihaza yenisi verilmelidir."
+
+msgid "A preshared key is never shown and an edit leaves it as it is."
+msgstr "Önceden paylaşılan anahtar hiçbir zaman gösterilmez ve düzenleme ona dokunmaz."
 
 # The refusals of the peer and the interface edit.
 msgid "a peer with a preshared key keeps its name: remove it and add it again to rename it"
@@ -2347,8 +2353,11 @@ msgstr "Yeni arayüz"
 msgid "UDP port; empty = dial out only"
 msgstr "UDP portu; boş = yalnızca dışarı arar"
 
-msgid "Give the VPN its own zone (add one on the Firewall page), so its peers get exactly the access you allow. A listen port also needs a rule letting the upstream zone reach this box on that UDP port."
-msgstr "VPN'e kendi zone'unu verin (Firewall sayfasından bir tane ekleyin); böylece eşleri, tam olarak izin verdiğiniz erişimi alır. Bir dinleme portu ayrıca, üst zone'un bu kutuya o UDP portundan ulaşmasına izin veren bir kural ister."
+msgid "Give the VPN its own zone (add one on the Firewall page), so its peers get exactly the access you allow."
+msgstr "VPN'e kendi zone'unu verin (Firewall sayfasından bir tane ekleyin); böylece eşleri, tam olarak izin verdiğiniz erişimi alır."
+
+msgid "A listen port also needs a rule letting the upstream zone reach this box on that UDP port."
+msgstr "Bir dinleme portu ayrıca, üst zone'un bu kutuya o UDP portundan ulaşmasına izin veren bir kural ister."
 
 msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: every interface belongs to one."
 msgstr "Önce <a href=\"/firewall\">Firewall</a> sayfasında bir zone ekleyin: her arayüz bir zone'a aittir."
@@ -2869,8 +2878,11 @@ msgstr "%(name)s tünelini düzenle"
 msgid "The name cannot be changed. Leave the new key empty to keep the stored one. A new key replaces it as soon as you press Save; a discard or a rollback does not bring the old one back. A running tunnel changes when you apply."
 msgstr "Ad değiştirilemez. Saklı anahtarı korumak için yeni anahtar alanını boş bırakın. Yeni anahtar Kaydet'e bastığınız anda eskisinin yerine geçer; vazgeçmek ya da geri almak eskisini geri getirmez. Çalışan tünel, uyguladığınızda değişir."
 
-msgid "Give the tunnel its own zone; where its traffic may go is set on the <a href=\"/firewall\">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply."
-msgstr "Tünele kendi zone'unu verin; trafiğinin nereye gidebileceği <a href=\"/firewall\">Firewall</a> sayfasında belirlenir. Burada yazılan ya da üretilen anahtar formu gönderdiğiniz anda bu kutuda saklanır (yalnızca root; yapılandırmaya ve geçmişine girmez, bir daha da gösterilmez; kutunun yedeği onu içerir). Tünelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa anahtar silinir. Anahtarsız tünel <em>eksik</em> görünür ve uygulamada atlanır."
+msgid "Give the tunnel its own zone; where its traffic may go is set on the <a href=\"/firewall\">Firewall</a> page."
+msgstr "Tünele kendi zone'unu verin; trafiğinin nereye gidebileceği <a href=\"/firewall\">Firewall</a> sayfasında belirlenir."
+
+msgid "A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply."
+msgstr "Burada yazılan ya da üretilen anahtar formu gönderdiğiniz anda bu kutuda saklanır (yalnızca root; yapılandırmaya ve geçmişine girmez, bir daha da gösterilmez; kutunun yedeği onu içerir). Tünelin kendisi uygulanınca aktif olur; değişiklik uygulanmaz veya geri alınırsa anahtar silinir. Anahtarsız tünel <em>eksik</em> görünür ve uygulamada atlanır."
 
 msgid "Add a zone on the <a href=\"/firewall\">Firewall</a> page first: a tunnel belongs to one."
 msgstr "Önce <a href=\"/firewall\">Firewall</a> sayfasında bir zone ekleyin: her tünel bir zone'a aittir."

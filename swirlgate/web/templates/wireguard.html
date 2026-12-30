@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}WireGuard{% endtrans %} · swirlgate{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}WireGuard{% endtrans %}</h1>
+{% call help("keys", _("WireGuard"), "guides/wireguard/#keys") %}
+<p>{% trans %}Peers are added by their <em>public</em> key only.{% endtrans %}</p>
+{% endcall %}
+</div>
 <p class="muted">{% trans %}VPN interfaces on this box and the peers allowed to use them. An interface belongs to a zone: what its peers may reach is set on the <a href="/firewall">Firewall</a> page, like any other zone. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-<p class="help">{% trans %}Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it. Peers are added by their <em>public</em> key only.{% endtrans %}</p>
+<p class="help">{% trans %}Each interface's private key is made on this box by the first apply and is never shown — it is not in the config or the history. A backup of the box holds it, as a restore needs it.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% for r in rows %}
@@ -68,7 +73,12 @@
     <button class="small">{% trans %}Save{% endtrans %}</button>
     <a href="/wireguard">{% trans %}Cancel{% endtrans %}</a>
   </form>
-  <p class="help">{% trans %}The public key is the peer's identity: changing it means the device must be given the new one. A preshared key is never shown and an edit leaves it as it is.{% endtrans %}</p>
+  <div class="with-help">
+  <p class="help">{% trans %}The public key is the peer's identity: changing it means the device must be given the new one.{% endtrans %}</p>
+  {% call help("peer", _("Edit %(name)s") % {"name": editing[1]}, "guides/wireguard/#editing-in-the-console") %}
+  <p>{% trans %}A preshared key is never shown and an edit leaves it as it is.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   {% endif %}
   <form method="post" action="/wireguard/{{ r.wg.name }}/peers/add" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -91,7 +101,12 @@
   {% if r.public_key and r.wg.listen_port %}
   <details>
     <summary>{% trans %}Config for a new device{% endtrans %}</summary>
+    <div class="with-help">
     <p class="help">{% trans %}Make a key pair on the device itself (the WireGuard app does it, or <code>wg genkey | tee priv | wg pubkey</code>), add its public key above as a peer, then give it this:{% endtrans %}</p>
+    {% call help("device-" ~ r.wg.name, _("Config for a new device"), "guides/wireguard/#handing-a-peer-its-key") %}
+    <p>{% trans zone=r.wg.zone %}Add the networks the device should reach through the tunnel to its AllowedIPs; the firewall still decides what zone <strong>{{ zone }}</strong> may open.{% endtrans %}</p>
+    {% endcall %}
+    </div>
 <pre class="diff">[Interface]
 PrivateKey = &lt;the device's own private key&gt;
 Address = &lt;its address from Allowed IPs, e.g. a free one in {{ r.net or r.wg.address }}&gt;
@@ -101,7 +116,6 @@ PublicKey = {{ r.public_key }}
 Endpoint = &lt;this box's address as the device reaches it&gt;:{{ r.wg.listen_port }}
 AllowedIPs = {{ r.net or r.wg.address }}
 PersistentKeepalive = 25</pre>
-    <p class="help">{% trans zone=r.wg.zone %}Add the networks the device should reach through the tunnel to its AllowedIPs; the firewall still decides what zone <strong>{{ zone }}</strong> may open.{% endtrans %}</p>
   </details>
   {% endif %}
 </section>
@@ -110,7 +124,14 @@ PersistentKeepalive = 25</pre>
 {% endfor %}
 
 {% if me.is_admin %}
+<div class="with-help">
 <h2>{% trans %}New interface{% endtrans %}</h2>
+{% if zones %}
+{% call help("new", _("New interface"), "guides/wireguard/#wireguard") %}
+<p>{% trans %}Give the VPN its own zone (add one on the Firewall page), so its peers get exactly the access you allow.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 {% if zones %}
 <form method="post" action="/wireguard/add" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -120,7 +141,7 @@ PersistentKeepalive = 25</pre>
   <input name="listen_port" placeholder="51820" size="6" inputmode="numeric" title="{% trans %}UDP port; empty = dial out only{% endtrans %}">
   <button class="small">{% trans %}Add{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}Give the VPN its own zone (add one on the Firewall page), so its peers get exactly the access you allow. A listen port also needs a rule letting the upstream zone reach this box on that UDP port.{% endtrans %}</p>
+<p class="help">{% trans %}A listen port also needs a rule letting the upstream zone reach this box on that UDP port.{% endtrans %}</p>
 {% else %}
 <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: every interface belongs to one.{% endtrans %}</p>
 {% endif %}

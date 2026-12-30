@@ -93,7 +93,12 @@
     <label class="check"><input type="checkbox" name="generate" value="1"> {% trans %}Make a key for me and show it once{% endtrans %}</label>
     <button>{% trans %}Add tunnel{% endtrans %}</button>
   </form>
-  <p class="help">{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page. A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply.{% endtrans %}</p>
+  <div class="with-help">
+  <p class="help">{% trans %}A key typed or generated here is stored on this box as soon as you send this form (root only; never in the config or its history, and never shown back; a backup of the box holds it). The tunnel itself waits for Apply; if the change is not applied or is rolled back, the key is removed. A tunnel without a key shows <em>missing</em> and is skipped at apply.{% endtrans %}</p>
+  {% call help("add", _("Add a tunnel"), "guides/ipsec/#the-console-page") %}
+  <p>{% trans %}Give the tunnel its own zone; where its traffic may go is set on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   {% else %}
   <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: a tunnel belongs to one.{% endtrans %}</p>
   {% endif %}
