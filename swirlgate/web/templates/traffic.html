@@ -24,7 +24,7 @@
   <thead><tr><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Sent{% endtrans %}</th><th>{% trans %}Packets{% endtrans %}</th></tr></thead>
   <tbody>
   {% for d in devices %}
-  <tr><td><code>{{ d.mac }}</code></td><td>{{ d.name or "—" }}</td>
+  <tr><td><a href="/devices/{{ d.mac }}"><code>{{ d.mac }}</code></a></td><td>{{ d.name or "—" }}</td>
     <td>{{ d.bytes | bytes }}</td><td>{{ d.packets }}</td></tr>
   {% else %}<tr><td colspan="4" class="muted">{% if counters_error %}{% trans %}Nothing counted yet.{% endtrans %}{% else %}{% trans %}Nothing counted yet — no traffic has been forwarded since the last apply.{% endtrans %}{% endif %}</td></tr>{% endfor %}
   </tbody>

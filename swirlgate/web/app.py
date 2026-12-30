@@ -277,6 +277,7 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/mcp-tokens", "guides/mcp/"),
            ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),
            ("/brain/reports", "guides/brain-messages/"), ("/brain", "guides/brain/"),
+           ("/devices", "guides/devices/"),
            ("/logs", "guides/logs/"), ("/metrics", "guides/metrics/"))
 
 

@@ -24,7 +24,7 @@
   {% set l = lease_of.get(q.mac | lower) %}
   <tr>
     <td>{% if me.is_admin %}<a href="/firewall/quarantine?edit={{ q.mac | urlencode }}">{{ q.name }}</a>{% else %}{{ q.name }}{% endif %}</td>
-    <td><code>{{ q.mac }}</code></td>
+    <td><a href="/devices/{{ q.mac | lower }}"><code>{{ q.mac }}</code></a></td>
     <td>{% if l %}{{ l.ip }}{% if l.hostname %} ({{ l.hostname }}){% endif %}{% else %}<span class="muted">{% trans %}none{% endtrans %}</span>{% endif %}</td>
     <td>{{ q.note or "" }}</td>
     {% if me.is_admin %}

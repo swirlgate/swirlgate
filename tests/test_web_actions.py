@@ -324,7 +324,7 @@ def test_an_admin_closes_one_path_sees_it_and_releases_it(env, tmp_path):
                                               "reason": "scanning me", "actor": "admin"}
     assert not stage.staged_path.exists()
     page = client.get("/firewall/actions").text
-    row = "<code>192.168.30.120</code> ↔ <code>203.0.113.9</code>"
+    row = "<code>192.168.30.120</code></a> ↔ <code>203.0.113.9</code>"
     assert row in page and "laptop" in page and page.count("Block one path") == 2
     assert client.post("/firewall/actions/1/release", data={"csrf": csrf}, follow_redirects=False).status_code == 303
     page = client.get("/firewall/actions").text

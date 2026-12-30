@@ -214,7 +214,7 @@ form in this language and the slack sits at its end, not in the middle. -#}
   <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Hostname{% endtrans %}</th><th>{% trans %}Expires{% endtrans %}</th></tr></thead>
   <tbody>
   {% for l in leases %}
-  <tr><td>{{ l.network or "—" }}</td><td>{{ l.ip }}</td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td></tr>
+  <tr><td>{{ l.network or "—" }}</td><td><a href="/devices/{{ l.mac }}">{{ l.ip }}</a></td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td></tr>
   {% else %}<tr><td colspan="5" class="muted">{% trans %}No leases.{% endtrans %}</td></tr>
   {% endfor %}
   </tbody>

@@ -254,6 +254,39 @@ def test_a_viewer_sees_what_the_other_pages_show_a_viewer(box):
     assert not {c[0] for c in priv.calls if isinstance(c, tuple)} & {"zeek-conns", "dns-queries"}
 
 
+def test_the_reports_that_name_a_device(box, tmp_path, ai_addon):
+    client, *_ = box
+    conn = db.connect(tmp_path / "console")
+    add = lambda title, body, kind="incident": brain_reports.add(conn, kind=kind, severity="warn", title=title, body=body,  # noqa: E731
+                                                                 actor="brain:local")
+    add("Incident one", "192.168.40.21: an exploit, then 192.168.50.6:443.")
+    add("Incident two", "192.168.40.211 and 192.168.40.0/24, not the laptop")
+    add(f"Incident {HOSTILE}", f"isolated {LAPTOP}.")
+    add("Checkup", "192.168.40.21", kind="checkup")
+    conn.close()
+    page = main(client.get(f"/devices/{LAPTOP}").text)
+    assert "<q>Incident one</q>" in page and "&lt;script&gt;" in page.split("Incidents the brain reported")[1]
+    assert "Incident two" not in page and "Checkup" not in page
+    reports = main(client.get("/brain/reports").text)
+    one = reports.split("Incident one")[1].split("<pre")[0]
+    assert re.findall(r'href="([^"]+)"', one) == ["/devices/192.168.40.21", "/devices/192.168.50.6"]
+    assert "<a " not in "".join(re.findall(r"<pre.*?</pre>", reports, re.S))
+    ai_addon.on = False
+    assert "brain" not in main(client.get(f"/devices/{LAPTOP}").text).lower()
+
+
+def test_the_other_pages_lead_to_the_device(box):
+    client, *_ = box
+    link = f'<a href="/devices/{LAPTOP}">192.168.40.21</a>'
+    assert link in client.get("/").text and link in client.get("/dhcp").text
+    assert f'<a href="/devices/{WEB}">192.168.50.6</a>' in client.get("/dhcp").text                # the static lease
+    assert f'<a href="/devices/{WEB}"><code>{WEB}</code></a>' in client.get("/traffic").text
+    assert f'<a href="/devices/{CAM}"><code>{CAM}</code></a>' in client.get("/firewall/quarantine").text
+    actions = client.get("/firewall/actions").text
+    assert f'<a href="/devices/{CAM}"><code>{CAM}</code></a>' in actions
+    assert '<a href="/devices/192.168.40.21"><code>192.168.40.21</code></a> ↔ <code>203.0.113.9</code>' in actions
+
+
 def test_what_a_text_names():
     cfg = config.loads("""[system]\nhostname = "x"\n[[port]]\nname = "p1"\nmac = "02:00:00:00:00:01"\n[[zone]]\nname = "lan"
 [[network]]\nname = "lan"\nports = ["p1"]\naddress = "192.0.2.1/24"\nipv6 = "static"\naddress6 = "2001:db8:0:1::1/64"\nzone = "lan"\n""")[0]
