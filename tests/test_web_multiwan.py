@@ -27,7 +27,7 @@ def state(**kw):
 def test_with_one_uplink_the_page_says_it_needs_two(env):
     client, *_ = env
     page = client.get("/multiwan").text
-    assert "Multi-WAN" in page and "needs at least two uplinks" in page and 'name="mode"' not in page
+    assert "Multi-WAN" in page and "needs at least two uplinks" in page and '<select name="mode">' not in page
 
 
 def test_the_page_is_in_the_network_menu_and_the_docs_link_goes_to_its_guide(env):
@@ -107,7 +107,7 @@ def test_a_helper_that_does_not_answer_is_said_so(two):
 def test_a_viewer_reads_the_table_and_cannot_change_anything(viewer):
     client, csrf, stage = viewer
     page = client.get("/multiwan")
-    assert page.status_code == 200 and "Only an admin can change this." in page.text and 'name="mode"' not in page.text
+    assert page.status_code == 200 and "Only an admin can change this." in page.text and '<select name="mode">' not in page.text
     r = client.post("/multiwan", data={"csrf": csrf, "enabled": "on"}, follow_redirects=False)
     assert r.status_code in (302, 303, 403) and not stage.staged_path.exists()
 

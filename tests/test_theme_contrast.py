@@ -2,7 +2,7 @@
 
 First: every colour literal lives inside a palette block (:root), and
 every var(...) used in the sheet is declared by some palette.
-Second: every palette (dark default, light, terminal, graphite) clears WCAG 2.1 AA
+Second: every palette (each theme's dark and light one) clears WCAG 2.1 AA
 contrast for the pairs the console actually paints as text.
 
 Pure Python: a small regex/brace parse over style.css, no CSS library.
@@ -95,33 +95,40 @@ def palette_spans(text: str) -> list:
     return spans
 
 
-def dark_palette() -> dict:
-    for selector, decls, at in palettes(_source()):
-        if selector == ":root" and not at:
-            return decls
-    raise AssertionError("style.css has no plain :root palette block")
+THEMES = ("swirlgate", "terminal", "graphite")
+NAMED_THEMES = THEMES[1:]                 # the ones a data-theme attribute names; swirlgate is the page without one
+LIGHT_MEDIA = "@media (prefers-color-scheme: light)"
 
 
-def light_palette() -> dict:
-    """The light palette, from the data-theme hook; the media query must match."""
-    blocks = [decls for sel, decls, at in palettes(_source())
-              if "data-theme" in sel and "light" in sel and not at]
-    assert blocks, "style.css has no light palette block"
+def _root(theme: str) -> str:
+    return ":root" if theme == "swirlgate" else f':root[data-theme="{theme}"]'
+
+
+def _blocks(selector: str, at: str) -> list:
+    return [decls for sel, decls, where in palettes(_source()) if sel == selector and where == at]
+
+
+def dark_palette(theme: str = "swirlgate") -> dict:
+    blocks = _blocks(_root(theme), "")
+    assert len(blocks) == 1, f"expected exactly one {_root(theme)} palette"
     return blocks[0]
 
 
-NAMED_THEMES = ("terminal", "graphite")   # dark palettes only the user's choice leads to
-
-
-def named_palette(name: str) -> dict:
-    blocks = [decls for sel, decls, at in palettes(_source())
-              if sel == f':root[data-theme="{name}"]' and not at]
-    assert len(blocks) == 1, f'expected exactly one :root[data-theme="{name}"] palette'
+def light_palette(theme: str = "swirlgate") -> dict:
+    """The theme's light palette, from the data-mode hook; the media block must match (tested below)."""
+    blocks = _blocks(_root(theme) + '[data-mode="light"]', "")
+    assert len(blocks) == 1, f"expected exactly one light hook palette for {theme}"
     return blocks[0]
 
 
-def terminal_palette() -> dict:
-    return named_palette("terminal")
+def media_light_palette(theme: str) -> dict:
+    blocks = _blocks(_root(theme) + ':not([data-mode="dark"])', LIGHT_MEDIA)
+    assert len(blocks) == 1, f"expected exactly one light media palette for {theme}"
+    return blocks[0]
+
+
+def _colours(palette: dict) -> set:
+    return {name for name, value in palette.items() if value.startswith("#") or value.startswith("rgba")}
 
 
 # --- every literal colour lives in a palette block -------------
@@ -148,81 +155,43 @@ def test_all_var_references_are_declared():
 
 # --- the hooks are there and agree -----------------------------
 
-def test_light_blocks_agree_and_declare_color_scheme():
+def test_every_theme_has_a_dark_and_a_light_palette_and_the_two_light_blocks_agree():
+    """A theme's dark block, its light block in the media query and its light hook: each exactly once (the
+    helpers assert that), the two light ones equal, and each a whole palette."""
+    every = _colours(dark_palette())
+    for theme in THEMES:
+        dark, hook, media = dark_palette(theme), light_palette(theme), media_light_palette(theme)
+        assert media == hook, f"{theme}: the media and data-mode light palettes differ"
+        assert dark["color-scheme"] == "dark" and hook["color-scheme"] == "light", theme
+        for name, palette in (("dark", dark), ("light", hook)):
+            missing = sorted(every - set(palette))
+            assert not missing, f"{theme} {name} palette does not set: {missing}"
+        # the typeface and the corners belong to the theme, not to a mode: only the dark block sets them
+        assert set(hook) == every | {"color-scheme"}, f"{theme}: its light palette sets more than colour"
+
+
+def test_a_page_set_to_dark_is_never_painted_light():
+    """Every palette inside the light media query steps aside for data-mode="dark", and so does the header's rule."""
     text = _source()
-    blocks = palettes(text)
-    media = [d for sel, d, at in blocks
-             if at.startswith("@media") and "prefers-color-scheme" in at and sel != ":root"]
-    hook = [d for sel, d, at in blocks if "data-theme" in sel and "light" in sel and not at]
-    root = [d for sel, d, at in blocks if sel == ":root" and not at]
-    assert len(media) == 1, "expected exactly one prefers-color-scheme light palette"
-    assert len(hook) == 1, 'expected exactly one :root[data-theme="light"] palette'
-    assert len(root) == 1, "expected exactly one plain :root palette"
-    assert media[0] == hook[0], "the media and data-theme light palettes differ"
-    assert root[0]["color-scheme"] == "dark"
-    assert media[0]["color-scheme"] == "light"
-    assert hook[0]["color-scheme"] == "light"
-    # every dark *colour* variable has a light counterpart (skip --radius/--mono)
-    colors = {name for name, value in root[0].items() if value.startswith("#") or value.startswith("rgba")}
-    missing = sorted(colors - set(media[0]))
-    assert not missing, f"light palette does not override: {missing}"
-    # the media block must not paint dark when the browser asks for light
-    assert 'data-theme="dark"' in media_sel_of(blocks), \
-        "the media palette must be guarded with :root:not([data-theme=\"dark\"])"
+    for selector, _decls, at in palettes(text):
+        if at and "reduced-motion" not in at:
+            assert at == LIGHT_MEDIA and selector.endswith(':not([data-mode="dark"])'), \
+                f"a palette in a media query that a dark page would get: {at} {selector}"
+    lines = [line.strip() for line in text.splitlines() if ".theme-toggle" in line and "html" in line]
+    assert len(lines) == 4
+    assert all(line.startswith(('html:not([data-mode="dark"]) ', 'html[data-mode="light"] ')) for line in lines), lines
 
 
-def test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches():
-    """Every colour of the default has its terminal value, and the light media block and the
-    header's light-page rules both step aside for it."""
-    text = _source()
-    terminal = terminal_palette()
-    assert terminal["color-scheme"] == "dark"
-    colors = {name for name, value in dark_palette().items() if value.startswith("#") or value.startswith("rgba")}
-    missing = sorted(colors - set(terminal))
-    assert not missing, f"terminal palette does not override: {missing}"
-    assert 'data-theme="terminal"' in media_sel_of(palettes(text))
-    for line in text.splitlines():
-        if line.lstrip().startswith('html:not([data-theme="dark"])'):
-            assert ':not([data-theme="terminal"])' in line, f"a light-page rule that terminal would get: {line.strip()}"
-
-
-def test_graphite_is_a_whole_dark_palette_no_browser_setting_reaches():
-    """The same as for terminal: every colour has its graphite value, and the light media block and
-    the header's light-page rules step aside for it."""
-    text = _source()
-    graphite = named_palette("graphite")
-    assert graphite["color-scheme"] == "dark"
-    colors = {name for name, value in dark_palette().items() if value.startswith("#") or value.startswith("rgba")}
-    missing = sorted(colors - set(graphite))
-    assert not missing, f"graphite palette does not override: {missing}"
-    assert 'data-theme="graphite"' in media_sel_of(palettes(text))
-    for line in text.splitlines():
-        if line.lstrip().startswith('html:not([data-theme="dark"])'):
-            assert ':not([data-theme="graphite"])' in line, f"a light-page rule that graphite would get: {line.strip()}"
-
-
-def test_no_palette_block_for_an_unknown_theme():
-    """A data-theme block is one of the themes a user can pick: a block under another name would never be shown."""
+def test_no_palette_block_outside_the_themes_and_modes():
+    """Every palette block is one of the nine: three themes, each dark, light by the browser and light by the user."""
     from swirlgate import users
-    for selector, _decls, _at in palettes(_source()):
-        for name in re.findall(r'^:root\[data-theme="([a-z]+)"\]$', selector):
-            assert name in users.THEMES, f"palette block for a theme nobody can pick: {selector}"
-    for name in NAMED_THEMES:
-        assert name in users.THEMES
-
-
-def media_sel_of(blocks) -> str:
-    for sel, _d, at in blocks:
-        if at.startswith("@media"):
-            return sel
-    return ""
-
-
-def test_no_data_theme_dark_block():
-    """data-theme="dark" needs no block: the :root defaults are already dark."""
-    for selector, _decls, at in palettes(_source()):
-        assert not (at and "prefers-color-scheme" in at and "data-theme" not in selector), \
-            f"unscoped palette inside a media query: {selector}"
+    assert users.THEMES == THEMES and users.MODES == ("auto", "light", "dark")
+    expected = set()
+    for theme in THEMES:
+        expected |= {(_root(theme), ""), (_root(theme) + '[data-mode="light"]', ""),
+                     (_root(theme) + ':not([data-mode="dark"])', LIGHT_MEDIA)}
+    found = {(sel, at) for sel, _decls, at in palettes(_source()) if "reduced-motion" not in at}
+    assert found == expected, f"unexpected: {sorted(found - expected)}; missing: {sorted(expected - found)}"
 
 
 # --- WCAG 2.1 AA contrast, both palettes -----------------------
@@ -284,17 +253,7 @@ def _check(palette: dict, name: str):
     assert not worst, f"{name} palette fails WCAG AA ({MIN_CONTRAST}):\n" + "\n".join(worst)
 
 
-def test_dark_palette_contrast():
-    _check(dark_palette(), "dark")
-
-
-def test_light_palette_contrast():
-    _check(light_palette(), "light")
-
-
-def test_terminal_palette_contrast():
-    _check(terminal_palette(), "terminal")
-
-
-def test_graphite_palette_contrast():
-    _check(named_palette("graphite"), "graphite")
+def test_every_palette_clears_the_contrast():
+    for theme in THEMES:
+        _check(dark_palette(theme), f"{theme} dark")
+        _check(light_palette(theme), f"{theme} light")

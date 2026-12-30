@@ -1,6 +1,6 @@
 # Console theme guide
 
-Read this before touching the console's look. One stylesheet, four palettes (dark, light, terminal, graphite), a handful of rules
+Read this before touching the console's look. One stylesheet, three themes (swirlgate, terminal, graphite) with a dark and a light palette each, a handful of rules
 the tests enforce. Nothing here is optional: the tests named below fail the build when broken.
 
 ## 1. How it works
@@ -9,60 +9,76 @@ the tests enforce. Nothing here is optional: the tests named below fail the buil
 `header`, `subnav`, `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
 `buttons`, `status bits`. Colour literals live **only** in the palette blocks at the top:
 
+A page has a **theme** and a **mode**, two separate choices. The theme is `swirlgate` (no attribute),
+`terminal` or `graphite` (`data-theme`). The mode is `auto` (no attribute: the browser decides), `light`
+or `dark` (`data-mode`). Every theme has a dark palette and a light one, and each light palette is
+written twice:
+
 ```
-:root { … }                                          ← dark palette, the default; color-scheme: dark
+:root { … }                                          ← swirlgate, dark; color-scheme: dark
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="terminal"]):not([data-theme="graphite"]) { … }
-                                                     ← light, when the browser asks and the user said Auto
+  :root:not([data-mode="dark"]) { … }                ← swirlgate, light, when the browser asks and the mode is Auto
 }
-:root[data-theme="light"] { … }                      ← light, forced by the user's choice
-:root[data-theme="terminal"] { … }                   ← terminal, a named theme: only the user's choice leads here
-:root[data-theme="graphite"] { … }                   ← graphite, a named theme too
+:root[data-mode="light"] { … }                       ← swirlgate, light, forced by the user's choice
+
+:root[data-theme="terminal"] { … }                   ← terminal, dark, with its typeface and corners
+@media (prefers-color-scheme: light) {
+  :root[data-theme="terminal"]:not([data-mode="dark"]) { … }
+}
+:root[data-theme="terminal"][data-mode="light"] { … }
+
+:root[data-theme="graphite"] { … }                   ← graphite, the same three blocks
+…
 ```
 
-The two light blocks must hold **the same values** — a test compares them. There is deliberately
-no `[data-theme="dark"]` block: dark is what plain `:root` already is.
+A theme's two light blocks must hold **the same values** — a test compares them. There is deliberately
+no `[data-mode="dark"]` block: dark is what a theme's first block already is. The order matters: a
+named theme's blocks come after swirlgate's, so with equal weight they win, and a named theme's light
+blocks carry one attribute more than its dark block.
 
-**Terminal** is a named theme: a whole dark palette of its own (every colour variable), plus the
-only non-colour tokens a theme may set, its typeface (`--font-sans` becomes the fixed-width stack)
-and its corners (`--radius`, `--radius-sm`, `--radius-pill` are 0). It adds no font file: the
-stack is the system's. Rules that only it needs are written `html[data-theme="terminal"] …`, never
-`:root[…] …`: a selector that starts with `:root` is read as a palette block by the tests.
+**Terminal** is a named theme: two whole palettes of its own (every colour variable in each: a
+green-black ground in the dark, green-tinted paper in the light), plus the only non-colour tokens a
+theme may set, its typeface (`--font-sans` becomes the fixed-width stack) and its corners (`--radius`,
+`--radius-sm`, `--radius-pill` are 0). Those tokens are set once, in the theme's dark block, which
+matches in both modes; a light block holds colours only. It adds no font file: the stack is the
+system's. Rules that only it needs are written `html[data-theme="terminal"] …`, never `:root[…] …`: a
+selector that starts with `:root` is read as a palette block by the tests.
 
-**Graphite** is the second named theme: a dark palette of greys with no hue, so the only colours on a
-page report a state. Its `--accent` is the text's own light grey, which is why it has rules of its own
-(`html[data-theme="graphite"] …`, each next to the rule it changes): a link in `main` and in the footer
-is underlined, the header's group in use is underlined instead of filled, a banner has no bar on its
-left, the cards of a section are one strip cut by lines, a card's label is a plain word and its figure
-is in the text typeface, a page's own `h2` is a quiet label and the table's header row has the table's
-ground. Those rules take every size, weight and space from the tokens, like any other rule. Its
-`--font-sans` names IBM Plex Sans and Inter before the system stack; it adds no font file either, so a
-machine without them shows the system's typeface. Its corners are `6px` and `4px`.
+**Graphite** is the second named theme: greys with no hue, so the only colours on a page report a
+state. Its `--accent` is the text's own grey (light in the dark, near black in the light), which is why
+it has rules of its own (`html[data-theme="graphite"] …`, each next to the rule it changes): a link in
+`main` and in the footer is underlined, the header's group in use is underlined instead of filled, a
+banner has no bar on its left, the cards of a section are one strip cut by lines, a card's label is a
+plain word and its figure is in the text typeface, a page's own `h2` is a quiet label and the table's
+header row has the table's ground. Those rules take every size, weight and space from the tokens and
+every colour from the palette, so they hold in both modes. Its `--font-sans` names IBM Plex Sans and
+Inter before the system stack; it adds no font file either, so a machine without them shows the
+system's typeface. Its corners are `6px` and `4px`.
 
-A new named theme needs: its palette block, `:not([data-theme="…"])` in the light media block and in
-the header's two light-page rules, its name in `users.THEMES` and in a new migration that widens the
-column's CHECK (`swirlgate/db.py`), its radio on *System → Users*, its name in `NAMED_THEMES` in both
-theme tests, and its row in `docs/first-setup.md`.
+A new named theme needs: its three palette blocks, its name in `users.THEMES` and in a new migration
+that widens the column's CHECK (`swirlgate/db.py`), its radio on *System → Users*, its name in `THEMES`
+in `tests/test_theme_contrast.py` and in `NAMED_THEMES` in `tests/test_theme_tokens.py`, and its row in
+`docs/first-setup.md`.
 
-How the theme is chosen:
+How the look is chosen:
 
-- The signed-in user picks **Auto / Light / Dark / Terminal / Graphite** under *System → Users* (Appearance, below Add a user). The choice is
-  stored per user (`users.theme`) and `base.html` writes `<html … data-theme="light|dark|terminal|graphite">` for
-  every choice but Auto.
-- **Auto** writes no attribute, so the browser's `prefers-color-scheme` decides via the media
-  block. The sign-in and setup pages never carry the attribute — they are always Auto.
+- The signed-in user picks a **theme** (Swirlgate / Terminal / Graphite) and a **mode** (Auto / Light /
+  Dark) under *System → Users* (Appearance, below Add a user). Both are stored per user (`users.theme`,
+  `users.mode`), and `base.html` writes `<html … data-theme="terminal|graphite" data-mode="light|dark">`:
+  no `data-theme` for Swirlgate, no `data-mode` for Auto.
+- **Auto** leaves the browser's `prefers-color-scheme` to decide, via the theme's media block.
+- The header's sun and moon button posts the mode alone, so it switches between light and dark **inside
+  the user's theme**.
+- The pages before sign-in (sign-in, setup) have no user. They take the look from the `swirlgate_look`
+  cookie (`theme.mode`), which a sign-in and every appearance post leave in the browser and a sign-out
+  keeps. A browser without it, or with a value outside the two lists, gets Swirlgate in Auto.
 
-| User choice | Browser wants | Result |
+| Mode | Browser wants | Result, in the user's theme |
 |---|---|---|
-| Auto | light | light (media block) |
-| Auto | dark | dark (`:root`) |
-| Light | any | light (`[data-theme="light"]`) |
-| Dark | any | dark (`:root`; the media block is skipped by `:not([data-theme="dark"])`) |
-| Terminal | any | terminal (`[data-theme="terminal"]`; the media block is skipped the same way) |
-| Graphite | any | graphite (`[data-theme="graphite"]`; the media block is skipped the same way) |
-
-The header's sun and moon button knows light and dark only. On a terminal or a graphite page it shows
-the sun and goes to Light; the way back to the named theme is *System → Users*.
+| Auto | light | light (the theme's media block) |
+| Auto | dark | dark (the theme's first block) |
+| Light | any | light (`[data-mode="light"]`) |
+| Dark | any | dark (the media block is skipped by `:not([data-mode="dark"])`) |
 
 ## 2. Variable reference
 
@@ -160,19 +176,14 @@ Pick the nearest step by eye in every theme; never add a one-off value.
   `style.css` outside a `:root` palette block.
 - `test_all_var_references_are_declared` — every `var(--x)` names a variable some palette
   declares.
-- `test_light_blocks_agree_and_declare_color_scheme` — exactly one plain `:root` (dark), one
-  media-query light palette (guarded with `:root:not([data-theme="dark"])…`) and one
-  `:root[data-theme="light"]`; the two light blocks are identical and all three set
-  `color-scheme`; every dark colour variable is overridden in light.
-- `test_no_data_theme_dark_block` — no unscoped palette inside a media query; dark needs no
-  `data-theme` block.
-- `test_terminal_is_a_whole_dark_palette_no_browser_setting_reaches` — the terminal block overrides
-  every dark colour variable, and the light media block and the header's light-page rules exclude it.
-- `test_graphite_is_a_whole_dark_palette_no_browser_setting_reaches` — the same for graphite.
-- `test_no_palette_block_for_an_unknown_theme` — a `:root[data-theme="…"]` block names a theme a user
-  can pick (`users.THEMES`).
-- `test_dark_palette_contrast` / `test_light_palette_contrast` / `test_terminal_palette_contrast` /
-  `test_graphite_palette_contrast` —
+- `test_every_theme_has_a_dark_and_a_light_palette_and_the_two_light_blocks_agree` — for each theme:
+  exactly one dark block, one light media block and one light hook; the two light ones identical; each
+  palette sets every colour variable and its `color-scheme`; a light block sets nothing but colour.
+- `test_a_page_set_to_dark_is_never_painted_light` — every palette inside the light media query, and the
+  header button's rules, step aside for `data-mode="dark"`.
+- `test_no_palette_block_outside_the_themes_and_modes` — the palette blocks are exactly the nine above,
+  and the themes and modes are the ones a user can pick (`users.THEMES`, `users.MODES`).
+- `test_every_palette_clears_the_contrast` —
   WCAG 2.1 AA (**4.5:1**) for these foreground/background pairs, in **every** palette:
   `--text` on `--bg` / `--panel` / `--panel-2`; `--muted` on `--bg` / `--panel` / `--panel-2`;
   `--accent` on `--bg` / `--panel`; `--ok` on `--bg` / `--panel`; `--danger` on `--bg` /
@@ -205,29 +216,23 @@ Other rules that bite UI work:
 
 ### Adding a new colour
 
-Name it by **role, not hue** (`--row-hover`, not `--grey-3`), and give it a value in **all
-five** palette blocks — the dark `:root`, the media-query block, the `[data-theme="light"]` block,
-the `[data-theme="terminal"]` block and the `[data-theme="graphite"]` block. The two light blocks must match exactly.
+Name it by **role, not hue** (`--row-hover`, not `--grey-3`), and give it a value in **all nine**
+palette blocks: for each of the three themes its dark block, its light media block and its light hook.
+A theme's two light blocks must match exactly.
 
 ```css
 /* before — nowhere */
-/* after — one line in each of the five blocks */
+/* after — one line in each of the nine blocks; swirlgate's three are shown */
 :root {                              /* dark */
   --tooltip-bg: #26313f;
 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {   /* light */
+  :root:not([data-mode="dark"]) {    /* light */
     --tooltip-bg: #e8e8e8;
   }
 }
-:root[data-theme="light"] {          /* light, again — same value */
+:root[data-mode="light"] {           /* light, again — same value */
   --tooltip-bg: #e8e8e8;
-}
-:root[data-theme="terminal"] {       /* terminal */
-  --tooltip-bg: #1c2821;
-}
-:root[data-theme="graphite"] {       /* graphite */
-  --tooltip-bg: #2a2a2a;
 }
 ```
 
@@ -294,8 +299,8 @@ make test T=test_i18n
 WEB=1 make test
 ```
 
-Then look at the console in **every theme**: sign in → *System → Users* → Appearance → Light, then
-Dark, then Terminal, then Graphite (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
+Then look at the console in **every theme and both modes**: sign in → *System → Users* → Appearance →
+each of Swirlgate, Terminal and Graphite, in Light and in Dark (Auto follows the browser's light/dark setting). Check the page you changed, plus hover
 and focus states.
 
 ## 7. Don'ts

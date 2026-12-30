@@ -254,3 +254,58 @@ def test_the_card_is_four_rows_and_the_widest_form_is_hidden():
     assert ".card > div { white-space: nowrap; }" in css             # no line wraps into a fifth row
     assert ".steady > span { grid-area: 1 / 1; }" in css
     assert ".steady > .ghost { visibility: hidden; }" in css
+
+
+def fake_disk(monkeypatch, used: int, free: int):
+    class St:
+        f_frsize, f_blocks, f_bfree, f_bavail = 1 << 20, used + free, free, free
+    monkeypatch.setattr(sysinfo.os, "statvfs", lambda path: St)
+
+
+def test_the_disk_card_at_its_thresholds(tmp_path, monkeypatch):
+    # coloured by the whole number it prints, as the memory card is
+    for used, colour in ((844, ""), (846, "warn"), (944, "warn"), (946, "crit")):
+        fake_disk(monkeypatch, used, 1000 - used)
+        client, _ = console(tmp_path / f"disk{used}")
+        html = client.get("/").text
+        assert card_class(html, "Disk") == colour, used
+    assert "946.0 MiB" in html and "1000.0 MiB" in html and "95% used" in html
+
+
+def test_a_filesystem_that_cannot_be_asked_has_no_disk_card(tmp_path, monkeypatch):
+    def refuse(path):
+        raise OSError("no such filesystem")
+    monkeypatch.setattr(sysinfo.os, "statvfs", refuse)
+    client, _ = console(tmp_path / "nodisk")
+    assert card_class(client.get("/").text, "Disk") == "no card"
+
+
+def test_the_tracked_connections_card_at_its_thresholds(tmp_path):
+    for count, colour in ((794, ""), (796, "warn"), (944, "warn"), (946, "crit")):
+        root = tmp_path / f"ct{count}" / "root"
+        write(root, "proc/sys/net/netfilter/nf_conntrack_count", f"{count}\n")
+        write(root, "proc/sys/net/netfilter/nf_conntrack_max", "1000\n")
+        client, _ = console(tmp_path / f"ct{count}")
+        html = client.get("/").text
+        assert card_class(html, "Tracked connections") == colour, count
+    assert "95% of 1000" in html
+    client, _ = console(tmp_path / "untracked")
+    assert card_class(client.get("/").text, "Tracked connections") == "no card"
+
+
+def test_the_fans_card_shows_the_fastest_and_names_the_slowest(tmp_path):
+    root = tmp_path / "one" / "root"
+    write(root, "sys/class/hwmon/hwmon0/name", "nct6798\n")
+    write(root, "sys/class/hwmon/hwmon0/fan1_input", "1180\n")
+    client, _ = console(tmp_path / "one")
+    html = client.get("/").text
+    assert card_class(html, "Fans") == "" and "1180 rpm" in html and "slowest" not in html
+    root = tmp_path / "two" / "root"
+    write(root, "sys/class/hwmon/hwmon0/name", "nct6798\n")
+    write(root, "sys/class/hwmon/hwmon0/fan1_input", "1180\n")
+    write(root, "sys/class/hwmon/hwmon0/fan2_input", "0\n")
+    client, _ = console(tmp_path / "two")
+    html = client.get("/").text
+    assert "1180 rpm" in html and "2 fans · slowest 0 rpm" in html
+    client, _ = console(tmp_path / "fanless")
+    assert card_class(client.get("/").text, "Fans") == "no card"

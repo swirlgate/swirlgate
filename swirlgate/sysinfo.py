@@ -1,4 +1,5 @@
-"""System figures for the status page: memory, load, uptime, CPU busy, temperatures.
+"""System figures for the status page: memory, load, uptime, CPU busy, temperatures, fans, disk space and the
+connections the firewall tracks.
 
 Read without root from /proc and /sys through a `root` prefix (normally "/"), the way status.py does,
 so tests use a fake tree. A missing or unreadable file is never an error: the reader returns None (or
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import threading
 import time
 from collections import deque
@@ -41,10 +43,37 @@ class Temp:
     celsius: float
 
 
+@dataclass(frozen=True)
+class Fan:
+    sensor: str
+    label: str
+    rpm: int
+
+
+@dataclass(frozen=True)
+class Disk:
+    total: int                  # bytes, as `df` counts them: what is used plus what an ordinary user may still write
+    used: int
+
+    @property
+    def percent(self) -> float | None:
+        return 100.0 * self.used / self.total if self.total > 0 else None
+
+
+@dataclass(frozen=True)
+class Tracked:
+    count: int
+    limit: int
+
+    @property
+    def percent(self) -> float | None:
+        return 100.0 * self.count / self.limit if self.limit > 0 else None
+
+
 # The figures that make the page colour a card: warn, then crit. They live here so the template
 # carries no numbers of its own.
 THRESHOLDS = {"cpu": (80.0, 95.0), "cpu_temp": (80.0, 90.0), "nvme": (65.0, 75.0),
-              "memory": (80.0, 95.0)}
+              "memory": (80.0, 95.0), "disk": (85.0, 95.0), "tracked": (80.0, 95.0)}
 
 
 def level(key: str, value: float | None) -> str:
@@ -138,9 +167,9 @@ def cpu_percent(prev: CpuTimes | None, cur: CpuTimes | None) -> float | None:
     return round(100.0 * (cur.busy - prev.busy) / total, 1)
 
 
-def _hwmon_number(name: str) -> int | None:
-    """temp7_input -> 7; anything that is not tempN_input -> None."""
-    stem = name[len("temp"):-len("_input")]
+def _hwmon_number(name: str, kind: str = "temp") -> int | None:
+    """temp7_input -> 7; anything that is not tempN_input -> None. The same for `fan`."""
+    stem = name[len(kind):-len("_input")]
     return int(stem) if stem.isdigit() else None
 
 
@@ -171,6 +200,56 @@ def temperatures(root: Path) -> list[Temp]:
             found.append(((sensor, number),
                           Temp(sensor=sensor, label=label, celsius=celsius)))
     return [temp for _, temp in sorted(found, key=lambda item: item[0])]
+
+
+def fans(root: Path) -> list[Fan]:
+    """Every sys/class/hwmon/*/fanN_input, by sensor name, in revolutions per minute. A fan that stands still reads 0
+    and is kept: the header is there, and a stopped fan is worth seeing."""
+    base = root / "sys/class/hwmon"
+    try:
+        hwmons = sorted(base.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+    found: list[tuple[tuple[str, int], Fan]] = []
+    for hw in hwmons:
+        sensor = _read(hw / "name")
+        if sensor is None:
+            continue
+        for entry in hw.glob("fan*_input"):
+            number = _hwmon_number(entry.name, "fan")
+            raw = _read(entry) if number is not None else None
+            if raw is None:
+                continue
+            try:
+                rpm = int(raw)
+            except ValueError:
+                continue
+            if rpm < 0:
+                continue
+            found.append(((sensor, number), Fan(sensor=sensor, label=_read(hw / f"fan{number}_label") or f"fan{number}",
+                                                rpm=rpm)))
+    return [fan for _, fan in sorted(found, key=lambda item: item[0])]
+
+
+def disk(path: Path) -> Disk | None:
+    """The space of the filesystem `path` is on, counted as `df` does: the blocks kept for root are in neither figure,
+    so the share is of what the box's own services can use."""
+    try:
+        st = os.statvfs(path)
+    except OSError:
+        return None
+    used = (st.f_blocks - st.f_bfree) * st.f_frsize
+    total = used + st.f_bavail * st.f_frsize
+    return Disk(total=total, used=used) if total > 0 and used >= 0 else None
+
+
+def tracked(root: Path) -> Tracked | None:
+    """The connections the firewall tracks and the most it can; nothing while the kernel does not track any."""
+    count = _read_int(root / "proc/sys/net/netfilter/nf_conntrack_count")
+    limit = _read_int(root / "proc/sys/net/netfilter/nf_conntrack_max")
+    if count is None or limit is None or count < 0 or limit <= 0:
+        return None
+    return Tracked(count=count, limit=limit)
 
 
 def summary_temps(temps: list[Temp]) -> dict[str, float]:

@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from swirlgate import audit, passwords
 
 ROLES = ("admin", "viewer")
-THEMES = ("auto", "light", "dark", "terminal", "graphite")   # auto follows the browser; the choice is per user
+THEMES = ("swirlgate", "terminal", "graphite")   # the look; each has a light and a dark palette. Per user
+MODES = ("auto", "light", "dark")                # which of the two; auto follows the browser. Per user
 # The console's languages. 'en' is the source language and needs no catalog; every other code
 # here must have swirlgate/web/locale/<code>/LC_MESSAGES/swirlgate.po next to it.
 LANGUAGES = ("en", "tr")
@@ -40,8 +41,9 @@ class User:
     id: int
     username: str
     role: str
-    theme: str = "auto"   # 'auto' follows the browser; the console writes no attribute for it
+    theme: str = "swirlgate"   # a THEMES word; the console writes no attribute for 'swirlgate'
     language: str = "en"  # the language this user sees the console in (a LANGUAGES code)
+    mode: str = "auto"    # a MODES word; 'auto' follows the browser, and the console writes no attribute for it
 
     @property
     def is_admin(self) -> bool:
@@ -116,7 +118,7 @@ def create_first_admin(conn: sqlite3.Connection, username: str, password: str) -
 
 
 def authenticate(conn: sqlite3.Connection, username: str, password: str) -> User | None:
-    row = conn.execute("SELECT id, username, role, theme, language, password_hash FROM users "
+    row = conn.execute("SELECT id, username, role, theme, mode, language, password_hash FROM users "
                        "WHERE username = ?", (username,)).fetchone()
     if row is None:
         passwords.verify_password(password, passwords.DUMMY_HASH)
@@ -124,7 +126,7 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> User
     if not passwords.verify_password(password, row["password_hash"]):
         return None
     conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now(), row["id"]))
-    return User(row["id"], row["username"], row["role"], row["theme"], row["language"])
+    return User(row["id"], row["username"], row["role"], row["theme"], row["language"], row["mode"])
 
 
 def password_is(conn: sqlite3.Connection, user: User, password: str) -> bool:
@@ -148,12 +150,20 @@ def _get(conn: sqlite3.Connection, user_id: int) -> sqlite3.Row:
     return row
 
 
-def set_theme(conn: sqlite3.Connection, user_id: int, theme: str) -> None:
-    """Remember this user's appearance choice. Their own account only: the caller picks the id."""
-    if theme not in THEMES:
-        raise UserError("Appearance: choose Auto, Light, Dark, Terminal or Graphite.")
+def set_appearance(conn: sqlite3.Connection, user_id: int, theme: str | None = None, mode: str | None = None) -> None:
+    """Remember this user's appearance: the theme, the mode, or both; what is not given stays. Their own account only:
+    the caller picks the id. Nothing is written unless everything given is a word of its list."""
+    if theme is None and mode is None:
+        raise UserError("Appearance: choose a theme or a mode.")
+    if theme is not None and theme not in THEMES:
+        raise UserError("Theme: choose Swirlgate, Terminal or Graphite.")
+    if mode is not None and mode not in MODES:
+        raise UserError("Mode: choose Auto, Light or Dark.")
     _get(conn, user_id)
-    conn.execute("UPDATE users SET theme = ? WHERE id = ?", (theme, user_id))
+    if theme is not None:
+        conn.execute("UPDATE users SET theme = ? WHERE id = ?", (theme, user_id))
+    if mode is not None:
+        conn.execute("UPDATE users SET mode = ? WHERE id = ?", (mode, user_id))
 
 
 def set_language(conn: sqlite3.Connection, user_id: int, language: str) -> None:
@@ -242,7 +252,7 @@ def session_for(conn: sqlite3.Connection, token: str | None, touch: bool = True)
     if not token:
         return None
     row = conn.execute(
-        "SELECT s.token_hash, s.csrf, s.seen_at, u.id, u.username, u.role, u.theme, u.language "
+        "SELECT s.token_hash, s.csrf, s.seen_at, u.id, u.username, u.role, u.theme, u.mode, u.language "
         "FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
         (_token_hash(token),)).fetchone()
     if row is None:
@@ -253,7 +263,7 @@ def session_for(conn: sqlite3.Connection, token: str | None, touch: bool = True)
         return None
     if touch and now - row["seen_at"] > SESSION_TOUCH:
         conn.execute("UPDATE sessions SET seen_at = ? WHERE token_hash = ?", (now, row["token_hash"]))
-    return Session(User(row["id"], row["username"], row["role"], row["theme"], row["language"]),
+    return Session(User(row["id"], row["username"], row["role"], row["theme"], row["language"], row["mode"]),
                    row["csrf"])
 
 

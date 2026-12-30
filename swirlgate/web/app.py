@@ -189,6 +189,18 @@ TEMPLATES.env.filters["dur"] = fmt_dur
 # The piped value is the figure, the argument is which threshold to use.
 TEMPLATES.env.filters["level"] = lambda value, key: sysinfo.level(key, value)
 SESSION_COOKIE = "swirlgate_session"
+# The look the last user of this browser had, as "theme.mode": the pages before sign-in have no user to ask, so they
+# read it here. It names a look and nothing else, and it outlives the session: signing out keeps it.
+LOOK_COOKIE = "swirlgate_look"
+LOOK_COOKIE_AGE = 365 * 24 * 3600
+
+
+def look_of(value: str | None) -> tuple[str, str]:
+    """The theme and the mode a look cookie names; the defaults for anything that is not two words of the two lists."""
+    theme, _, mode = (value or "").partition(".")
+    if theme in users.THEMES and mode in users.MODES:
+        return theme, mode
+    return users.THEMES[0], users.MODES[0]
 FAIL_LIMIT = 5
 FAIL_WINDOW = 60
 # Sources whose tries are kept in memory, the one longest without a try forgotten first. Each new source costs a
@@ -531,6 +543,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                **context) -> HTMLResponse:
         # The templates keep their gettext callables on the environment, so installing the catalog and
         # rendering are one critical section.
+        if "theme" not in context:      # nobody is signed in: the look this browser last had
+            context["theme"], context["mode"] = look_of(request.cookies.get(LOOK_COOKIE))
         with RENDER_LOCK:
             translate_as(language)
             return TEMPLATES.TemplateResponse(request, template,
@@ -595,7 +609,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         rollback = snapshots.rollback_page_state(sys_root, uptime=sysinfo.uptime(sys_root))
         return render(request, template, status_code, language=session.user.language,
                       me=session.user,
-                      theme=session.user.theme,
+                      theme=session.user.theme, mode=session.user.mode,
                       csrf=session.csrf,
                       device_name=cfg.system.hostname or socket.gethostname(), unapplied=stage.has_changes(),
                       group=group_of(request.url.path), docs_url=docs_of(request.url.path),
@@ -614,6 +628,11 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         response.set_cookie(SESSION_COOKIE, users.start_session(conn, user), httponly=True,
                             samesite="lax", secure=request.url.scheme == "https",
                             max_age=users.SESSION_IDLE)
+        return remember_look(request, response, user.theme, user.mode)
+
+    def remember_look(request: Request, response, theme: str, mode: str):
+        response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}", httponly=True, samesite="lax",
+                            secure=request.url.scheme == "https", max_age=LOOK_COOKIE_AGE)
         return response
 
     def password_gate(request: Request, session: users.Session, conn: sqlite3.Connection,
@@ -888,6 +907,12 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         if mem_pct is not None:
             # the colour and the printed number have to agree: 79.999 prints as 80%
             mem_pct = float(round(mem_pct))
+        # the same for the two other shares: each card is coloured by the whole number it prints
+        disk = sysinfo.disk(sys_root)
+        tracked = sysinfo.tracked(sys_root)
+        disk_pct = float(round(disk.percent)) if disk and disk.percent is not None else None
+        tracked_pct = float(round(tracked.percent)) if tracked and tracked.percent is not None else None
+        fans = sysinfo.fans(sys_root)
         return page(request, "status.html", session, ports=status.ports(sys_root, running), uplink_state=uplink_state,
                     ups_card=ups_card,
                     brain=({"name": brain_row["name"], "mode": brain_row["mode"],
@@ -900,6 +925,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     running_errors=errors,
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
+                    disk=disk, disk_pct=disk_pct, tracked=tracked, tracked_pct=tracked_pct,
+                    fans=fans, fan_fastest=max((f.rpm for f in fans), default=None),
+                    fan_slowest=min((f.rpm for f in fans), default=None),
                     mem_pct=mem_pct, uptime=sysinfo.uptime(sys_root), restart=bootmark.restart_of(sys_root),
                     writes=storage.disk_writes(sys_root / storage.STATE.relative_to("/"), sys_root),
                     # the add-on cards: shown when the running config turns the add-on on; the
@@ -1148,19 +1176,20 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         return users_page_resp(request, session, conn, pw_done=True)
 
     @app.post("/account/theme", dependencies=[Depends(check_origin)])
-    def account_theme(request: Request, csrf: str = Form(""), theme: str = Form(""),
-                      back_to: str = Form(""),
+    def account_theme(request: Request, csrf: str = Form(""), theme: str | None = Form(None),
+                      mode: str | None = Form(None), back_to: str = Form(""),
                       session: users.Session = Depends(current),
                       conn: sqlite3.Connection = Depends(get_conn)):
         check_csrf(session, csrf)
         try:
-            users.set_theme(conn, session.user.id, theme)   # own account only: the id comes from the session
+            # own account only: the id comes from the session. The header's button sends the mode alone.
+            users.set_appearance(conn, session.user.id, theme, mode)
         except users.UserError as e:
             return users_page_resp(request, session, conn, 400, theme_error=str(e))
         # the header's toggle comes back to the page it was clicked on; only a path on this console
-        if back_to.startswith("/") and not back_to.startswith("//") and "\\" not in back_to:
-            return back(back_to)
-        return back("/users?saved=theme")
+        to = back_to if back_to.startswith("/") and not back_to.startswith("//") and "\\" not in back_to else None
+        return remember_look(request, back(to or "/users?saved=theme"),
+                             theme or session.user.theme, mode or session.user.mode)
 
     @app.post("/account/language", dependencies=[Depends(check_origin)])
     def account_language(request: Request, csrf: str = Form(""), language: str = Form(""),

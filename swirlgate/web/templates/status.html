@@ -23,7 +23,7 @@ form in this language and the slack sits at its end, not in the middle. -#}
 <span class="steady"><span>{{ caller(False) }}</span><span class="ghost" aria-hidden="true">{{ caller(True) }}</span></span>
 {%- endmacro %}
 {% set widest_bytes = "1023.9 MiB" %}
-{% if cpu is not none or load or mem or uptime is not none or temps %}
+{% if cpu is not none or load or mem or uptime is not none or temps or disk or tracked or fans %}
 <h2>{% trans %}System{% endtrans %}</h2>
 <div class="cards">
   {% if cpu is not none or load %}
@@ -41,6 +41,13 @@ form in this language and the slack sits at its end, not in the middle. -#}
     <div class="sub">{% call(w) steady() %}{{ "100%" if w else mem_pct | pct }} {% trans %}used{% endtrans %}{% endcall %}</div>
   </div>
   {% endif %}
+  {% if disk %}
+  <div class="card {{ disk_pct | level("disk") }}">
+    <div class="label">{% trans %}Disk{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ widest_bytes if w else disk.used | bytes }} / {{ disk.total | bytes }}{% endcall %}</div>
+    <div class="sub">{% call(w) steady() %}{{ "100%" if w else disk_pct | pct }} {% trans %}used{% endtrans %}{% endcall %}</div>
+  </div>
+  {% endif %}
   {% if temps.get("cpu") is not none or temps.get("cpu_core_max") is not none %}
   <div class="card {{ temps.get("cpu") | level("cpu_temp") }}">
     <div class="label">{% trans %}CPU temperature{% endtrans %}</div>
@@ -52,6 +59,13 @@ form in this language and the slack sits at its end, not in the middle. -#}
   <div class="card {{ temps["nvme"] | level("nvme") }}">
     <div class="label">{% trans %}NVMe temperature{% endtrans %}</div>
     <div class="value">{% call(w) steady() %}{{ "105.5" if w else temps["nvme"] }} °C{% endcall %}</div>
+  </div>
+  {% endif %}
+  {% if fans %}
+  <div class="card">
+    <div class="label">{% trans %}Fans{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{% trans rpm=("99999" if w else fan_fastest) %}{{ rpm }} rpm{% endtrans %}{% endcall %}</div>
+    {% if fans | length > 1 %}<div class="sub">{% call(w) steady() %}{% trans n=(fans | length), rpm=("99999" if w else fan_slowest) %}{{ n }} fans · slowest {{ rpm }} rpm{% endtrans %}{% endcall %}</div>{% endif %}
   </div>
   {% endif %}
   {% if uptime is not none %}
@@ -68,6 +82,13 @@ form in this language and the slack sits at its end, not in the middle. -#}
     <div class="value">{% call(w) steady() %}{% trans rate=(widest_bytes if w else writes.per_min_bytes | bytes) %}{{ rate }}/min{% endtrans %}{% endcall %}</div>
     <div class="sub">{% call(w) steady() %}{% trans total=("1023.9 GiB" if w else writes.written_bytes | bytes) %}{{ total }} since boot{% endtrans %}{% endcall %}</div>
     <div class="sub">{% if writes.mode == "ram" %}{% trans %}logs in RAM{% endtrans %}{% else %}{% trans %}logs on disk{% endtrans %}{% endif %}</div>
+  </div>
+  {% endif %}
+  {% if tracked %}
+  <div class="card {{ tracked_pct | level("tracked") }}">
+    <div class="label">{% trans %}Tracked connections{% endtrans %}</div>
+    <div class="value">{% call(w) steady() %}{{ "9999999" if w else tracked.count }}{% endcall %}</div>
+    <div class="sub">{% call(w) steady() %}{% trans pct=("100%" if w else tracked_pct | pct), limit=tracked.limit %}{{ pct }} of {{ limit }}{% endtrans %}{% endcall %}</div>
   </div>
   {% endif %}
 </div>
