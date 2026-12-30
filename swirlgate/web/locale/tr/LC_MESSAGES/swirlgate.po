@@ -104,6 +104,16 @@ msgstr "Karantina"
 msgid "Block feeds"
 msgstr "Engelleme listeleri"
 
+# the entries that stand for several pages, shown as a strip of tabs ("Names", DNS to dynamic DNS, is further down)
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Blocking"
+msgstr "Engelleme"
+
+msgid "Maintenance"
+msgstr "Bakım"
+
 msgid "Install"
 msgstr "Kur"
 
@@ -1956,7 +1966,7 @@ msgid "The block list has never been built."
 msgstr "Engelleme listesi hiç üretilmedi."
 
 msgid "Names"
-msgstr "Ad"
+msgstr "Adlar"
 
 msgid "comes with the package"
 msgstr "paketle birlikte gelir"

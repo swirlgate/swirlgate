@@ -51,10 +51,10 @@ BRAIN_TABS = [("/brain", "Status"), ("/brain/model", "Model"), ("/brain/permissi
 
 def test_mcp_is_in_the_addons_group_after_the_other_addons(env):
     client, csrf, stage, priv, _ = env
-    priv.installed |= {"suricata", "ipsec"}
+    priv.installed |= {"suricata", "ups"}
     html = client.get("/mcp-tokens").text
     sub = subnav(html)
-    assert sub.index('href="/suricata"') < sub.index('href="/ipsec"') < sub.index('href="/mcp-tokens"')
+    assert sub.index('href="/suricata"') < sub.index('href="/ups"') < sub.index('href="/mcp-tokens"')
     assert '>MCP</a>' in sub and "/brain" not in sub and 'class="active">Add-ons' in header(html)
     system = subnav(client.get("/general").text)
     assert 'href="/mcp-tokens"' not in system and 'href="/brain"' not in system

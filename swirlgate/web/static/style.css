@@ -517,6 +517,23 @@ html[data-theme="graphite"] .subnav a { border-radius: var(--radius-sm); }
 html[data-theme="graphite"] .subnav a.active,
 html[data-theme="graphite"] .subnav a.active:hover { background: none; border-radius: 0; }
 
+/* The pages of one sub-menu entry: plain words on the page's own ground, the one in use underlined in every theme, so
+   the strip never looks like a second row of the menu. */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-6) 0;
+  border-bottom: var(--border-w) solid var(--line);
+}
+.tabs a {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a.active { color: var(--text); box-shadow: var(--shadow-tab); }
+
 /* layout */
 
 main {

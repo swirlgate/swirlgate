@@ -6,7 +6,7 @@ the tests enforce. Nothing here is optional: the tests named below fail the buil
 ## 1. How it works
 
 `swirlgate/web/static/style.css` holds everything, in section order: palette blocks first, then
-`header`, `subnav`, `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
+`header`, `subnav` (the strip of tabs under it included), `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
 `buttons`, `status bits`. Colour literals live **only** in the palette blocks at the top:
 
 A page has a **theme** and a **mode**, two separate choices. The theme is `swirlgate` (no attribute),
@@ -145,7 +145,7 @@ setting outranks the theme.
 | Space | `--space-0 … --space-8` | 2 4 6 8 12 16 24 32 40 px | every padding, margin, gap; a 1px line is a border, not space |
 | Radius | `--radius-sm`, `--radius`, `--radius-pill` | 6 / 8 / 999 px | fields, buttons, code; panels, cards; nav pills, tags (50% circles stay a keyword) |
 | Border | `--border-w` | 1px | every `solid` line |
-| Shadow | `--shadow-focus`, `--shadow-glow`, `--shadow-tab` | built from `--focus-ring`, `--ok-glow`, `--accent` | field focus; the up-dot; active subnav |
+| Shadow | `--shadow-focus`, `--shadow-glow`, `--shadow-tab` | built from `--focus-ring`, `--ok-glow`, `--accent` | field focus; the up-dot; active subnav entry and tab |
 | Motion | `--duration-fast` | .15s (`0s` under reduced motion) | the transitions |
 | Density | `--density` | 1 | hook for a later compact mode; multiplies nothing yet |
 

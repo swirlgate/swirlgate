@@ -1,0 +1,9 @@
+{# The pages of the sub-menu entry in use, one tab each; nothing when the entry is a single page. base.html works out `here`:
+   the page in use, its entry's label and the entry's tabs. #}
+{% if here.tabs | length > 1 %}
+<nav class="tabs" aria-label="{{ gettext(here.label) }}">
+  {% for url, label in here.tabs %}
+  <a href="{{ url }}"{% if url == here.url %} class="active" aria-current="page"{% endif %}>{{ gettext(label) }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
