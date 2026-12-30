@@ -90,6 +90,9 @@ can](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can).
 `not_granted`; one whose source is off (no Suricata, no Zeek, no DNS query log) is left out and named in `unavailable`
 with the reason.
 
+When the owner listed expected flows (`[[actions.expected]]`), `alerts` has `suricata.expected` and `host_view` marks
+alerts and rules `expected: true`; only policy and informational rules are ever marked.
+
 For the paired brain, `[brain] incident_reads = true` adds one thing: while the firewall's own data shows the address as
 triggered, the answer holds every section, whatever the mode grants
 ([`[brain]`](../reference/configuration.md#brain) says what triggers). For any other address the mode's groups decide as

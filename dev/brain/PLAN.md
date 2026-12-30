@@ -31,7 +31,7 @@ Two things, and the first is useful alone:
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **The firewall is complete without a brain.** Nothing in the packet path, the console, doctor or notifications needs one. With no brain paired the console shows one page (Add-ons → Brain, there once the AI add-on is installed) and nothing else mentions it. | — |
+| D1 | **The firewall is complete without a brain.** Nothing in the packet path, the console, doctor or notifications needs one. With no brain paired the console shows the Brain menu, whose Status page says how to get one, and nothing else mentions it. | — |
 | D2 | **The agent is an untrusted client.** Every limit is enforced by the firewall: which tools exist for it, parameter bounds, protected targets, rate limit, lifetime. Nothing is enforced by a prompt. | prompt injection: logs carry attacker-chosen text |
 | D3 | **One surface.** The brain uses `/mcp` like any MCP client; its token is of a different kind and carries grants instead of a fixed scope. No second API. | less to attack, less to build |
 | D4 | **Three modes: management, monitoring, defense.** A mode is a set of permission groups the owner ticks. The brain or an admin can change the mode. | — |
