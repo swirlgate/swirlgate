@@ -433,8 +433,11 @@ msgstr "CrowdSec Console yönetimi"
 msgid "Apply the bans the CrowdSec Console sends"
 msgstr "CrowdSec Console'un gönderdiği yasakları uygula"
 
-msgid "The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). When on, they take effect here at once, without Apply, and are not rolled back. The box's own networks are never banned."
-msgstr "Console yalnızca ücretli CrowdSec planlarında (SecOps, Enterprise) yasak gönderir. Açıkken yasaklar Uygula'yı beklemeden hemen geçerli olur ve geri alınmaz. Kutunun kendi ağları hiçbir zaman yasaklanmaz."
+msgid "The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). When on, they take effect here at once, without Apply, and are not rolled back."
+msgstr "Console yalnızca ücretli CrowdSec planlarında (SecOps, Enterprise) yasak gönderir. Açıkken yasaklar Uygula'yı beklemeden hemen geçerli olur ve geri alınmaz."
+
+msgid "The box's own networks are never banned."
+msgstr "Kutunun kendi ağları hiçbir zaman yasaklanmaz."
 
 msgid "%(count)s of them came from the CrowdSec Console."
 msgstr "Bunlardan %(count)s tanesi CrowdSec Console tarafından yasaklandı."
@@ -5067,8 +5070,11 @@ msgstr "Tuzağın <a href=\"/firewall/canary\">internete bakan TCP portlarıyla<
 msgid "Other machines that may ask the local API"
 msgstr "Yerel API'ye soru sorabilecek diğer makineler"
 
-msgid "For a CrowdSec agent or bouncer on another machine. Ticking a network opens port 8080 to it; with none ticked only this box talks to the local API. The other machine is registered on this box with <code>cscli bouncers add</code>."
-msgstr "Başka bir makinedeki CrowdSec ajanı ya da bouncer içindir. İşaretlediğiniz ağa 8080 portu açılır; hiçbiri işaretli değilse yerel API ile yalnızca bu kutu konuşur. Diğer makine bu kutuda <code>cscli bouncers add</code> ile kaydedilir."
+msgid "For a CrowdSec agent or bouncer on another machine. Ticking a network opens port 8080 to it; with none ticked only this box talks to the local API."
+msgstr "Başka bir makinedeki CrowdSec ajanı ya da bouncer içindir. İşaretlediğiniz ağa 8080 portu açılır; hiçbiri işaretli değilse yerel API ile yalnızca bu kutu konuşur."
+
+msgid "The other machine is registered on this box with <code>cscli bouncers add</code>."
+msgstr "Diğer makine bu kutuda <code>cscli bouncers add</code> ile kaydedilir."
 
 msgid "not logged"
 msgstr "loga yazılmıyor"
@@ -5145,8 +5151,11 @@ msgstr "Console'da sildiğiniz bir kutu aynı anahtarla yeniden kaydolur."
 msgid "Reload after accepting"
 msgstr "Kabul ettikten sonra yeniden yükle"
 
-msgid "Accept this box at app.crowdsec.net first. Reload pulls every subscribed blocklist at once. A list you subscribe to later arrives with the next pull: every 2 hours on the free plan, every hour on a paid one."
-msgstr "Önce bu kutuyu app.crowdsec.net'te kabul edin. Yeniden yükle, abone olunan bütün engelleme listelerini hemen indirir. Sonradan abone olduğunuz liste bir sonraki indirmede gelir: ücretsiz planda 2 saatte, ücretli planda saatte bir."
+msgid "Accept this box at app.crowdsec.net first."
+msgstr "Önce bu kutuyu app.crowdsec.net'te kabul edin."
+
+msgid "Reload pulls every subscribed blocklist at once. A list you subscribe to later arrives with the next pull: every 2 hours on the free plan, every hour on a paid one."
+msgstr "Yeniden yükle, abone olunan bütün engelleme listelerini hemen indirir. Sonradan abone olduğunuz liste bir sonraki indirmede gelir: ücretsiz planda 2 saatte, ücretli planda saatte bir."
 
 msgid "Bans this box decided"
 msgstr "Bu kutunun verdiği yasaklar"
