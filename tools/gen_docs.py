@@ -49,6 +49,7 @@ CORE = [
     ("notify", "array", config.Notify),
     ("geoip", "table", config.Geoip),
     ("actions", "table", config.Actions),
+    ("actions.expected", "array", config.ExpectedFlow),
     ("dns", "table", config.Dns),
     ("dns.feed", "array", config.Feed),
     ("dns.doh", "array", config.DohServer),
