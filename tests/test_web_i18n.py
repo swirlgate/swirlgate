@@ -3238,7 +3238,7 @@ def test_a_tr_user_reads_the_openvpn_page_in_turkish(env, real_tr):
     assert "kurulduktan sonra ayarları burada görünür" in not_installed
     assert "port tam sayı olmalı" in port_refused and "whole number" not in port_refused
     assert "uzak cihazlar için VPN sunucusu" in no_server
-    assert "<summary>Sunucuyu aç</summary>" in no_server and ">Sunucuyu kapat<" not in no_server
+    assert ">Sunucuyu aç</span>" in no_server and ">Sunucuyu kapat<" not in no_server
     assert "Kutu kendi sertifika otoritesidir" in no_server
     assert "önce sunucu ayarlarını kaydedin" in add_refused
     assert "save the server settings first" not in add_refused
@@ -3256,7 +3256,7 @@ def test_a_tr_user_reads_the_openvpn_page_in_turkish(env, real_tr):
     assert ">verildi<" in live and "bitiş: 2029-02-26" in live and ">Profili indir<" in live
     assert "tarihinden beri" in live and "198.51.100.7:51234" in live and "10.9.0.2" in live
     assert "Kaldırılanlar: old (iptal edildi), phone (bir sonraki değişiklik onaylandığında iptal edilir)" in live
-    assert "<summary>Sunucu ayarlarını değiştir</summary>" in live and ">Sunucuyu kapat<" in live
+    assert ">Sunucu ayarlarını değiştir</span>" in live and ">Sunucuyu kapat<" in live
     for label in ("Zone", "İstemci havuzu", "Protokol", "Port", "İstemciler için rotalar",
                   "Profillerin aradığı adres", "İstemciler DNS için bu kutuyu kullanır",
                   "Tüm istemci trafiğini bu kutu üzerinden geçir"):
@@ -3474,7 +3474,7 @@ def test_a_tr_user_reads_the_ipsec_page_in_turkish(env, real_tr):
                    "<th>Anahtar</th>", "<th>Durum</th>", "<th>Başlama</th>",
                    "<th>Trafik (alınan / gönderilen)</th>"):
         assert header in no_tunnel
-    assert "Tünel yok." in no_tunnel and "<summary>Tünel ekle</summary>" in no_tunnel
+    assert "Tünel yok." in no_tunnel and ">Tünel ekle</span>" in no_tunnel
     assert ">Tünel ekle<" in no_tunnel and "Bu kutu arar" in no_tunnel
     assert "isteğe bağlı; varsayılan: bu kutunun adresi" in no_tunnel
     assert "isteğe bağlı; varsayılan: karşı uç" in no_tunnel
@@ -4019,7 +4019,7 @@ def test_a_tr_user_reads_the_dns_page_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     page = client.get("/dns").text
     assert "<h1>DNS</h1>" in page and "<title>DNS · swirlgate</title>" in page
-    assert "<summary>DNS over HTTPS</summary>" in page and "<h2>Yanıtlar nereden gelir</h2>" in page
+    assert ">DNS over HTTPS</span>" in page and "<h2>Yanıtlar nereden gelir</h2>" in page
     assert "<th>Ad</th>" in page and "<th>Adres</th>" in page and "<th>Neyi kapsar</th>" in page
     assert "Yok — DNS kutudan şifrelenmeden çıkar." in page
     assert "Yok." in page
