@@ -173,5 +173,5 @@ def test_the_networks_page_shows_the_password_a_staged_session_will_have(env):
     priv.pppoe = {"password_set": True, "device": "ppp-wana", "up": True, "address": "203.0.113.17", "peer": None,
                   "staged_without": LACKING}
     page = client.get("/networks").text
-    assert "stored" in page.split("PPPoE (wana)")[1].split("PPPoE (wanb)")[0].split("<form")[0]
-    assert "not set" in page.split("PPPoE (wanb)")[1]
+    assert "stored" in page.split("PPPoE (wana)</h2>")[1].split("PPPoE (wanb)</h2>")[0].split("<form")[0]
+    assert "not set" in page.split("PPPoE (wanb)</h2>")[1]
