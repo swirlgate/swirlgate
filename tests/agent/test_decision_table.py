@@ -33,6 +33,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
+import threading
 import time as _time
 from dataclasses import replace
 
@@ -173,19 +174,52 @@ class Fw(Chan):
         return self.results.get(tool, {"ok": True})
 
 
-class ByHost(Scripted):
-    """`mine` when the packet is the cell's host's (model paths), the rule paths' answer for anything else. `slow`:
-    seconds a triage takes (the watch_thread path)."""
+class Looks:
+    """Puts the watch's looks inside the model's call (the watch_thread path), by waiting for each other and not by
+    the time either takes: no look starts before the model is asked, and the model answers when LOOKS of them are
+    over. A sleeping model has to sleep long enough for the slowest machine, in every cell."""
+    LOOKS = 3                                   # the one that brings the evidence, and two with nothing new
+    PATIENCE = 20.0                             # seconds; reached only when one side never comes
 
-    def __init__(self, mine, slow=0.0):
+    def __init__(self):
+        self.asked, self.over, self.short = threading.Event(), threading.Semaphore(0), False
+
+    def during_a_call(self):
+        """In the model's thread, while it is asked."""
+        while self.over.acquire(blocking=False):
+            pass                                # a look that ended after the last answer is none of this call's
+        self.asked.set()
+        for _ in range(self.LOOKS):
+            if not self.over.acquire(timeout=self.PATIENCE):
+                self.short = True
+        self.asked.clear()
+
+    def look(self, interim, *args):
+        """In the round's thread: one look (`interim`) while the triage thread runs."""
+        end = _time.monotonic() + self.PATIENCE
+        while not self.asked.wait(0.001) and any(t.name == "swirlagent-triage" for t in threading.enumerate()):
+            if _time.monotonic() > end:
+                self.short = True
+                break
+        try:
+            interim(*args)
+        finally:
+            self.over.release()
+
+
+class ByHost(Scripted):
+    """`mine` when the packet is the cell's host's (model paths), the rule paths' answer for anything else. `looks`:
+    a triage lasts as long as the watch's looks at it (the watch_thread path, while the watch is on)."""
+
+    def __init__(self, mine):
         super().__init__(mine)
-        self.mine, self.slow = mine, slow
+        self.mine, self.looks = mine, None
 
     def chat(self, messages, tools, **kw):
         # The packet's own host, not its address anywhere in it: another host's packet names it too (a running block of it).
         self.answer = self.mine if f'"host":"{SRC}"' in messages[1]["text"] else WARN
-        if self.slow and "Task: triage" in messages[1]["text"]:
-            _time.sleep(self.slow)
+        if self.looks is not None and "Task: triage" in messages[1]["text"]:
+            self.looks.during_a_call()
         return super().chat(messages, tools, **kw)
 
 
@@ -408,8 +442,7 @@ class Cell:
         self.kind, self.timing, self.decision, self.last, self.clock = kind, timing, decision, last, clock
         self.status, self.path, self.mode, self.mp, self.tmp = status, path, mode, monkeypatch, tmp
         answer = ISOLATE if path in ("model_verdict", "second_look", "retry", "watch_thread") else WARN
-        self.model = None if path in ("rule_no_model", "fallback") else \
-            ByHost(answer, slow=0.12 if path == "watch_thread" else 0.0)
+        self.model = None if path in ("rule_no_model", "fallback") else ByHost(answer)
         self.ms = MS(self.model, True, "act")
         self.ms.owner = owner_for("ordinary" if decision == "release_then_listed" else status, False)
         self.mark = {"tester_mac": "tester", "protected_mac": "protected_source"}.get(status)
@@ -639,11 +672,15 @@ class Cell:
         self.add([Signal("ids.severe", OTHER, 5, {"sids": [1], "count": 3, "targets": ["192.168.10.21"]},
                          at=self.ch.stamp(NOW - 20))], NOW - 15)
         with pytest.MonkeyPatch.context() as m:
-            m.setattr(pl, "WATCH_EVERY", 0.03)
+            m.setattr(pl, "WATCH_EVERY", 0.001)
             m.setattr(pl.signals, "evaluate", ev)
             self.p.watch = lambda c: (None, Poll(NOW - 5, self.ch.mode, {}, frozenset()))
+            looks, interim = Looks(), self.p._interim
+            self.model.looks = looks
+            m.setattr(self.p, "_interim", lambda *args: looks.look(interim, *args))
             self.rnd(NOW)
-            self.p.watch = None
+            self.p.watch = self.model.looks = None
+            assert not looks.short, f"a model call without its {looks.LOOKS} looks: {self.cell}"
         self.rnd(NOW + 30)
         self.rnd(NOW + 901)
         return self.ch, self.book

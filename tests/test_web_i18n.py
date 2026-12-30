@@ -9,6 +9,7 @@ The tr catalog here is a handful of labels compiled into a temp locale dir: the 
 is checked in its own section. A box whose .mo is missing (a source tree, before the build compiles it) must
 still serve pages — in English.
 """
+import functools
 import html
 import re
 import struct
@@ -226,19 +227,37 @@ def _compile(src: Path, dest_dir: Path) -> Path:
     return mo
 
 
-def _tr_entries():
+@functools.cache
+def _read_tr():
     from tools.msgfmt import parse_po
     return parse_po(TR_PO_PATH.read_text(encoding="utf-8"))
 
 
+def _tr_entries():
+    """The repo's tr .po, read once per process; every caller gets a dict of its own."""
+    return dict(_read_tr())
+
+
+_COMPILED: list[Path] = []
+
+
+def _compiled_tr(tmp_path_factory) -> Path:
+    """A locale directory with the repo's own tr catalog, compiled once per process: no test writes into it. Not a
+    fixture, because other test files import `real_tr` alone."""
+    if not _COMPILED:
+        root = tmp_path_factory.mktemp("locale")
+        lc = root / "tr" / "LC_MESSAGES"
+        lc.mkdir(parents=True)
+        _compile(TR_PO_PATH, lc)
+        _COMPILED.append(root)
+    return _COMPILED[0]
+
+
 @pytest.fixture
-def real_tr(tmp_path, monkeypatch):
+def real_tr(tmp_path_factory, monkeypatch):
     """The repo's own tr catalog, compiled and pointed at the console."""
     from swirlgate.web import app as web_app
-    lc = tmp_path / "tr" / "LC_MESSAGES"
-    lc.mkdir(parents=True)
-    _compile(TR_PO_PATH, lc)
-    monkeypatch.setattr(web_app, "LOCALE_DIR", tmp_path)
+    monkeypatch.setattr(web_app, "LOCALE_DIR", _compiled_tr(tmp_path_factory))
     monkeypatch.setattr(web_app, "_catalogs", {})
 
 
@@ -1286,16 +1305,16 @@ def _firewall_pages(client, csrf, stage):
     return texts
 
 
-def _msgid_shown(msgid: str, pages: str) -> bool:
+def _msgid_shown(msgid: str, pages: str, plain: str) -> bool:
     """A msgid with named placeholders prints with its placeholders filled in, so what has to be
     on the page is the text around each of them.
 
     A page escapes what a template prints outside a `{% trans %}` body, so a sentence with an
     apostrophe or a quote in it arrives as `&#x27;` / `&quot;`: the second check compares the
-    unescaped page with the unescaped sentence."""
+    unescaped page with the unescaped sentence. `plain` is `html.unescape(pages)`: the caller has it made once,
+    the pages are megabytes and the catalog has thousands of sentences."""
     # a literal % next to a placeholder is %% in the msgid (gettext's escape) and % on the page
     parts = [p.replace("%%", "%").replace("&", "&amp;") for p in re.split(r"%\([a-z_]+\)s", msgid) if p]
-    plain = html.unescape(pages)
     return all(part in pages or html.unescape(part) in plain for part in parts)
 
 
@@ -1667,7 +1686,8 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     priv.installed |= {"openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "metrics"}
     monkeypatch.setattr("swirlgate.web.app.ADDONS_CACHE_SECS", -1)
     pages += client.get("/search").text + client.get("/search?q=nosuchword").text       # every page's words, and no match
-    missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
+    plain = html.unescape(pages)
+    missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages, plain)]
     assert missing == []
 
 
