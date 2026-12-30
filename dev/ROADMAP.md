@@ -40,11 +40,20 @@ reason: the brain's agent runs on the firewall box as an add-on, and the second 
 program off root and started fuzzing ([release note](../docs/releases/0.0.66.md)). 0.0.67 shortens the brain's time from the
 first evidence to an action, and measures it ([release note](../docs/releases/0.0.67.md)). 0.0.68 rewrites what the brain
 asks of its model: it answers in half the time and decides three kinds of incident better
-([release note](../docs/releases/0.0.68.md)). The feature list is held where it is
-for now: the rows marked "later" wait, and have no release yet.
+([release note](../docs/releases/0.0.68.md)). 0.0.69 and 0.0.70 take up
+the feature list again; the rows marked "later" wait, and have no release yet.
 
 | Release | Item | Kind | Narrowest form |
 |---|---|---|---|
+| 0.0.69 | **An uplink per tunnel** | built in | A tunnel the box dials out (WireGuard, OpenVPN, IPsec) names the uplink it leaves by; without the key it follows the box's own traffic as today |
+| 0.0.69 | **Module lock** | built in | Off unless switched on: once the box is up, the kernel loads no further module until the next boot (under [Hardening](#hardening)) |
+| 0.0.69 | **A shared frame for sources** | built in | One status row and one doctor warning for everything the box downloads on a schedule, and a credential for a block feed (under [Add-ons](#add-ons)) |
+| 0.0.69 | **Zeek Intel Framework** | add-on | Threat-intel feeds raise Zeek notices; built on the frame above (under [Add-ons](#add-ons)) |
+| 0.0.69 | **Expected traffic** | built in | `[[actions.expected]]`: a flow its owner expects (a source, and a destination if it can be written) no longer counts policy and informational alerts toward an incident; alerts of malware, exploit and scan classes are never silenced |
+| 0.0.69 | **ACME bench suite** | testing | The `acme` suite run against a real zone at the staging CA (under [Testing](#testing)) |
+| 0.0.70 | **Sizing** | built in, testing | More measurements, the calculator on the site, the check on the box (under [Sizing](#sizing)) |
+| 0.0.70 | **Console** | built in | More languages, an accent colour and a logo (under [Console](#console)) |
+| 0.0.70 | **AI, in this order** | built in | Packet trace, the page assistant, proposals with a semantic diff, the Ask page; an on-box model last, after it is measured against forwarding (under [AI](#ai)) |
 | later | **Line quality** | built in | Continuous latency and loss to a few targets through each uplink, a 24-hour graph on Status, a doctor warning and a notification past a threshold. Evidence for SQM tuning and for the ISP; it tells the brain "the line is bad" apart from "an attack" |
 | later | **Adaptive SQM** | built in | The shaper's rate follows the line instead of one fixed number: on a line whose real rate moves (a provider whose upload limit comes and goes, LTE, a satellite link) a fixed rate either wastes capacity or stops shaping. The box already measures latency through each uplink (line quality above, and the probes of several uplinks); when latency rises under load the rate of that direction's cake steps down, and it climbs back slowly while the line is calm, between a floor and a ceiling the admin sets (`[sqm]` `download`/`upload` stay the ceiling; a new minimum and a target latency). One loop per uplink and direction, runtime state outside Apply and rollback, the current rate shown on the SQM page and in `swirlgate uplinks`. Works on a single uplink too. To settle by measurement before building: the step sizes and the damping, so the rate does not saw up and down |
 | later | **Tailscale** | add-on | For an uplink behind CGNAT, where nothing reaches WireGuard from outside. Subnet router and exit node, from the vendor's apt repository as Zeek is; the tailnet interface is a firewall zone like any VPN |
@@ -70,14 +79,14 @@ FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an 
   an ordinary DHCP uplink and can be `restricted`. Left: a modem that has to be dialled (ModemManager, QMI or MBIM: the
   modem's own session, its APN and PIN), its signal and data-cap figures on the Status page, and a data cap that makes the line
   restricted by itself.
-- **Multi-WAN rules, what is left.** Curated service presets by name (a file of names per service, in the style of the AI
-  list) and by address range (a provider's published ranges, for the media of conferencing services); IPv6 rules; named services
-  as a table of ports. Application recognition is not planned.
+- **Multi-WAN rules, what is left.** IPv6 rules; named services as a table of ports. Application recognition is not
+  planned, and neither are lists of a service's names or address ranges kept by the project (under
+  [Not planned](#not-planned)).
 - **Multi-WAN, what is left.** Several uplinks are built (balance or failover, per-network pins, a probe per uplink,
-  IPv4). To build: IPv6 across uplinks (a delegated prefix per uplink and routing by source prefix, no NAT66); more than
-  eight uplinks; a 4G/5G modem as an uplink (the modem's own management network, a data cap, a metered line that is
-  used only when the others are down); stickiness for a time window instead of by hash; an uplink key per tunnel the
-  box dials out; the wizard asking for a second uplink.
+  IPv4). To build: IPv6 across uplinks (a delegated prefix per uplink and routing by source prefix, no NAT66); a 4G/5G modem as an uplink (the modem's own management network, a data cap, a metered line that is
+  used only when the others are down); stickiness for a time window instead of by hash. An uplink key per tunnel the
+  box dials out is in the table above. The limit of eight uplinks stays, and the wizard sets up one uplink: a second
+  one is added on the Networks page.
   Not yet run on hardware: two PPPoE uplinks in failover mode, and a mobile modem as the restricted
   uplink.
 - **FRR and HA.** OSPF/BGP through FRR (`vtysh --dryrun`, `frr-reload.py`, networkd
@@ -107,12 +116,12 @@ FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an 
 It gets a `swirlgate doctor` check and a line in `docs/explanation/hardening.md`.
 
 - **Module lock after boot.** `kernel.modules_disabled=1` once the modules the box needs are loaded; it is
-  one-way until reboot. The full module set has to be preloaded first, derived from the config and the
-  installed add-ons: NIC drivers, nftables and conntrack families, bridge, 8021q, ppp/pppoe, ifb and
-  sch_cake, wireguard, nfnetlink_queue, tun, xfrm/esp, btrfs. Open questions: what an Apply that needs a
-  new module does (refuse with "reboot to enable", or lock only after the first confirmed Apply); USB NICs
-  plugged in later stop working until reboot, so the lock needs an opt-out; and when exactly to lock (a
-  unit after network-online and the add-on units).
+  one-way until reboot. A setting, off by default: an admin switches it on when the hardware has its final shape,
+  and off again (and reboots) before adding a card. With it on, the box preloads every module swirlgate can ask
+  for, whatever the config uses today (nftables and conntrack families, bridge, 8021q, ppp/pppoe, ifb and sch_cake,
+  wireguard, nfnetlink_queue, tun, xfrm/esp), so no Apply and no add-on needs a reboot; NIC drivers are loaded by
+  the hardware that is present at boot. The lock closes in a unit after network-online and the add-on units. A
+  device of a new kind plugged in later does not work until the lock is off and the box has rebooted.
 
 ## AI
 
@@ -159,6 +168,9 @@ Measure first, then calculate: a calculator is only as good as the measurements 
   a DNS token. The flow has been checked by hand against Let's Encrypt staging (issue, name change, back to self-signed).
 
 ## Not planned
+
+- **Service lists for Multi-WAN rules.** Which names and address ranges make up a conferencing or streaming service
+  changes with the provider. A rule takes the addresses and names its admin writes; the project keeps no such list.
 
 - **A full log collector as an add-on.** A collector is valuable because it sits outside what it watches;
   detection, the log archive, alerting and a decoy on the firewall itself would let a compromised box erase
