@@ -215,6 +215,8 @@ def test_the_forms_post_only_and_ask_the_browser_to_remember_nothing(box, kind):
     for tag in inputs:
         assert 'autocomplete="new-password"' in tag
     for form in re.findall(r"<form[^>]*>", html):
+        if 'action="/search"' in form:          # the header's search: a question in the address, and no field of this page
+            continue
         assert 'method="post"' in form
     assert box.client.get(CASES[kind]["url"]).status_code == 405
 
