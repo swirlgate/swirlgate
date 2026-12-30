@@ -4118,7 +4118,7 @@ module_lock_test() {   # [system] module_lock: the box is left with a locked ker
       printf '\n[[zone]]\nname = "vpn"\ninput = "accept"\n\n[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "vpn"\nlisten_port = 51822\n'; } > $BENCH/lock-wg.toml
     ok "a WireGuard interface is applied" "$CTL apply --window 300 $BENCH/lock-wg.toml >/dev/null && $CTL confirm >/dev/null"
     ok "it comes up with its address" "wait_for 15 'ip -4 addr show wg0 | grep -q 10.13.14.1/24'"
-    ok "and the kernel listens on its port" "wg show wg0 listen-port | grep -qx 51822"
+    ok "and the kernel listens on its port" "wait_for 10 'wg show wg0 listen-port | grep -qx 51822'"
 
     echo "-- switched off"
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
