@@ -811,12 +811,15 @@ legend { color: var(--muted); font-size: var(--text-sm); text-transform: upperca
 /* A phone's line is short: a frame may be narrower than its widest word, a row's field no wider than the row, and a
    ticked option's text breaks. */
 fieldset { min-width: 0; }
-/* A frame in a narrow form that holds a table is as wide as its table needs, up to the page's width: the fields around
-   it stay narrow, and the table scrolls sideways only where the page has no room for it. */
-.narrow fieldset:has(.table-wrap) {
-  width: max-content; min-width: 100%;
+/* A narrow form that holds a table in a frame is as wide as that table needs, up to the page's width, and everything in
+   it has that one width: the form is one column sized by its tables alone (the other children give the column no width
+   of their own and fill it). The table scrolls sideways only where the page has no room for it. */
+form.narrow:has(fieldset .table-wrap) {
+  display: grid; grid-template-columns: minmax(min(30rem, 100%), max-content);
   max-width: min(calc(100vw - 2 * var(--space-6)), calc(74rem - 2 * var(--space-6)));
 }
+form.narrow:has(fieldset .table-wrap) > :not(fieldset:has(.table-wrap), button) { width: 0; min-width: 100%; }
+form.narrow:has(fieldset .table-wrap) > button { justify-self: start; }
 form.row label, form.row input, form.row select { max-width: 100%; }
 
 /* A legend that is itself a choice (a radio and its label): the label's own margin would lift it off the frame's line. */
