@@ -7,7 +7,7 @@ page. Installing and removing act on the box at once, are written to **System �
 (`addon.install`, `addon.remove`) and are not part of the staged configuration.
 
 An installed add-on's pages appear in the **Add-ons** menu beside **Install** (the Prometheus exporters' in **System**,
-beside Export); when it is removed, they
+beside Export; the brain has the menu **Brain**, which is always there); when it is removed, they
 go away and their addresses lead back to **Add-ons → Install**.
 
 | Add-on | What it is | Guide |
@@ -114,19 +114,19 @@ refused while its add-on is missing (apply says so); take the section out, or in
 
 ## AI
 
-**AI** is MCP access for AI clients, and what the brain needs from the firewall. It is off on a new box: a person who wants only a firewall sees no AI page.
+**AI** is MCP access for AI clients, and what the brain needs from the firewall. It is off on a new box: a person who wants only a firewall sees no AI page but the **Brain** menu, which says what is missing.
 
 It is **built in**: its code ships with swirlgate, so installing it fetches nothing. Installed means one
 marker file, `/var/lib/swirlgate/addons/ai`, written by the root helper. With it installed:
 
 - **Add-ons → MCP** makes and revokes MCP tokens, and `/mcp` answers: see
   [Models and agents (MCP)](mcp.md).
-- **Add-ons → Brain** sets the brain's model and permissions and switches it on, which installs the
+- The **Brain** menu sets the brain's model and permissions and switches it on, which installs the
   [brain](#brain) add-on.
 
-With it off, MCP and the brain are absent, not just hidden:
+With it off, MCP and the brain do nothing:
 
-- `/mcp-tokens` and `/brain` lead back to **Add-ons → Install**; `POST /mcp` answers
+- `/mcp-tokens` leads back to **Add-ons → Install**, and the pages under **Brain** only say what is missing; `POST /mcp` answers
   404 before any token is looked at.
 - The brain's watch and wake units exit at once, and `swirlgate brain …` says
   *the AI add-on is not installed*.
@@ -149,7 +149,7 @@ firewall with the model you choose, reports, and acts within the limits you set.
 box. The brain sees and cuts only traffic that passes through the firewall, not traffic between devices on the
 same switch or access point ([what isolation can and cannot cut](firewall.md#what-isolation-can-and-cannot-cut)).
 
-Installing it and switching it on are one step, here or with **Switch the brain on** on Add-ons → Brain (from a shell:
+Installing it and switching it on are one step, here or with **Switch the brain on** on Brain → Status (from a shell:
 `sudo swirlgate priv addon-install brain`, and `sudo swirlgate addon-remove brain` to switch it off):
 
 1. The package is installed from the source this box takes `swirlgate` from, at the version that source has. A box
@@ -163,7 +163,7 @@ a `[brain]` section in the applied configuration: without one the firewall refus
 
 Removing it is switching the brain off: the service stops, the pairing ends (the agent's token no longer works) and
 the package is removed. What the agent wrote down, its incident book, stays in `/var/lib/swirlagent.img` unless
-you tick *Delete its data*. The brain's reports on Add-ons → Brain are the console's and stay in any case.
+you tick *Delete its data*. The brain's reports on Brain → Reports are the console's and stay in any case.
 
 From then on System → Updates shows and upgrades `swirlagent` like any package of the box. It and `swirlgate` are
 updated separately: they need not have the same version, and neither waits for the other. `swirlgate doctor` (check

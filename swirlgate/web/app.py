@@ -219,14 +219,14 @@ def log_login(outcome: str, ip: str, username: str = "") -> None:
     line = f"login {outcome} src={ip}" + (f" user={user}" if user else "")
     print(line, file=sys.stderr, flush=True)
 
-# The nav's six groups; the first matching prefix decides which group a page belongs to.
+# The nav's seven groups; the first matching prefix decides which group a page belongs to.
 # The sub-nav for each group lives in base.html. URLs stay flat: grouping is a menu concern only.
 GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network"), ("/dhcp", "network"),
             ("/ntp", "network"), ("/ddns", "network"), ("/mdns", "network"), ("/upnp", "network"), ("/multiwan", "network"), ("/adblock", "network"), ("/wireguard", "network"),
             ("/firewall", "firewall"), ("/addons", "addons"),
             ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "addons"),
             ("/ipsec", "addons"), ("/ups", "addons"),
-            ("/mcp-tokens", "addons"), ("/brain", "addons"),
+            ("/mcp-tokens", "addons"), ("/brain", "brain"),
             ("/changes", "changes"),
             ("/general", "system"),
             ("/history", "system"), ("/export", "system"), ("/metrics", "system"), ("/security", "system"), ("/updates", "system"),
@@ -240,8 +240,10 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
 
 # MCP and the brain belong to the AI add-on. With it off their pages go back to Add-ons, like the page of
 # any add-on that is not installed, and the two routes a client calls without a session answer 404 before
-# a token is looked at (no brain.refused row either).
+# a token is looked at (no brain.refused row either). The Brain menu is there without the add-on, so its pages
+# answer and say what is missing; their forms do not.
 AI_PAGES = ("/mcp-tokens", "/brain")
+BRAIN_PAGES = ("/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports")
 AI_ENDPOINTS = ("/mcp",)
 
 
@@ -269,7 +271,9 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/changes", "explanation/how-it-works/"),
            ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
-           ("/mcp-tokens", "guides/mcp/"), ("/brain", "guides/brain/"),
+           ("/mcp-tokens", "guides/mcp/"),
+           ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),
+           ("/brain/reports", "guides/brain-messages/"), ("/brain", "guides/brain/"),
            ("/logs", "guides/logs/"), ("/metrics", "guides/metrics/"))
 
 
@@ -599,7 +603,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         return apply.not_confirmable(apply.Paths(sys_root), st) or (apply.NO_ROLLBACK_TIMER if st.get("no_timer") else None)
 
     def page(request: Request, template: str, session: users.Session, status_code: int = 200,
-             **context) -> HTMLResponse:
+             page_path: str | None = None, **context) -> HTMLResponse:
+        """`page_path`: the page this is, for a POST that answers with one instead of leading back to it."""
+        page_path = page_path or request.url.path
         cfg, _ = stage.load()
         # The running config, not the staged one: a staged rename has not been applied yet, and a
         # rename of the applied one still waits for the next boot to take effect.
@@ -612,7 +618,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                       theme=session.user.theme, mode=session.user.mode,
                       csrf=session.csrf,
                       device_name=cfg.system.hostname or socket.gethostname(), unapplied=stage.has_changes(),
-                      group=group_of(request.url.path), docs_url=docs_of(request.url.path),
+                      page_path=page_path, group=group_of(page_path), docs_url=docs_of(page_path),
                       pending_state=(pending := priv_state()), pending_blocked=trial_blocked(pending),
                       pending_applying=pending.get("state") == "pending" and apply_running(),
                       pending_rolling_back=pending.get("state") == "pending" and rollback_running(),
@@ -679,7 +685,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     async def _ai_gate(request: Request, call_next) -> Response:
         from swirlgate.addons import ai
         path = request.url.path
-        if ai_route(path) and not ai.installed(sys_root):
+        shown = path in BRAIN_PAGES and request.method in ("GET", "HEAD")
+        if ai_route(path) and not shown and not ai.installed(sys_root):
             if path in AI_ENDPOINTS:
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             return back("/addons")

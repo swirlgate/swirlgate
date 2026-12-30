@@ -21,7 +21,7 @@ NEEDS = {START: "judges", LENGTHEN: "judges", RELEASE: "judges", PAIR: "full"}
 HEAD = "the model's level is "      # how every reason of this module begins
 _WHAT = {START: "starting an action", LENGTHEN: "lengthening a hold", RELEASE: "ending an action early",
          PAIR: "closing one path"}
-WHERE = "Add-ons \u2192 Brain, [brain.model] powers"
+WHERE = "Brain \u2192 Model, [brain.model] powers"
 
 
 def level_of(setting, measured: str | None) -> str:

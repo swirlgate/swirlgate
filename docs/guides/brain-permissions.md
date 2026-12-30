@@ -7,7 +7,7 @@ guide](brain.md#the-pages).
 ## Modes and permissions
 
 What the brain may see and do is not up to the brain, and not up to what it is told. It is a list
-you tick on **Add-ons → Brain → Permissions**: eleven **groups** of tools, in three **modes**. The mode the
+you tick on **Brain → Permissions**: eleven **groups** of tools, in three **modes**. The mode the
 brain is in decides which groups it has. The firewall shows the brain only the tools of those groups
 (`tools/list`) and refuses a call to any other, so a model that was talked into something still finds
 no tool to do it with. Such a refusal is audited as `mcp.refused.<tool>`; for the six act tools it is
@@ -107,7 +107,7 @@ that is how far Zeek's summary reaches.
 
 **Where you see it.** The first such read of a device writes one row `brain.incident_read` in the audit trail, with the
 address, the sections and the reason: *192.0.2.21: device, connections, dns — Suricata alert of severity 1*. It is on the
-**Audit** page (and in the `events` tool); the Brain page does not list it. As long as the device stays triggered there is no
+**Audit** page (and in the `events` tool); the Brain pages do not list it. As long as the device stays triggered there is no
 second row. When the audit trail cannot be written, nothing is opened.
 
 **With a model outside your network** these logs go to that provider. The checkbox then says so and names the host, the
@@ -144,7 +144,7 @@ second row. When the audit trail cannot be written, nothing is opened.
   mode by hand or switch the brain offline; release them on the Actions page if you want them gone. Only the
   lowering does this: after it an admin may still set a higher mode by hand, and it stands.
 
-- **An admin**, on the page: three buttons and a reason. An admin has no limit. A mode an admin sets is not a
+- **An admin**, on **Brain → Status**: three buttons and a reason. An admin has no limit. A mode an admin sets is not a
   ceiling for the brain: a new attack after it may raise the mode again, as far as `may_enter`, by a verdict or by
   the rule for attacks on protected hosts. To keep the brain below defense, lower `may_enter` (the shadow mode).
 
@@ -584,7 +584,7 @@ name and client id keep coming back on new MACs, isolate by hand and look for th
 - **Firewall → Actions** lists the brain's actions like any other, with the actor `brain:<name>` and the
   reason the model wrote. The reason is shown as text, never as markup, and is the model's words: read it
   as such.
-- **Add-ons → Brain** shows *Actions in the last hour: N of M*.
+- **Brain → Status** shows *Actions in the last hour: N of M*.
 - At the hourly limit, one urgent *NOT isolated …: the brain reached its action limit — a person should
   isolate it* through your [notification](notifications.md) channels for each device it did not act on (once
   an hour per device, at most 20 an hour for the box).

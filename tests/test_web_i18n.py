@@ -510,8 +510,13 @@ def _history_pages(client, tmp_path):
             client.get("/history/20251119-130000").text]
 
 
+def _brain_all(client):
+    """The five Brain pages as they are now, as one text."""
+    return "".join(client.get(p).text for p in ("/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports"))
+
+
 def _brain_pages(client, csrf, stage, priv, running):
-    """Add-ons → Brain in every state it has (switched off with no section, with one staged, with one applied and with a
+    """The Brain pages in every state it has (switched off with no section, with one staged, with one applied and with a
     package that lost its pairing; switched on, alive and silent, and with the section gone) and the messages its
     routes hand over, plus the Overview's Brain card."""
     from unittest import mock
@@ -526,7 +531,11 @@ def _brain_pages(client, csrf, stage, priv, running):
     staged = stage.load()[0]
     staged.brain.thresholds = config.BrainThresholds(scan_ports=100)
     stage.save(staged)
-    return [*texts, client.get("/brain").text]
+    texts.append(_brain_all(client))
+    from tests.ai_switch import AI
+    with mock.patch.object(AI, "on", False):                       # the menu without the AI add-on
+        texts.append(_brain_all(client))
+    return texts
 
 
 def _brain_model_answers(client, conn, running, link):
@@ -543,7 +552,7 @@ def _brain_model_answers(client, conn, running, link):
         running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)
         conn.execute("UPDATE brain SET online = 1, came_up = 1, online_since = ?, last_seen_at = ?", (since, now))
         db.set_setting(conn, brain.MODEL_SEEN_KEY, json.dumps({"period": since, "ok": ok, "ok_at": now if ok else None}))
-        texts += [client.get("/brain").text, client.get("/").text]
+        texts += [_brain_all(client), client.get("/").text]
     running.write_text(before)
     return texts
 
@@ -562,7 +571,7 @@ def _brain_score_texts(client, csrf, conn, running, link):
         running.write_text(EXAMPLE.read_text() + link + "\n[brain.model]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in lines.items()))
 
     def show():
-        texts.append(client.get("/brain").text)
+        texts.append(_brain_all(client))
 
     def press(**data):
         texts.append(client.post("/brain/model/measure", data={"csrf": csrf, **data}).text)
@@ -598,7 +607,7 @@ def _brain_model_texts(client, csrf, priv, running, link):
     post = lambda path, **kw: client.post(path, data={"csrf": csrf, **kw})
     local = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
     hosted = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
-    texts = [client.get("/brain").text]                              # no model yet
+    texts = [_brain_all(client)]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
     texts.append(post("/brain/model", **local).text)                 # staged, not applied
@@ -620,24 +629,24 @@ def _brain_model_texts(client, csrf, priv, running, link):
     cfg, _ = config.loads(client.app.state.staging.text())
     running.write_text(config.dumps(cfg))                            # applied
     root = client.app.state.sys_root
-    texts.append(client.get("/brain").text)                          # the key form, anthropic without a key
+    texts.append(_brain_all(client))                          # the key form, anthropic without a key
     texts.append(post("/brain/model/key", key=" ").text)
     priv.bm_refuse = "1-512 printable characters without a space"
     texts.append(post("/brain/model/key", key="a b").text)
     priv.bm_refuse = None
     texts.append(post("/brain/model/key", key="sk-not-real-0000").text)
     brain_model.write(root, "sk-not-real-0000", chown=lambda p: None)
-    texts.append(client.get("/brain").text)                          # key set, the remove button
+    texts.append(_brain_all(client))                          # key set, the remove button
     texts.append(post("/brain/model/key", remove="1").text)
     (root / brain_model.SECRET).unlink(missing_ok=True)
     texts.append(post("/brain/model/remove").text)
     texts.append(post("/brain/model/remove").text)                   # nothing staged any more
     post("/brain/model", **{**local, "api": "openai", "url": "http://192.168.50.20:8080/v1"})
-    texts.append(client.get("/brain").text)                          # openai: the key is optional
+    texts.append(_brain_all(client))                          # openai: the key is optional
     client.post("/changes/discard", data={"csrf": csrf})
     for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.1:8081/v1", "http://169.254.7.7:8081/v1"):
         running.write_text(EXAMPLE.read_text() + link + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        texts.append(client.get("/brain").text)                      # a running config from before the refusal
+        texts.append(_brain_all(client))                      # a running config from before the refusal
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
     return texts
@@ -648,36 +657,36 @@ def _brain_texts(client, csrf, stage, priv, running, link):
     from tests.conftest import EXAMPLE
     client.post("/changes/discard", data={"csrf": csrf})            # the page reads the staged copy first
     running.write_text(EXAMPLE.read_text())
-    texts = [client.get("/brain").text]                             # switched off, no section anywhere
+    texts = [_brain_all(client)]                             # switched off, no section anywhere
     running.write_text(EXAMPLE.read_text() + link)
     cfg = stage.load()[0]
     running.write_text(EXAMPLE.read_text())
     stage.save(cfg)
-    texts.append(client.get("/brain").text)                         # the section staged, not applied
+    texts.append(_brain_all(client))                         # the section staged, not applied
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
-    texts.append(client.get("/brain").text)                         # the section applied: ready
+    texts.append(_brain_all(client))                         # the section applied: ready
     client.post("/brain/on", data={"csrf": csrf})                   # the fake helper installs and pairs nothing
-    texts.append(client.get("/brain").text)
+    texts.append(_brain_all(client))
     client.post("/brain/off", data={"csrf": csrf})
     conn = db.connect(client.app.state.state_dir)
     db.set_setting(conn, brain.ENDED_KEY, "rack")
-    texts.append(client.get("/brain").text)                         # a pairing with another machine ended
+    texts.append(_brain_all(client))                         # a pairing with another machine ended
     conn.close()
     texts += _brain_model_texts(client, csrf, priv, running, link)
     conn = db.connect(client.app.state.state_dir)
     try:
         brain.pair(conn, actor="admin", name="test", emit=lambda *a, **k: True)
         conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?", (int(__import__("time").time()),))
-        texts.append(client.get("/brain").text)                     # paired, alive
+        texts.append(_brain_all(client))                     # paired, alive
         # offline (its agent running), the refused mode, a bad switch, starting, the Schedule with a window
         texts.append(client.post("/brain/online", data={"csrf": csrf, "online": "x"}).text)
         client.post("/brain/online", data={"csrf": csrf, "online": "0"})
-        texts.append(client.get("/brain").text)                     # offline, its agent is running
+        texts.append(_brain_all(client))                     # offline, its agent is running
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "x"}).text)
         texts.append(client.get("/").text)                          # the card, offline
         client.post("/brain/online", data={"csrf": csrf, "online": "1"})
-        texts.append(client.get("/brain").text)                     # starting
+        texts.append(_brain_all(client))                     # starting
         texts.append(client.get("/").text)                          # the card, starting
         import time
         lt = time.localtime()
@@ -685,14 +694,14 @@ def _brain_texts(client, csrf, stage, priv, running, link):
         hm = lambda x: f"{x % 1440 // 60:02d}:{x % 60:02d}"
         for a, b in ((m + 30, m + 90), (m - 30, m + 30)):          # the next edge: a start, then an end
             running.write_text(EXAMPLE.read_text() + link + f'window = "{hm(a)}-{hm(b)}"\n')
-            texts.append(client.get("/brain").text)
+            texts.append(_brain_all(client))
         running.write_text(EXAMPLE.read_text() + link)
         conn.execute("UPDATE brain SET came_up = 1")
         conn.execute("INSERT INTO brain_reports (at, actor, kind, severity, title, body, incident) VALUES "
                      "(1000000, 'brain:test', 'checkup', 'info', 'First checkup', 'all quiet', '')")
-        texts.append(client.get("/brain").text)                     # with a report
+        texts.append(_brain_all(client))                     # with a report
         client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "a drill"})
-        texts.append(client.get("/brain").text)                     # paired, in defense (its clock)
+        texts.append(_brain_all(client))                     # paired, in defense (its clock)
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": " "}).text)
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "panic", "reason": "x"}).text)
         texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "soon"}).text)
@@ -701,10 +710,10 @@ def _brain_texts(client, csrf, stage, priv, running, link):
         texts += _brain_model_answers(client, conn, running, link)
         texts += _brain_score_texts(client, csrf, conn, running, link)
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
-        texts.append(client.get("/brain").text)                     # silent
+        texts.append(_brain_all(client))                     # silent
         texts.append(client.get("/").text)
         running.write_text(EXAMPLE.read_text())
-        texts.append(client.get("/brain").text)                     # switched on, the section gone
+        texts.append(_brain_all(client))                     # switched on, the section gone
         brain.unpair(conn, actor="admin", emit=lambda *a, **k: True)
     finally:
         conn.close()
@@ -853,7 +862,7 @@ def _tr_coverage_pages(client, csrf, stage, priv, running):
     from tests.conftest import EXAMPLE
     running.write_text(EXAMPLE.read_text())
     stage.write_text(running.read_text())
-    texts.append(client.get("/brain").text)
+    texts.append(_brain_all(client))
     running.write_text(running_was)
     stage.write_text(saved)
     return texts
@@ -1561,7 +1570,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     """Each msgid must be something the console actually prints, or it does not belong in the file.
 
     The English pages say the msgids themselves (no catalog), so the pages fetched with every
-    banner on (across all six nav groups, since the sub-menu is per group), plus the pages fetched
+    banner on (across all seven nav groups, since the sub-menu is per group), plus the pages fetched
     in the shapes that show each of their messages, are the list of what is asked for.
     """
     client, csrf, stage, priv, running = env
@@ -2512,6 +2521,10 @@ def test_a_tr_user_reads_the_brain_page_in_turkish(env, real_tr):
     page = client.get("/brain").text
     assert "<h1>Beyin</h1>" in page and "Beyni aç" in page and "Değişiklikler sayfasında uygulayın" in page
     assert "Switch it on" not in page and "Switch the brain on" not in page
+    for path, title in (("/brain/model", "Model"), ("/brain/permissions", "İzinler"), ("/brain/schedule", "Zamanlama"), ("/brain/reports", "Raporlar")):
+        page = client.get(path).text
+        assert f"<h1>{title}</h1>" in page and f'<a href="{path}" class="active">{title}</a>' in page
+        assert '<a href="/brain" class="active">Beyin</a>' in page and '<a href="/brain">Durum</a>' in page
 
 
 def test_a_tr_user_reads_the_networks_page_in_turkish(env, real_tr):

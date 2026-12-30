@@ -52,7 +52,7 @@ DOCS_PAGES = dev.DOCS_PAGES
 # pictures the demo can take and a real console cannot (tools/screenshots.py leaves them out)
 DEMO_ONLY = {"countries": "/firewall/countries"}
 # pictures of a part further down a page: name -> (path, the heading scrolled to the top)
-SCROLLED = {"brain-reports": ("/brain", "h2:text-is('Reports')")}
+SCROLLED = {"brain-reports": ("/brain/reports", "h1:text-is('Reports')")}
 PORT = 8765
 INTERVAL = 5.0
 KEEP = 120

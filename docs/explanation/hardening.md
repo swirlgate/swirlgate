@@ -318,7 +318,7 @@ agent's user can change.
 - **A hosted model.** The warning and the confirmation stay. The box can hold the agent to the addresses the model's
   name answers with and to its port. It cannot hold it to *your account* there: behind those addresses a provider or
   a content network serves many customers, and a taken-over agent that holds your key can talk to the same service as
-  somebody else, or to another service on the same addresses. `swirlgate doctor` (`brain-model`) and the Brain page
+  somebody else, or to another service on the same addresses. `swirlgate doctor` (`brain-model`) and the page Brain → Model
   say so in these words.
 - **Nothing the model says is fetched.** The agent opens two kinds of connections, both to places from the
   configuration. No tool result, model answer or redirect becomes an address it opens: redirects are not followed,

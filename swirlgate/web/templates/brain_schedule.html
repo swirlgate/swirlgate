@@ -1,0 +1,20 @@
+{% extends "_brain.html" %}
+{% block title %}{% trans %}Brain schedule · swirlgate{% endtrans %}{% endblock %}
+{% block heading %}{% trans %}Schedule{% endtrans %}{% endblock %}
+{% block brain %}
+{% set sc = v.schedule %}
+<p class="muted">{% trans %}A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off.{% endtrans %}</p>
+{% if sc.next %}<p>{% if sc.next.edge == "start" %}{% trans at=(sc.next.at | ts) %}Next: online at {{ at }}.{% endtrans %}{% else %}{% trans at=(sc.next.at | ts) %}Next: offline at {{ at }}.{% endtrans %}{% endif %}</p>
+{% else %}<p class="muted">{% trans %}No window: the brain is switched by hand only.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/brain/schedule" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Daily window{% endtrans %} <input name="window" value="{{ sc.window }}" size="12" maxlength="11" placeholder="07:00-08:30"></label>
+  <label>{% trans %}Wake-on-LAN MAC of the model's machine{% endtrans %} <input name="wake_mac" value="{{ sc.wake_mac }}" size="18" maxlength="17" placeholder="02:00:00:00:00:01"></label>
+  <button class="small">{% trans %}Stage the schedule{% endtrans %}</button>
+</form>
+<p class="help">{% trans %}Leave a field empty for no window or no packet. The packet goes out on the network the model's address is in, so the model's URL must hold the address of a machine in one of this box's networks. This stages the change like any other setting; it takes effect with Changes → Apply.{% endtrans %}</p>
+{% else %}
+<p>{% if sc.window %}<code>{{ sc.window }}</code>{% endif %}{% if sc.wake_mac %} · <code>{{ sc.wake_mac }}</code>{% endif %}</p>
+{% endif %}
+{% endblock %}

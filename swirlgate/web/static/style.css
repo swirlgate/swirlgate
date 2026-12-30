@@ -459,7 +459,7 @@ html[data-theme="graphite"] header nav a.active:hover {
   border-radius: 0;
   box-shadow: var(--shadow-tab);
 }
-/* Docs is a way out, not a group: a gap sets it apart from the six groups before it */
+/* Docs is a way out, not a group: a gap sets it apart from the seven groups before it */
 header nav .docs-link { margin-left: var(--space-4); }
 
 /* The header's mode button: dark shows the sun (go light), light shows the moon (go dark). The
@@ -483,7 +483,7 @@ html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex
   font-weight: var(--weight-bold);
   vertical-align: 1px;
 }
-/* The brain's state on Add-ons → Brain: online, silent, offline (starting keeps the default) */
+/* The brain's state on Brain → Status: online, silent, offline (starting keeps the default) */
 .badge.ok { background: var(--ok); color: var(--bg); }
 .badge.error { background: var(--danger); color: var(--bg); }
 .badge.neutral { background: var(--panel-2); color: var(--muted); }
@@ -878,3 +878,5 @@ nav.pager a { border: var(--border-w) solid var(--line); text-decoration: none; 
 nav.pager .current { font-weight: var(--weight-semibold); border: var(--border-w) solid currentColor; }
 /* A pager or SID link lands on #recent: keep its title and notice clear of the sticky header. */
 details#recent { scroll-margin-top: 7rem; }
+/* An old link to a part of the Brain page: clear of the header also on a phone, where it is three rows high. */
+#brain-pages [id], #thresholds { scroll-margin-top: 12rem; }

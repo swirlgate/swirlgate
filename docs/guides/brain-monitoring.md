@@ -137,7 +137,7 @@ its range ([`[brain.thresholds]`](../reference/configuration.md#brain-thresholds
 and a value equal to its default is not written to the file.
 
 The brain gets the values from the firewall like the rest of its configuration: at its next heartbeat after the
-apply, with no restart. The Brain page shows the values in force.
+apply, with no restart. **Brain → Status** shows the values in force.
 
 A change applies to what the brain already holds, and nothing is counted against the old number:
 the failed logins and refusals it has read stay in the window as rows, the alerts of the last 10 minutes stay as they were read, and a scan is read afresh from the firewall at every
@@ -529,7 +529,7 @@ Every incident keeps how long it took: from its first evidence to the round that
 the first timed action. The times are the firewall's own, and the agent does the arithmetic, never the model. You find it in
 three places:
 
-- **The final report** of an incident handled in defense (**Add-ons → Brain**) begins its timeline with it, for example *From the first evidence to
+- **The final report** of an incident handled in defense (**Brain → Reports**) begins its timeline with it, for example *From the first evidence to
   the isolation by the rule: 13 s. Seen after 12 s, verdict after 38 s.* This sentence is always in English. For a hold it
   names the start of the hold, not of its lengthening.
 - **`sudo swirlagent status`** sums it up for the last 24 hours and the last 7 days: how many incidents ended with an action,

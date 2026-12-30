@@ -1154,7 +1154,7 @@ def test_a_hosted_model_is_a_warning_that_names_the_host(tmp_path):
     c = model_check(tmp_path, MINIMAL + BRAIN + model_text("https://203.0.113.9/v1", extra="allow_external = true\n"))
     assert c.level == "warn" and "203.0.113.9" in c.detail and "outside your network" in c.detail
     assert "activity data" not in c.detail                                            # no grants
-    assert "Add-ons → Brain" in c.fix
+    assert "Brain → Permissions" in c.fix
 
 
 def test_a_hosted_model_with_activity_groups_says_activity_data_leaves(tmp_path):

@@ -348,7 +348,7 @@ def _install_own(a: Addon, run: Run) -> str | None:
 
 BRAIN_UNIT = "swirlagent.service"
 NO_BRAIN_SECTION = ("the running configuration has no [brain] section, and without it the firewall refuses the agent: stage "
-                    "the brain's settings on Add-ons → Brain, apply and confirm, then switch it on")
+                    "the brain's settings on Brain → Permissions, apply and confirm, then switch it on")
 
 
 def _dpkg_state(run: Run, package: str) -> str:

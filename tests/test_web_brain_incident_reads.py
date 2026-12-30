@@ -1,4 +1,4 @@
-"""The consent on Add-ons \u2192 Brain that shares a triggered device's logs with the model (`[brain] incident_reads`)."""
+"""The consent on Brain \u2192 Permissions that shares a triggered device's logs with the model (`[brain] incident_reads`)."""
 import re
 
 import pytest
@@ -31,42 +31,42 @@ def staged(admin):
 
 def test_ticking_stages_it_and_unticking_takes_it_back(brain_env):  # noqa: F811
     admin, *_ = brain_env
-    page = admin.get("/brain").text
+    page = admin.get("/brain/permissions").text
     assert EN in section(page) and not ticked(page) and staged(admin) is False
     assert grants_form(admin, NARROW, incident_reads="on").status_code == 303
-    assert staged(admin) is True and ticked(admin.get("/brain").text)
+    assert staged(admin) is True and ticked(admin.get("/brain/permissions").text)
     assert config.loads(admin.app.state.staging.running_text())[0].brain.incident_reads is False      # not applied by it
     assert grants_form(admin, NARROW).status_code == 303
-    assert staged(admin) is False and not ticked(admin.get("/brain").text)
+    assert staged(admin) is False and not ticked(admin.get("/brain/permissions").text)
 
 
 def test_what_triggers_is_said_with_the_numbers_in_force(brain_env):  # noqa: F811
     admin, *_ = brain_env
     running = admin.app.state.staging.running
-    says = section(admin.get("/brain").text)
+    says = section(admin.get("/brain/permissions").text)
     assert says.count("<li>") == 3
     assert "In the last 15 minutes Suricata logged 1 or more alerts of severity 1 or worse" in says
     assert "reached 10 or more inside hosts, or tried 50 or more ports of one of them, and at least 70 percent" in says
     assert "Within 5 minutes 10 or more sign-ins to this box failed from the device, the last of them in the last 15" in says
     running.write_text(running.read_text() + "\n[brain.thresholds]\nscan_hosts = 6\nlogin_failures = 20\n")
-    says = section(admin.get("/brain").text)
+    says = section(admin.get("/brain/permissions").text)
     assert "reached 6 or more" in says and "Within 5 minutes 20 or more" in says
 
 
 def test_the_page_in_turkish(brain_env, real_tr):  # noqa: F811
     admin, *_ = brain_env
     set_language(admin, csrf_of(admin), "tr")
-    says = section(admin.get("/brain").text)
+    says = section(admin.get("/brain/permissions").text)
     assert TR in says and "1 veya daha ağır" in says and "yüzde 70" in says
 
 
 def test_an_outside_model_is_named_beside_it_and_ticking_is_the_whole_consent(brain_env):  # noqa: F811
     admin, *_ = brain_env
     post_model(admin, **LOCAL)
-    assert "go to that provider" not in section(admin.get("/brain").text)
+    assert "go to that provider" not in section(admin.get("/brain/permissions").text)
     grants_form(admin, NARROW)
     post_model(admin, **HOSTED, confirm="on")
-    assert LEAVES in section(admin.get("/brain").text)
+    assert LEAVES in section(admin.get("/brain/permissions").text)
     assert grants_form(admin, NARROW, incident_reads="on").status_code == 303 and staged(admin) is True
 
 
@@ -95,4 +95,4 @@ def test_the_confirmation_on_the_permissions_form_lists_it_and_keeps_the_tick(br
 
 def test_a_viewer_sees_it_and_cannot_change_it(brain_env, viewer):  # noqa: F811
     client, *_ = viewer
-    assert re.search(r'name="incident_reads" value="on"\s+disabled', client.get("/brain").text)
+    assert re.search(r'name="incident_reads" value="on"\s+disabled', client.get("/brain/permissions").text)

@@ -18,7 +18,7 @@ This page is the short version. The [full guide](brain.md) is a set of pages wit
 - **It reads the firewall's own evidence** through the firewall's MCP endpoint, with a credential of its own:
   health and doctor checks, Suricata, Zeek and CrowdSec alerts, the audit trail and, if you grant them, DHCP
   leases, DNS lookups and traffic counters.
-- **It writes to the Brain page:** a checkup every 6 hours, a daily digest, and a report for every incident.
+- **It writes to Brain → Reports:** a checkup every 6 hours, a daily digest, and a report for every incident.
 - **It is an untrusted client.** The firewall decides which tools it has, what arguments they take and which
   devices it may never touch. Nothing depends on what the model is told or says.
 - **It is shut in.** Its process can open none of the firewall's files: not the configuration, not a secret, not a log. It
@@ -43,7 +43,7 @@ You can end any action early on **Firewall → Actions**.
 
 ## Three modes
 
-You tick what each mode may do on **Add-ons → Brain → Permissions**. The firewall shows the brain only the
+You tick what each mode may do on **Brain → Permissions**. The firewall shows the brain only the
 tools of its current mode.
 
 | Mode | For | What the page proposes |
@@ -109,10 +109,10 @@ no other device can reach that machine, and what the brain is shown never crosse
 
 ## Setting it up
 
-1. **Install the AI add-on** on **Add-ons**. Until then there is no Brain page.
-2. **Tick the permissions and set the model** on **Add-ons → Brain**, then **Changes → Apply** and **Confirm**. The model can wait: without
+1. **Install the AI add-on** on **Add-ons**. Until then the **Brain** pages only say that it is missing.
+2. **Tick the permissions** on **Brain → Permissions**, **set the model** on **Brain → Model**, then **Changes → Apply** and **Confirm**. The model can wait: without
    one the brain checks and reports, and does not explain. [Choosing a model](brain-model.md#choosing-a-model).
-3. **Switch the brain on**, on the same page. That installs the agent, pairs it with the console and starts it; there is
+3. **Switch the brain on** on **Brain → Status**. That installs the agent, pairs it with the console and starts it; there is
    no code to type. [Switching it on](brain-install.md#switching-it-on).
 4. **Read the first checkup.** It comes right after the switch, urgent things first.
    [The first checkup](brain-running.md#the-first-checkup).

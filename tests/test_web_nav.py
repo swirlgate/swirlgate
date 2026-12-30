@@ -4,6 +4,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from swirlgate.web.app import DOCS_OF, docs_of
 from tests.web_util import env  # noqa: F401
 
@@ -41,41 +43,78 @@ def test_docs_link_follows_the_page_and_opens_a_new_tab(env):
         assert f'<a class="docs-link" href="{target}" target="_blank" rel="noopener">' in head, path
 
 
-# --- MCP and Brain are the AI add-on's pages, under Add-ons ----------------------------------------
+# --- MCP is the AI add-on's page, under Add-ons; Brain is a menu of its own ------------------------
 
-def test_mcp_and_brain_are_in_the_addons_group_after_the_other_addons(env):
+BRAIN_TABS = [("/brain", "Status"), ("/brain/model", "Model"), ("/brain/permissions", "Permissions"),
+              ("/brain/schedule", "Schedule"), ("/brain/reports", "Reports")]
+
+
+def test_mcp_is_in_the_addons_group_after_the_other_addons(env):
     client, csrf, stage, priv, _ = env
     priv.installed |= {"suricata", "ipsec"}
-    for path in ("/mcp-tokens", "/brain"):
-        html = client.get(path).text
-        sub = subnav(html)
-        assert sub.index('href="/suricata"') < sub.index('href="/ipsec"') < sub.index('href="/mcp-tokens"') \
-            < sub.index('href="/brain"')
-        assert '>MCP</a>' in sub and '>Brain</a>' in sub
-        assert 'class="active">Add-ons' in header(html)
+    html = client.get("/mcp-tokens").text
+    sub = subnav(html)
+    assert sub.index('href="/suricata"') < sub.index('href="/ipsec"') < sub.index('href="/mcp-tokens"')
+    assert '>MCP</a>' in sub and "/brain" not in sub and 'class="active">Add-ons' in header(html)
     system = subnav(client.get("/general").text)
     assert 'href="/mcp-tokens"' not in system and 'href="/brain"' not in system
     assert 'href="/certificate"' in system and 'href="/audit"' in system
 
 
+def test_brain_is_a_menu_after_addons_with_a_page_per_subject(env, ai_addon):
+    client, *_ = env
+    for on in (True, False):                    # the menu does not depend on the AI add-on
+        ai_addon.on = on
+        for path, label in BRAIN_TABS:
+            html = client.get(path).text
+            head, sub = header(html), subnav(html)
+            assert head.index(">Add-ons</a>") < head.index('<a href="/brain" class="active">Brain</a>') < head.index(">Changes")
+            assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', sub) == BRAIN_TABS
+            assert re.findall(r'<a href="([^"]+)" class="active">', sub) == [path]
+
+
+@pytest.mark.parametrize("post,page", [("/brain/mode", "/brain"), ("/brain/online", "/brain"), ("/brain/model", "/brain/model"),
+                                       ("/brain/model/key", "/brain/model"), ("/brain/model/remove", "/brain/model"),
+                                       ("/brain/model/measure", "/brain/model"), ("/brain/grants", "/brain/permissions"),
+                                       ("/brain/schedule", "/brain/schedule")])
+def test_a_refused_brain_form_answers_with_its_own_page(env, post, page):
+    """The tab, the Docs link and the light/dark button's way back are those of the page the form is on."""
+    client, csrf, *_ = env
+    r = client.post(post, data={"csrf": csrf, "window": "x"})
+    assert r.status_code == 400
+    assert re.findall(r'<a href="([^"]+)" class="active">', subnav(r.text)) == [page]
+    assert f'name="back_to" value="{page}"' in r.text and f'href="{docs_of(page)}"' in header(r.text)
+
+
+def test_an_old_link_to_a_part_of_the_brain_page_finds_the_link_to_its_page(env):
+    client, *_ = env
+    page = client.get("/brain").text
+    for anchor, target in (("model", "/brain/model"), ("model-level", "/brain/model"), ("schedule", "/brain/schedule")):
+        assert page.count(f'id="{anchor}"') == 1
+        assert re.search(rf'<a id="{anchor}" href="{target}">|<a [^>]*href="{target}"><span id="{anchor}">', page), anchor
+    assert '<h2 id="thresholds">' in page
+
+
 def test_the_docs_link_of_the_mcp_brain_and_addons_pages(env):
     client, *_ = env
     for path, target in (("/mcp-tokens", "/docs/guides/mcp/"), ("/brain", "/docs/guides/brain/"),
+                         ("/brain/model", "/docs/guides/brain-model/"), ("/brain/permissions", "/docs/guides/brain-permissions/"),
+                         ("/brain/schedule", "/docs/guides/brain-running/"), ("/brain/reports", "/docs/guides/brain-messages/"),
                          ("/addons", "/docs/guides/addons/")):         # the Add-ons guide
         assert f'<a class="docs-link" href="{target}"' in header(client.get(path).text)
 
 
-def test_the_addons_menu_drops_mcp_and_brain_with_the_addon_off(env, ai_addon):
+def test_the_addons_menu_drops_mcp_with_the_addon_off(env, ai_addon):
     client, *_ = env
     ai_addon.on = False
     sub = subnav(client.get("/addons").text)
-    assert 'href="/addons"' in sub and 'href="/mcp-tokens"' not in sub and 'href="/brain"' not in sub
+    assert 'href="/addons"' in sub and 'href="/mcp-tokens"' not in sub
 
 
 AI_WORDS = re.compile(r"\bmcp\b|\bbrain\b|/mcp|/brain", re.I)
 
 
-def test_nothing_mentions_ai_with_the_addon_off(env, ai_addon):
+def test_nothing_but_the_brain_menu_mentions_ai_with_the_addon_off(env, ai_addon):
     """The menu on every group's pages, the Overview (with a brain row and a token in the database:
     the add-on was removed by hand, say) and the two pages that spoke of MCP or a paired brain."""
     from swirlgate import db, mcp_tokens
@@ -90,7 +129,9 @@ def test_nothing_mentions_ai_with_the_addon_off(env, ai_addon):
     for path in ("/", "/traffic", "/networks", "/firewall", "/addons", "/changes", "/general", "/users",
                  "/certificate", "/dns", "/backup", "/security", "/audit"):
         html = client.get(path).text
-        assert not AI_WORDS.search(header(html)), path
+        head = header(html)
+        assert head.count('<a href="/brain">Brain</a>') == 1
+        assert not AI_WORDS.search(head.replace('<a href="/brain">Brain</a>', "")), path
         if '<nav class="subnav">' in html:
             assert not AI_WORDS.search(subnav(html)), path
         if path in ("/", "/certificate", "/dns"):

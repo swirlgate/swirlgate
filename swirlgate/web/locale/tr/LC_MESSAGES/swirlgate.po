@@ -3893,12 +3893,28 @@ msgstr "Hedefteki port (boş: her port)"
 msgid "%(count)s timed action running"
 msgid_plural "%(count)s timed actions running"
 msgstr[0] "%(count)s süreli eylem çalışıyor"
-# brain.html, Add-ons → Brain, and the Overview's Brain card. The modes (management,
+# The Brain pages (_brain.html, brain.html, brain_*.html) and the Overview's Brain card. The modes (management,
 # monitoring, defense), addresses and the TOML keys are the box's own words and stay.
 msgid "Brain"
 msgstr "Beyin"
 msgid "Brain · swirlgate"
 msgstr "Beyin · swirlgate"
+msgid "Brain model · swirlgate"
+msgstr "Beyin modeli · swirlgate"
+msgid "Brain permissions · swirlgate"
+msgstr "Beyin izinleri · swirlgate"
+msgid "Brain schedule · swirlgate"
+msgstr "Beyin zamanlaması · swirlgate"
+msgid "Brain reports · swirlgate"
+msgstr "Beyin raporları · swirlgate"
+msgid "On pages of their own:"
+msgstr "Kendi sayfalarında:"
+msgid "No report yet."
+msgstr "Henüz rapor yok."
+msgid "The brain is not installed: the <a href=\"/brain\">Status</a> page says how to switch it on."
+msgstr "Beyin kurulu değil: nasıl açılacağını <a href=\"/brain\">Durum</a> sayfası anlatır."
+msgid "The brain needs the AI add-on, which is not installed. Install AI on the <a href=\"/addons\">Add-ons</a> page, then come back here to switch the brain on."
+msgstr "Beyin, AI eklentisine ihtiyaç duyar ve bu eklenti kurulu değil. AI eklentisini <a href=\"/addons\">Eklentiler</a> sayfasından kurun, sonra beyni açmak için buraya dönün."
 
 msgid "The brain now runs on this box. The pairing with the brain %(name)s on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on below."
 msgstr "Beyin artık bu kutuda çalışıyor. Başka bir makinedeki %(name)s beyniyle eşleştirme sona erdi ve kimlik bilgisi artık geçmiyor; oradan hiçbir şey taşınmaz. Beyni aşağıdan açın."
@@ -4083,8 +4099,8 @@ msgstr "Beyin yenilemezse savunma %(until)s zamanında izleme kipine döner."
 msgid "Actions in the last hour: %(used)s of %(limit)s"
 msgstr "Son bir saatteki eylemler: %(used)s / %(limit)s"
 
-msgid "An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are below."
-msgstr "Bir yönetici sınırsız olarak her kipi seçebilir. Kip, beynin hangi araçlara sahip olacağını belirler; her kipin izin grupları aşağıdadır."
+msgid "An admin may set any mode, with no limit. The mode decides which tools the brain has; the permission groups of each mode are on the <a href=\"/brain/permissions\">Permissions</a> page."
+msgstr "Bir yönetici sınırsız olarak her kipi seçebilir. Kip, beynin hangi araçlara sahip olacağını belirler; her kipin izin grupları <a href=\"/brain/permissions\">İzinler</a> sayfasındadır."
 
 msgid "Permissions"
 msgstr "İzinler"
@@ -4182,7 +4198,7 @@ msgstr "neden: 1-200 karakter, nedenini yazın"
 msgid "mode: one of management, monitoring, defense"
 msgstr "kip: management, monitoring, defense'ten biri"
 
-# the brain's reports on Add-ons → Brain (model output, shown as plain text).
+# the brain's reports on Brain → Reports (model output, shown as plain text).
 msgid "Reports"
 msgstr "Raporlar"
 
@@ -5998,14 +6014,14 @@ msgstr "siz isteyince gürültülü Suricata kurallarının bir listesini hazır
 msgid "no brain is paired and online"
 msgstr "eşleştirilmiş ve çevrimiçi bir beyin yok"
 
-msgid "the brain may not prepare proposals in its current mode: tick propose for it on Add-ons → Brain"
-msgstr "beyin şu anki kipinde öneri hazırlayamaz: Eklentiler → Beyin sayfasında o kip için propose grubunu işaretleyin"
+msgid "the brain may not prepare proposals in its current mode: tick propose for it on Brain → Permissions"
+msgstr "beyin şu anki kipinde öneri hazırlayamaz: Beyin → İzinler sayfasında o kip için propose grubunu işaretleyin"
 
 msgid "the brain is in defense mode: the incident goes first, ask again when it is over"
 msgstr "beyin savunma kipinde: öncelik olayda, bitince yeniden sorun"
 
-msgid "the brain has no model: set one on Add-ons → Brain"
-msgstr "beynin modeli yok: Eklentiler → Beyin sayfasında bir model ayarlayın"
+msgid "the brain has no model: set one on Brain → Model"
+msgstr "beynin modeli yok: Beyin → Model sayfasında bir model ayarlayın"
 
 msgid "the brain is already working on a request"
 msgstr "beyin zaten bir istek üzerinde çalışıyor"
@@ -6031,8 +6047,8 @@ msgstr "Henüz ayarlanmadı: bunlar önerilen varsayılanlar; siz hazırlayıp u
 msgid "Press the button. The agent's package is installed from the source this box takes swirlgate from, and the agent is started. That takes a minute or two, during which this page waits."
 msgstr "Düğmeye basın. Ajanın paketi, bu kutunun swirlgate'i aldığı kaynaktan kurulur ve ajan başlatılır. Bu bir iki dakika sürer; sayfa bu sırada bekler."
 
-msgid "Stage the permissions below, and a model if you have one, and apply them on the Changes page."
-msgstr "Aşağıdaki izinleri, varsa bir modelle birlikte hazırlayın ve Değişiklikler sayfasında uygulayın."
+msgid "Stage the <a href=\"/brain/permissions\">permissions</a>, and a <a href=\"/brain/model\">model</a> if you have one, and apply them on the Changes page."
+msgstr "<a href=\"/brain/permissions\">İzinleri</a>, varsa bir <a href=\"/brain/model\">modelle</a> birlikte hazırlayın ve Değişiklikler sayfasında uygulayın."
 
 msgid "Switch it on"
 msgstr "Beyni açma"
@@ -6055,14 +6071,14 @@ msgstr "MCP uç noktası da aynı porttadır ve bu sertifikayı kullanır."
 msgid "The agent's package is installed, but it is not paired with the console. Switch the brain on again to mend that."
 msgstr "Ajanın paketi kurulu, ama konsolla eşleşmemiş. Düzeltmek için beyni yeniden açın."
 
-msgid "The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the settings below and apply them, or switch the brain off."
-msgstr "Uygulanmış yapılandırmada [brain] bölümü yok, bu yüzden firewall ajanı reddediyor. Aşağıdaki ayarları hazırlayıp uygulayın ya da beyni kapatın."
+msgid "The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the <a href=\"/brain/permissions\">permissions</a> and apply them, or switch the brain off."
+msgstr "Uygulanmış yapılandırmada [brain] bölümü yok, bu yüzden firewall ajanı reddediyor. <a href=\"/brain/permissions\">İzinleri</a> hazırlayıp uygulayın ya da beyni kapatın."
 
 msgid "The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it."
 msgstr "Beyin, bu kutuda çalışan bir ajandır: firewall'u seçtiğiniz modelle izler, gördüklerini size söyler ve koyduğunuz sınırlar içinde eylem yapar. Model başka yerde çalışır: sizin bir makinenizde ya da bir sağlayıcıda. Beyin isteğe bağlıdır: firewall'un ona ihtiyacı yoktur."
 
-msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the permissions below, and reports back. The firewall works the same without it."
-msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve aşağıdaki izinler içinde okur, size rapor verir. Firewall onsuz da aynı şekilde çalışır."
+msgid "The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the <a href=\"/brain/permissions\">permissions</a> you set, and reports back. The firewall works the same without it."
+msgstr "Beyin açık: bu kutudaki bir ajan, firewall'u kendi kimlik bilgisiyle ve verdiğiniz <a href=\"/brain/permissions\">izinler</a> içinde okur, size rapor verir. Firewall onsuz da aynı şekilde çalışır."
 
 msgid "The brain's settings are applied."
 msgstr "Beynin ayarları uygulanmış."
@@ -6070,12 +6086,12 @@ msgstr "Beynin ayarları uygulanmış."
 msgid "The brain's settings are staged, not applied yet: review and apply them on the <a href=\"/changes\">Changes</a> page."
 msgstr "Beynin ayarları hazırlandı, henüz uygulanmadı: <a href=\"/changes\">Değişiklikler</a> sayfasında gözden geçirip uygulayın."
 
-msgid "the agent's incident book and what it remembers of its last checks. The reports on the Brain page stay."
-msgstr "ajanın olay defteri ve son denetimlerinden hatırladıkları. Beyin sayfasındaki raporlar kalır."
+msgid "the agent's incident book and what it remembers of its last checks. The reports on Brain → Reports stay."
+msgstr "ajanın olay defteri ve son denetimlerinden hatırladıkları. Beyin → Raporlar sayfasındaki raporlar kalır."
 
 # swirlgate/addons/install.py, why the brain is not switched on, or the AI add-on not removed
-msgid "the running configuration has no [brain] section, and without it the firewall refuses the agent: stage the brain's settings on Add-ons → Brain, apply and confirm, then switch it on"
-msgstr "çalışan yapılandırmada [brain] bölümü yok ve onsuz firewall ajanı reddeder: beynin ayarlarını Eklentiler → Beyin sayfasında hazırlayın, uygulayıp onaylayın, sonra beyni açın"
+msgid "the running configuration has no [brain] section, and without it the firewall refuses the agent: stage the brain's settings on Brain → Permissions, apply and confirm, then switch it on"
+msgstr "çalışan yapılandırmada [brain] bölümü yok ve onsuz firewall ajanı reddeder: beynin ayarlarını Beyin → İzinler sayfasında hazırlayın, uygulayıp onaylayın, sonra beyni açın"
 
 msgid "the Brain add-on needs the AI add-on, which is not installed: install AI on the Add-ons page first"
 msgstr "Beyin eklentisi AI eklentisine ihtiyaç duyar, o ise kurulu değil: önce Eklentiler sayfasından AI eklentisini kurun"
