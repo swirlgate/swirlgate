@@ -291,13 +291,13 @@ def _banners_on(env, tmp_path):
 def _frame_pages(client, priv):
     """base.html as every nav group shows it, plus the status page with an apply waiting.
 
-    The sub-menu is per group, so no single page holds all the menu labels; and the apply banner
+    The sub-menu is per group and the tabs per entry, so no single page holds all the menu labels; and the apply banner
     replaces the unapplied one, so one page has to be fetched with an apply pending. Together these
     pages say everything base.html can ask for.
     """
     texts = [client.get(path).text for path in
-             ("/", "/networks", "/ports", "/firewall", "/firewall/feeds", "/addons", "/changes",
-              "/general", "/account")]
+             ("/", "/networks", "/ports", "/dns", "/firewall", "/firewall/feeds", "/addons", "/changes",
+              "/general", "/updates", "/account")]
     priv.state = {"state": "pending", "deadline": 10 ** 10, "started": 1}
     texts.append(client.get("/").text)
     return "\n".join(texts)
@@ -972,7 +972,7 @@ def _notify_pages(client, stage, priv):
 
 
 def _ddns_pages(client, csrf, stage, priv):
-    """The Network -> Dynamic DNS page in its shapes: off, applied and published, a failed attempt, a private uplink
+    """The Network -> Names -> Dynamic DNS page in its shapes: off, applied and published, a failed attempt, a private uplink
     address, no address at all, a token set, the helper not answering, and every sentence the routes put on it."""
     base = dict(priv.ddns)
     texts = [client.get("/ddns").text]
@@ -1663,6 +1663,9 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
     pages += _restart_pages(client)
+    priv.installed |= {"openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "metrics"}
+    monkeypatch.setattr("swirlgate.web.app.ADDONS_CACHE_SECS", -1)
+    pages += client.get("/search").text + client.get("/search?q=nosuchword").text       # every page's words, and no match
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
 
@@ -1887,6 +1890,14 @@ def test_no_untranslated_word_is_left_in_the_header_or_footer(env, pseudo_tr):
     for part in (head, foot):
         assert _unmarked_words(part, allowed) == set(), part
     assert "⟦Sign out⟧" in page and "⟦Status⟧" in page
+
+
+def test_the_search_page_wraps_its_own_words(env, pseudo_tr):
+    client, csrf, *_ = env
+    set_language(client, csrf, "tr")
+    for path in ("/search", "/search?q=nosuchword"):
+        body = client.get(path).text.split("<main>")[1].split("</main>")[0]
+        assert "⟦Quarantine⟧" in body and _unmarked_words(body, {"nosuchword"}) == set()
 
 
 def test_the_repo_catalog_translates_the_status_page(env, real_tr, tmp_path):

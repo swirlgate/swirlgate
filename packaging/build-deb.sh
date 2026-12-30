@@ -22,6 +22,8 @@ rsync -a --chmod=D755,F644 --exclude __pycache__ --exclude '*.mo' swirlgate "$PY
 while IFS= read -r -d '' po; do
     python3 tools/msgfmt.py "$po" "${po%.po}.mo"
 done < <(find "$PY/swirlgate/web/locale" -name '*.po' -print0 2>/dev/null)
+# What each configuration key means: the console's search looks in it (swirlgate/web/search.py)
+install -m 644 tools/config-keys.toml "$PY/swirlgate/web/config-keys.toml"
 # The documentation, served by the console at /docs (swirlgate/web/app.py DOCS_DIR): built fresh each
 # time, so a package never carries docs from another version. `make docs` needs the network once, for
 # its own venv (Zensical); the site it builds reaches nothing outside the box.

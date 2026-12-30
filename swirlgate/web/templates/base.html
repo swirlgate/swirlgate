@@ -68,6 +68,10 @@
 <header>
   <a class="brand" href="/"><img src="/static/brand/swirlgate-mark.svg" alt="" width="20" height="23">{{ device_name or "swirlgate" }}</a>
   {% if me %}
+  {# One field and no button: Enter sends it, and a phone's keyboard has a key for it. #}
+  <form method="get" action="/search" class="search" role="search">
+    <input type="search" name="q" maxlength="100" value="{{ query | default('') }}" placeholder="{% trans %}Search{% endtrans %}" aria-label="{% trans %}Search the console{% endtrans %}">
+  </form>
   <nav>
     {% for gkey, label in NAV %}
     <a href="{{ roots.get(gkey, "/") }}"{% if group == gkey %} class="active"{% endif %}>{{ gettext(label) }}{% if gkey == "changes" and unapplied %} <span class="badge">{% trans %}unapplied{% endtrans %}</span>{% endif %}</a>
