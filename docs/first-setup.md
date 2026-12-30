@@ -106,6 +106,11 @@ ends.
 
 ## 5. Your own view of the console
 
+A page says in a line what a section is for, and it always shows what warns: what a setting switches off, what cannot
+be undone, what is refused. The rest is behind the **?** beside a heading or a field: how it works, formats and
+examples, in a box over the page. Esc, the box's **×** or a click outside closes it. **Read in the guide** in the box
+opens the part of this documentation that covers it, in a new tab.
+
 **System → Users** has three settings that belong to your account, not to the box: your password, the
 console's **language** and its **appearance**. Each signed-in user, admin or viewer, sets their own; none
 of them is a config change, so nothing waits on the Changes page.

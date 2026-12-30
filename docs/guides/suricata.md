@@ -493,7 +493,8 @@ can still save its page, and a box whose memory cannot be read is not refused.
 Two refusals keep the lists consistent: a rule that is turned off cannot be marked Drop (turn it back
 on first), and a rule marked Drop cannot be turned off (set it back to alert only first) — the config
 would name the same rule in `drop` and `disable`, which it refuses anyway. While the mode is IPS and
-nothing is marked Drop, the page says *nothing is blocked yet* and *No rule drops anything yet*: that is not a
+nothing is marked Drop, the page says *nothing is blocked yet* and, behind the **?** beside it, *No rule drops
+anything yet*: that is not a
 fault, only a reminder that the Drop list is empty. In ips mode the page also has *Packets in the path*
 ([What ips mode drops](#what-ips-mode-drops)).
 Going back is the same radio: IDS takes the queue chain away on the next apply and keeps the lists.

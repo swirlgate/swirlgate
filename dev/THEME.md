@@ -289,6 +289,31 @@ PAIRS = [
 
 If the ratio fails, darken/lighten the value until every theme passes — do not special-case one.
 
+### Help text
+
+A section keeps at most one short sentence under its heading. Everything that warns stays on the page too, as
+`<p class="help">` or `class="warn"`: a consequence, a refusal, an error, a secret that leaves the box. Explanation,
+background, formats and examples go into the box behind a "?" (`templates/_help.html`; `base.html` imports it, so
+every page has it). It is built on the `popover` attribute and needs no script:
+
+```html
+<div class="with-help">
+<h2>{% trans %}Where it looks{% endtrans %}</h2>
+{% call help("where", _("Where it looks"), "guides/zeek/#which-networks") %}
+<p>{% trans %}…{% endtrans %}</p>
+{% endcall %}
+</div>
+```
+
+- The arguments: an id that is unique on the page (inside a loop, with the row's name in it), the words of the
+  heading or field, and the heading of the guide that covers it, if one does. Link to a heading of plain ASCII: the
+  site and GitHub make different anchors of any other character.
+- `.with-help` goes around a heading, a label, a button or a paragraph. After a `<legend>` the call stands alone.
+- Never inside a `<p>`, a `<label>`, a `<summary>` or a table row: a browser moves the box out or swallows the button.
+- A condition around the text goes around the whole call, so that no "?" opens an empty box.
+
+`tests/test_web_help.py` checks the markup, the ids and that each guide link leads to a heading that exists.
+
 ## 6. Checklist before committing UI work
 
 ```

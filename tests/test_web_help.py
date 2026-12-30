@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from tests.test_web_i18n import real_tr, set_language  # noqa: F401  (a fixture)
-from tests.web_util import env  # noqa: F401  (the fixture)
+from tests.web_util import env, viewer  # noqa: F401  (the fixtures)
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "swirlgate" / "web" / "templates"
@@ -83,6 +83,19 @@ def test_a_box_stands_where_a_browser_leaves_it(env):
     for path, text in pages(client, priv):
         for attrs, around in Help(text).boxes:
             assert not {"p", "label", "summary", "button", "a", "ul", "tr"} & set(around[-3:]), (path, attrs["id"])
+
+
+EMPTY = re.compile(r'popovertargetaction="hide"[^>]*>×</button></div>\s*(?:</div>|<p><a href="/docs/)')
+
+
+def test_no_button_opens_an_empty_box(env):
+    client, csrf, stage, priv, running = env
+    assert [path for path, text in pages(client, priv) if EMPTY.search(text)] == []
+
+
+def test_what_a_page_leaves_out_for_a_viewer_takes_its_button_with_it(env, viewer):
+    client, csrf, stage, priv, running = env             # `viewer` signed this client in again, as a viewer
+    assert [path for path, text in pages(client, priv) if EMPTY.search(text)] == []
 
 
 def test_the_help_needs_no_script(env):

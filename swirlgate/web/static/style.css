@@ -886,7 +886,7 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 /* A field under its label: the button stands beside the field, not beside the label's first line. */
 .with-help:has(> label:not(.check)) { align-items: flex-end; }
 .with-help > label:not(.check) { flex: 1 1 auto; min-width: 0; }
-form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin: 0; }
+form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin: 0; max-width: 100%; }
 
 .help-button {
   flex: none;
@@ -904,6 +904,10 @@ form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin:
 }
 .help-button:hover { color: var(--text); }
 .with-help > label:not(.check) + .help-button { margin-bottom: var(--space-3); }
+/* A label with its box to tick on the same line: the button is next to the two, on their line. */
+.with-help:has(> label > input[type="checkbox"]) { align-items: center; }
+.with-help > label:has(> input[type="checkbox"]) { flex: 0 1 auto; }
+.with-help > label:has(> input[type="checkbox"]) + .help-button { margin-bottom: 0; }
 /* In a frame the button is at the frame's right end, level with its first line. */
 fieldset > .help-button { float: right; margin-left: var(--space-3); }
 
