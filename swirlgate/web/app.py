@@ -637,6 +637,10 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         return remember_look(request, response, user.theme, user.mode)
 
     def remember_look(request: Request, response, theme: str, mode: str):
+        # The cookie's value is put together from the two lists' own words, never from what was sent: a word that is in
+        # neither list becomes the first of its list, so nothing a request carries can reach the header.
+        theme = next((t for t in users.THEMES if t == theme), users.THEMES[0])
+        mode = next((m for m in users.MODES if m == mode), users.MODES[0])
         response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}", httponly=True, samesite="lax",
                             secure=request.url.scheme == "https", max_age=LOOK_COOKIE_AGE)
         return response

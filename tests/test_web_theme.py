@@ -5,6 +5,8 @@ and the auto mode write nothing (the page's own look, the browser's choice).
 POST /account/theme: csrf + origin, any signed-in role, own account only; an unknown value gets 400
 and the page says so. Not staged, not audited.
 """
+import pytest
+
 from swirlgate import db
 from fastapi.testclient import TestClient
 
@@ -181,3 +183,11 @@ def test_back_to_never_leaves_the_console(env):
         r = client.post("/account/theme", data={"csrf": csrf, "mode": "dark", "back_to": target},
                         follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/users?saved=theme", target
+
+
+@pytest.mark.parametrize("field,sent", [("theme", "graphite\r\nSet-Cookie: x=1"), ("mode", "dark; Path=/x"), ("theme", "nope")])
+def test_a_word_that_is_in_neither_list_never_reaches_the_look_cookie(env, field, sent):
+    client, csrf, *_ = env
+    r = client.post("/account/theme", data={"csrf": csrf, field: sent}, follow_redirects=False)
+    assert r.status_code == 400
+    assert "swirlgate_look" not in r.headers.get("set-cookie", "") and "x=1" not in r.headers.get("set-cookie", "")
