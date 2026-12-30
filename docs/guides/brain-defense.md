@@ -57,7 +57,7 @@ The sections below give every detail. This is the whole picture in a few lines.
 
 - **Three modes, in order:** `management` < `monitoring` < `defense`. Only defense may block or isolate (with the
   grants the page proposes). The brain may always lower the mode; it may raise it only as far as `[brain]
-  may_enter` (default `defense`). A person on **Add-ons → Brain** has no limit. An apply that lowers `may_enter`
+  may_enter` (default `defense`). A person on **Brain → Status** has no limit. An apply that lowers `may_enter`
   below the running mode lowers the mode at once; actions already running keep their time.
 - **A verdict never lowers a mode a person set.** While the firewall's last mode change is a person's, a model's
   verdict that asks for a lower mode is not followed. The brain's own quiet steps (20 minutes in defense, 60 in
@@ -74,7 +74,7 @@ The sections below give every detail. This is the whole picture in a few lines.
 - **What a verdict may do depends on the model's [level](brain-model.md#what-the-model-may-decide).** At `explains` it
   starts, lengthens and releases nothing and changes no mode, and the rules decide alone. At `judges` it does all of this
   but close one path. At `full` it does that too. The rules hold a device at every level alike.
-- **Testers and protected hosts:** a host in `[actions] testers` is reported on the Brain page and in the digest,
+- **Testers and protected hosts:** a host in `[actions] testers` is reported on Brain → Reports and in the digest,
   and nothing else: no action, no mode change, no notification. A host in `[actions] protected` is never blocked or
   isolated; when it is the source of an attack you are told, and its incident raises the mode no higher than
   `monitoring`, with one exception: a verdict that blocks the outside address it calls ([a protected host as the
@@ -313,7 +313,7 @@ The sections below give every detail. This is the whole picture in a few lines.
    at the same incident says `false_alarm`, and only an action the model started or a rule's
    [five-minute hold](#the-five-minute-hold), never another action of a rule. At the level `explains` it ends none.
 7. **The report.** When defense is left, or an incident has had no new signal for an hour, the incident gets
-   one final report on **Add-ons → Brain**: a title, a timeline (its first line says
+   one final report on **Brain → Reports**: a title, a timeline (its first line says
    [how long the incident took](brain-monitoring.md#time-to-action)), what was done, what is still open, what a
    person should do, and the suggestions that were not taken. The model writes it (20 calls and 5 minutes in all,
    no tool that acts; one model call that does not answer is given up after 3 minutes, and the record's report
@@ -498,7 +498,7 @@ testers = ["192.0.2.50"]                           # allowed to test: reported, 
   `monitoring` or `defense` each time.
 
     It also sends **no notification** (at any severity, also when it scanned
-  a protected host): its incidents and their reports are on the Brain page, and the daily digest says in one line
+  a protected host): its incidents and their reports are on Brain → Reports, and the daily digest says in one line
   which tester had how many incidents (the catch-up after an offline break does not count its activity as news).
 
     Another host is not affected: an attacker that acts at the same time as your test, or one that attacks the
@@ -553,7 +553,7 @@ raise goes back to the mode it came from as the firewall records it (never below
 the meantime). The message says what really happened (the same words when the firewall, not the brain, found the
 tester or protected host): *put back to …*; *defense stays, another incident needs it* (another
 attack holds defense); *&lt;mode&gt; stays, a person set it* (you set that mode meanwhile; the line names the mode that really runs); or *it could not be put back* (the
-firewall refused the lowering or did not answer): then defense stays until you set the mode on **Add-ons → Brain** or
+firewall refused the lowering or did not answer): then defense stays until you set the mode on **Brain → Status** or
 20 quiet minutes end it, and a protected source's message keeps its severity.
 
     For evidence the

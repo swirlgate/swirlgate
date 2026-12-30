@@ -71,7 +71,7 @@ away later brings no message of its own; the page shows *does not answer*.
 
 ### The switch
 
-- **Add-ons → Brain**: the state as a badge (Online, Starting…, Silent, Offline) with since when and by
+- **Brain → Status**: the state as a badge (Online, Starting…, Silent, Offline) with since when and by
   whom, and one button for an admin, **Switch online** / **Switch offline**. A viewer sees the state.
   An admin may switch at any time, also in defense.
 - **The command line**, as root, for a cron job or a home-automation call over SSH:
@@ -92,7 +92,7 @@ Switching by hand sends no notification (you know).
 
 `[brain] window = "07:00-08:30"` switches the brain online at the start and offline at the end, every day,
 in this box's local time; a window may cross midnight (`"23:30-00:15"`) and is at least 15 minutes long.
-Set it in the **Schedule** form on Add-ons → Brain (staged and applied like any setting); the page shows
+Set it in the form on **Brain → Schedule** (staged and applied like any setting); the page shows
 the next edge. Each edge sends one `info` message (*The brain is online* / *offline*) and is audited with
 the actor `swirlgate`.
 
@@ -103,8 +103,8 @@ the actor `swirlgate`.
 
 ### Wake-on-LAN
 
-The firewall can wake the machine the model runs on. Put the MAC address of that machine's network card in the **Schedule**
-form on Add-ons → Brain, or in the file:
+The firewall can wake the machine the model runs on. Put the MAC address of that machine's network card in the
+form on **Brain → Schedule**, or in the file:
 
 ```toml
 [brain]
@@ -228,7 +228,7 @@ check is never accepted.
 
 What you get:
 
-- **A report** on **Add-ons → Brain → Reports**, every time: *Checkup: 1 urgent, 3 warnings*, with one line
+- **A report** on **Brain → Reports**, every time: *Checkup: 1 urgent, 3 warnings*, with one line
   per finding and what to do about it. The report also lists, once, what was found last time and is gone
   (*Resolved since the last checkup*). Something that could not be read this time (*Could not read …*) is not
   resolved: what it showed last time stays open (*Not read this time, so still open from the last checkup*) and

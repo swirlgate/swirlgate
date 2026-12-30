@@ -99,10 +99,10 @@ switches it on. The second alone also makes a new pairing for a brain that is on
 
 Look in this order:
 
-1. **Add-ons → Brain**: is it **Online**? *Offline* is a switch, yours or the daily window's. For *Silent*, the message
+1. **Brain → Status**: is it **Online**? *Offline* is a switch, yours or the daily window's. For *Silent*, the message
    you were sent says what is wrong with the service ([The heartbeat and "silent"](brain-running.md#the-heartbeat-and-silent)).
 2. The **Model** row on the same page: without a model that answers, the brain checks and reports, and acts by its fixed rules only.
-3. The **Permissions**: a mode with no group ticked grants nothing.
+3. **Brain → Permissions**: a mode with no group ticked grants nothing.
 4. `sudo swirlagent status` for the last problem in full, and `sudo swirlgate doctor`
    ([what it finds](#what-brain-agent-finds)).
 
@@ -142,7 +142,7 @@ For a host the agent does not take for an inside one (a public address, for exam
 ### The model stays at `judges`
 
 `judges` is the level of a model that was not measured, and of one that was measured and may not close a path by itself. It
-does everything else, so nothing is broken. **Add-ons → Brain** says which it is, and `sudo swirlagent status` has it in the
+does everything else, so nothing is broken. **Brain → Model** says which it is, and `sudo swirlagent status` has it in the
 line *Model's level*.
 
 | What you see | Why | What to do |
@@ -179,7 +179,7 @@ The **firewall's**, which the agent cannot read:
 | The model's API key | `/etc/swirlgate/brain-model.secret`, readable by root alone; in a backup |
 | The agent's token | `/etc/swirlgate/brain-agent/token`, readable by root alone; **not** in a backup |
 | The pairing (the token's hash), the mode, online or offline, the last heartbeat | the console's database |
-| The brain's reports (the newest 200) | the console's database, shown on **Add-ons → Brain** |
+| The brain's reports (the newest 200) | the console's database, shown on **Brain → Reports** |
 | The model's level and the counts of its last measurement; the last request to measure it | the console's database (one each, replaced by the next, gone when the brain is switched off) |
 | The last request for rules to silence, its table and its answer | the console's database (one, replaced by the next) |
 | Its timed actions | the actions ledger in the console's database, and the kernel's sets while they run |

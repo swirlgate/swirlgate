@@ -6,12 +6,12 @@ How do I put the brain on the box, what does that install, how is it kept curren
 
 Three things have to be in place.
 
-1. **The AI add-on.** Install it on **Add-ons** ([Add-ons: AI](addons.md#ai)). Until then there is no Brain page.
-2. **The brain's settings, applied.** On **Add-ons → Brain**, tick the
-   [permissions](brain-permissions.md#modes-and-permissions) of each mode, and set a
+1. **The AI add-on.** Install it on **Add-ons** ([Add-ons: AI](addons.md#ai)). Until then the **Brain** pages only say that it is missing.
+2. **The brain's settings, applied.** On **Brain → Permissions**, tick the
+   [permissions](brain-permissions.md#modes-and-permissions) of each mode, and on **Brain → Model** set a
    [model](brain-model.md#choosing-a-model) if you have one. Then **Changes → Apply** and **Confirm**. A mode with no
    group ticked grants nothing: a brain switched on without permissions reads nothing at its first checkup. Until the
-   settings are applied, the button to switch the brain on is grey and the page says *Missing: a [brain] section in the
+   settings are applied, the button to switch the brain on is grey and **Brain → Status** says *Missing: a [brain] section in the
    applied configuration.*
 3. **A package source.** The agent is a package, `swirlagent`, and it comes from the same source this box takes
    `swirlgate` from. A box installed from a `.deb` file has no such source: [add
@@ -26,7 +26,7 @@ Suricata and Zeek ([Hardware](../explanation/hardware.md)).
 
 ## Switching it on
 
-On **Add-ons → Brain**, an admin presses **Switch the brain on**. That takes a minute or two and does three things:
+On **Brain → Status**, an admin presses **Switch the brain on**. That takes a minute or two and does three things:
 
 1. **It installs the agent**, at the version your package source offers.
 2. **It pairs the agent with the console.** There is no code to type and no address to enter: the box makes a token,
@@ -97,7 +97,7 @@ model.
 
 ## <a id="removing-it"></a>Switching it off
 
-**Switch the brain off** on **Add-ons → Brain** stops the agent, ends its pairing and removes its package. The token
+**Switch the brain off** on **Brain → Status** stops the agent, ends its pairing and removes its package. The token
 stops working at once. It is audited (`brain.unpair`) and a `brain` notification (`warn`) says so. From a shell,
 `sudo swirlgate addon-remove brain` does the same.
 
@@ -121,7 +121,7 @@ To give the brain a rest without removing anything, switch it **offline** instea
 
 The brain's token is not in a [backup](backup.md), so a restored box has your settings and the reports but no agent that the
 console accepts: the page calls the brain silent, and `swirlgate doctor` (`brain-agent`) says why. **Switch the brain off and
-on once** on **Add-ons → Brain**: that installs the agent and makes a new pairing. The model's API key is in the backup and
+on once** on **Brain → Status**: that installs the agent and makes a new pairing. The model's API key is in the backup and
 needs nothing.
 
 ## If you ran the agent on another machine

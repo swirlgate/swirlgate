@@ -189,7 +189,7 @@ the console, as in the commands above, before you look: it reads the pair when i
 the certificate's old names; the key is unaffected.
 
 **The brain's pairing is not in a backup.** Its token is a credential for one box's console, so the archive leaves
-`/etc/swirlgate/brain-agent/` out. When the brain was on, switch it off and on once after the restore (Add-ons → Brain, or
+`/etc/swirlgate/brain-agent/` out. When the brain was on, switch it off and on once after the restore (Brain → Status, or
 `sudo swirlgate addon-remove brain`, then `sudo swirlgate priv addon-install brain`): that installs the agent and makes
 a new pairing. Until then the console calls the brain silent and `swirlgate doctor` says why. The model's API key is in
 the backup, and the agent's own notes, its incident book, are not.

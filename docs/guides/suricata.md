@@ -373,7 +373,7 @@ ones you agree with, press **Stage the picked rules**, look at the difference on
 edit. The brain changes nothing on this path, in any mode.
 
 It needs the permission group `propose` for the brain's current mode, which is off until you tick it on
-**Add-ons → Brain → Permissions**, and a model.
+**Brain → Permissions**, and a model.
 
 **How long it takes.** The brain picks the request up with its next heartbeat (every 15 seconds) and asks its model once:
 usually a minute or two. The page says what it waits for and reloads itself. After 8 minutes the request ends, and the

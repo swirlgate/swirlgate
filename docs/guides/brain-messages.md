@@ -112,7 +112,7 @@ host they name, and have a budget of their own (see [What it says back](#what-it
   record and its end report say *released by a person*, and the brain does not start that action again for the
   same incident while it would have run (a later verdict that asks for it gets *Suggested, not done: a person
   released it*). The rules respect it the same way.
-- **The mode:** **Add-ons → Brain**, set `monitoring` or `management` with a reason. An admin has no limit.
+- **The mode:** **Brain → Status**, set `monitoring` or `management` with a reason. An admin has no limit.
 - **For good:** untick `block` and `isolate` in the defense row of the grants (then *Apply*), set
   `may_enter = "monitoring"` so a person decides about defense, or `fallback = "notify"` to keep the rules
   from acting before or without a verdict, the [five-minute hold](brain-defense.md#the-five-minute-hold) included (in defense the
@@ -128,7 +128,7 @@ host they name, and have a budget of their own (see [What it says back](#what-it
   sudo swirlgate brain report 142                 # one in full: its title, kind, severity, incident and body
   ```
 
-  They are the rows of **Add-ons → Brain → Reports**, newest first; the box keeps the newest 200 (`--limit` takes 1
+  They are the rows of **Brain → Reports**, newest first; the box keeps the newest 200 (`--limit` takes 1
   to 200, `--kind` one of checkup, incident, digest, note). The text is the model's own, shown with control
   characters removed.
 - A **report** of kind *incident* for every triaged incident, always, with the signals, the verdict, the
@@ -154,7 +154,7 @@ report` and the digest's `Digest <date>`; the model's words, which may quote wha
 a DNS name), are only in the body, introduced as the model's words, in quotes, on one line and cut.
 
 The reason the brain
-gives with a mode change or an action (shown on the Actions and Brain pages and in the firewall's own messages) is a
+gives with a mode change or an action (shown on the Firewall → Actions and Brain → Status pages and in the firewall's own messages) is a
 fixed phrase with the incident id, such as `<id>: the model's verdict (real, urgent)`, never the model's words.
 
 **What the brain keeps.** `/var/lib/swirlagent/incidents.json` holds, for seven days, each incident's id,
@@ -163,13 +163,13 @@ defense the actions it started (kind, target, minutes, when, by the model or the
 it did not take with the agent's own reason, and a short timeline in the agent's words. It is written after each
 incident a round handles (and after a rule acts while the model answers), not only at the round's end, so a verdict
 survives an agent restart that comes right after it: the incident is not triaged and told again. It holds no alert text,
-no summary and no reason the model wrote: those are only in the reports you can read on the Brain page.
+no summary and no reason the model wrote: those are only in the reports you can read on Brain → Reports.
 
 ## What it says back
 
 - **`report`** (always available to a paired brain): a checkup, an incident, a digest or a note, with a
-  severity, a title and a body of plain text (8000 characters). The newest 20 are on **Add-ons → Brain**
-  under *Reports*; the newest 200 are kept; at most 30 an hour, and 10 more for the report of an incident the brain
+  severity, a title and a body of plain text (8000 characters). The newest 20 are on **Brain → Reports**;
+  the newest 200 are kept; at most 30 an hour, and 10 more for the report of an incident the brain
   acted for (an action of this brain started, or asked for and refused, whose reason carries the incident's id: the
   firewall checks its own ledger and notes, at most 3 reports per incident in the reserve). A report the limit refuses
   never holds back an action or a notification (they go first; the report is the last call of a look): it is kept

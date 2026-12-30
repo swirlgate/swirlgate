@@ -318,7 +318,7 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Add-ons → Brain). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
+`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Brain → Status). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 

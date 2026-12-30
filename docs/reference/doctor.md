@@ -397,7 +397,7 @@ With `[brain.model]` configured: where the model is, and whether what holds the 
 
 **Why it matters:** The agent reads text an attacker chooses and acts on a model's answer, so the box treats it as taken over: the one place it may connect is the model. If either layer is missing the other still holds, but a single mistake then opens the firewall's own loopback services or the internet to it. A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run on its rules alone.
 
-**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Brain > Model > Set key (or `swirlgate-priv brain-model-key`).
 
 ## `brain-limits`
 
@@ -409,7 +409,7 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 ## `brain-agent`
 
-With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
+With the brain switched on (Brain → Status): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
 
 **Why it matters:** An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it.
 

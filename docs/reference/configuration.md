@@ -573,7 +573,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
+| `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Brain > Status. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
 | `defense_minutes` | integer | `60` | How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set. |
 | `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the two clearest cases (a severe alert together with a spreading pattern or a scan, and an attack on a protected host) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told. |
 | `digest_hour` | integer | `7` | The hour of the day, 0-23 in this box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering. |
@@ -589,7 +589,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 
 ## <a id="brain-grants"></a>`[brain.grants]`
 
-The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you.
+The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Brain > Permissions page fills this in for you.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -599,7 +599,7 @@ The permission groups the brain has in each mode. A mode is nothing but this lis
 
 ## <a id="brain-model"></a>`[brain.model]`
 
-The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
+The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
