@@ -2180,8 +2180,14 @@ msgstr "Tek portlar virgülle ayrılır, aralık tire ile yazılır; ikisi birli
 msgid "Longest PCP mapping, in seconds"
 msgstr "En uzun PCP eşlemesi, saniye olarak"
 
-msgid "No ports below 1024 and none the box serves itself (the console, DNS, VPNs, the port forwards and rules on the uplink). The engine caps a UPnP mapping at seven days and applies the time limit above to PCP only; a NAT-PMP mapping has no cap of its own, which is why the list below shows the time left. Leaving every network unticked turns it off."
-msgstr "1024'ün altındaki portlar ve kutunun kendisinin sunduğu portlar (konsol, DNS, VPN'ler, internet tarafındaki port yönlendirmeleri ve kurallar) verilemez. Motor bir UPnP eşlemesini en çok yedi gün tutar; yukarıdaki süre sınırı yalnızca PCP için geçerlidir. NAT-PMP eşlemesinin kendi sınırı yoktur, bu yüzden aşağıdaki listede kalan süre gösterilir. Hiçbir ağı işaretlemezseniz özellik kapanır."
+msgid "No ports below 1024 and none the box serves itself (the console, DNS, VPNs, the port forwards and rules on the uplink)."
+msgstr "1024'ün altındaki portlar ve kutunun kendisinin sunduğu portlar (konsol, DNS, VPN'ler, internet tarafındaki port yönlendirmeleri ve kurallar) verilemez."
+
+msgid "The engine caps a UPnP mapping at seven days and applies the time limit above to PCP only; a NAT-PMP mapping has no cap of its own, which is why the list below shows the time left."
+msgstr "Motor bir UPnP eşlemesini en çok yedi gün tutar; yukarıdaki süre sınırı yalnızca PCP için geçerlidir. NAT-PMP eşlemesinin kendi sınırı yoktur, bu yüzden aşağıdaki listede kalan süre gösterilir."
+
+msgid "Leaving every network unticked turns it off."
+msgstr "Hiçbir ağı işaretlemezseniz özellik kapanır."
 
 msgid "Open mappings"
 msgstr "Açık eşlemeler"
@@ -3852,8 +3858,11 @@ msgstr "Anahtarı kaldır"
 msgid "Set secret"
 msgstr "Anahtarı tanımla"
 
-msgid "The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/%(name)s.secret</code>), never in the config, its history or a page, and never shown back. A channel that is only staged takes its secret too: the channel starts with the next apply, and the secret is removed again if the channel never does."
-msgstr "Sır hemen bu kutuda saklanır (yalnız root, <code>/etc/swirlgate/notify/%(name)s.secret</code>); yapılandırmaya, geçmişine ya da bir sayfaya asla girmez ve geri gösterilmez. Yalnız hazırlanmış bir kanal da sırrını alır: kanal bir sonraki uygulamayla başlar, kanal hiç uygulanmazsa sır yeniden silinir."
+msgid "The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/%(name)s.secret</code>), never in the config, its history or a page, and never shown back."
+msgstr "Sır hemen bu kutuda saklanır (yalnız root, <code>/etc/swirlgate/notify/%(name)s.secret</code>); yapılandırmaya, geçmişine ya da bir sayfaya asla girmez ve geri gösterilmez."
+
+msgid "A channel that is only staged takes its secret too: the channel starts with the next apply, and the secret is removed again if the channel never does."
+msgstr "Yalnız hazırlanmış bir kanal da sırrını alır: kanal bir sonraki uygulamayla başlar, kanal hiç uygulanmazsa sır yeniden silinir."
 
 msgid "No channels yet. Add one below."
 msgstr "Henüz kanal yok. Aşağıdan ekleyin."
@@ -4970,7 +4979,10 @@ msgstr "Bu kanaldan gönder"
 msgid "Secret (bot token or bearer token, optional)"
 msgstr "Sır (bot belirteci ya da taşıyıcı belirteç, isteğe bağlı)"
 
-msgid "The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it."
+msgid "The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply."
+msgstr "Sır, formu gönderdiğiniz anda bu kutuda saklanır (yalnız root); yapılandırmaya, geçmişine ya da bir sayfaya girmez ve geri gösterilmez. Kanalın kendisi Değişiklikler sayfasında uygulanınca aktif olur."
+
+msgid "If the change is discarded or rolled back, the secret is removed with it."
 msgstr "Değişiklikler sayfasından uygulanmaz veya geri alınırsa sır dahil girdiler silinir."
 
 msgid "New pre-shared key (optional)"
@@ -5543,11 +5555,17 @@ msgstr "tek uplink"
 msgid "Token"
 msgstr "Belirteç"
 
-msgid "The token needs permission to read the zone and to edit its DNS records, and nothing else; restrict it to the one zone. It is stored on this box right away (/etc/swirlgate/ddns.secret), never in the config, its history, an audit line or a page, and never shown back."
-msgstr "Belirtecin bölgeyi okuma ve DNS kayıtlarını düzenleme izni yeterlidir, başka izin gerekmez; belirteci tek bir bölgeyle sınırlayın. Belirteç hemen bu kutuya kaydedilir (/etc/swirlgate/ddns.secret); yapılandırmaya, geçmişine, denetim kaydına ya da bir sayfaya asla yazılmaz ve geri gösterilmez."
+msgid "The token needs permission to read the zone and to edit its DNS records, and nothing else; restrict it to the one zone."
+msgstr "Belirtecin bölgeyi okuma ve DNS kayıtlarını düzenleme izni yeterlidir, başka izin gerekmez; belirteci tek bir bölgeyle sınırlayın."
 
-msgid "Asks the provider what the name points at and changes it if it differs from the uplink's address. This is done by itself when the address changes and every few hours."
-msgstr "Sağlayıcıya adın neyi gösterdiğini sorar ve uplink'in adresinden farklıysa değiştirir. Adres değiştiğinde ve birkaç saatte bir bu işlem kendiliğinden yapılır."
+msgid "It is stored on this box right away (/etc/swirlgate/ddns.secret), never in the config, its history, an audit line or a page, and never shown back."
+msgstr "Belirteç hemen bu kutuya kaydedilir (/etc/swirlgate/ddns.secret); yapılandırmaya, geçmişine, denetim kaydına ya da bir sayfaya asla yazılmaz ve geri gösterilmez."
+
+msgid "Asks the provider what the name points at and changes it if it differs from the uplink's address."
+msgstr "Sağlayıcıya adın neyi gösterdiğini sorar ve uplink'in adresinden farklıysa değiştirir."
+
+msgid "This is done by itself when the address changes and every few hours."
+msgstr "Adres değiştiğinde ve birkaç saatte bir bu işlem kendiliğinden yapılır."
 
 # the sentences the Dynamic DNS page's routes put on it
 msgid "give the name that should follow the uplink's address"
@@ -5986,8 +6004,11 @@ msgstr "Kullanıcı, o NUT sunucusunda secondary rolündeki bir hesaptır; parol
 msgid "Shut down after so many minutes on battery (optional)"
 msgstr "Aküde bu kadar dakika geçince kapat (isteğe bağlı)"
 
-msgid "Empty: when the UPS says that its battery is low. For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss."
-msgstr "Boşsa: UPS aküsünün zayıfladığını söyleyince. Elektrik gelince kutunun kendiliğinden açılması için BIOS'unda elektrik kesintisinden sonra açılma ayarı seçili olmalıdır."
+msgid "Empty: when the UPS says that its battery is low."
+msgstr "Boşsa: UPS aküsünün zayıfladığını söyleyince."
+
+msgid "For the box to start again by itself when the power is back, its BIOS has to be set to power on after a power loss."
+msgstr "Elektrik gelince kutunun kendiliğinden açılması için BIOS'unda elektrik kesintisinden sonra açılma ayarı seçili olmalıdır."
 
 msgid "Password for the NUT server"
 msgstr "NUT sunucusunun parolası"
@@ -5998,8 +6019,11 @@ msgstr "Parolayı kaydet"
 msgid "Remove password"
 msgstr "Parolayı kaldır"
 
-msgid "It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back. NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere."
-msgstr "Hemen bu kutuya yazılır (/etc/swirlgate/ups/server.secret); yapılandırmada, geçmişinde, denetim satırında ya da bir sayfada yer almaz, geri gösterilmez. Sunucu şifreleme sunmuyorsa NUT onu LAN üzerinden şifresiz gönderir; başka yerde kullanılan bir parola vermeyin."
+msgid "It is stored on this box right away (/etc/swirlgate/ups/server.secret), never in the config, its history, an audit line or a page, and never shown back."
+msgstr "Hemen bu kutuya yazılır (/etc/swirlgate/ups/server.secret); yapılandırmada, geçmişinde, denetim satırında ya da bir sayfada yer almaz, geri gösterilmez."
+
+msgid "NUT sends it over the LAN without encryption unless the server offers it, so do not use a password that is used elsewhere."
+msgstr "Sunucu şifreleme sunmuyorsa NUT onu LAN üzerinden şifresiz gönderir; başka yerde kullanılan bir parola vermeyin."
 
 msgid "battery %(pct)s%%"
 msgstr "akü %%%(pct)s"

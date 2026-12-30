@@ -59,7 +59,12 @@
         <label class="check"><input type="checkbox" name="enabled" value="on"{% if c.enabled %} checked{% endif %}> {% trans %}Send through this channel{% endtrans %}</label>
         <button>{% trans %}Save{% endtrans %}</button>
       </form>
+      <div class="with-help">
       <h3>{% trans %}Secret{% endtrans %}</h3>
+      {% call help("secret-" ~ c.name, _("Secret"), "guides/notifications/#the-secret") %}
+      <p>{% trans name=c.name %}The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/{{ name }}.secret</code>), never in the config, its history or a page, and never shown back.{% endtrans %}</p>
+      {% endcall %}
+      </div>
       <div class="actions">
       <form method="post" action="/notifications/{{ c.name }}/secret" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -71,7 +76,7 @@
         <button class="small">{% trans %}Remove secret{% endtrans %}</button>
       </form>{% endif %}
       </div>
-      <p class="help">{% trans name=c.name %}The secret is stored on this box right away (root only, <code>/etc/swirlgate/notify/{{ name }}.secret</code>), never in the config, its history or a page, and never shown back. A channel that is only staged takes its secret too: the channel starts with the next apply, and the secret is removed again if the channel never does.{% endtrans %}</p>
+      <p class="help">{% trans %}A channel that is only staged takes its secret too: the channel starts with the next apply, and the secret is removed again if the channel never does.{% endtrans %}</p>
       </details>
     </td>
   </tr>
@@ -90,8 +95,13 @@
   <label>{% trans %}Chat id (telegram only){% endtrans %} <input name="chat" placeholder="-100200300"></label>
   <label>{% trans %}URL (webhook only){% endtrans %} <input name="url" placeholder="https://example.net/hook"></label>
   <label>{% trans %}Lowest severity{% endtrans %} <select name="min_severity">{% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>
+  <div class="with-help">
   <label>{% trans %}Secret (bot token or bearer token, optional){% endtrans %} <input type="password" name="secret" autocomplete="new-password" maxlength="256"></label>
-  <p class="help">{% trans %}The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply. If the change is discarded or rolled back, the secret is removed with it.{% endtrans %}</p>
+  {% call help("secret", _("Secret (bot token or bearer token, optional)"), "guides/notifications/#the-secret") %}
+  <p>{% trans %}The secret is stored on this box as soon as you send this form (root only), never in the config, its history or a page, and never shown back. The channel itself waits for Apply.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}If the change is discarded or rolled back, the secret is removed with it.{% endtrans %}</p>
   <p class="help">{% trans %}Messages can contain device names and addresses, and they are delivered by Telegram's servers.{% endtrans %}</p>
   <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
   <p>{% trans %}Message classes:{% endtrans %}</p>
