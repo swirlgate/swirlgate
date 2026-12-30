@@ -5517,8 +5517,11 @@ msgstr "henüz görülmedi"
 msgid "no answer"
 msgstr "yanıt yok"
 
-msgid "Connections and traffic are counted since the service started. This is what runs now, not what is staged below."
-msgstr "Bağlantılar ve trafik, servis başladığından beri sayılır. Burada çalışan ayar görünür; aşağıda hazırlanan değişiklikler değil."
+msgid "Connections and traffic are counted since the service started."
+msgstr "Bağlantılar ve trafik, servis başladığından beri sayılır."
+
+msgid "This is what runs now, not what is staged below."
+msgstr "Burada çalışan ayar görünür; aşağıda hazırlanan değişiklikler değil."
 
 msgid "This needs at least two uplinks: networks with DHCP or PPPoE, or with a gateway. Add the second one on the <a href=\"/networks\">Networks</a> page and tick “Use it together with …” there, which switches Multi-WAN on in the same change."
 msgstr "Bunun için en az iki uplink gerekir: DHCP ya da PPPoE kullanan veya ağ geçidi olan ağlar. İkincisini <a href=\"/networks\">Ağlar</a> sayfasından ekleyin ve orada “Şununla birlikte kullan: …” kutusunu işaretleyin; Multi-WAN aynı değişiklikle açılır."
@@ -5535,8 +5538,11 @@ msgstr "Yedekleme (failover): açık olan ilk uplink'i kullan"
 msgid "Keep a device's connections to one site on one uplink"
 msgstr "Bir cihazın aynı siteye giden bağlantılarını tek uplink'te tut"
 
-msgid "For sites that tie a session to one address, such as a bank. It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only."
-msgstr "Oturumu tek bir adrese bağlayan siteler içindir, örneğin bir banka. Bir cihazdan tek bir sunucuya giden aktarımı da tek hatta tutar; hız testi artık uplink'leri toplamaz. Yalnızca yük dengelemede."
+msgid "For sites that tie a session to one address, such as a bank."
+msgstr "Oturumu tek bir adrese bağlayan siteler içindir, örneğin bir banka."
+
+msgid "It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only."
+msgstr "Bir cihazdan tek bir sunucuya giden aktarımı da tek hatta tutar; hız testi artık uplink'leri toplamaz. Yalnızca yük dengelemede."
 
 msgid "Uplinks"
 msgstr "Uplink'ler"
@@ -5583,8 +5589,11 @@ msgstr "diğer uplink'leri kullan"
 msgid "refuse its connections"
 msgstr "bağlantılarını reddet"
 
-msgid "A pinned network's new connections leave by that uplink. Its connections that are already open stay where they are."
-msgstr "Sabitlenen ağın yeni bağlantıları o uplink'ten çıkar. Zaten açık olan bağlantıları yerinde kalır."
+msgid "A pinned network's new connections leave by that uplink."
+msgstr "Sabitlenen ağın yeni bağlantıları o uplink'ten çıkar."
+
+msgid "Its connections that are already open stay where they are."
+msgstr "Zaten açık olan bağlantıları yerinde kalır."
 
 msgid "Uplink the ports are opened on"
 msgstr "Portların açıldığı uplink"
