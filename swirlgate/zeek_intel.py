@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from swirlgate import blockfeed, config, fsio, netparse, private_files, source_secret, urltext
+from swirlgate.modules import zeek
 from swirlgate.modules.zeek import INTEL_DIR
 
 STATE = INTEL_DIR / "state.json"
@@ -167,3 +168,109 @@ def render(name: str, rows: set[Row], removed: set[Row] = frozenset()) -> str:
     """The file Zeek reads: every indicator with a notice asked for, and the ones to take out."""
     return FIELDS + "".join(f"{indicator}\t{kind}\t{name}\t{flags}\n"
                             for part, flags in ((rows, "T\tF"), (removed, "F\tT")) for indicator, kind in sorted(part))
+
+
+def fetch(url: str, authorization: str | None = None) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "swirlgate-zeek-intel"})
+    with source_secret.urlopen(req, authorization) as resp:
+        if not resp.geturl().startswith("https://"):
+            raise ValueError("the server redirects to an address that is not https://")
+        data = resp.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"larger than {MAX_BYTES} bytes")
+    return data.decode("utf-8", "replace")
+
+
+def _held(path: Path) -> set[Row]:
+    """The indicators of a file `render` wrote, without the ones it takes out."""
+    try:
+        lines = path.read_text().splitlines()[1:]
+    except (OSError, UnicodeDecodeError):
+        return set()
+    return {(c[0], c[1]) for c in (line.split("\t") for line in lines) if len(c) == 5 and c[4] == "F"}
+
+
+def _write(path: Path, text: str) -> None:
+    fsio.atomic_write(path, text, mode=0o644)          # Zeek's own user reads it; a rename, so never half a list
+
+
+def _tidy(directory: Path, names: set[str]) -> None:
+    """Remove the files of feeds that left the configuration: a later feed of the same name must not start with them."""
+    for p in directory.iterdir() if directory.is_dir() else ():
+        if (p.suffix == ".dat" and p.stem not in names) or not names:
+            p.unlink(missing_ok=True)
+
+
+def update(cfg: config.Config, get: Callable[..., str] = fetch, now: float | None = None, root: Path = Path("/"),
+           clock: Callable[[], float] = time.monotonic) -> dict:
+    """Fetch the feeds that are due; returns the new state. Written before and after each download, as the block feeds'."""
+    now = time.time() if now is None else now
+    began = clock()
+    directory, state = root / INTEL_DIR.relative_to("/"), root / STATE.relative_to("/")
+    feeds = config.zeek_intel(cfg)
+    names = {f.name for f in feeds}
+    _tidy(directory, names)
+    if not feeds:
+        return {}
+    st = {k: v for k, v in blockfeed.read_state(state).items() if k in names and isinstance(v, dict)}
+
+    def save() -> None:
+        private_files.write_root(state, json.dumps(st))
+    own = blockfeed.own_networks(cfg)
+    own_text = sorted(str(n) for n in own)
+    for f in feeds:
+        path = directory / f"{f.name}.dat"
+        rec = st.get(f.name, {})
+        if rec.get("url", f.url) != f.url:
+            rec = {}                                   # another list under the same name: due now
+        rec["url"] = f.url
+        st[f.name] = rec
+        if rec.get("ok") and not path.exists():
+            rec = st[f.name] = {"url": f.url}          # the file is lost
+        if rec.get("removed") and now - rec.get("wrote", 0) >= SETTLE_S:
+            _write(path, render(f.name, _held(path)))
+            rec["removed"] = 0
+        if rec.get("own", own_text) != own_text:
+            rec.pop("tried", None)                     # the list was checked against other networks: due now
+        rec["own"] = own_text
+        may, authorization = source_secret.for_fetch(root, source_secret.ZEEK_INTEL, f, rec)
+        due = "tried" not in rec or now - rec["tried"] >= (config.every_seconds(f.every) or 86400)
+        if not may or not due or clock() - began > blockfeed.BUDGET_S:
+            continue
+        rec["tried"], before = int(now), rec.get("error")
+        rec["error"] = "the download did not end: the run was cut off"
+        save()
+        rec["error"] = before
+        try:
+            text = get(f.url) if authorization is None else get(f.url, authorization)
+            rows, dropped = convert(text, own)
+            if not rows and dropped:
+                raise ValueError(f"none of its {dropped} lines is an indicator")
+            if not rows and rec.get("entries"):
+                raise ValueError("the list came back empty; keeping the last good one")
+            held = _held(path)
+            if rows != held or not path.exists():
+                _write(path, render(f.name, rows, held - rows))
+                rec.update(removed=len(held - rows), wrote=int(now))
+            rec.update(ok=int(now), entries=len(rows), dropped=dropped, error=None)
+        except Exception as e:                    # noqa: BLE001 — any failure keeps the last good file
+            rec["error"] = urltext.reason(e, f.url)[:200]
+        save()
+    save()
+    return st
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.argv[1:] if argv is None else argv:
+        print("usage: python3 -m swirlgate.zeek_intel", file=sys.stderr)
+        return 2
+    cfg, errors = config.load()
+    if errors or zeek.MODULE.validate(cfg):            # a file edited by hand was never through apply
+        print("config has errors; nothing fetched", file=sys.stderr)
+        return 2
+    update(cfg)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

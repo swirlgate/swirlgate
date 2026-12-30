@@ -1,7 +1,7 @@
 """Every source the box downloads on a schedule, as rows of one shape.
 
 A source is what the box fetches from a URL on a timer: the DNS block list feeds, the `[[block_feed]]` lists, the GeoIP
-database, the Suricata rule sources. Each kind fetches in its own way and keeps its own state; a reader here turns that
+database, the Suricata rule sources, the `[[zeek.intel]]` feeds. Each kind fetches in its own way and keeps its own state; a reader here turns that
 state into rows. `swirlgate-priv sources-status` prints them, templates/_sources.html shows them and the doctor's
 `sources` check judges them, so a new kind is a reader in READERS and a line in PLACES.
 
@@ -28,7 +28,7 @@ import urllib.parse
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import blockfeed, blocklist, config, geoip, journal_log, source_secret, suricata_prep, urltext
+from swirlgate import blockfeed, blocklist, config, geoip, journal_log, source_secret, suricata_prep, urltext, zeek_intel
 from swirlgate.modules import suricata
 
 Run = Callable[[list[str]], subprocess.CompletedProcess]
@@ -79,17 +79,25 @@ def _mtime(path: Path) -> float | None:
         return None
 
 
-def _block_feeds(cfg: config.Config, root: Path, run: Run) -> list[dict]:
-    state = blockfeed.read_state(root / blockfeed.STATE.relative_to("/")) if cfg.block_feeds else {}
+def _feeds(kind: str, feeds: list, state_file: Path, root: Path) -> list[dict]:
+    state = blockfeed.read_state(root / state_file.relative_to("/")) if feeds else {}
     out = []
-    for f in cfg.block_feeds:
+    for f in feeds:
         rec = state.get(f.name) if isinstance(state.get(f.name), dict) else {}
         if rec.get("url", f.url) != f.url:         # what the address before an edit gave says nothing about this one
             rec = {}
-        secret = None if f.auth is None else source_secret.stored_at(root, source_secret.BLOCK_FEED, f.name) is not None
-        out.append(from_record("block_feed", f.name, rec, url=f.url, on=f.enabled,
+        secret = None if f.auth is None else source_secret.stored_at(root, kind, f.name) is not None
+        out.append(from_record(kind, f.name, rec, url=f.url, on=getattr(f, "enabled", True),
                                interval=config.every_seconds(f.every), secret=secret))
     return out
+
+
+def _block_feeds(cfg: config.Config, root: Path, run: Run) -> list[dict]:
+    return _feeds(source_secret.BLOCK_FEED, cfg.block_feeds, blockfeed.STATE, root)
+
+
+def _zeek_intel(cfg: config.Config, root: Path, run: Run) -> list[dict]:
+    return _feeds(source_secret.ZEEK_INTEL, config.zeek_intel(cfg), zeek_intel.STATE, root)
 
 
 def _dns_feeds(cfg: config.Config, root: Path, run: Run) -> list[dict]:
@@ -250,12 +258,14 @@ def _suricata(cfg: config.Config, root: Path, run: Run) -> list[dict]:
 
 # kind -> its reader (configuration, root of the box, command runner) -> rows
 READERS: dict[str, Callable[[config.Config, Path, Run], list[dict]]] = {
-    "dns_feed": _dns_feeds, "block_feed": _block_feeds, "geoip": _geoip, "suricata": _suricata}
+    "dns_feed": _dns_feeds, "block_feed": _block_feeds, "geoip": _geoip, "suricata": _suricata,
+    "zeek_intel": _zeek_intel}
 # kind -> (what a message calls a source of it, where it is edited)
 PLACES = {"dns_feed": ("DNS feed", "Network → Adblock"),
           "block_feed": ("block feed", "Firewall → Block feeds"),
           "geoip": ("country database", "Firewall → Block countries"),
-          "suricata": ("Suricata rule source", "`sources` under [suricata] in swirlgate.toml")}
+          "suricata": ("Suricata rule source", "`sources` under [suricata] in swirlgate.toml"),
+          "zeek_intel": ("Zeek intel feed", "[[zeek.intel]] in swirlgate.toml")}
 
 
 def rows(cfg: config.Config, root: Path, run: Run) -> list[dict]:

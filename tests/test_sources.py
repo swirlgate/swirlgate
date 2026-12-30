@@ -243,7 +243,8 @@ def test_the_verb_prints_every_row(tmp_path, capsys):
     paths = Paths(tmp_path)
     paths.running.parent.mkdir(parents=True)
     paths.running.write_text(EXAMPLE.read_text() + FEEDS + DNS + '\n[geoip]\ncountries = ["DE"]\n'
-                             '[suricata]\nenabled = true\ninterfaces = ["iot"]\n')
+                             '[suricata]\nenabled = true\ninterfaces = ["iot"]\n'
+                             '[[zeek.intel]]\nname = "vendor"\nurl = "https://feeds.example/i"\n')
     assert priv.main(["sources-status"], paths, silent) == 0
     out = capsys.readouterr().out
     rows = json.loads(out)["sources"]

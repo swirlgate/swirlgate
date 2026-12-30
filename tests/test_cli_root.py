@@ -16,6 +16,7 @@ VERBS = [
     ["crowdsec-reload"],
     ["suricata-source-secret", "et/pro"],
     ["block-feed-secret", "drop"],
+    ["zeek-intel-secret", "vendor"],
     ["suricata-stats"],
     ["wg-psk", "wg0", "phone"],
     ["openvpn-profile", "laptop"],

@@ -28,9 +28,11 @@ CONSOLE_FILES = ("etc/swirlgate/swirlgate.toml",
                  "var/lib/swirlgate/history/[0-9]*.toml", "var/lib/swirlgate/history/index.json",
                  "var/lib/swirlgate/state.json",               # a refused configuration is recorded with the value refused
                  "var/lib/swirlgate/dns-block/state.json",     # each feed's address
-                 "etc/swirlgate/sources/block_feed/*.secret")  # a block feed's credential
+                 "etc/swirlgate/sources/block_feed/*.secret",  # a block feed's credential
+                 "etc/swirlgate/sources/zeek_intel/*.secret")  # a Zeek intel feed's
 ROOT_FILES = ("var/lib/swirlgate/dns-block/cache/*.names",     # the first line is the feed's address
               "var/lib/swirlgate/block-feed/state.json",       # each feed's address
+              "var/lib/swirlgate/zeek-intel/state.json",       # the same
               "run/issue.d/50-swirlgate.issue")                # the setup code (written by packaging/lib/issue)
 
 

@@ -19,6 +19,7 @@
   swirlgate crowdsec-reload   (root) reload crowdsec once the Console accepted the instance
   swirlgate suricata-source-secret NAME  (root) a paid rule source's secret code, asked for or from stdin
   swirlgate block-feed-secret NAME  (root) the credential of a [[block_feed]] with auth, asked for or from stdin
+  swirlgate zeek-intel-secret NAME  (root) the credential of a [[zeek.intel]] feed with auth, asked for or from stdin
   swirlgate suricata-stats    (root) the newest inline counters and the reasons for dropped packets, from eve.json
   swirlgate ipsec-psk NAME  (root) the pre-shared key of an IPsec tunnel, asked for or from stdin;
                              --generate makes a random one and prints it once (the peer needs it)
@@ -642,6 +643,10 @@ def build_parser() -> argparse.ArgumentParser:
                              help="(root) store the credential of a [[block_feed]] with `auth`: user:password for basic, "
                                   "the token for bearer (asked for, or read from stdin)")
     ap_feed.add_argument("name", help="the feed, as in [[block_feed]] (its `auth` applied first)")
+    ap_intel = sub.add_parser("zeek-intel-secret",
+                              help="(root) store the credential of a [[zeek.intel]] feed with `auth`: user:password for "
+                                   "basic, the token for bearer (asked for, or read from stdin)")
+    ap_intel.add_argument("name", help="the feed, as in [[zeek.intel]] (its `auth` applied first)")
     sub.add_parser("suricata-stats", help="(root) the newest inline packet counters of Suricata (ips mode) and why "
                                           "packets were dropped, read from its eve.json")
     ap_ipsec = sub.add_parser("ipsec-psk", help="(root) store an IPsec tunnel's pre-shared key "
@@ -876,7 +881,7 @@ def _main(argv: list[str] | None = None) -> int:
                 return 2
             print(f"stored for {out['source']} (0600); swirlgate apply enables it")
             return 0
-        if args.cmd == "block-feed-secret":
+        if args.cmd in ("block-feed-secret", "zeek-intel-secret"):
             if not _need_root(args.cmd):
                 return 2
             from swirlgate import source_secret
@@ -888,8 +893,9 @@ def _main(argv: list[str] | None = None) -> int:
                 line = getpass.getpass(f"credential for {args.name} (user:password for basic, the token for bearer): ")
             else:
                 line = sys.stdin.readline().rstrip("\n")
+            kind = next(k for k, command in source_secret.COMMANDS.items() if command == args.cmd)
             try:
-                source_secret.set_feed_secret(Path("/"), cfg, args.name, line)
+                source_secret.set_feed_secret(Path("/"), cfg, args.name, line, kind)
             except source_secret.SecretError as e:
                 print(e, file=sys.stderr)
                 return 2

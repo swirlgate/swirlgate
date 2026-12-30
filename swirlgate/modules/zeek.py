@@ -133,7 +133,8 @@ class Zeek:
 
         def err(path: str, message: str) -> None:
             e.append(ConfigError(path, message))
-        feeds = config.zeek_intel(cfg, e)
+        placed = config.zeek_intel_at(cfg, e)
+        feeds = list(placed.values())
         if s.get("intel") and s.get("enabled") is not True:
             err("zeek.intel", "intel feeds and a Zeek that is off contradict each other: set enabled = true under "
                               "[zeek], or take the [[zeek.intel]] tables out")
@@ -141,11 +142,7 @@ class Zeek:
             err("zeek.intel", f"at most {MAX_INTEL_FEEDS} feeds")
         for name in sorted({f.name for f in feeds if sum(g.name == f.name for g in feeds) > 1}):
             err("zeek.intel", f"name '{name}' used twice")
-        for i, f in enumerate(feeds):
-            p = f"zeek.intel[{i}]"
-            # Not a dash first: a lone "-" is how Zeek's reader writes a field that is not set.
-            if not config.FEED_NAME_RE.match(f.name) or f.name.startswith("-"):
-                err(f"{p}.name", "lowercase letters, digits and dashes, up to 32, a letter or a digit first")
+        for p, f in placed.items():
             if config.every_seconds(f.every) is None:
                 err(f"{p}.every", 'from "1m" to "7d", e.g. "15m", "1h", "1d"')
             if f.url.startswith("http://"):

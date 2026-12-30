@@ -1230,15 +1230,30 @@ def _check_feed_auth(f, path: str, command: str, err) -> None:
                             "in the clear; use https://, or take auth out")
 
 
-def zeek_intel(cfg: "Config", errors: "list[ConfigError] | None" = None) -> list[IntelFeed]:
-    """The [[zeek.intel]] feeds. One that is no table of the right keys and types is left out; `errors` collects why."""
+def zeek_intel(cfg: "Config") -> list[IntelFeed]:
+    """The [[zeek.intel]] feeds."""
+    return list(zeek_intel_at(cfg).values())
+
+
+def zeek_intel_at(cfg: "Config", errors: "list[ConfigError] | None" = None) -> dict[str, IntelFeed]:
+    """The [[zeek.intel]] feeds by their place in the file (`zeek.intel[0]`). One that is no table of the right keys and types, or whose name could not be a file's, is
+    left out; `errors` collects why."""
     section = cfg.extra.get("zeek")
     raw = section.get("intel", []) if isinstance(section, dict) else []
     errors = [] if errors is None else errors
     if not isinstance(raw, list):
         errors.append(ConfigError("zeek.intel", "must be an array of tables ([[zeek.intel]])"))
-        return []
-    return [f for f in (_build(IntelFeed, r, f"zeek.intel[{i}]", errors) for i, r in enumerate(raw)) if f is not None]
+        return {}
+    out = {}
+    for i, r in enumerate(raw):
+        f = _build(IntelFeed, r, f"zeek.intel[{i}]", errors)
+        # Not a dash first: a lone "-" is how Zeek's reader writes a field that is not set.
+        if f is not None and (not FEED_NAME_RE.match(f.name) or f.name.startswith("-")):
+            errors.append(ConfigError(f"zeek.intel[{i}].name", "lowercase letters, digits and dashes, up to 32, a letter "
+                                                               "or a digit first"))
+        elif f is not None:
+            out[f"zeek.intel[{i}]"] = f
+    return out
 
 
 def names_this_box(url) -> bool:
@@ -1291,7 +1306,7 @@ def fetch_url_errors(cfg: "Config", running: "Config | None" = None) -> list["Co
         return ([(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
                 + [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
                 + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
-                + [(f"zeek.intel[{i}].url", f.url) for i, f in enumerate(zeek_intel(c))])
+                + [(f"{p}.url", f.url) for p, f in zeek_intel_at(c).items()])
 
     def posted(c):                      # `validate` refuses the box itself here
         return [("journal_export.url", c.journal_export.url)] if c.journal_export is not None else []
@@ -1398,7 +1413,7 @@ def unreachable_errors(cfg: "Config", running: "Config | None" = None) -> list["
         out = [(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
         out += [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
         out += [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
-        out += [(f"zeek.intel[{i}].url", f.url) for i, f in enumerate(zeek_intel(c))]
+        out += [(f"{p}.url", f.url) for p, f in zeek_intel_at(c).items()]
         if c.journal_export is not None:
             out.append(("journal_export.url", c.journal_export.url))
         if c.netflow is not None and isinstance(c.netflow.collector, str):

@@ -33,7 +33,7 @@ STAGED = Path("console") / "staged.toml"
 Audit = Callable[[str, str], object]
 
 NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME = "notify", "ipsec", "brain-model", "pppoe", "acme"
-BLOCK_FEED = "block-feed"      # stored for an applied record only, so never in the list; `protected` names it
+BLOCK_FEED, ZEEK_INTEL = "block-feed", "zeek-intel"      # stored for an applied record only, so never in the list; `protected` names it
 KINDS = (NOTIFY, IPSEC, MODEL_KEY, PPPOE, ACME)
 REMOVED = "secret.pending.removed"
 MODEL_KEY_GONE = f"{REMOVED} {MODEL_KEY} "        # how `sweep`'s line for the model's key begins
@@ -53,6 +53,7 @@ def records(cfg: config.Config | None) -> set[tuple[str, str]]:
     if cfg.console is not None and cfg.console.tls == "acme":
         out.add((ACME, cfg.console.provider))
     out |= {(BLOCK_FEED, f.name) for f in cfg.block_feeds if f.auth is not None}
+    out |= {(ZEEK_INTEL, f.name) for f in config.zeek_intel(cfg) if f.auth is not None}
     return out
 
 
