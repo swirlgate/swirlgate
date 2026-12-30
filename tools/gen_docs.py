@@ -292,6 +292,8 @@ def doctor_page() -> str:
            "each: **OK**, **WARN** (works, but look at it), **FAIL** (something is wrong) or **SKIP** (does not "
            "apply to this box, or needs root to look). Each line that is not OK carries the fix for that case. "
            "Run without `sudo`, the checks that need root say so and skip.", "",
+           "![Status → Health](../images/console/health.png#gh-light-mode-only)",
+           "![Status → Health](../images/console/health-dark.png#gh-dark-mode-only)", "",
            "A warning you have read and decided to live with can be **accepted** (`sudo swirlgate doctor accept CHECK "
            "--reason TEXT`, or **Accept** on Status → Health): it is listed as **ACCEPT** with who accepted it and when, "
            "and is a warning again when what the check finds changes. A failing check cannot be accepted. "

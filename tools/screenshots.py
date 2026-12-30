@@ -41,7 +41,8 @@ PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns":
          "snapshots": "/snapshots", "wizard": "/welcome/3", "feeds": "/firewall/feeds", "brain": "/brain",
          "mcp-tokens": "/mcp-tokens", "notifications": "/notifications", "actions": "/firewall/actions",
          "crowdsec": "/crowdsec", "certificate": "/certificate", "logs": "/logs",
-         "suricata": "/suricata", "zeek": "/zeek"}
+         "suricata": "/suricata", "zeek": "/zeek", "health": "/health", "devices": "/devices",
+         "brain-model": "/brain/model", "brain-permissions": "/brain/permissions"}
 # Pictures of a part further down a page: name -> the heading scrolled to the top (DOCS_SCROLL in tools/devserver.py).
 SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 # The same list as DOCS_PAGES in tools/devserver.py (tests/test_devserver.py checks it). countries.png

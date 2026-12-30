@@ -12,6 +12,9 @@ Reasoning ("thinking") models are supported: the agent asks for room for the thi
 and when a reply is still cut off at that limit it asks once more with twice the room.
 A triage has 90 seconds of the model's time when the firewall's evidence about the host is in its packet, else 3 minutes.
 
+![Brain → Model](../images/console/brain-model.png#gh-light-mode-only)
+![Brain → Model](../images/console/brain-model-dark.png#gh-dark-mode-only)
+
 **Where to run it.** The agent sits on the firewall, so the model's machine is the only other machine the brain depends on.
 We recommend a machine that only serves the model, connected to the firewall by a cable of its own: a
 [network and a zone](networks.md) for that one link, with no forwarding to or from your other zones. Then no device on your

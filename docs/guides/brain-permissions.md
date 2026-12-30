@@ -14,6 +14,9 @@ no tool to do it with. Such a refusal is audited as `mcp.refused.<tool>`; for th
 `brain.refused` with the rule `group`. Either is one row a minute per tool, and the other refusals of that minute
 are one `× N more in that minute` row (see [What the brain can do](#what-the-brain-can-do-and-what-it-never-can)).
 
+![Brain → Permissions](../images/console/brain-permissions.png#gh-light-mode-only)
+![Brain → Permissions](../images/console/brain-permissions-dark.png#gh-dark-mode-only)
+
 Whatever is ticked, a paired brain always has its own six tools: `heartbeat`, `wait`, `mode_get`, `mode_set`,
 `report` and `brain_config` (its settings, without the model's key, see [The API key](brain-model.md#the-api-key)).
 `wait` is how the agent hears that there is something to look at: it answers *that* something changed, never what, the

@@ -54,7 +54,8 @@ DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "
               "feeds": "/firewall/feeds", "brain": "/brain", "mcp-tokens": "/mcp-tokens",
               "notifications": "/notifications", "actions": "/firewall/actions", "crowdsec": "/crowdsec",
               "certificate": "/certificate", "logs": "/logs",
-              "suricata": "/suricata", "zeek": "/zeek"}
+              "suricata": "/suricata", "zeek": "/zeek", "health": "/health", "devices": "/devices",
+              "brain-model": "/brain/model", "brain-permissions": "/brain/permissions"}
 # Pictures of a part further down a page: NAME -> the heading scrolled to the top (tools/screenshots.py keeps the same list).
 DOCS_SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 BRAIN = "local"                # the brain's name in the console (swirlgate/brain_local.py); its actions and reports are `brain:local`

@@ -5,6 +5,9 @@ The second answer is otherwise spread over the DHCP, Traffic, Suricata, Quaranti
 
 The pages only read. Nothing is edited here, and opening a device's page sends nothing to the device.
 
+![Status → Devices](../images/console/devices.png#gh-light-mode-only)
+![Status → Devices](../images/console/devices-dark.png#gh-dark-mode-only)
+
 ## The list
 
 There is one row per device the box knows: one with a DHCP lease, one with a static lease (`[[host]]`), or one the kernel
