@@ -1875,10 +1875,7 @@ Path("$BENCH/tunnel.toml").write_text(config.dumps(cfg))
 PY
 }
 tunnel_from() { in_ up wg show wgup endpoints | awk '{ print $2 }'; }     # the address the far side last heard the box from
-tunnel_alive() {   # a handshake younger than 10 seconds, seen from the far side
-    local at; at=$(in_ up wg show wgup latest-handshakes | awk '{ print $2 }')
-    [ "${at:-0}" -gt 0 ] && [ $(( $(date +%s) - at )) -lt 10 ]
-}
+tunnel_alive() { ping -c1 -W2 10.77.0.2 >/dev/null 2>&1; }     # the far side answers through the tunnel
 multiwan_tunnel_test() {
     echo "== two PPPoE uplinks and a tunnel the box dials: the peer's uplink decides the line"
     teardown >/dev/null; setup >/dev/null; install_units
