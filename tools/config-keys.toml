@@ -493,6 +493,15 @@ _ = "Zeek (add-on): writes logs of every connection, DNS query, TLS handshake â€
 enabled = { text = "Run Zeek.", type = "boolean", default = "`false`" }
 networks = { text = "The networks it watches.", type = "list of strings", default = "`[]`" }
 
+[zeek.intel]
+_ = """A threat-intel feed: a list of addresses, networks, domains, URLs or file hashes, fetched on a schedule. Zeek
+writes a notice when one of them turns up in the traffic ([the guide](../guides/zeek.md#threat-intel-feeds)). At most
+16, and only with `enabled = true` under `[zeek]`; a feed of more than 20 MiB or 100,000 indicators is not taken."""
+name = "Its name: lowercase letters, digits and dashes, up to 32, a letter or a digit first. Zeek reports it as the source of a match."
+url = "Where the list comes from, `https://` only."
+every = "How often it is fetched, from `1m` to `7d`."
+auth = "How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate zeek-intel-secret NAME`; until then the feed is not fetched and the doctor says so."
+
 [metrics]
 _ = "Prometheus metrics (add-on): two exporters a Prometheus server reads, the node exporter on port 9100 and swirlgate's own on 10099 ([Metrics](../guides/metrics.md)). Neither has a password or TLS: the networks and `allow` decide who can read them."
 allow = { text = "The only sources that may scrape, as IPv4 addresses or networks (`192.0.2.20`, `192.0.2.0/28`). Left out: every device of the listed networks. An address in a network of this box that is not listed is refused.", type = "list of strings", default = "every device of `networks`" }

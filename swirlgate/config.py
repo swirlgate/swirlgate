@@ -535,6 +535,18 @@ class BlockFeed:
 
 
 @dataclass
+class IntelFeed:
+    """One [[zeek.intel]] table: a named list of indicators (addresses, networks, domains, URLs, file hashes) that Zeek
+    looks for in the traffic. The section belongs to the add-on, so the table lives in `extra["zeek"]`; `zeek_intel`
+    reads it. The credential of a feed with `auth` is /etc/swirlgate/sources/zeek_intel/<name>.secret, set with
+    `swirlgate zeek-intel-secret NAME`."""
+    name: str
+    url: str                                      # https:// only
+    every: str = "1d"
+    auth: str | None = None                       # basic | bearer
+
+
+@dataclass
 class Notify:
     """A channel the box tells its owner things through. The secret (a Telegram bot token, or a webhook's
     optional bearer token) is not in this file: it lives in /etc/swirlgate/notify/<name>.secret, set with
@@ -1204,6 +1216,31 @@ def _check_fetch_url(url, path: str, err) -> None:
             err(path, "http:// only to a private address (a box on your own network); otherwise https://")
 
 
+def _check_feed_auth(f, path: str, command: str, err) -> None:
+    """`auth` of a feed (BlockFeed, IntelFeed). `command`: the one that stores its credential."""
+    if f.auth is None:
+        return
+    if f.auth not in FEED_AUTH:
+        err(f"{path}.auth", '"basic" (user and password) or "bearer" (a token)')
+    elif isinstance(f.url, str) and re.match(r"https?://[^/?#]*@", f.url):
+        err(f"{path}.auth", "auth and a user name in url contradict each other: take the user name and password out "
+                            f"of url and store them with `swirlgate {command}`")
+    elif isinstance(f.url, str) and f.url.startswith("http://"):
+        err(f"{path}.auth", "auth and an http:// url contradict each other: the credential would cross the network "
+                            "in the clear; use https://, or take auth out")
+
+
+def zeek_intel(cfg: "Config", errors: "list[ConfigError] | None" = None) -> list[IntelFeed]:
+    """The [[zeek.intel]] feeds. One that is no table of the right keys and types is left out; `errors` collects why."""
+    section = cfg.extra.get("zeek")
+    raw = section.get("intel", []) if isinstance(section, dict) else []
+    errors = [] if errors is None else errors
+    if not isinstance(raw, list):
+        errors.append(ConfigError("zeek.intel", "must be an array of tables ([[zeek.intel]])"))
+        return []
+    return [f for f in (_build(IntelFeed, r, f"zeek.intel[{i}]", errors) for i, r in enumerate(raw)) if f is not None]
+
+
 def names_this_box(url) -> bool:
     """Does the host of `url` name the box itself: an address of the loopback, the unspecified address (a connect
     to 0.0.0.0 or :: reaches the loopback on Linux), either one wrapped as an IPv4-mapped address, or
@@ -1253,7 +1290,8 @@ def fetch_url_errors(cfg: "Config", running: "Config | None" = None) -> list["Co
     def fetched(c):
         return ([(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
                 + [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
-                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)])
+                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
+                + [(f"zeek.intel[{i}].url", f.url) for i, f in enumerate(zeek_intel(c))])
 
     def posted(c):                      # `validate` refuses the box itself here
         return [("journal_export.url", c.journal_export.url)] if c.journal_export is not None else []
@@ -1360,6 +1398,7 @@ def unreachable_errors(cfg: "Config", running: "Config | None" = None) -> list["
         out = [(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
         out += [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
         out += [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
+        out += [(f"zeek.intel[{i}].url", f.url) for i, f in enumerate(zeek_intel(c))]
         if c.journal_export is not None:
             out.append(("journal_export.url", c.journal_export.url))
         if c.netflow is not None and isinstance(c.netflow.collector, str):
@@ -2176,15 +2215,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if not isinstance(f.enabled, bool):
             err(f"{p}.enabled", "true or false")
         _check_fetch_url(f.url, f"{p}.url", err)
-        if f.auth is not None:
-            if f.auth not in FEED_AUTH:
-                err(f"{p}.auth", '"basic" (user and password) or "bearer" (a token)')
-            elif isinstance(f.url, str) and re.match(r"https?://[^/?#]*@", f.url):
-                err(f"{p}.auth", "auth and a user name in url contradict each other: take the user name and password out "
-                                 "of url and store them with `swirlgate block-feed-secret`")
-            elif isinstance(f.url, str) and f.url.startswith("http://"):
-                err(f"{p}.auth", "auth and an http:// url contradict each other: the credential would cross the network "
-                                 "in the clear; use https://, or take auth out")
+        _check_feed_auth(f, p, "block-feed-secret", err)
     _validate_notify(cfg, err)
     if cfg.geoip is not None:
         from swirlgate.geoip import COUNTRIES
