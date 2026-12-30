@@ -186,31 +186,20 @@ def test_a_viewer_reads_the_verdict_and_health_without_the_forms(viewer):
     assert "2 security updates pending" in page and "/security/accept" not in page and "/security/withdraw" not in page
 
 
-def test_every_run_holds_a_database_connection_of_its_own_while_the_helper_reads():
-    """The read-only helper can open the console's database only while a connection holds it open; a run in the background
-    has no request's connection to lean on."""
-    from swirlgate.web.pages_health import Checks
-    seen = []
 
-    class Held:
-        open = True
-
-        def close(self):
-            Held.open = False
-
-    class Stage:
-        def priv(self, verb):
-            seen.append((verb, Held.open))
-            return 0, {"checks": [{"name": "disk", "level": "ok", "detail": ""}]}
-
-    checks = Checks(Stage(), lambda: Held())
-    assert checks.run().checks and seen == [("doctor", True)] and Held.open is False      # held during, closed after
-
-
-def test_the_console_gives_the_shared_checks_a_way_to_open_the_database(env):
+def test_the_running_console_keeps_the_database_open_for_readers_that_may_not_write(env):
+    """The database is in WAL mode: a reader in a read-only sandbox (the root helper's) can open it only while a connection
+    holds it open. The console holds one for as long as it runs, so such a reader does not depend on a request being
+    under way; a read-only open works then with the directory made unwritable, which is what the sandbox is."""
+    import sqlite3
+    from fastapi.testclient import TestClient
     client, *_ = env
-    held = client.app.state.checks._open_db()
-    try:
-        assert held.execute("SELECT 1").fetchone()[0] == 1
-    finally:
-        held.close()
+    state = client.app.state.state_dir
+    with TestClient(client.app, base_url="https://swirlgate.test"):
+        assert client.app.state.db_keeper.execute("SELECT 1").fetchone()[0] == 1
+        assert (state / "swirlgate.db-shm").exists() and (state / "swirlgate.db-wal").exists()
+        ro = sqlite3.connect(f"file:{state / 'swirlgate.db'}?mode=ro", uri=True)
+        assert ro.execute("SELECT count(*) FROM users").fetchone()[0] >= 1
+        ro.close()
+    with pytest.raises(sqlite3.ProgrammingError):                  # closed with the console
+        client.app.state.db_keeper.execute("SELECT 1")

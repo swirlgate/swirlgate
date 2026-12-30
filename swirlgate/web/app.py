@@ -409,7 +409,14 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         # a lifespan, not add_event_handler("startup"): Starlette 1.x removed the event handlers
         if sampler is None:
             own_sampler.start()
+        # One connection stays open for as long as the console runs. The database is in WAL mode, and a reader that may
+        # not write (the read-only root helper, in its sandbox) can open it only while some connection holds it open:
+        # between two requests there was none, and whatever the helper read then failed with "unable to open
+        # database file". It holds no transaction, so it keeps no checkpoint back.
+        keeper = db.connect(state)
+        _app.state.db_keeper = keeper
         yield
+        keeper.close()
         flush = getattr(_app.state, "mcp_flush", None)      # the brain's counted read calls, written when the process stops
         if flush is not None:
             flush()
@@ -431,7 +438,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                 status_code=404)
     docs_policy = docs_csp(docs)
     app.state.staging = stage
-    app.state.checks = pages_health.Checks(stage, lambda: db.connect(state))
+    app.state.checks = pages_health.Checks(stage)
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state
