@@ -35,6 +35,7 @@ from swirlgate import audit, brain, brain_act, brain_model, brain_reports, brain
 from swirlgate.addons import ai
 from swirlgate.config import BRAIN_APIS, BRAIN_MODES, GRANTABLE, Brain, BrainGrants, BrainModel, Config
 from swirlgate.web.pages import FormError, SecretStep, editor
+from swirlgate.web.pages_devices import named_in
 
 
 def running_config(stage) -> config.Config | None:
@@ -181,8 +182,10 @@ def register(app: FastAPI) -> None:
         view["model"] = model_view(staged, running, app.state.sys_root)
         view["score"] = brain_score.view(conn, running, now)
         view["thresholds"] = thresholds_view(staged, running)
+        reports = brain_reports.newest(conn) if at == "/brain/reports" else []
         return page(request, TEMPLATE_OF[at], session, status_code, page_path=at, v=view, error=error, confirm=confirm,
-                    notice=notice, reports=brain_reports.newest(conn) if at == "/brain/reports" else [])
+                    notice=notice, reports=reports,
+                    devices={r["id"]: named_in(running, f"{r['title']}\n{r['body']}") for r in reports} if running else {})
 
     @app.get("/brain", response_class=HTMLResponse)
     @app.get("/brain/model", response_class=HTMLResponse)

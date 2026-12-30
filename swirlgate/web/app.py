@@ -236,6 +236,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
+            ("/devices", "status"),
             ("/traffic", "status"),
             ("/logs", "status"))             # Status → Logs (admin only)
 
@@ -276,6 +277,7 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/mcp-tokens", "guides/mcp/"),
            ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),
            ("/brain/reports", "guides/brain-messages/"), ("/brain", "guides/brain/"),
+           ("/devices", "guides/devices/"),
            ("/logs", "guides/logs/"), ("/metrics", "guides/metrics/"))
 
 

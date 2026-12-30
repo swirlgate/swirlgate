@@ -22,7 +22,7 @@ def subnav(html):
 
 def test_status_has_overview_and_traffic_and_lights_one_group(env):
     client, *_ = env
-    for path in ("/", "/traffic"):
+    for path in ("/", "/devices", "/traffic"):
         html = client.get(path).text
         sub = subnav(html)
         assert '<a href="/" ' in sub or '<a href="/">' in sub
@@ -33,9 +33,16 @@ def test_status_has_overview_and_traffic_and_lights_one_group(env):
         assert head.count('class="active"') == 1 and '<a href="/" class="active">Status' in head
 
 
+def test_a_devices_page_keeps_the_devices_tab(env):
+    client, *_ = env
+    html = client.get("/devices/02:00:00:00:10:06").text
+    assert re.findall(r'<a href="([^"]+)" class="active">', subnav(html)) == ["/devices"]
+    assert 'href="/docs/guides/devices/"' in header(html)
+
+
 def test_docs_link_follows_the_page_and_opens_a_new_tab(env):
     client, *_ = env
-    for path, target in (("/", "/docs/"), ("/traffic", "/docs/"), ("/firewall/rules", "/docs/guides/firewall/"),
+    for path, target in (("/", "/docs/"), ("/traffic", "/docs/"), ("/devices", "/docs/guides/devices/"), ("/firewall/rules", "/docs/guides/firewall/"),
                          ("/networks/ipv6", "/docs/guides/ipv6/"), ("/networks", "/docs/guides/networks/"),
                          ("/changes", "/docs/explanation/how-it-works/"), ("/users", "/docs/"),
                          ("/security", "/docs/explanation/hardening/"), ("/firewall/canary", "/docs/guides/canary/")):

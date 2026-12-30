@@ -20,6 +20,7 @@ from swirlgate import config, expected, status, users
 from swirlgate.actions import ISOLATE, KINDS, PAIR, pair_text
 from swirlgate.config import Actions, Config, ExpectedFlow
 from swirlgate.web.pages import FormError, editor
+from swirlgate.web.pages_devices import path_of
 
 MINUTES = (10, 30, 60, 240, 1440)
 BACK = ("/dhcp", "/suricata")           # the pages that carry a shortcut; anything else comes back here
@@ -54,6 +55,7 @@ def register(app: FastAPI) -> None:
             who = (by_mac if a.get("kind") == ISOLATE else by_ip).get(inside or str(a.get("target")))
             left = int(a.get("seconds_left") or 0)
             out.append(a | {"device": who[0] if who else None, "device_chosen": bool(who and who[1]),
+                            "page": path_of(cfg, inside or a.get("target")),
                             "inside": inside, "outside": outside, "hours": left // 3600, "mins": left % 3600 // 60})
         return out
 

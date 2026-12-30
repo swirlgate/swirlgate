@@ -5,7 +5,7 @@
 <p class="muted">{% trans %}What the brain wrote down, newest first. A report is text written by the model, which reads what devices on your network send: it is shown as plain text, and nothing in it is a link or an instruction.{% endtrans %}</p>
 {% for r in reports %}
 <h3>{{ r.title }}</h3>
-<p class="muted">{{ r.kind }} · <span class="{% if r.severity == 'urgent' %}error{% elif r.severity == 'warn' %}warn{% endif %}">{{ r.severity }}</span> · {{ r.at | ts }} · {{ r.actor }}{% if r.incident %} · {{ r.incident }}{% endif %}</p>
+<p class="muted">{{ r.kind }} · <span class="{% if r.severity == 'urgent' %}error{% elif r.severity == 'warn' %}warn{% endif %}">{{ r.severity }}</span> · {{ r.at | ts }} · {{ r.actor }}{% if r.incident %} · {{ r.incident }}{% endif %}{% for x in devices.get(r.id, []) %} · <a href="{{ x.path }}">{{ x.text }}</a>{% endfor %}</p>
 <pre class="diff">{{ r.body }}</pre>
 {% else %}
 <p>{% trans %}No report yet.{% endtrans %}</p>

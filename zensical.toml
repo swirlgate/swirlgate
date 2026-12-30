@@ -31,6 +31,7 @@ nav = [
     { "Internet uplink" = "guides/uplink.md" },
     { "Several uplinks (Multi-WAN)" = "guides/multiwan.md" },
     { "Networks and VLANs" = "guides/networks.md" },
+    { "Devices" = "guides/devices.md" },
     { "Firewall" = [
       { "Quick start" = "guides/firewall-quick.md" },
       { "Full guide" = "guides/firewall.md" },

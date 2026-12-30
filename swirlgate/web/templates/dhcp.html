@@ -50,7 +50,7 @@
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for x in hosts %}
-  <tr><td>{% if me.is_admin %}<a href="/dhcp?edit={{ x.name | urlencode }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}</td><td><code>{{ x.mac }}</code></td><td>{{ x.ip }}</td>
+  <tr><td>{% if me.is_admin %}<a href="/dhcp?edit={{ x.name | urlencode }}">{{ x.name }}</a>{% else %}{{ x.name }}{% endif %}</td><td><code>{{ x.mac }}</code></td><td><a href="/devices/{{ x.mac | lower }}">{{ x.ip }}</a></td>
     {% if me.is_admin %}<td>
       <form method="post" action="/dhcp/hosts/{{ x.name }}/delete">
         <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">{% trans %}Remove{% endtrans %}</button>
@@ -75,7 +75,7 @@
   <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}IP{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Hostname{% endtrans %}</th><th>{% trans %}Expires{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for l in leases %}
-  <tr><td>{{ l.network or "—" }}</td><td>{{ l.ip }}</td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td>
+  <tr><td>{{ l.network or "—" }}</td><td><a href="/devices/{{ l.mac }}">{{ l.ip }}</a></td><td><code>{{ l.mac }}</code></td><td>{{ l.hostname or "—" }}</td><td>{% if l.expires %}{{ l.expires | ts }}{% else %}{% trans %}never{% endtrans %}{% endif %}</td>
     {% if me.is_admin %}<td>
       {% if l.mac in quarantined %}<span class="error">{% trans %}quarantined{% endtrans %}</span>{% else %}
       <form method="post" action="/firewall/quarantine/add">

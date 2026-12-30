@@ -7,7 +7,7 @@
 {% macro lifetime(m) %}{% if m < 60 %}{% trans n=m %}{{ n }} minutes{% endtrans %}{% elif m == 60 %}{% trans %}1 hour{% endtrans %}{% elif m == 1440 %}{% trans %}24 hours{% endtrans %}{% else %}{% trans n=m // 60 %}{{ n }} hours{% endtrans %}{% endif %}{% endmacro %}
 {% macro lengthened(a) %}{% if a.extended_by %}<br><span class="muted">{% trans who=a.extended_by %}lengthened by {{ who }}{% endtrans %}</span>{% endif %}{% endmacro %}
 {% macro kind(a) %}{% if a.kind == "block_ip" %}{% trans %}Block address{% endtrans %}{% elif a.kind == "block_pair" %}{% trans %}Block one path{% endtrans %}{% else %}{% trans %}Isolate device{% endtrans %}{% endif %}{% endmacro %}
-{% macro target(a) %}{% if a.outside %}<code>{{ a.inside }}</code> ↔ <code>{{ a.outside }}</code>{% else %}<code>{{ a.target }}</code>{% endif %}{% endmacro %}
+{% macro target(a) %}{% if a.page %}<a href="{{ a.page }}"><code>{{ a.inside or a.target }}</code></a>{% else %}<code>{{ a.inside or a.target }}</code>{% endif %}{% if a.outside %} ↔ <code>{{ a.outside }}</code>{% endif %}{% endmacro %}
 {% block main %}
 <h1>{% trans %}Actions{% endtrans %}</h1>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}

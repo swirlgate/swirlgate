@@ -146,15 +146,11 @@ NEIGHBOURS_MAX = 200
 NEIGHBOUR_STATES = ("reachable", "stale", "delay", "probe", "permanent", "noarp")
 
 
-def _neighbours(ctx: Context, args: dict) -> dict:
+def neighbour_rows(ctx: Context, cfg) -> list[dict]:
     """The box's ARP and NDP entries on the inside networks (the configured networks that are not uplinks).
     A static-address device has no lease; its MAC is here. The helper validated every field; they are checked
     again here, and nothing in them is device-chosen text."""
-    address = args.get("address")
-    if address is not None:
-        address = _address(address, "address")
-    cfg = ctx.running()
-    inside = {n.device: n.name for n in cfg.networks if not (n.proto in ("dhcp", "pppoe") or n.gateway)}
+    inside = _inside_devices(cfg)
     out = _helper(ctx, "neighbours")
     if out.get("error"):
         raise ToolError("the root helper did not answer")
@@ -165,12 +161,25 @@ def _neighbours(ctx: Context, args: dict) -> dict:
         addr, mac = _norm(r.get("address")), r.get("mac")
         if addr is None or not isinstance(mac, str) or netparse.MAC_ELEMENT.fullmatch(mac) is None:
             continue
-        if address is not None and addr != address:
-            continue
         rows.append({"address": addr, "mac": mac, "network": inside[r["dev"]], "state": r["state"]})
+    return rows
+
+
+def _inside_devices(cfg) -> dict[str, str]:
+    return {n.device: n.name for n in cfg.networks if not (n.proto in ("dhcp", "pppoe") or n.gateway)}
+
+
+def _neighbours(ctx: Context, args: dict, probe: bool = True) -> dict:
+    """`neighbour_rows`, all of them or one address's. Without `probe` an address the table does not hold is not asked
+    for on the network."""
+    address = args.get("address")
+    if address is not None:
+        address = _address(address, "address")
+    cfg = ctx.running()
+    rows = [r for r in neighbour_rows(ctx, cfg) if address is None or r["address"] == address]
     probed = None
-    if address is not None and not rows:
-        probed, rows = _probe(ctx, cfg, address, inside)
+    if address is not None and not rows and probe:
+        probed, rows = _probe(ctx, cfg, address, _inside_devices(cfg))
     rows.sort(key=lambda r: (r["network"], ipaddress.ip_address(r["address"]).version, ipaddress.ip_address(r["address"])))
     out = {"neighbours": rows[:NEIGHBOURS_MAX], "truncated": len(rows) > NEIGHBOURS_MAX}
     if probed is not None:
@@ -1205,6 +1214,11 @@ _HOST_CALLS: dict[tuple[str, int], list[float]] = {}
 _HOST_LOCK = threading.Lock()
 
 
+def suricata_on(cfg: config.Config) -> bool:
+    s = cfg.extra.get("suricata")
+    return isinstance(s, dict) and s.get("enabled") is True and bool(s.get("networks"))
+
+
 def _host_rate(client: Client | None) -> None:
     """Count this call for its client, or refuse it: each one reads up to three logs as root."""
     key = (client.kind, client.id) if client is not None else ("", 0)
@@ -1224,8 +1238,8 @@ def _host_rate(client: Client | None) -> None:
 class _Host:
     """The address and what ties it to a device, read once and only when a section needs it."""
 
-    def __init__(self, ctx: Context, cfg, address: str):
-        self.ctx, self.cfg, self.address = ctx, cfg, address
+    def __init__(self, ctx: Context, cfg, address: str, probe: bool = True):
+        self.ctx, self.cfg, self.address, self.probe = ctx, cfg, address, probe
         self._suricata: dict[int, dict] = {}
 
     @cached_property
@@ -1244,7 +1258,7 @@ class _Host:
     def neighbours(self) -> dict | None:
         """`neighbours`' answer for the address, None when the table could not be read."""
         try:
-            return _neighbours(self.ctx, {"address": self.address})
+            return _neighbours(self.ctx, {"address": self.address}, self.probe)
         except ToolError:
             return None
 
@@ -1255,8 +1269,7 @@ class _Host:
     def suricata(self, minutes: int) -> dict:
         """The helper's `suricata-host`, read once for each window asked for."""
         if minutes not in self._suricata:
-            s = self.cfg.extra.get("suricata")
-            if not (isinstance(s, dict) and s.get("enabled") is True and s.get("networks")):
+            if not suricata_on(self.cfg):
                 raise ToolError(NO_SURICATA + " ([suricata] is off in the running configuration)")
             out = _helper(self.ctx, "suricata-host", str(minutes), self.address)
             if not out.get("available"):
@@ -1350,25 +1363,49 @@ def _host_dns(host: _Host, minutes: int) -> dict:
                      "unread_lines": _count(out.get("unread"))}}
 
 
+def action_names(a: dict, address: str | None, macs: set[str]) -> bool:
+    """Is this timed action on the device with this address and these MACs?"""
+    if a.get("kind") == actions_mod.ISOLATE:
+        return str(a.get("target")).lower() in macs
+    if address is None:
+        return False
+    ip = ipaddress.ip_address(address)
+    try:                    # a pair is on both of its ends
+        nets = [ipaddress.ip_network(t, strict=False) for t in str(a.get("target")).split(",")]
+    except ValueError:
+        return False
+    return any(ip.version == net.version and ip in net for net in nets)
+
+
 def _host_actions(host: _Host) -> dict:
     ledger = _actions(host.ctx, {})
-    ip = ipaddress.ip_address(host.address)
-
-    def mine(a: dict) -> bool:
-        if a["kind"] == actions_mod.ISOLATE:
-            return str(a["target"]).lower() in host.macs
-        try:                    # a pair is on both of its ends
-            nets = [ipaddress.ip_network(t, strict=False) for t in str(a["target"]).split(",")]
-        except ValueError:
-            return False
-        return any(ip.version == net.version and ip in net for net in nets)
-    live, ended = [a for a in ledger["live"] if mine(a)], [a for a in ledger["recent"] if mine(a)]
+    live, ended = ([a for a in ledger[k] if action_names(a, host.address, host.macs)] for k in ("live", "recent"))
     return {"live": live[:HOST_LIVE], "live_truncated": len(live) > HOST_LIVE,
             "ended": ended[:HOST_ENDED],
             # The ledger hands out its newest ended actions only: with fewer than asked for among them, older ones of
             # this host may lie behind
             "ended_truncated": len(ended) > HOST_ENDED
             or len(ended) < HOST_ENDED and len(ledger["recent"]) >= ACTIONS_ENDED}
+
+
+def _host_read(host: _Host, minutes: int, names) -> tuple[dict, dict]:
+    """The sections asked for, and why each of the others among them is missing."""
+    read = {"device": lambda: _host_device(host), "alerts": lambda: _host_alerts(host, minutes),
+            "connections": lambda: _host_connections(host, minutes), "dns": lambda: _host_dns(host, minutes),
+            "actions": lambda: _host_actions(host)}
+    out, unavailable = {}, {}
+    for name in names:
+        try:
+            out[name] = read[name]()
+        except ToolError as e:
+            unavailable[name] = str(e)
+    return out, unavailable
+
+
+def host_sections(ctx: Context, address: str, names, minutes: int = HOST_MINUTES) -> tuple[dict, dict]:
+    """`host_view`'s sections for the console's device page. The page decides what its user may see and asks for nothing
+    else; opening it sends nothing to the device (no probe)."""
+    return _host_read(_Host(ctx, ctx.running(), address, probe=False), minutes, names)
 
 
 def _json_size(data) -> int:
@@ -1491,12 +1528,9 @@ def _host_view(ctx: Context, args: dict) -> dict:
         raise ToolError("address: not on a network behind this firewall")
     _host_rate(ctx.client)
     host = _Host(ctx, cfg, address)
-    read = {"device": lambda: _host_device(host), "alerts": lambda: _host_alerts(host, minutes),
-            "connections": lambda: _host_connections(host, minutes), "dns": lambda: _host_dns(host, minutes),
-            "actions": lambda: _host_actions(host)}
     out: dict = {"address": address, "minutes": minutes, "now_local": _local_text(ctx.clock())}
     not_granted = [name for name, group in HOST_SECTIONS if ctx.client is None or not ctx.client.allows(group)]
-    unavailable, trigger, opened = {}, None, []
+    trigger, opened = None, []
     # Every such read is recorded, so without the audit trail there is none
     if not_granted and ctx.client is not None and ctx.client.incident_reads and ctx.conn is not None:
         trigger = _triggered(host)
@@ -1504,13 +1538,8 @@ def _host_view(ctx: Context, args: dict) -> dict:
             opened, not_granted = not_granted, []
     if len(not_granted) == len(HOST_SECTIONS):
         raise NotTriggered(NOT_TRIGGERED.format(mode=ctx.client.mode))
-    for name, _ in HOST_SECTIONS:
-        if name in not_granted:
-            continue
-        try:
-            out[name] = read[name]()
-        except ToolError as e:
-            unavailable[name] = str(e)
+    sections, unavailable = _host_read(host, minutes, [name for name, _ in HOST_SECTIONS if name not in not_granted])
+    out |= sections
     if trigger is not None and (shared := [name for name in opened if name in out]):
         _incident_row(host, shared, *trigger)
     out |= {"not_granted": not_granted, "unavailable": unavailable,

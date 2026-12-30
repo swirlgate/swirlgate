@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from swirlgate import apply, sources
+from swirlgate import apply, brain_reports, db, sources
 from swirlgate.addons import REGISTRY, install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
@@ -780,6 +780,7 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
     texts += _addons_pages(client, csrf, stage, priv)
     texts += _traffic_mcp_export_pages(client, csrf, priv, running)
     texts += _brain_pages(client, csrf, stage, priv, running)
+    texts += _device_pages(client, csrf, priv, running, tmp_path)
 
     texts += _general_pages(client, csrf, stage)
     texts += _module_lock_pages(client, csrf, stage)
@@ -3459,6 +3460,86 @@ def test_the_ipsec_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦No tunnels.⟧" in pages and "⟦Add a tunnel⟧" in pages
     assert "⟦strongSwan is an add-on, and it is not on this box yet." in pages
     assert "⟦strongSwan running⟧" in pages and "⟦connecting⟧" in pages
+
+
+def _device_pages(client, csrf, priv, running, tmp_path):
+    """Status → Devices: the list with every mark, with no device and with the neighbour table unread; a device with
+    everything known of it, one on a network nothing watches, one whose logs cannot be read, one the box does not know,
+    what is no device, the sections with their sources off, and a viewer's page."""
+    import time
+    from fastapi.testclient import TestClient
+    from tests.test_web_devices import CAM, LAPTOP, SETTINGS, action, leases
+    now, before = int(time.time()), (running.read_text(), priv.act, priv.neigh)
+    lease_file = tmp_path / "var/lib/swirlgate/dnsmasq.leases"
+    kept = lease_file.read_text() if lease_file.exists() else None
+    conn = db.connect(tmp_path / "console")
+    brain_reports.add(conn, kind="incident", severity="warn", title="t", body="192.168.40.21", actor="brain:local")
+    conn.close()
+    text = running.read_text()
+    running.write_text(text.replace("[dns]\n", "[dns]\nlog_queries = true\n", 1) + SETTINGS)
+    leases(tmp_path, (0, LAPTOP, "192.168.40.21", "laptop"), (now + 60, CAM, "192.168.30.12", "cam"))
+    priv.neigh = [{"dev": "lan3", "address": a, "mac": LAPTOP, "state": "reachable"} for a in ("192.168.40.21", "192.168.40.22")]
+    priv.neigh.append({"dev": "br-srv", "address": "192.168.50.9", "mac": "02:00:00:00:50:09", "state": "stale"})
+    priv.act = {"live": [action(1, "isolate_device", CAM, now)], "recent": [action(2, "block_ip", "192.168.40.21", now)]}
+    part = {"complete": False, "covered_s": 300}
+    peers = [{"address": "203.0.113.80", "port": 443, "proto": "tcp", "connections": 1, "bytes_out": 1, "bytes_in": 1,
+              "first_at": now, "last_at": now}]
+    scans = {"available": True, "updated": now, "window_s": 600, "origins": [
+        {"origin": "192.168.40.21", "responders": 1, "conns": 1, "failed": 1, "top_responders": ["192.168.50.6"]}]}
+    priv.reads = {
+        "suricata-window": {"available": True, "rows": [{"src_ip": "192.168.40.21", "dest_ip": "203.0.113.9"}]},
+        "suricata-host": {"available": True, "count": 2, "severity": {"high": 1, "medium": 0, "low": 1}, "sids": 1,
+                          "by_sid": [{"sid": 1, "count": 2, "severity": 1, "signature": "s", "category": "c", "expected": True}],
+                          "rows": [{"at": now, "sid": 1, "severity": 1, "direction": d, "peer": "203.0.113.9", "peer_port": 1}
+                                   for d in ("from", "to")], **part},
+        "zeek-conns": {"available": True, "connections": 9, "peers_total": 9, "peers": peers, **part}, "zeek-scans": scans,
+        "dns-queries": {"truncated": True, "clients": [{"client": "192.168.40.21", "queries": 9,
+                                                        "top": [{"name": "n", "type": "A", "count": 1}]}]}}
+    get = lambda *paths: [client.get("/devices" + p).text for p in paths]              # noqa: E731
+    texts = get("", f"/{LAPTOP}", f"/{CAM}", "/192.168.50.9", "/192.168.50.200", "/nothing")
+    client.post("/users", data={"csrf": csrf, "username": "dv", "password": PASSWORD, "role": "viewer"})
+    other = TestClient(client.app, base_url=str(client.base_url))
+    other.post("/login", data={"username": "dv", "password": PASSWORD})
+    other.post("/account/language", data={"csrf": csrf_of(other), "language": "tr"})
+    texts.append(other.get(f"/devices/{LAPTOP}").text)
+    priv.reads = {"neighbours": {"error": "x"}, "suricata-host": {"available": False}, "zeek-conns": {"available": False},
+                  "suricata-window": {"available": False}, "dns-queries": {"error": "x"}}
+    priv.act_fail = "x"
+    texts += get("", f"/{LAPTOP}")
+    priv.reads, priv.act_fail = {}, None
+    running.write_text(text)
+    texts += get(f"/{LAPTOP}")                                                         # every source off
+    lease_file.unlink()
+    priv.neigh = []
+    running.write_text('[system]\nhostname = "gw-test"\n')
+    texts += get("")
+    if kept is not None:
+        lease_file.write_text(kept)
+    running.write_text(before[0])
+    priv.act, priv.neigh = before[1:]
+    return texts
+
+
+def test_a_tr_user_reads_the_device_pages_in_turkish(env, real_tr, tmp_path):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    texts = _device_pages(client, csrf, priv, running, tmp_path)
+    assert "<h1>Cihazlar</h1>" in texts[0] and ">Cihazlar</a>" in texts[0] and ">karantinada<" in texts[0]
+    assert "<h2>Son 15 dakika</h2>" in texts[1] and "Bu cihaz için ayarlananlar" in texts[1]
+    assert "yalnızca yöneticiye gösterilir" in texts[6]
+    assert "Sorgu günlüğü kapalı" in texts[9]
+
+
+def test_the_device_pages_wrap_their_own_words(env, pseudo_tr, tmp_path):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    words = BOX_WORDS + (" laptop cam web until updated off at night one other device reject nightly copy admin why warn"
+                         " tcp udp SID Multi WAN swirlgate")
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
+    for part in _device_pages(client, csrf, priv, running, tmp_path):
+        body = part.split("<main>")[1].split("</main>")[0]
+        body = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{2,4}", " ", body)
+        assert _unmarked_words(re.sub(r"<code>[^<]*</code>", " ", body), allowed) == set(), body[:400]
 
 
 def _traffic_mcp_export_pages(client, csrf, priv, running):
