@@ -140,7 +140,7 @@ def editor(app: FastAPI):
         from swirlgate.addons import ai
         # Against the running config, as apply judges it
         try:
-            running, bad = config.loads(stage.running_text())
+            running, bad = stage.load_running()
             running = None if bad else running
         except (OSError, ValueError):
             running = None

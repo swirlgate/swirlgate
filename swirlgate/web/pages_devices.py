@@ -256,7 +256,8 @@ def register(app: FastAPI) -> None:
             if (verb, *args) not in answers:
                 answers[verb, *args] = stage.priv(verb, *args)
             return answers[verb, *args]
-        return mcp.Context(running_text=lambda: text, priv=priv, sys_root=app.state.sys_root, conn=conn)
+        return mcp.Context(running_text=lambda: text, priv=priv, sys_root=app.state.sys_root, conn=conn,
+                           loads=stage.loads)
 
     def everything(ctx: mcp.Context, cfg: Config) -> tuple[list[Device], bool]:
         """(the devices, whether the neighbour table was read)."""

@@ -24,7 +24,7 @@ def state_of(stage, cfg: Config) -> str:
     """How the staged section compares with the applied one: "none" (neither has it), "on" (the same),
     "staged" (a new or changed section waits for Apply), "removal" (taking it out waits for Apply)."""
     try:
-        running, bad = config.loads(stage.running_text())
+        running, bad = stage.load_running()
         applied = None if bad else running.canary
     except (OSError, ValueError):
         applied = None

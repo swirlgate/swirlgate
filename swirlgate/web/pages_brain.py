@@ -41,7 +41,7 @@ from swirlgate.web.pages_devices import named_in
 def running_config(stage) -> config.Config | None:
     """The running config as the console reads it; None when it cannot be read or does not parse."""
     try:
-        return config.loads(stage.running_text())[0]
+        return stage.load_running()[0]
     except (OSError, ValueError):
         return None
 

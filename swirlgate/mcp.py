@@ -58,9 +58,11 @@ class Context:
     # a tool that does not exist.
     refused: tuple[bool, str] | None = None
     unknown: str | None = None
+    # How a text becomes a Config: the console gives its own, which works each text out once
+    loads: Callable[[str], tuple[config.Config, list[config.ConfigError]]] = config.loads
 
     def running(self) -> config.Config:
-        return config.loads(self.running_text())[0]
+        return self.loads(self.running_text())[0]
 
     def history_dir(self) -> Path:
         return self.sys_root / "var/lib/swirlgate/history"
@@ -109,7 +111,7 @@ def _config(ctx: Context, args: dict) -> dict:
     """The address of a feed or a webhook may carry a token, so no client gets a URL whole: whatever its groups, none can
     stage a configuration with it, and the client may be a hosted model."""
     text = ctx.running_text()
-    _, errors = config.loads(text)
+    _, errors = ctx.loads(text)
     return {"path": str(config.DEFAULT_PATH), "toml": urltext.toml(text), "errors": [str(e) for e in errors],
             "note": "URLs are cut to scheme, host and port, because the rest of an address (a feed's, a webhook's) may carry "
                     "a token: the file has them whole. The PPPoE password, WireGuard private keys and the console setup "

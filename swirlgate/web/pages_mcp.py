@@ -227,7 +227,7 @@ def register(app: FastAPI) -> None:
         if isinstance(message, list):
             return JSONResponse(mcp._error(None, -32600, "batches are not supported"), status_code=400)
         ctx = mcp.Context(running_text=stage.running_text, priv=stage.priv, sys_root=app.state.sys_root,
-                          sampler=app.state.sampler, conn=conn, client=client)
+                          sampler=app.state.sampler, conn=conn, client=client, loads=stage.loads)
         # a thread of its own: `maintain` waits for a root helper that can take minutes (a block list refresh), and the
         # console must keep answering meanwhile (as the pages do: their handlers are plain `def`)
         response, tool = await run_in_threadpool(mcp.handle, message, client, ctx)
