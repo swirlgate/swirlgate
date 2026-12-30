@@ -1809,6 +1809,8 @@ def document(text: str) -> dict:
 
 
 def loads(text: str) -> tuple[Config, list[ConfigError]]:
+    """The answer depends on the text alone, except for one check of the box: whether `[system] timezone` has its tzdata
+    file. The console keeps answers by the text (swirlgate/web/staging.py) and asks that one again."""
     return parse(document(text))
 
 

@@ -545,7 +545,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         key = (st.st_mtime_ns, st.st_size)
         if docs_open_cache["key"] != key:
             try:
-                cfg, _ = config.loads(stage.running_text())
+                cfg, _ = stage.load_running()
                 docs_open_cache.update(key=key, value=bool(cfg.console and cfg.console.docs_public is True))
             except Exception:
                 return False
@@ -618,7 +618,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         cfg, _ = stage.load()
         # The running config, not the staged one: a staged rename has not been applied yet, and a
         # rename of the applied one still waits for the next boot to take effect.
-        renames = status.pending_renames(sys_root, config.loads(stage.running_text())[0])
+        renames = status.pending_renames(sys_root, stage.load_running()[0])
         # While an OS rollback is staged every page says so (base.html); the record decides it without
         # asking root, see snapshots.rollback_page_state.
         rollback = snapshots.rollback_page_state(sys_root, uptime=sysinfo.uptime(sys_root))
@@ -893,7 +893,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     @app.get("/", response_class=HTMLResponse)
     def overview(request: Request, session: users.Session = Depends(current),
                  conn: sqlite3.Connection = Depends(get_conn), refresh: str | None = None):
-        running, errors = config.loads(stage.running_text())
+        running, errors = stage.load_running()
         # The strip's figures are read here, once per request; the rates come from the sampler, which
         # is the only thing that ever reads the counters twice.
         sampler = app.state.sampler
