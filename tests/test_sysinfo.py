@@ -171,11 +171,62 @@ def test_two_disks_show_the_hottest(tmp_path):
 
 def test_the_card_colour_comes_from_the_thresholds():
     assert sysinfo.THRESHOLDS == {"cpu": (80.0, 95.0), "cpu_temp": (80.0, 90.0),
-                                  "nvme": (65.0, 75.0), "memory": (80.0, 95.0)}
+                                  "nvme": (65.0, 75.0), "memory": (80.0, 95.0),
+                                  "disk": (85.0, 95.0), "tracked": (80.0, 95.0)}
     assert sysinfo.level("cpu_temp", 79.9) == "" and sysinfo.level("cpu_temp", 80.0) == "warn"
     assert sysinfo.level("nvme", 74.9) == "warn" and sysinfo.level("nvme", 75.0) == "crit"
     assert sysinfo.level("cpu", 94.9) == "warn" and sysinfo.level("memory", 95.0) == "crit"
     assert sysinfo.level("cpu", None) == ""                      # a missing figure has no colour
+
+
+def test_fans_are_named_sorted_and_in_rpm(tmp_path):
+    write(tmp_path, "sys/class/hwmon/hwmon3/name", "nct6798\n")
+    write(tmp_path, "sys/class/hwmon/hwmon3/fan10_input", "0\n")
+    write(tmp_path, "sys/class/hwmon/hwmon3/fan2_input", "1180\n")
+    write(tmp_path, "sys/class/hwmon/hwmon3/fan2_label", "CPU fan\n")
+    write(tmp_path, "sys/class/hwmon/hwmon3/fan1_min", "300\n")       # not a reading
+    write(tmp_path, "sys/class/hwmon/hwmon0/name", "dell_smm\n")
+    write(tmp_path, "sys/class/hwmon/hwmon0/fan1_input", "2100\n")
+    assert sysinfo.fans(tmp_path) == [sysinfo.Fan("dell_smm", "fan1", 2100), sysinfo.Fan("nct6798", "CPU fan", 1180),
+                                      sysinfo.Fan("nct6798", "fan10", 0)]
+
+
+def test_a_fan_that_cannot_be_read_is_skipped(tmp_path):
+    write(tmp_path, "sys/class/hwmon/hwmon0/name", "nct6798\n")
+    write(tmp_path, "sys/class/hwmon/hwmon0/fan1_input", "fast\n")
+    write(tmp_path, "sys/class/hwmon/hwmon0/fan2_input", "-1\n")
+    (tmp_path / "sys/class/hwmon/hwmon0/fan3_input").mkdir()
+    write(tmp_path, "sys/class/hwmon/hwmon1/fan1_input", "900\n")     # an hwmon without a name
+    assert sysinfo.fans(tmp_path) == []
+    assert sysinfo.fans(tmp_path / "absent") == []
+
+
+def test_disk_space_is_counted_as_df_counts_it(tmp_path, monkeypatch):
+    class St:
+        f_frsize, f_blocks, f_bfree, f_bavail = 4096, 1000, 400, 200   # 200 blocks are kept for root
+    monkeypatch.setattr(sysinfo.os, "statvfs", lambda path: St)
+    d = sysinfo.disk(tmp_path)
+    assert d == sysinfo.Disk(total=800 * 4096, used=600 * 4096) and d.percent == 75.0
+
+
+def test_a_filesystem_that_cannot_be_asked_has_no_disk_figure(tmp_path, monkeypatch):
+    assert sysinfo.disk(tmp_path / "absent") is None
+
+    class Empty:
+        f_frsize, f_blocks, f_bfree, f_bavail = 4096, 0, 0, 0
+    monkeypatch.setattr(sysinfo.os, "statvfs", lambda path: Empty)
+    assert sysinfo.disk(tmp_path) is None
+
+
+def test_tracked_connections_need_both_numbers(tmp_path):
+    assert sysinfo.tracked(tmp_path) is None                         # the kernel tracks nothing: no files
+    write(tmp_path, "proc/sys/net/netfilter/nf_conntrack_count", "131072\n")
+    assert sysinfo.tracked(tmp_path) is None
+    write(tmp_path, "proc/sys/net/netfilter/nf_conntrack_max", "262144\n")
+    t = sysinfo.tracked(tmp_path)
+    assert t == sysinfo.Tracked(count=131072, limit=262144) and t.percent == 50.0
+    write(tmp_path, "proc/sys/net/netfilter/nf_conntrack_max", "0\n")
+    assert sysinfo.tracked(tmp_path) is None
 
 
 def test_used_percent_is_a_share_of_the_total():

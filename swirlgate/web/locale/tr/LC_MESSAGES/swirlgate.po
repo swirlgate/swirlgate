@@ -201,8 +201,17 @@ msgstr "Açık"
 msgid "Dark"
 msgstr "Koyu"
 
-msgid "Terminal — dark, in a fixed-width typeface"
-msgstr "Terminal — koyu, eş aralıklı yazı tipiyle"
+msgid "Terminal — a fixed-width typeface, square corners"
+msgstr "Terminal — eş aralıklı yazı tipi, köşeli çizgiler"
+
+msgid "Graphite — neutral greys"
+msgstr "Grafit — nötr gri tonlar"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Swirlgate — the console's own look"
+msgstr "Swirlgate — konsolun kendi görünümü"
 
 msgid "Save"
 msgstr "Kaydet"
@@ -242,8 +251,14 @@ msgstr "Dil kaydedildi."
 msgid "Password changed. Your other sessions were signed out."
 msgstr "Şifre değiştirildi. Diğer oturumlarınız kapatıldı."
 
-msgid "Appearance: choose Auto, Light, Dark or Terminal."
-msgstr "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin."
+msgid "Theme: choose Swirlgate, Terminal or Graphite."
+msgstr "Tema: Swirlgate, Terminal ya da Grafit seçin."
+
+msgid "Mode: choose Auto, Light or Dark."
+msgstr "Kip: Otomatik, Açık ya da Koyu seçin."
+
+msgid "Appearance: choose a theme or a mode."
+msgstr "Görünüm: bir tema ya da bir kip seçin."
 
 msgid "Language: choose English or Türkçe."
 msgstr "Dil: English ya da Türkçe seçin."
@@ -307,6 +322,21 @@ msgstr "en sıcak çekirdek %(core_max)s °C"
 
 msgid "NVMe temperature"
 msgstr "NVMe sıcaklığı"
+
+msgid "Fans"
+msgstr "Fanlar"
+
+msgid "%(rpm)s rpm"
+msgstr "%(rpm)s devir/dk"
+
+msgid "%(n)s fans · slowest %(rpm)s rpm"
+msgstr "%(n)s fan · en yavaşı %(rpm)s devir/dk"
+
+msgid "Tracked connections"
+msgstr "İzlenen bağlantılar"
+
+msgid "%(pct)s of %(limit)s"
+msgstr "%(limit)s sınırının %(pct)s kadarı"
 
 msgid "Uptime"
 msgstr "Açık kalma süresi"

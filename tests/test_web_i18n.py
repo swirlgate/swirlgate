@@ -315,7 +315,8 @@ def _account_messages(client, csrf):
     the pages the successful posts redirect to, and the password one from the post that succeeds.
     """
     post = lambda url, **kw: client.post(url, data={"csrf": csrf, **kw})
-    texts = [post("/account/theme", theme="neon").text,
+    texts = [post("/account/theme", theme="neon").text, post("/account/theme", mode="neon").text,
+             post("/account/theme").text,
              post("/account/language", language="de").text,
              post("/account/password", current_password="not the password",
                   new_password="a fresh long pass1", new_password2="a fresh long pass1").text,
@@ -325,7 +326,7 @@ def _account_messages(client, csrf):
                   new_password2="short").text,
              post("/account/password", current_password=PASSWORD, new_password="aaaaaaaaaaaa",
                   new_password2="aaaaaaaaaaaa").text]
-    post("/account/theme", theme="dark")
+    post("/account/theme", mode="dark")
     post("/account/language", language="en")            # the post succeeds, so its line comes back
     texts += [client.get("/account?saved=theme").text, client.get("/account?saved=language").text]
     texts.append(post("/account/password", current_password=PASSWORD,
@@ -1535,7 +1536,13 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     pages = "".join(_page_texts(client, csrf, stage, priv, running, tmp_path))
     import json
     (tmp_path / "run/swirlgate/storage.json").write_text(json.dumps({"disk": "vda", "mode": "ram"}))
-    pages += client.get("/").text                    # the disk-writes card's other mode
+    for name, text in (("sys/class/hwmon/hwmon0/name", "nct6798"), ("sys/class/hwmon/hwmon0/fan1_input", "1180"),
+                       ("sys/class/hwmon/hwmon0/fan2_input", "900"),
+                       ("proc/sys/net/netfilter/nf_conntrack_count", "97"),
+                       ("proc/sys/net/netfilter/nf_conntrack_max", "262144")):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text + "\n")
+    pages += client.get("/").text                    # the disk-writes card's other mode, two fans, tracked connections
     pages += client.get("/?refresh=0").text          # auto-refresh stopped: the link to start it
     pages += _applying_texts(client, csrf, stage, priv, tmp_path)
     pages += _moved_texts(client, csrf, stage, running)
@@ -1719,7 +1726,7 @@ def test_the_saved_line_after_the_theme_post_is_turkish(env, real_tr):
     """The theme post answers with a redirect, so the line comes back with the page it redirects to."""
     client, csrf, *_ = env
     set_language(client, csrf, "tr")
-    r = client.post("/account/theme", data={"csrf": csrf, "theme": "dark"}, follow_redirects=False)
+    r = client.post("/account/theme", data={"csrf": csrf, "mode": "dark"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/users?saved=theme"
     page = client.get(r.headers["location"]).text
     assert "Görünüm kaydedildi." in page and "Appearance saved" not in page
@@ -1749,7 +1756,9 @@ def test_an_unknown_theme_shows_its_error_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     r = client.post("/account/theme", data={"csrf": csrf, "theme": "neon"}, follow_redirects=False)
     assert r.status_code == 400
-    assert "Görünüm: Otomatik, Açık, Koyu ya da Terminal seçin." in r.text
+    assert "Tema: Swirlgate, Terminal ya da Grafit seçin." in r.text
+    r = client.post("/account/theme", data={"csrf": csrf, "mode": "neon"}, follow_redirects=False)
+    assert r.status_code == 400 and "Kip: Otomatik, Açık ya da Koyu seçin." in r.text
 
 
 def test_the_password_page_and_its_messages_are_turkish(env, real_tr):
@@ -1882,7 +1891,8 @@ def test_every_string_the_two_pages_ask_for_is_in_the_catalog():
         "The current password is wrong.", "The two new passwords differ.",
         "Use at least 10 characters.", "Use at least 4 different characters.",
         "Too many failed attempts. Wait %(minutes)s min and try again.",
-        "Appearance: choose Auto, Light, Dark or Terminal.", "Language: choose English or Türkçe.",
+        "Theme: choose Swirlgate, Terminal or Graphite.", "Mode: choose Auto, Light or Dark.",
+        "Appearance: choose a theme or a mode.", "Language: choose English or Türkçe.",
     }
     catalog = set(_tr_entries()) - {""}
     missing = {a for a in asked if a not in catalog} - shown_elsewhere

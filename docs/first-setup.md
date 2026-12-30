@@ -110,12 +110,23 @@ ends.
 console's **language** and its **appearance**. Each signed-in user, admin or viewer, sets their own; none
 of them is a config change, so nothing waits on the Changes page.
 
-| Appearance | What you see |
-|---|---|
-| Auto | Light or dark, as your browser asks. The start value, and what the sign-in page always uses. |
-| Light | The light colours, whatever the browser asks. |
-| Dark | The dark colours, whatever the browser asks. |
-| Terminal | A dark, green-on-black look with every word in a fixed-width typeface and square corners. |
+The appearance is two choices, a **theme** and a **mode**:
 
-The sun and moon button in the header switches between Light and Dark with one click. Terminal is chosen
-on **System → Users** only.
+| Theme | What you see |
+|---|---|
+| Swirlgate | The console's own look. The start value. |
+| Terminal | Every word in a fixed-width typeface, square corners: green on black in the dark, dark green on pale paper in the light. |
+| Graphite | Neutral greys: the only colours on a page are the ones that report a state, the cards of a section sit in one strip, and a link is underlined. It uses IBM Plex Sans or Inter where your machine has one of them, and the system's typeface otherwise. |
+
+| Mode | What you see |
+|---|---|
+| Auto | The theme's light or dark colours, as your browser asks. The start value. |
+| Light | The theme's light colours, whatever the browser asks. |
+| Dark | The theme's dark colours, whatever the browser asks. |
+
+The sun and moon button in the header switches between Light and Dark with one click, inside your theme.
+The theme and Auto are chosen on **System → Users**.
+
+The sign-in page has no user to ask, so it shows the look the last person who signed in from this browser
+had; the browser keeps that in a cookie that names the theme and the mode and nothing else. A browser
+that has not signed in yet gets Swirlgate in Auto.

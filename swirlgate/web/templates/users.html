@@ -76,14 +76,24 @@
 {% if theme_done %}<p class="ok">{% trans %}Appearance saved.{% endtrans %}</p>{% endif %}
 <form method="post" action="/account/theme">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="check"><input type="radio" name="theme" value="auto" {% if me.theme == "auto" %}checked{% endif %}>
-    {% trans %}Auto — follows your browser{% endtrans %}</label>
-  <label class="check"><input type="radio" name="theme" value="light" {% if me.theme == "light" %}checked{% endif %}>
-    {% trans %}Light{% endtrans %}</label>
-  <label class="check"><input type="radio" name="theme" value="dark" {% if me.theme == "dark" %}checked{% endif %}>
-    {% trans %}Dark{% endtrans %}</label>
-  <label class="check"><input type="radio" name="theme" value="terminal" {% if me.theme == "terminal" %}checked{% endif %}>
-    {% trans %}Terminal — dark, in a fixed-width typeface{% endtrans %}</label>
+  <fieldset>
+    <legend>{% trans %}Theme{% endtrans %}</legend>
+    <label class="check"><input type="radio" name="theme" value="swirlgate" {% if me.theme == "swirlgate" %}checked{% endif %}>
+      {% trans %}Swirlgate — the console's own look{% endtrans %}</label>
+    <label class="check"><input type="radio" name="theme" value="terminal" {% if me.theme == "terminal" %}checked{% endif %}>
+      {% trans %}Terminal — a fixed-width typeface, square corners{% endtrans %}</label>
+    <label class="check"><input type="radio" name="theme" value="graphite" {% if me.theme == "graphite" %}checked{% endif %}>
+      {% trans %}Graphite — neutral greys{% endtrans %}</label>
+  </fieldset>
+  <fieldset>
+    <legend>{% trans %}Mode{% endtrans %}</legend>
+    <label class="check"><input type="radio" name="mode" value="auto" {% if me.mode == "auto" %}checked{% endif %}>
+      {% trans %}Auto — follows your browser{% endtrans %}</label>
+    <label class="check"><input type="radio" name="mode" value="light" {% if me.mode == "light" %}checked{% endif %}>
+      {% trans %}Light{% endtrans %}</label>
+    <label class="check"><input type="radio" name="mode" value="dark" {% if me.mode == "dark" %}checked{% endif %}>
+      {% trans %}Dark{% endtrans %}</label>
+  </fieldset>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 </details>

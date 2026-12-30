@@ -1,6 +1,9 @@
-/* Palette blocks: :root is the dark default. The light values live in two blocks that must stay in
-   sync: the media query for a browser that asks for light, and the data-theme hook a per-user
-   setting sets. A named theme (terminal) is one more data-theme block with every colour in it.
+/* Palette blocks. A page has a theme and a mode. The theme is swirlgate (no attribute), terminal or
+   graphite (data-theme); the mode is auto (no attribute: the browser decides), light or dark
+   (data-mode). Every theme has a dark palette and a light one. :root is swirlgate's dark palette and
+   :root[data-theme="…"] a named theme's. A theme's light values live in two blocks that must stay in
+   sync: the media query for a browser that asks for light, and the data-mode hook a per-user setting
+   sets.
 
    Design tokens also live in :root only: they are not colour, so the light blocks do not repeat
    them. A named theme may change its typeface and its corners, nothing else. Component rules
@@ -85,9 +88,10 @@
 }
 
 /* A browser that asks for light gets the light palette, unless the page says
-   otherwise: data-theme="dark" keeps the defaults above, a named theme brings its own. */
+   otherwise: data-mode="dark" keeps the defaults above. A named theme's own blocks come later
+   and win. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="terminal"]) {
+  :root:not([data-mode="dark"]) {
     color-scheme: light;
 
     --bg: #fafafa;
@@ -120,10 +124,10 @@
   }
 }
 
-/* The hook a per-user setting sets; data-theme="dark" needs no block,
+/* The hook a per-user setting sets; data-mode="dark" needs no block,
    the :root defaults are already dark. Keep these values in step with the
    media block above. */
-:root[data-theme="light"] {
+:root[data-mode="light"] {
   color-scheme: light;
 
   --bg: #fafafa;
@@ -155,8 +159,9 @@
   --ok-glow: rgba(15, 122, 77, .35);
 }
 
-/* Terminal: a dark palette on a green-black ground, the fixed-width typeface for every word and
-   square corners. Chosen by the user only; no browser setting leads here. */
+/* Terminal: a green-black ground in the dark, green-tinted paper in the light, the fixed-width
+   typeface for every word and square corners. The typeface and the corners are set here once, for
+   both modes. */
 :root[data-theme="terminal"] {
   color-scheme: dark;
 
@@ -192,6 +197,180 @@
   --radius: 0;
   --radius-sm: 0;
   --radius-pill: 0;
+}
+
+/* Terminal in the light: the media block and the hook, in step with each other like the two above. */
+@media (prefers-color-scheme: light) {
+  :root[data-theme="terminal"]:not([data-mode="dark"]) {
+    color-scheme: light;
+
+    --bg: #f3f6f1;
+    --panel: #fbfdf9;
+    --panel-2: #e8eee6;
+    --line: #c9d4c8;
+    --text: #16211a;
+    --muted: #55635a;
+    --accent: #0b6b78;
+    --accent-ink: #effbfd;
+    --ok: #1a7340;
+    --danger: #b3242f;
+    --warn: #765300;
+
+    --selection: #c4e6ea;
+    --field: #f7faf5;
+    --code-bg: #e8eee6;
+    --alert-line: #e0b4b6;
+    --alert-bg: #fbeaeb;
+    --row-line: #dbe4da;
+    --row-hover: #edf2eb;
+    --hover-line: #a9b8ab;
+    --hover-bg: #dde6db;
+    --danger-line: #e0b4b6;
+    --danger-ink: #b3242f;
+    --danger-hover: #fbeaeb;
+    --warn-ink: #fdf6e7;
+    --focus-ring: rgba(11, 107, 120, .20);
+    --ok-glow: rgba(26, 115, 64, .35);
+  }
+}
+
+:root[data-theme="terminal"][data-mode="light"] {
+  color-scheme: light;
+
+  --bg: #f3f6f1;
+  --panel: #fbfdf9;
+  --panel-2: #e8eee6;
+  --line: #c9d4c8;
+  --text: #16211a;
+  --muted: #55635a;
+  --accent: #0b6b78;
+  --accent-ink: #effbfd;
+  --ok: #1a7340;
+  --danger: #b3242f;
+  --warn: #765300;
+
+  --selection: #c4e6ea;
+  --field: #f7faf5;
+  --code-bg: #e8eee6;
+  --alert-line: #e0b4b6;
+  --alert-bg: #fbeaeb;
+  --row-line: #dbe4da;
+  --row-hover: #edf2eb;
+  --hover-line: #a9b8ab;
+  --hover-bg: #dde6db;
+  --danger-line: #e0b4b6;
+  --danger-ink: #b3242f;
+  --danger-hover: #fbeaeb;
+  --warn-ink: #fdf6e7;
+  --focus-ring: rgba(11, 107, 120, .20);
+  --ok-glow: rgba(26, 115, 64, .35);
+}
+
+/* Graphite: greys with no hue of its own, so the only colours on a page are the
+   ones that report a state. The accent is the text's own light grey; a link is told apart by its
+   underline (the rules after the layout section). It names typefaces a machine may have and adds
+   no font file. The typeface and the corners are set here once, for both modes. */
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+
+  --bg: #111111;
+  --panel: #191919;
+  --panel-2: #222222;
+  --line: #2e2e2e;
+  --text: #ededed;
+  --muted: #a1a1a1;
+  --accent: #ededed;
+  --accent-ink: #111111;
+  --ok: #3ecf8e;
+  --danger: #ff6369;
+  --warn: #f5a524;
+
+  --selection: #3d3d3d;
+  --field: #0d0d0d;
+  --code-bg: #0a0a0a;
+  --alert-line: #5c2b2e;
+  --alert-bg: #1f1516;
+  --row-line: #242424;
+  --row-hover: #1e1e1e;
+  --hover-line: #444444;
+  --hover-bg: #2a2a2a;
+  --danger-line: #7a3538;
+  --danger-ink: #ff8a8f;
+  --danger-hover: #331a1c;
+  --warn-ink: #1f1400;
+  --focus-ring: rgba(237, 237, 237, .18);
+  --ok-glow: rgba(62, 207, 142, .6);
+
+  --font-sans: "IBM Plex Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
+/* Graphite in the light: the media block and the hook, in step with each other like the two above. */
+@media (prefers-color-scheme: light) {
+  :root[data-theme="graphite"]:not([data-mode="dark"]) {
+    color-scheme: light;
+
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --panel-2: #f0f0f0;
+    --line: #e0e0e0;
+    --text: #171717;
+    --muted: #666666;
+    --accent: #171717;
+    --accent-ink: #ffffff;
+    --ok: #0e7a4b;
+    --danger: #c4222b;
+    --warn: #8a5700;
+
+    --selection: #d9d9d9;
+    --field: #f5f5f5;
+    --code-bg: #f0f0f0;
+    --alert-line: #e6b8ba;
+    --alert-bg: #fcecec;
+    --row-line: #e8e8e8;
+    --row-hover: #f3f3f3;
+    --hover-line: #b5b5b5;
+    --hover-bg: #e6e6e6;
+    --danger-line: #e6b8ba;
+    --danger-ink: #c4222b;
+    --danger-hover: #fcecec;
+    --warn-ink: #fff7e6;
+    --focus-ring: rgba(23, 23, 23, .18);
+    --ok-glow: rgba(14, 122, 75, .35);
+  }
+}
+
+:root[data-theme="graphite"][data-mode="light"] {
+  color-scheme: light;
+
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --panel-2: #f0f0f0;
+  --line: #e0e0e0;
+  --text: #171717;
+  --muted: #666666;
+  --accent: #171717;
+  --accent-ink: #ffffff;
+  --ok: #0e7a4b;
+  --danger: #c4222b;
+  --warn: #8a5700;
+
+  --selection: #d9d9d9;
+  --field: #f5f5f5;
+  --code-bg: #f0f0f0;
+  --alert-line: #e6b8ba;
+  --alert-bg: #fcecec;
+  --row-line: #e8e8e8;
+  --row-hover: #f3f3f3;
+  --hover-line: #b5b5b5;
+  --hover-bg: #e6e6e6;
+  --danger-line: #e6b8ba;
+  --danger-ink: #c4222b;
+  --danger-hover: #fcecec;
+  --warn-ink: #fff7e6;
+  --focus-ring: rgba(23, 23, 23, .18);
+  --ok-glow: rgba(14, 122, 75, .35);
 }
 
 /* Motion is the one token the theme cannot carry: the user's own setting wins. */
@@ -271,19 +450,28 @@ header nav .nav-button { background: none; border: none; font: inherit; cursor: 
 header nav a:hover, header nav .nav-button:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
 header nav a.active { background: var(--accent); color: var(--accent-ink); }
 header nav a.active:hover { color: var(--accent-ink); }
+/* Graphite's accent is the text colour, so a filled pill would be a white block: the group in use
+   is underlined instead, like the tab below it. */
+html[data-theme="graphite"] header nav a.active,
+html[data-theme="graphite"] header nav a.active:hover {
+  background: none;
+  color: var(--text);
+  border-radius: 0;
+  box-shadow: var(--shadow-tab);
+}
 /* Docs is a way out, not a group: a gap sets it apart from the six groups before it */
 header nav .docs-link { margin-left: var(--space-4); }
 
-/* The header's theme button: dark shows the sun (go light), light shows the moon (go dark). The
-   same two conditions as the palette blocks at the top decide which page is light. */
+/* The header's mode button: dark shows the sun (go light), light shows the moon (go dark). The
+   same two conditions as the palette blocks at the top decide which page is light, in every theme. */
 header nav .theme-toggle .nav-button { display: inline-flex; align-items: center; }
 header nav .theme-toggle .to-dark { display: none; }
 @media (prefers-color-scheme: light) {
-  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-light { display: none; }
-  html:not([data-theme="dark"]):not([data-theme="terminal"]) header nav .theme-toggle .to-dark { display: inline-flex; }
+  html:not([data-mode="dark"]) header nav .theme-toggle .to-light { display: none; }
+  html:not([data-mode="dark"]) header nav .theme-toggle .to-dark { display: inline-flex; }
 }
-html[data-theme="light"] header nav .theme-toggle .to-light { display: none; }
-html[data-theme="light"] header nav .theme-toggle .to-dark { display: inline-flex; }
+html[data-mode="light"] header nav .theme-toggle .to-light { display: none; }
+html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex; }
 
 .badge {
   display: inline-block;
@@ -336,6 +524,13 @@ h1 + h2 { margin-top: 0; }
 /* Terminal marks a section heading the way a plain-text file does; the empty text after the slash
    keeps the marks out of what a screen reader says. */
 html[data-theme="terminal"] h2::before { content: "## " / ""; color: var(--ok); }
+/* Graphite: a page's section headings are quiet labels, and a link in the text is underlined,
+   since its colour is the text's own. A link drawn as a button is not. */
+html[data-theme="graphite"] main > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
+html[data-theme="graphite"] main a:not(.button),
+html[data-theme="graphite"] footer a { text-decoration: underline; text-decoration-color: var(--hover-line); text-underline-offset: 3px; }
+html[data-theme="graphite"] main a:not(.button):hover,
+html[data-theme="graphite"] footer a:hover { text-decoration-color: var(--text); }
 
 p { margin: var(--space-4) 0; }
 
@@ -360,6 +555,9 @@ footer {
 }
 .banner.pending { border-left-color: var(--warn); }
 .banner a { font-weight: var(--weight-semibold); }
+/* Graphite: no bar on the left (it would be white); a waiting apply is told by the whole frame. */
+html[data-theme="graphite"] .banner { border-left: var(--border-w) solid var(--line); background: var(--panel-2); }
+html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
 
 .panel {
   margin: 0 0 var(--space-5);
@@ -422,6 +620,21 @@ footer {
 .spark polyline.down { stroke: var(--accent); }
 .spark polyline.up { stroke: var(--ok); }
 
+/* Graphite: a section's cards are one strip, cut by lines of the border's colour (the gap shows
+   the strip's own background), and each card grows so a row has no empty end. A card has no frame
+   of its own, so a warning or a critical figure is told by the figure's colour alone. The label is
+   a plain word and the figure is in the text typeface, one step larger. */
+html[data-theme="graphite"] .cards {
+  gap: var(--border-w);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--line);
+  overflow: hidden;
+}
+html[data-theme="graphite"] .card { flex: 1 1 auto; border: none; border-radius: 0; }
+html[data-theme="graphite"] .card .label { font-size: var(--text-sm); font-weight: var(--weight-regular); text-transform: none; letter-spacing: 0; }
+html[data-theme="graphite"] .card .value { font-family: var(--font-sans); font-size: var(--text-xl); font-weight: var(--weight-medium); line-height: var(--leading-tight); letter-spacing: -.01em; }
+
 /* tables */
 
 .table-wrap {
@@ -449,6 +662,9 @@ thead th {
   letter-spacing: .08em;
   white-space: nowrap;
 }
+
+/* Graphite: the header row has the table's own ground and a line under it. */
+html[data-theme="graphite"] thead th { background: none; border-bottom: var(--border-w) solid var(--line); }
 
 tbody tr + tr { border-top: var(--border-w) solid var(--row-line); }
 tbody tr:hover { background: var(--row-hover); }

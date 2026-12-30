@@ -210,6 +210,26 @@ MIGRATIONS = [
     ALTER TABLE actions_wide RENAME TO actions;
     CREATE INDEX actions_expires ON actions (expires_at);
     """,
+    # A fifth appearance, 'graphite': the column is made again with the wider list, as for the fourth.
+    """
+    ALTER TABLE users ADD COLUMN theme_next TEXT NOT NULL DEFAULT 'auto'
+        CHECK (theme_next IN ('auto', 'light', 'dark', 'terminal', 'graphite'));
+    UPDATE users SET theme_next = theme;
+    ALTER TABLE users DROP COLUMN theme;
+    ALTER TABLE users RENAME COLUMN theme_next TO theme;
+    """,
+    # The appearance becomes two choices: a theme (swirlgate, terminal, graphite) and a mode (auto, light, dark), since
+    # every theme has a light and a dark palette. What `theme` held is split: light, dark and auto were modes of the one
+    # theme there was; terminal and graphite were dark only, and stay dark.
+    """
+    ALTER TABLE users ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto', 'light', 'dark'));
+    UPDATE users SET mode = CASE WHEN theme IN ('auto', 'light', 'dark') THEN theme ELSE 'dark' END;
+    ALTER TABLE users ADD COLUMN theme_name TEXT NOT NULL DEFAULT 'swirlgate'
+        CHECK (theme_name IN ('swirlgate', 'terminal', 'graphite'));
+    UPDATE users SET theme_name = theme WHERE theme IN ('terminal', 'graphite');
+    ALTER TABLE users DROP COLUMN theme;
+    ALTER TABLE users RENAME COLUMN theme_name TO theme;
+    """,
 ]
 
 

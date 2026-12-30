@@ -131,7 +131,22 @@ log text is the easiest place to hide an instruction for a model.
 
 ## Seeing it
 
-The **Disk writes** card on **Status → Overview** shows how much the box writes per minute (averaged since boot), the total
+The **System** cards on **Status → Overview** show the box itself. Each card is there only when the box has the
+figure behind it:
+
+| Card | What it shows | Yellow | Red |
+|---|---|---|---|
+| CPU | busy share, load, the last ten minutes | 80% | 95% |
+| Memory | used of the total | 80% | 95% |
+| Disk | used space of the root filesystem, counted as `df` counts it | 85% | 95% |
+| CPU temperature | the package and the hottest core | 80 °C | 90 °C |
+| NVMe temperature | the hottest drive | 65 °C | 75 °C |
+| Fans | the fastest fan, and the slowest when there are several; absent on a box whose board reports no fan | | |
+| Uptime | time since boot, and a line when the box restarted without being asked | | |
+| Disk writes | see below | | |
+| Tracked connections | the connections the firewall tracks, as a share of the most it can track. At the limit new connections are dropped | 80% | 95% |
+
+The **Disk writes** card shows how much the box writes per minute (averaged since boot), the total
 since boot, and whether the logs are in RAM or on disk. Measured on a box with an NVMe drive
 (with the settings on this page off): about 3.3 MB a minute at rest, from the journal and the
 filesystem's commits rather than from the log lines themselves.

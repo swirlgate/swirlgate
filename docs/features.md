@@ -84,7 +84,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | [Apply with a confirm window](explanation/how-it-works.md#why-a-bad-change-cannot-lock-you-out) | A change is staged, applied, and kept only when you confirm; if it cut you off, the box puts the previous config back by itself | Built in |
 | [History](explanation/how-it-works.md#history) | The last 50 confirmed configs and the first of each earlier month are kept, with the difference to the one before; any of them can be staged again | Built in |
 | [Setup wizard](first-setup.md) | The first sign-in walks through the box's basics, one thing a page, and stages the answers until the last page | Built in |
-| [Accounts, languages and appearance](first-setup.md#5-your-own-view-of-the-console) | Administrators and viewers; English and Turkish; light, dark and terminal looks, each user's own choice | Built in |
+| [Accounts, languages and appearance](first-setup.md#5-your-own-view-of-the-console) | Administrators and viewers; English and Turkish; three themes (swirlgate, terminal, graphite), each light and dark, every user's own choice | Built in |
 | [A trusted certificate](guides/certificate.md) | Let's Encrypt through a DNS challenge, or a certificate of your own, in place of the self-signed one; Let's Encrypt needs Debian's `certbot` | Built in |
 | [Command line](reference/cli.md) | `swirlgate` works on the config from a shell: check it, apply it, roll it back, look at the box | Built in |
 

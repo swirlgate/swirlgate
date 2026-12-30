@@ -47,7 +47,7 @@ TOKEN_EXEMPT = {"--density"}  # documented hook for a later compact mode
 
 # what a named theme's own palette block may set besides colour
 THEME_TOKENS = {"--font-sans", "--radius", "--radius-sm", "--radius-pill"}
-NAMED_THEMES = (':root[data-theme="terminal"]',)
+NAMED_THEMES = (':root[data-theme="terminal"]', ':root[data-theme="graphite"]')
 
 CALC_OK = re.compile(r"[0-9a-zA-Z.()+\-*/% \t]*")
 
