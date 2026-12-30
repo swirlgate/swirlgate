@@ -26,12 +26,8 @@
   {% if ids_days < 7 %}<span class="muted">{% trans %}Give it a week or two before switching to IPS.{% endtrans %}</span>{% endif %}</p>
 {% endif %}
 {% if enabled and suricata_mode == "ips" and not dropping %}
-<div class="with-help">
 <p class="warn">{% trans %}IPS is on, but no rule is marked Drop: nothing is blocked yet.{% endtrans %}</p>
-{% call help("dropping", _("Rules marked Drop"), "guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules") %}
-<p>{% trans %}No rule drops anything yet. Mark a rule Drop in the table below, or list it under drop in [suricata]. Packets that Suricata's stream engine drops by itself are counted separately.{% endtrans %}</p>
-{% endcall %}
-</div>
+<p class="help">{% trans %}Mark a rule Drop in the table below, or list it under drop in [suricata].{% endtrans %} <a href="/docs/guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules" target="_blank" rel="noopener">{% trans %}Read in the guide{% endtrans %}</a></p>
 {% elif suricata_mode == "ids" and dropping %}
 <p class="help">{% trans %}The rules marked Drop only alert while the mode is IDS; they block once it is IPS.{% endtrans %}</p>
 {% endif %}

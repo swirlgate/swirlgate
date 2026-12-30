@@ -4302,8 +4302,8 @@ msgstr "Suricata aşağıda seçtiğiniz ağların yönlendirilen trafiğinin yo
 msgid "IPS is on, but no rule is marked Drop: nothing is blocked yet."
 msgstr "IPS açık, ama Engelle olarak işaretlenmiş kural yok: henüz hiçbir şey engellenmiyor."
 
-msgid "No rule drops anything yet. Mark a rule Drop in the table below, or list it under drop in [suricata]. Packets that Suricata's stream engine drops by itself are counted separately."
-msgstr "Henüz hiçbir kural bir şey düşürmüyor. Aşağıdaki tabloda bir kuralı Engelle olarak işaretleyin ya da [suricata] altında drop listesine ekleyin. Suricata'nın akış motorunun kendiliğinden düşürdüğü paketler ayrıca sayılır."
+msgid "Mark a rule Drop in the table below, or list it under drop in [suricata]."
+msgstr "Aşağıdaki tabloda bir kuralı Engelle olarak işaretleyin ya da [suricata] altında drop listesine ekleyin."
 
 msgid "Packets in the path"
 msgstr "Yoldaki paketler"

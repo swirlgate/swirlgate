@@ -79,12 +79,12 @@ def test_a_stale_sample_is_not_shown(env):
 def test_ips_without_a_drop_entry_says_no_rule_drops_anything(env):
     stage_mode(env, "ips")
     page = env[0].get("/suricata").text
-    assert "No rule drops anything yet" in page and "list it under drop" in page
+    assert "nothing is blocked yet" in page and "list it under drop" in page
 
 
 def test_ips_with_a_drop_entry_does_not_say_it(env):
     stage_mode(env, "ips", drop=2024279)
-    assert "No rule drops anything yet" not in env[0].get("/suricata").text
+    assert "nothing is blocked yet" not in env[0].get("/suricata").text
 
 
 def test_the_block_is_in_turkish(env, real_tr):
@@ -96,7 +96,7 @@ def test_the_block_is_in_turkish(env, real_tr):
     assert "Yoldaki paketler" in page
     assert "421415 paket geçti, 585 düşürüldü (%0.14)" in page
     assert "Son 60 saniyede: 12 paket düşürüldü (dakikada 12.0)" in page
-    assert "Henüz hiçbir kural bir şey düşürmüyor" in page
+    assert "henüz hiçbir şey engellenmiyor" in page and "drop listesine ekleyin" in page
     assert "Packets in the path" not in page and "packets passed" not in page
 
 

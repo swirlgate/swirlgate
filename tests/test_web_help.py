@@ -22,7 +22,7 @@ PAGES = ["/", "/addons", "/adblock", "/audit", "/backup", "/brain", "/brain/mode
          "/security", "/snapshots", "/suricata", "/traffic", "/updates", "/upnp", "/ups", "/users", "/wireguard",
          "/zeek", *(f"/welcome/{n}" for n in range(1, 7))]
 # Where the words of a box's title stand nowhere on the page: the button is about the sentence beside it.
-BESIDE_A_SENTENCE = {"help-dropping": "suricata.html"}
+BESIDE_A_SENTENCE = {}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
