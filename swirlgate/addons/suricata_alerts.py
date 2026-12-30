@@ -270,12 +270,13 @@ def direction(ev: dict, src: str | None, dst: str | None) -> str | None:
 
 
 def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | None = None,
-           budget: int | None = None, index=_DEFAULT, rank=None, *, newest: int = 0) -> dict:
+           budget: int | None = None, index=_DEFAULT, rank=None, *, newest: int = 0, seen=None) -> dict:
     """The alerts of the last `minutes` (of `host` only, as source or destination), as rows with counts. `index`: the
     severity-1 index's file (by default INDEX for the real eve.json, none for another file). `rank`
 : ranker(cfg), so the row cap keeps inside sources and protected destinations before outside noise. `newest`: also
     answer that many of the newest single alerts (`newest`, see `_single`) and every rule's count before the row cap
-    (`by_sid`); without it the answer has neither key."""
+    (`by_sid`); without it the answer has neither key. `seen`: an expected.Seen when the owner expects some flows; the
+    answer then says which rules of an address were only seen in those (`expected`), and marks the single alerts."""
     now = time.time() if now is None else now
     budget = READ_BUDGET if budget is None else budget
     since = now - minutes * 60
@@ -356,6 +357,8 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
             if isinstance(sid, bool) or not isinstance(sid, int):
                 continue
             sev = sev if isinstance(sev, int) and not isinstance(sev, bool) and 1 <= sev <= 3 else 3
+            mark = bool(seen) and seen.see(t, sid, sev, src, dst, ev.get("src_port"), ev.get("dest_port"),
+                                           direction(ev, src, dst), a)
             parsed += 1
             # Which way the packet went in its flow (a severity-1 row keeps the index's key: the
             # brain keys those on the packet's source whatever the direction)
@@ -372,7 +375,7 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
                 r["first"] = ev.get("timestamp")      # read backwards: the last one seen is the oldest
             if newest and (len(singles) < newest or t > singles[0][0]):
                 (heapq.heappush if len(singles) < newest else heapq.heapreplace)(
-                    singles, (t, -parsed, _single(ev, t, want, src, dst, sid, sev)))
+                    singles, (t, -parsed, _single(ev, t, want, src, dst, sid, sev) | ({"expected": True} if mark else {})))
             if parsed >= PARSE_MAX:
                 severe_only = True
         else:
@@ -387,12 +390,13 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
                     reached = oldest is not None and oldest < since
     complete = reached and not severe_only
     severe_complete = complete
+    whole = reached             # every severity-1 alert of the window went past `seen`
     if idx is not None:
         covers = _index_covers(idx, since)
         if reached and not broke and not covers:
             # the read reached the file's start and took it for the window's (no eve.json.1): the index knows of a
             # time it did not see (a rotation it missed, a cold start), so the read is not complete either
-            complete = False
+            complete = whole = False
         severe_complete = covers or (complete and broke)
         _merge_index(rows, idx, since, want, now + SLACK_S)
     out = sorted(rows.values(), key=lambda r: (r["severity"], rank(r["src_ip"], r["dest_ip"]) if rank else 1,
@@ -406,18 +410,25 @@ def window(minutes: int, host: str | None = None, eve: Path = EVE, now: float | 
                 hidden |= {a for a in (r["dest_ip"],) if a and rank.protected(a)}
     hidden_list = sorted(hidden, key=lambda a: (ipaddress.ip_address(a).version, ipaddress.ip_address(a)))
     severe_sources, severe_uncounted = _severe_sources(out, cut, rank)
+    rules = _by_sid(out) if newest else []
     if severe_uncounted:
         # A severity-1 alert the row cap cut and no per-source count holds (an outside source, or past
         # SEVERE_SOURCES): not every one of the window is counted in this answer, whatever the index holds
         severe_complete = False
+    if seen and newest and want is not None:
+        of_host = seen.rules(whole).get(want, set())
+        for r in rules:
+            if r["sid"] in of_host:
+                r["expected"] = True
     covered = int(now - oldest) if oldest is not None else 0
     single = {"newest": [r for _, _, r in sorted(singles, key=lambda x: (-x[0], -x[1]))],
-              "by_sid": _by_sid(out)} if newest else {}
+              "by_sid": rules} if newest else {}
     return {"available": True, "rows": kept, "complete": complete, **single,
             "cut_hosts": hidden_list[:CUT_HOSTS], "cut_hosts_more": max(0, len(hidden_list) - CUT_HOSTS),
             "covered_s": max(covered, 0) if not reached else minutes * 60,
             "rows_cut": len(cut), "alerts_cut": sum(r["count"] for r in cut),
             "severe_rows_cut": sum(1 for r in cut if r["severity"] == 1),
+            **({"expected": seen.answer(whole, want)} if seen else {}),
             # Per inside source whose severity-1 rows were cut, all its severity-1 alerts of the window,
             # counted before the cap (rule, count, inside destinations), so a cut row still makes an incident
             "severe_sources": severe_sources, "severe_rows_uncounted": severe_uncounted,
@@ -465,10 +476,11 @@ HOST_SIDS = 50         # its rules listed; the totals count every rule
 
 
 def host_window(minutes: int, host: str, eve: Path = EVE, now: float | None = None, budget: int | None = None,
-                index=_DEFAULT) -> dict:
+                index=_DEFAULT, seen=None) -> dict:
     """One host's alerts of the last `minutes`: the totals by severity, the rules with their counts, and the newest
-    single alerts. The read, its bounds and what it says about them are `window`'s."""
-    got = window(minutes, host, eve, now, budget, index, newest=HOST_ALERTS)
+    single alerts. The read, its bounds and what it says about them are `window`'s. With `seen` (as there), `expected` is
+    on a single alert of an expected flow, and on a rule all of whose alerts were."""
+    got = window(minutes, host, eve, now, budget, index, newest=HOST_ALERTS, seen=seen)
     if not got["available"]:
         return {"available": False}
     sids = got["by_sid"]

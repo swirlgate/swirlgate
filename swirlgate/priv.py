@@ -364,6 +364,23 @@ def _actions(verb: str, argv: list[str], paths: apply.Paths, run: apply.Run) -> 
         conn.close()
 
 
+def _expected(cfg, paths: apply.Paths, run: apply.Run):
+    """The reader's side of `[[actions.expected]]` for one read of Suricata's log (swirlgate/expected.py), None without
+    such an entry. It never costs the caller the alerts: whatever goes wrong here, they are answered without marks."""
+    if cfg is None or cfg.actions is None or not cfg.actions.expected:
+        return None
+    from swirlgate import expected, neighbours, status
+
+    def holders(macs: set[str]) -> dict[str, str]:
+        inside = {n.device for n in cfg.networks if not (n.proto in ("dhcp", "pppoe") or n.gateway)}
+        table = [r for r in neighbours.status(run).get("neighbours") or [] if r["dev"] in inside]
+        return expected.holders(status.leases(paths.root, cfg), cfg.hosts, table, macs, time.time())
+    try:
+        return expected.Seen(cfg, holders)
+    except Exception:                       # noqa: BLE001 — see above
+        return None
+
+
 def _config_on_trial(paths: apply.Paths):
     """The config of a change that is applied and waits for its confirmation, or None. A timed action reads
     `[actions] protected` from it as well as from the running config, so a device the owner has just protected is
@@ -497,8 +514,8 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             cfg, _ = config.loads(paths.running.read_text())
             rank = suricata_alerts.ranker(cfg)
         except Exception:                   # noqa: BLE001 — an odd config: the plain order, never no answer
-            rank = None
-        print(json.dumps(suricata_alerts.window(*parsed, rank=rank)))
+            cfg = rank = None
+        print(json.dumps(suricata_alerts.window(*parsed, rank=rank, seen=_expected(cfg, paths, run))))
         return 0
     if verb == "suricata-host":
         from swirlgate.addons import suricata_alerts
@@ -506,7 +523,12 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
         if parsed is None or parsed[1] is None:
             print(json.dumps({"error": "minutes: 1-1440, host: an address"}))
             return 2
-        print(json.dumps(suricata_alerts.host_window(*parsed)))
+        from swirlgate import config
+        try:
+            cfg, _ = config.loads(paths.running.read_text())
+        except Exception:                   # noqa: BLE001 — as above: an answer without the marks
+            cfg = None
+        print(json.dumps(suricata_alerts.host_window(*parsed, seen=_expected(cfg, paths, run))))
         return 0
     if verb == "zeek-status":
         from swirlgate.addons import zeek_status
