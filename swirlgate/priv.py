@@ -708,6 +708,15 @@ def main(argv: list[str] | None = None, paths: apply.Paths | None = None, run: a
             return 2
         print(json.dumps(journal_log.status(run, *parsed)))
         return 0
+    if verb == "sources-status":
+        from swirlgate import config, sources
+        try:
+            cfg, _ = config.loads(paths.running.read_text())
+        except (OSError, ValueError):
+            print(json.dumps({"error": "no applied configuration"}))
+            return 2
+        print(json.dumps({"sources": sources.rows(cfg, paths.root, run)}))
+        return 0
     if verb == "blockfeed-status":
         from swirlgate import blockfeed
         from swirlgate import geoip

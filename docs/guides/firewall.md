@@ -198,7 +198,38 @@ kernel's earlier content is carried over: a feed whose copy on disk cannot be re
 **empty**, and every feed does when the list of feeds rendered with the ruleset cannot be read. The feeds' timer
 refills the sets from the copies every minute, so they are back once the copies can be read again, or after the
 next download that works (`sudo swirlgate-priv blockfeed-update` fetches every feed now). **Firewall → Block feeds** shows each feed's
-entries and last error.
+last update, entries and last error, and marks as *late* one that is on and has not updated for longer than twice its
+`every`; `swirlgate doctor` warns about the same feed in its `sources` line.
+
+### A feed behind a sign-in
+
+A list that wants a user and a password, or a token, gets `auth` in the config and its credential on the box:
+
+```toml
+[[block_feed]]
+name = "vendor"
+url = "https://lists.example/drop.txt"
+auth = "basic"          # user and password; "bearer" for a token
+```
+
+Apply, then store the credential. The command asks for it without showing it, or reads one line from standard input:
+
+```
+sudo swirlgate block-feed-secret vendor
+```
+
+The line is `user:password` for `basic` and the token alone for `bearer`. The feed is fetched with it within a
+minute, and again within a minute when you store another one. Until one is stored the feed is not fetched: its last
+good list stays, the page says *no credential stored* and so does `swirlgate doctor`.
+
+- The credential is in `/etc/swirlgate/sources/block_feed/<name>.secret` (root and the group `swirlgate`, 0640), never in
+  `swirlgate.toml`, the history, a log line or a page. `swirlgate backup` carries it.
+- It is sent to the feed's own server only: after a redirect to another host, port or scheme the request goes on without it.
+- `auth` is refused with a user name in `url` (one of the two has to go) and with an `http://` address, where the
+  credential would cross the network in the clear.
+- It is removed when a confirmed config no longer has the feed, or its `auth`. A renamed feed needs it stored again.
+
+`auth` is set in the config file; the console's form leaves it as it is.
 
 ![Firewall → Block feeds](../images/console/feeds.png#gh-light-mode-only)
 ![Firewall → Block feeds](../images/console/feeds-dark.png#gh-dark-mode-only)

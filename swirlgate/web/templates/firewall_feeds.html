@@ -3,6 +3,7 @@
    (firewall_countries.html). #}
 {% block title %}{% trans %}Block feeds · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+{% from "_sources.html" import source_head, source_cells, source_unanswered with context %}
 {% macro feed_fields(f) %}
   <label>{% trans %}Name{% endtrans %} <input name="name" required maxlength="32" pattern="[a-z0-9-]{1,32}" placeholder="drop-list" value="{{ f.name }}"></label>
   <label>{% trans %}URL{% endtrans %} <input name="url" required placeholder="https://lists.example/drop.txt" value="{{ f.url }}"></label>
@@ -26,15 +27,13 @@
 </section>
 {% endif %}
 <div class="table-wrap"><table>
-  <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th><th>{% trans %}Every{% endtrans %}</th><th>{% trans %}Entries{% endtrans %}</th><th>{% trans %}Last success{% endtrans %}</th><th>{% trans %}Last error{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>{% trans %}Feed{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th><th>{% trans %}Every{% endtrans %}</th>{{ source_head() }}{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
-  {% for f in feeds %}{% set st = (state or {}).get(f.name, {}) %}
+  {% for f in feeds %}
   <tr>
     <td>{% if me.is_admin %}<a href="/firewall/feeds?edit={{ f.name | urlencode }}">{{ f.name }}</a>{% else %}{{ f.name }}{% endif %}<br><span class="muted"><code>{{ f.url }}</code></span></td>
     <td>{{ f.kind }}</td><td>{{ f.every }}</td>
-    <td>{% if not f.enabled %}<span class="muted">{% trans %}off{% endtrans %}</span>{% else %}{{ st.entries if st.entries is not none else "—" }}{% endif %}</td>
-    <td>{{ st.ok | ts }}</td>
-    <td>{% if st.error %}<span class="error">{{ st.error }}</span>{% else %}—{% endif %}</td>
+    {{- source_cells(sources[loop.index0]) }}
     {% if me.is_admin %}
     <td>
       <form method="post" action="/firewall/feeds/toggle" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -48,7 +47,7 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if state is none %}<p class="error">{% trans %}The root helper did not answer: the status above may be out of date.{% endtrans %}</p>{% endif %}
+{{ source_unanswered(answered) }}
 {% if me.is_admin %}
 {% if feeds %}
 <form method="post" action="/firewall/feeds/update"><input type="hidden" name="csrf" value="{{ csrf }}">

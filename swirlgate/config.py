@@ -69,6 +69,7 @@ NOTIFY_EVENTS = ("system", "actions", "brain")
 NOTIFY_SEVERITIES = ("info", "warn", "urgent")    # lowest first
 NOTIFY_MAX = 8
 FEED_NAME_RE = re.compile(r"^[a-z0-9-]{1,32}\Z")   # also keys the cache file name: keep it path-safe
+FEED_AUTH = ("basic", "bearer")
 BUILTIN_FEEDS = ("ai-services",)     # lists that ship with the package: a feed's url is `builtin:<name>`
 BUILTIN_PREFIX = "builtin:"
 # An IANA zone name as under /usr/share/zoneinfo: Area/Location, sometimes three levels. The shape is
@@ -522,12 +523,15 @@ class DnsRecord:
 class BlockFeed:
     """A named URL returning addresses, loaded into an nft set without an apply.
     kind "ip": IPv4/IPv6 addresses and prefixes, dropped both ways; kind "mac": MAC addresses that join
-    the quarantine (DHCP only). `every`: how often it is fetched, "1m" to "7d"."""
+    the quarantine (DHCP only). `every`: how often it is fetched, "1m" to "7d". `auth`: how the box signs in to the
+    server; the credential is not in this file but in /etc/swirlgate/sources/block_feed/<name>.secret, set with
+    `swirlgate block-feed-secret NAME`."""
     name: str
     url: str
     kind: str = "ip"
     every: str = "1d"
     enabled: bool = True
+    auth: str | None = None                       # basic | bearer
 
 
 @dataclass
@@ -2172,6 +2176,15 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if not isinstance(f.enabled, bool):
             err(f"{p}.enabled", "true or false")
         _check_fetch_url(f.url, f"{p}.url", err)
+        if f.auth is not None:
+            if f.auth not in FEED_AUTH:
+                err(f"{p}.auth", '"basic" (user and password) or "bearer" (a token)')
+            elif isinstance(f.url, str) and re.match(r"https?://[^/?#]*@", f.url):
+                err(f"{p}.auth", "auth and a user name in url contradict each other: take the user name and password out "
+                                 "of url and store them with `swirlgate block-feed-secret`")
+            elif isinstance(f.url, str) and f.url.startswith("http://"):
+                err(f"{p}.auth", "auth and an http:// url contradict each other: the credential would cross the network "
+                                 "in the clear; use https://, or take auth out")
     _validate_notify(cfg, err)
     if cfg.geoip is not None:
         from swirlgate.geoip import COUNTRIES

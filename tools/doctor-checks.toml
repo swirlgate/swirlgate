@@ -263,6 +263,11 @@ what = "The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH serv
 why = "With none, every name outside the box's own fails for every device — and nothing else says why. A DoH proxy that is running but reaches no server (a network upstream that blocks DoH) does the same under `doh_fallback = \"none\"`."
 fix = "Set `[dns] upstream` or DoH on the DNS page, or bring the uplink up. For DoH that reaches nothing, try another server or set `doh_fallback = \"plain\"` with `[dns] upstream`."
 
+[sources]
+what = "Every source the box downloads on a schedule (DNS feeds, block feeds, the GeoIP file, Suricata's rule sources) that is on has updated within twice its interval (never judged under 15 minutes), and every block feed with `auth` has its credential stored. One that never updated is named once a fetch failed, or once the configuration has stood for twice the interval. Not judged in the first 15 minutes after a boot. A GeoIP file that never arrived is the `geoip` check's, a paid rule source without its code the `suricata-sources` check's."
+why = "A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating: the list only grows old."
+fix = "The line names the source, its last error and the page where it is edited: correct the address there, or turn the source off. For a missing credential: `sudo swirlgate block-feed-secret NAME`. `sudo swirlgate priv sources-status` prints every source's state."
+
 [dns-feeds]
 what = "No `[[dns.feed]]` sits on an address that moved upstream (a feed the blocklist job knows has been replaced by a preset)."
 why = "A moved address 404s: the feed keeps serving from its cache and quietly stops updating, and the console shows only \"HTTP 404\"."

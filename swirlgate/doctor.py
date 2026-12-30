@@ -1631,6 +1631,50 @@ def check_geoip(root: Path) -> Check:
                                 f"from {rec.get('source', 'DB-IP Lite')}")
 
 
+def check_sources(root: Path, run: Run, is_root: bool, now: float | None = None) -> Check:
+    """A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating. This
+    names each one that is on and late (sources.late), and each block feed whose credential was never stored. A country
+    file that never arrived is check_geoip's, which says what follows from it; a paid rule source without its code is
+    check_suricata_sources's: neither is named twice."""
+    if not is_root:
+        return Check("sources", "skip", "the sources' state is root's", "run: sudo swirlgate doctor")
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("sources", "ok", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+        since = cfg_file.stat().st_mtime
+    except (OSError, ValueError):
+        return Check("sources", "ok", "the config does not parse (apply refuses it)")
+    from swirlgate import sources
+    now = time.time() if now is None else now
+    rows = sources.rows(cfg, root, run)
+    up = sysinfo.uptime(root)
+    settling = up is not None and up < sources.LATE_FLOOR      # a box that was off for days fetches in its first minutes
+    said, fixes, keys = [], [], []
+    for r in rows:
+        what, where = sources.PLACES[r["kind"]]
+        if r["secret"] is False:
+            if r["kind"] != "block_feed" or not r["on"]:
+                continue
+            said.append(f"{what} '{r['name']}' has `auth` and no stored credential: it is not fetched")
+            fix = f"sudo swirlgate block-feed-secret {r['name']} ({where})"
+        elif not settling and sources.late(r, now, since) and not (r["kind"] == "geoip" and r["updated"] is None):
+            when = "has never been fetched" if r["updated"] is None else \
+                "has not updated since " + datetime.fromtimestamp(r["updated"]).strftime("%Y-%m-%d %H:%M")
+            said.append(f"{what} '{r['name']}' {when}" + (f" ({r['error']})" if r["error"] else ""))
+            fix = f"{where}: correct the source or turn it off"
+        else:
+            continue
+        keys.append(f"{r['kind']}/{r['name']}")
+        if fix not in fixes:
+            fixes.append(fix)
+    if said:
+        return Check("sources", "warn", "; ".join(said), "; ".join(fixes), key="sources:" + ",".join(sorted(keys)))
+    count = sum(1 for r in rows if r["on"] and r["interval"] is not None)
+    return Check("sources", "ok", f"{count} sources, none late" if count else "nothing is downloaded on a schedule")
+
+
 def check_dns_feeds(root: Path) -> Check:
     """A feed's address is the admin's, not ours, and upstream moves them. A box set up before a move still
     has the old url in its [[dns.feed]] and sees only "HTTP 404" in the console: the feed keeps serving from its
@@ -2967,7 +3011,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     return [check_sysctl(root), check_mounts(root), check_modules(root), *([lock] if lock else []), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
-            check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_private_files(root), check_user_names(root),
+            check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_sources(root, run, is_root), check_notify(root), check_private_files(root), check_user_names(root),
             check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),

@@ -143,6 +143,10 @@ changes the feed where it stands, staged like any other change. A feed that a po
 it is unticked there, and a save from a form that is out of date is refused. After the URL changed, the names of
 the old list stay blocked until the new one has been fetched: at the next daily run, or at once with **Update now**.
 
+**Build status** shows each feed's last update, its number of names and its last error. A feed that is on, or that a
+policy uses, and has not updated for more than two days is marked *late*, and `swirlgate doctor` names it in its
+`sources` line. Its last good copy stays in use.
+
 This is best effort. A device with its own DNS-over-HTTPS, or a VPN, never asks swirlgate and goes around it;
 `block_doh` on the zone ([DNS over HTTPS](#dns-over-https-that-reaches-no-server)) narrows the first. An assistant
 that lives under a name shared with other things is not blocked either, because a name cannot be split: Copilot for

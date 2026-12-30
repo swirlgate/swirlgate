@@ -1346,6 +1346,19 @@ msgstr "açık"
 msgid "off"
 msgstr "kapalı"
 
+# _sources.html: the rows of what the box downloads, on Adblock, Block feeds and Block countries
+msgid "not applied yet"
+msgstr "henüz uygulanmadı"
+
+msgid "late"
+msgstr "gecikti"
+
+msgid "no credential stored"
+msgstr "kayıtlı kimlik bilgisi yok"
+
+msgid "credential stored"
+msgstr "kimlik bilgisi kayıtlı"
+
 msgid "Turn on"
 msgstr "Aç"
 
@@ -1363,15 +1376,6 @@ msgstr "Bu ülkelerden gelen trafik kutuda düşürülür: <strong>%(countries)s
 
 msgid "Traffic from and to these countries is dropped at the box: <strong>%(countries)s</strong>"
 msgstr "Bu ülkelerden gelen ve bu ülkelere giden trafik kutuda düşürülür: <strong>%(countries)s</strong>"
-
-msgid "%(count)s ranges, updated %(updated)s"
-msgstr "%(count)s aralık, güncelleme %(updated)s"
-
-msgid "the database has never downloaded"
-msgstr "veritabanı hiç indirilmedi"
-
-msgid ", last error: <span class=\"error\">%(err)s</span>"
-msgstr ", son hata: <span class=\"error\">%(err)s</span>"
 
 msgid "IP geolocation by <a href=\"https://db-ip.com\">DB-IP</a> (db-ip.com), DB-IP Lite under <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>; swirlgate downloads it, it is not shipped with the package. See <a href=\"/docs/guides/geoip/\">Block countries</a> in the documentation."
 msgstr "IP konum belirleme: <a href=\"https://db-ip.com\">DB-IP</a> (db-ip.com), DB-IP Lite, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a> altında; swirlgate bunu indirir, paketle birlikte gelmez. Belgelerdeki <a href=\"/docs/guides/geoip/\">Ülke engelleme</a> rehberine bakın."
@@ -1951,9 +1955,6 @@ msgstr "300 000 adın üzerinde: küçük bir kutuda dnsmasq çok bellek ister �
 msgid "The block list has never been built."
 msgstr "Engelleme listesi hiç üretilmedi."
 
-msgid "Last fetch"
-msgstr "Son indirme"
-
 msgid "Names"
 msgstr "Ad"
 
@@ -1962,9 +1963,6 @@ msgstr "paketle birlikte gelir"
 
 msgid "Block AI services (best effort)"
 msgstr "Yapay zekâ hizmetlerini engelle (en iyi çaba)"
-
-msgid "from cache"
-msgstr "önbellekten"
 
 msgid "never fetched"
 msgstr "hiç indirilmedi"
