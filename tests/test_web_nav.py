@@ -58,7 +58,9 @@ def test_mcp_is_in_the_addons_group_after_the_other_addons(env):
     assert '>MCP</a>' in sub and "/brain" not in sub and 'class="active">Add-ons' in header(html)
     system = subnav(client.get("/general").text)
     assert 'href="/mcp-tokens"' not in system and 'href="/brain"' not in system
-    assert 'href="/certificate"' in system and 'href="/audit"' in system
+    assert 'href="/certificate"' in system and 'href="/audit"' not in system
+    status_menu = subnav(client.get("/audit").text)                       # the audit log is read beside the logs
+    assert status_menu.index('href="/logs"') < status_menu.index('href="/audit"') and 'class="active">Status' in header(client.get("/audit").text)
 
 
 def test_brain_is_a_menu_after_addons_with_a_page_per_subject(env, ai_addon):

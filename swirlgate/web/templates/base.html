@@ -14,7 +14,7 @@
 {# The menu labels are words, not sentences: they stay in the dicts below and go through gettext() where printed.
    The catalog holds each as a plain msgid; a label with no msgid shows in English. #}
 {% set SUBNAV = {
-  "status": [("/", "Overview"), ("/traffic", "Traffic"), ("/logs", "Logs")],
+  "status": [("/", "Overview"), ("/traffic", "Traffic"), ("/logs", "Logs"), ("/audit", "Audit")],
   "network": [("/networks", "Networks"), ("/ports", "Ports"), ("/dns", "DNS"), ("/dhcp", "DHCP"),
               ("/ntp", "NTP"), ("/ddns", "Dynamic DNS"), ("/mdns", "mDNS"), ("/upnp", "UPnP"), ("/multiwan", "Multi-WAN"), ("/adblock", "Adblock"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"),
               ("/wireguard", "WireGuard")],
@@ -28,8 +28,7 @@
   "changes": [("/changes", "Review"), ("/changes/pending", "Pending")],
   "system": [("/general", "General"), ("/users", "Users"), ("/security", "Security"), ("/updates", "Updates"),
              ("/snapshots", "Snapshots"), ("/history", "History"), ("/export", "Export"), ("/metrics", "Metrics"), ("/backup", "Backup"),
-             ("/notifications", "Notifications"), ("/certificate", "Certificate"),
-             ("/audit", "Audit")],
+             ("/notifications", "Notifications"), ("/certificate", "Certificate")],
 } %}
 {% set ADDON_OF = {"/suricata": "suricata", "/zeek": "zeek", "/crowdsec": "crowdsec", "/openvpn": "openvpn",
                    "/ipsec": "ipsec", "/ups": "ups", "/metrics": "metrics", "/mcp-tokens": "ai"} %}

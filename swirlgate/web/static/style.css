@@ -452,6 +452,8 @@ header nav a.active { background: var(--accent); color: var(--accent-ink); }
 header nav a.active:hover { color: var(--accent-ink); }
 /* Graphite's accent is the text colour, so a filled pill would be a white block: the group in use
    is underlined instead, like the tab below it. */
+html[data-theme="graphite"] header nav a,
+html[data-theme="graphite"] header nav .nav-button { border-radius: var(--radius-sm); }      /* the corners of the sub-menu's entries */
 html[data-theme="graphite"] header nav a.active,
 html[data-theme="graphite"] header nav a.active:hover {
   background: none;
@@ -745,7 +747,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; accent-color: var(--accent); }
-label.check { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+/* A short label stays on one line because it fits; a long one wraps inside its form and never runs out of it. */
+label.check { display: flex; align-items: center; gap: var(--space-3); }
 label.check > input { margin-top: 0; flex: none; }
 
 form.row, form.inline { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
@@ -772,7 +775,7 @@ legend { color: var(--muted); font-size: var(--text-sm); text-transform: upperca
    ticked option's text breaks. */
 fieldset { min-width: 0; }
 form.row label, form.row input, form.row select { max-width: 100%; }
-@media (max-width: 40rem) { label.check { white-space: normal; } }
+
 /* A legend that is itself a choice (a radio and its label): the label's own margin would lift it off the frame's line. */
 legend > label { margin: 0; }
 

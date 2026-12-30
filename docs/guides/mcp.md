@@ -19,7 +19,7 @@ setting one up, can start at [For AI agents](agents.md).
 Add-ons → MCP → *Make token*: a name and a scope. The token is shown once; swirlgate keeps only its
 hash. Revoke it on the same page. Making and revoking a token take effect at once and need no Apply: tokens
 are kept in the console's database, not in `swirlgate.toml`, so they are not part of the staged configuration
-and a configuration rollback does not bring a revoked token back. A token's *Last used* time is accurate to 5 minutes. Calls are in System → Audit as `mcp:<name>`: a read tool once per hour per token and tool (the first
+and a configuration rollback does not bring a revoked token back. A token's *Last used* time is accurate to 5 minutes. Calls are in Status → Audit as `mcp:<name>`: a read tool once per hour per token and tool (the first
 call of the hour), any write tool on every call.
 
 A paired [brain](brain.md) polls much more often, so its

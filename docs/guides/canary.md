@@ -159,7 +159,7 @@ become a live device's (a DHCP lease or a neighbour entry for it), a service now
 For each source inside your networks it writes **one** hit per ten minutes, whatever it touched (the
 [internet side](#decoy-ports-towards-the-internet) is summed up instead, and sends nothing):
 
-- an entry in **System → Audit** and a row in the **Hits** table on **Firewall → Canary** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
+- an entry in **Status → Audit** and a row in the **Hits** table on **Firewall → Canary** (the latest twenty), action `canary.hit`, naming the source address, its MAC, what it touched and how
   many times, with the device's name when the DHCP leases know it (a name a device gave itself is shown cut to
   printable text);
 - one `system` message to the [notification channels](notifications.md), at the `warn` level.

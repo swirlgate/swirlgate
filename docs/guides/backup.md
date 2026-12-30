@@ -28,7 +28,7 @@ where it goes.
   [restore](#restore) below works on it unchanged. It is made at that moment and nothing of it stays on the box.
 
     Every download, and every refused attempt from a signed-in user (wrong password, no admin, a bad token), is
-  written to the audit log (System → Audit), never the file or the password. A request without a session is sent
+  written to the audit log (Status → Audit), never the file or the password. A request without a session is sent
   to the sign-in and leaves no row. A wrong password has its own counter, per address: five tries, then a wait that
   grows (1, 2, 5, 15, 30 minutes; [details](../explanation/hardening.md#in-place-the-sign-ins-growing-wait)). The archive has to fit in 5 MiB; with a large archive the console says so, and
   `sudo swirlgate backup` still works.

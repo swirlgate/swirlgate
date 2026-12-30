@@ -233,7 +233,7 @@ GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network")
             ("/general", "system"),
             ("/history", "system"), ("/export", "system"), ("/metrics", "system"), ("/security", "system"), ("/updates", "system"),
             ("/snapshots", "system"),
-            ("/users", "system"), ("/audit", "system"), ("/backup", "system"),
+            ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
             ("/traffic", "status"),

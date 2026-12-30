@@ -3,7 +3,7 @@
 The firewall is complete on its own. An **add-on** is an application swirlgate knows how to install,
 configure and remove; **Add-ons → Install** lists every one in swirlgate's registry with its state.
 The console only ever names an add-on: what gets installed comes from the registry, never from the
-page. Installing and removing act on the box at once, are written to **System → Audit**
+page. Installing and removing act on the box at once, are written to **Status → Audit**
 (`addon.install`, `addon.remove`) and are not part of the staged configuration.
 
 An installed add-on's pages appear in the **Add-ons** menu beside **Install** (the Prometheus exporters' in **System**,

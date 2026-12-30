@@ -52,7 +52,7 @@ router — the network units, the nftables ruleset, dnsmasq, the VPNs, the add-o
    Changes page then lists only those later edits as pending, against the config you just confirmed. A rollback leaves
    the staged copy as it is, so the rolled-back change and the later edits are pending together again.
 
-Apply, confirm and rollback are rows in **System → Audit** (`changes.apply`, `changes.confirm`,
+Apply, confirm and rollback are rows in **Status → Audit** (`changes.apply`, `changes.confirm`,
 `changes.rollback`), whether they come from the console or from `sudo swirlgate apply`, `confirm` and `rollback` at
 a shell, or `sudo swirlgate priv apply`, `confirm` and `rollback`, which ask the root helper the way the console
 does; the actor of a shell is `root` (the account that ran `swirlgate priv`, for that path).
