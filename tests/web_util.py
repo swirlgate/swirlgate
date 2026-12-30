@@ -1,5 +1,6 @@
 """Shared console fixture: a signed-in admin, a fake root helper, a temp running config."""
 import base64
+import contextlib
 import gzip
 import json
 import os
@@ -11,6 +12,7 @@ if os.environ.get("SWIRLGATE_REQUIRE_WEB"):
 else:
     pytest.importorskip("fastapi")
 
+from anyio.from_thread import start_blocking_portal  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from swirlgate import privsock, setup_code, verbs  # noqa: E402
@@ -681,6 +683,19 @@ def csrf_of(client) -> str:
     return client.get("/").text.split('name="csrf" value="')[1].split('"')[0]
 
 
+@contextlib.contextmanager
+def one_loop(client):
+    """All requests of `client` run on one event loop, as they do in the console's process. Left alone, a TestClient
+    starts a loop in a thread of its own for every request and closes it after, which costs more than most pages. The
+    app's startup and shutdown are not run, as without this (`with client:` runs them)."""
+    with start_blocking_portal(**client.async_backend) as portal:
+        client.portal = portal
+        try:
+            yield client
+        finally:
+            client.portal = None
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     running = tmp_path / "etc/swirlgate.toml"
@@ -693,12 +708,13 @@ def env(tmp_path, monkeypatch):
     stage = Staging(tmp_path / "console", running=running, priv=priv)
     app = create_app(tmp_path / "console", stage, sys_root=tmp_path)
     client = TestClient(app, base_url="https://swirlgate.test")
-    code = setup_code.ensure(tmp_path / "console")
-    r = client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
-                                    "password2": PASSWORD}, follow_redirects=False)
-    assert r.status_code == 303
-    priv.running_path, priv.staged_path, priv.sys_root = running, stage.staged_path, tmp_path
-    return client, csrf_of(client), stage, priv, running
+    with one_loop(client):
+        code = setup_code.ensure(tmp_path / "console")
+        r = client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
+                                        "password2": PASSWORD}, follow_redirects=False)
+        assert r.status_code == 303
+        priv.running_path, priv.staged_path, priv.sys_root = running, stage.staged_path, tmp_path
+        yield client, csrf_of(client), stage, priv, running
 
 
 @pytest.fixture
