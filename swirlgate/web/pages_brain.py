@@ -24,6 +24,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 
@@ -287,10 +288,23 @@ def register(app: FastAPI) -> None:
     @app.post("/brain/model", dependencies=[Depends(check_origin)])
     def brain_model_set(request: Request, csrf: str = Form(""), api: str = Form(""), url: str = Form(""),
                         model: str = Form(""), context_tokens: str = Form("32768"), confirm: str = Form(""),
-                        key: str = Form(""), session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+                        key: str = Form(""), request_fields: str = Form(""), has_request: str = Form(""),
+                        session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         h["check_csrf"](session, csrf)
         staged = stage.load()[0]
         fields = {"api": api, "url": url.strip(), "model": model.strip(), "context_tokens": context_tokens.strip()}
+        # `request`: a JSON object in one field. An emptied field and a form without it arrive alike, so the form says by a
+        # hidden field that it showed this one; without that the table the config holds is kept.
+        typed = None
+        if has_request:
+            fields |= {"request_fields": request_fields.strip(), "has_request": "1"}
+            try:
+                typed = json.loads(request_fields) if request_fields.strip() else {}
+            except ValueError:
+                typed = None
+            if not isinstance(typed, dict):
+                return brain_page(request, session, conn, 400, 'request fields: a JSON object such as {"reasoning_budget_tokens": 1024}, '
+                                                               "or nothing", at="/brain/model")
         try:
             tokens = int(fields["context_tokens"])
         except ValueError:
@@ -317,7 +331,7 @@ def register(app: FastAPI) -> None:
                                            context_tokens=tokens, allow_external=where == "external",
                                            temperature=old.temperature if old is not None else 0.2,
                                            powers=old.powers if old is not None else "measured",
-                                           request=dict(old.request) if old is not None else {})
+                                           request=typed if typed is not None else dict(old.request) if old is not None else {})
         step = SecretStep("brain-model-key", (), secret, brain_model.check, ("brain.model.key", "set"))
         resp = edit(request, session, conn, csrf, "brain.model", fn, "/brain/model",
                     lambda e: brain_page(request, session, conn, 400, e, at="/brain/model"), step)

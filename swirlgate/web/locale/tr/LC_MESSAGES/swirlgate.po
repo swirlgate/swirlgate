@@ -4765,6 +4765,9 @@ msgstr "[brain.model] içinde temperature olarak ayarlanır; varsayılan 0,2"
 msgid "Request fields"
 msgstr "İstek alanları"
 
+msgid "Fields of your model server's own, as a JSON object: the agent adds them to every request as you wrote them, and does not know what they do. A server that does not know a field ignores it or refuses the request. A change here has the model measured again. Empty the field to take them away."
+msgstr "Model sunucunuzun kendi alanları, bir JSON nesnesi olarak: ajan bunları her isteğe yazdığınız gibi ekler ve ne işe yaradıklarını bilmez. Bir alanı tanımayan sunucu onu yok sayar ya da isteği reddeder. Buradaki bir değişiklik modelin yeniden ölçülmesine yol açar. Alanları kaldırmak için kutuyu boşaltın."
+
 msgid "set as request in [brain.model]: added to every request to the model"
 msgstr "[brain.model] içinde request olarak ayarlanır: modele giden her isteğe eklenir"
 

@@ -88,7 +88,8 @@ request = { reasoning_budget_tokens = 1024 }     # your server's own name and va
   To try a value before it goes into the config:
   `swirlagent score --url http://192.0.2.20:8081/v1 --model NAME --request '{"reasoning_budget_tokens": 1024}'`
   measures from where you run it and keeps nothing.
-- **Brain → Model** shows the table when it is not empty.
+- In the console the table is on **Brain → Model**, under **Advanced** in the model's form, written as a JSON object
+  (`{"reasoning_budget_tokens": 1024}`); emptying the field takes it away. The page shows the table when it is not empty.
 
 A cap on thinking is the usual reason. A local model that reasons before it answers spends most of an answer's time
 there, and its slowest answers are the ones where it reasons longest; a cap shortens those and leaves the others as

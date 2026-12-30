@@ -65,6 +65,12 @@
   <label>{% trans %}API key (optional){% endtrans %} <input type="password" name="key" size="40" maxlength="512" autocomplete="new-password"></label>
   <p class="help">{% trans %}The key is stored on this box as soon as you press the button (root only; never in the config or its history, and never shown back; a backup of the box holds it). The model itself waits for Apply; if the change is not applied or is rolled back, a key stored for a model not yet applied is removed. Leave the key empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
   <p class="help">{% trans %}openai is any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata and the like); anthropic is the Anthropic API. For a model on your network write its address, not its name: a name is treated as outside your network. An endpoint outside your network asks you to confirm first.{% endtrans %}</p>
+  <details{% if m and m.request %} open{% endif %}>
+    <summary>{% trans %}Advanced{% endtrans %}</summary>
+    <input type="hidden" name="has_request" value="1">
+    <label>{% trans %}Request fields{% endtrans %} <input name="request_fields" size="60" maxlength="1024" value='{{ (m.request | tojson) if m and m.request else "" }}' placeholder='{"reasoning_budget_tokens": 1024}' autocomplete="off"></label>
+    <p class="help">{% trans %}Fields of your model server's own, as a JSON object: the agent adds them to every request as you wrote them, and does not know what they do. A server that does not know a field ignores it or refuses the request. A change here has the model measured again. Empty the field to take them away.{% endtrans %}</p>
+  </details>
   <button class="small">{% trans %}Stage the model{% endtrans %}</button>
 </form>
 {% if m %}

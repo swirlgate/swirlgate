@@ -324,3 +324,34 @@ def test_the_page_hides_no_key_anywhere_even_with_one_on_disk(brain_env):
     brain_model.write(admin.app.state.sys_root, KEY, chown=lambda p: None)
     for path in ("/brain", "/audit", "/changes", "/backup", "/general", "/"):
         assert KEY not in admin.get(path).text, path
+
+
+# ---- fields of the model server's own (`request`) ------------------------------------------------------------------
+
+def test_the_request_fields_are_staged_from_the_form_shown_back_and_taken_away_by_an_empty_field(brain_env):
+    admin, bc, conn, sent = brain_env
+    stage = admin.app.state.staging
+    r = post_model(admin, **LOCAL, has_request="1", request_fields='{"reasoning_budget_tokens": 1024}')
+    assert r.status_code == 303, r.text
+    assert staged_model(stage).request == {"reasoning_budget_tokens": 1024}
+    page = admin.get("/brain/model").text
+    assert "<details open>" in page and "name='request_fields'" not in page
+    assert 'name="request_fields"' in page and "reasoning_budget_tokens" in page
+    assert post_model(admin, **LOCAL).status_code == 303                       # a form without the field keeps the table
+    assert staged_model(stage).request == {"reasoning_budget_tokens": 1024}
+    assert post_model(admin, **LOCAL, has_request="1", request_fields="").status_code == 303
+    assert staged_model(stage).request == {}
+
+
+@pytest.mark.parametrize("text,says", [
+    ("reasoning_budget_tokens = 1024", "request fields: a JSON object"),
+    ("[1024]", "request fields: a JSON object"),
+    ('{"temperature": 0.9}', "the brain sets this field of a request itself"),
+    ('{"messages": []}', "the brain sets this field of a request itself"),
+])
+def test_request_fields_that_cannot_be_used_are_refused_and_nothing_is_staged(brain_env, text, says):
+    admin, bc, conn, sent = brain_env
+    r = post_model(admin, **LOCAL, has_request="1", request_fields=text)
+    assert r.status_code == 400 and says in r.text
+    brain = admin.app.state.staging.load()[0].brain
+    assert brain is None or brain.model is None
