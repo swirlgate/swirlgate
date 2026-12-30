@@ -21,6 +21,9 @@
 #                pppd's sandbox refuses, what follows a session outside it (DNS, resolv.conf, chrony, upnp),
 #                sessions that flap, hostile notes, two sessions with [multiwan]
 #   bench.sh multiwan-share  two PPPoE uplinks in balance: how the clients' new connections are shared between them
+#   bench.sh multiwan-tunnel  two PPPoE uplinks and a WireGuard tunnel the box dials, whose peer names its uplink: the far
+#                side sees the tunnel come from that line, it moves when the key changes and when the line goes, and with no
+#                line of its own left it is refused and not sent by the other
 #   bench.sh multiwan-purge  `apt purge` with two PPPoE and with two static uplinks in use: no rule, route, address or resolver
 #                file of [multiwan] stays. Needs the .deb of the installed version in dist/, which it installs again at the end
 #   bench.sh pppoe-sandbox  the part of `pppoe` about what a taken-over pppd can reach, alone: files, systemd, sockets. And
@@ -1845,6 +1848,76 @@ PY
     networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
     chronyc online >/dev/null       # each source starts with a burst; the next suite wants them past it
     ok "and its time sources" "wait_for 40 \"chronyc activity | grep -q '^[1-9][0-9]* sources online'\""
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+tunnel_config() {   # the peer's uplink, as TOML: tunnel.toml is multi.toml with a tunnel to the upstream netns by that uplink
+    python3 - "$1" <<PY
+import sys; sys.path.insert(0, "$REPO")
+import json
+from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("$BENCH/multi.toml"))
+cfg.wireguard.append(config.Wireguard(name="wgt", address="10.77.0.1/24", zone="home"))
+cfg.wireguard_peers.append(config.WireguardPeer(interface="wgt", name="far", public_key=Path("$BENCH/up.pub").read_text().strip(),
+                                                allowed_ips=["10.77.0.2/32"], endpoint="198.51.100.1:51820", keepalive=1,
+                                                uplink=json.loads(sys.argv[1])))
+Path("$BENCH/tunnel.toml").write_text(config.dumps(cfg))
+PY
+}
+tunnel_from() { in_ up wg show wgup endpoints | awk '{ print $2 }'; }     # the address the far side last heard the box from
+tunnel_alive() {   # a handshake younger than 10 seconds, seen from the far side
+    local at; at=$(in_ up wg show wgup latest-handshakes | awk '{ print $2 }')
+    [ "${at:-0}" -gt 0 ] && [ $(( $(date +%s) - at )) -lt 10 ]
+}
+multiwan_tunnel_test() {
+    echo "== two PPPoE uplinks and a tunnel the box dials: the peer's uplink decides the line"
+    teardown >/dev/null; setup >/dev/null; install_units
+    isp_up 10.64.0.1; pppoe_config; second_isp; multi_config; plain_resolver
+    local n
+    for n in wan wan2; do printf 'benchpass\n' | $CTL pppoe-password --network $n >/dev/null; done
+    umask 077; wg genkey > $BENCH/up.key; wg pubkey < $BENCH/up.key > $BENCH/up.pub; umask 022
+    tunnel_config '"wan2"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    while ip route show default | grep -q 'dev eth0'; do ip route del default dev eth0; done
+    ok "both uplinks take new connections" "wait_for 90 'nft list chain ip swirlgate_multiwan prerouting | grep -q \"numgen inc mod 2\"'"
+    in_ up ip link add wgup type wireguard
+    in_ up wg set wgup private-key $BENCH/up.key listen-port 51820 peer "$(wg show wgt public-key)" allowed-ips 10.77.0.1/32
+    in_ up ip addr add 10.77.0.2/24 dev wgup; in_ up ip link set wgup up
+    ok "the tunnel is up" "wait_for 30 tunnel_alive"
+    ok "and comes from wan2's address" "wait_for 10 \"tunnel_from | grep -q '^10\\.65\\.'\""
+    ok "it carries: the far side answers through it" "ping -c1 -W3 10.77.0.2"
+    eq "the rule is the tunnel's and is the box's own: nothing in prerouting" "nft list chain ip swirlgate_multiwan prerouting | grep -c 'rule WG0'" "0"
+    ok "swirlgate uplinks names it as the tunnel" "$CTL uplinks | grep -q 'tunnel wgt/far .*active'"
+    echo "-- the key names the other line"
+    tunnel_config '"wan"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "the running tunnel moves to wan's address without a restart of anything" "wait_for 20 \"tunnel_from | grep -q '^10\\.64\\.'\""
+    ok "and is alive there" "wait_for 20 tunnel_alive"
+    echo "-- a preference: wan2, then wan"
+    tunnel_config '["wan2", "wan"]'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "back on wan2" "wait_for 20 \"tunnel_from | grep -q '^10\\.65\\.'\""
+    systemctl stop swirlgate-pppoe@wan2.service
+    ok "wan2 gone: the tunnel moves to wan" "wait_for 40 \"tunnel_from | grep -q '^10\\.64\\.'\" && wait_for 20 tunnel_alive"
+    systemctl start swirlgate-pppoe@wan2.service
+    ok "wan2 back: the tunnel returns to it" "wait_for 90 \"tunnel_from | grep -q '^10\\.65\\.'\" && wait_for 20 tunnel_alive"
+    echo "-- one line only, and it goes"
+    tunnel_config '"wan2"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "the control: alive on wan2" "wait_for 30 tunnel_alive && tunnel_from | grep -q '^10\\.65\\.'"
+    systemctl stop swirlgate-pppoe@wan2.service
+    ok "the rule blocks" "wait_for 40 \"$CTL uplinks | grep -q 'tunnel wgt/far .*blocking'\""
+    sleep 12
+    no "the tunnel is not alive by the other line" "tunnel_alive"
+    no "and the far side never heard it from wan" "tunnel_from | grep -q '^10\\.64\\.'"
+    ok "while a client's connection still leaves by wan" "dhcp c_home >/dev/null; wait_for 20 'in_ c_home nc -z -w3 198.51.100.1 80'"
+    systemctl start swirlgate-pppoe@wan2.service
+    ok "wan2 back: the tunnel is alive again" "wait_for 90 tunnel_alive"
+    in_ up ip link del wgup 2>/dev/null
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    rm -f /etc/swirlgate/pppoe*.secret /etc/swirlgate/wireguard/wgt.*; ip link del lan7 2>/dev/null; restore_resolver
+    networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 ours_left() {   # what [multiwan] has in the kernel: rules of its band, the uplinks' tables, its routes in main, the copies on lo
@@ -8722,7 +8795,7 @@ case "${1:-all}" in
     backup) backup_test ;;
     suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
-    multiwan-share) multiwan_share_test ;; multiwan-purge) multiwan_purge_test ;;
+    multiwan-share) multiwan_share_test ;; multiwan-tunnel) multiwan_tunnel_test ;; multiwan-purge) multiwan_purge_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;
     reboot-arm) reboot_arm ;; reboot-check) reboot_check ;; pin-arm) pin_arm ;; pin-check) pin_check ;;
     setup) setup ;; apply) do_apply ;; check) check ;; rollback-test) rollback_test ;; teardown) teardown ;;
