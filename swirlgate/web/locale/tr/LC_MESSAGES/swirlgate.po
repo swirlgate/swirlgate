@@ -40,6 +40,16 @@ msgstr "Genel bakış"
 msgid "Docs"
 msgstr "Belgeler"
 
+# the box behind a "?" button (_help.html); the placeholder is the heading or the field it stands beside
+msgid "Help: %(title)s"
+msgstr "Yardım: %(title)s"
+
+msgid "Read in the guide"
+msgstr "Kılavuzda oku"
+
+msgid "Close"
+msgstr "Kapat"
+
 msgid "Sign out"
 msgstr "Çıkış yap"
 
@@ -2334,8 +2344,11 @@ msgstr "Önce <a href=\"/firewall\">Firewall</a> sayfasında bir zone ekleyin: h
 msgid "Where it looks"
 msgstr "Nereye bakar"
 
-msgid "You pick what to watch by network; a network on several ports is watched as a whole. In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
-msgstr "Dinlenecek yeri ağ olarak seçersiniz; ağ birkaç porta yayılıyorsa hepsi birlikte dinlenir. IDS kipinde aynı ağdaki iki port arasındaki trafik de görülür; IPS kipinde yalnızca ağlar arası trafik incelenir. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
+msgid "You pick what to watch by network; a network on several ports is watched as a whole."
+msgstr "Dinlenecek yeri ağ olarak seçersiniz; ağ birkaç porta yayılıyorsa hepsi birlikte dinlenir."
+
+msgid "In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
+msgstr "IDS kipinde aynı ağdaki iki port arasındaki trafik de görülür; IPS kipinde yalnızca ağlar arası trafik incelenir. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
 
 msgid "Recent alerts"
 msgstr "Son uyarılar"
@@ -3581,8 +3594,14 @@ msgstr "bir cihaz kendi şifreli DNS'ini kullanıyor: <a href=\"/firewall\">DoH 
 msgid "Alerts by rule, last 24 hours"
 msgstr "Kurallara göre uyarılar, son 24 saat"
 
-msgid "Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does. Turn off the ones you have looked at and do not need. Once applied on the <a href=\"/changes\">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below."
-msgstr "Uyarıların çoğu saldırıyla ilgisi olmayan birkaç kuraldan gelir: protokol denetimleri ve yalnızca bir cihazın ne yaptığını bildiren INFO ve HUNTING kuralları. İnceleyip gerek duymadığınız kuralları kapatabilirsiniz. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulandığında Suricata yeniden başlamadan kurallar yenilenir. Kapatılan kurallar aşağıdan geri açılabilir."
+msgid "Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does."
+msgstr "Uyarıların çoğu saldırıyla ilgisi olmayan birkaç kuraldan gelir: protokol denetimleri ve yalnızca bir cihazın ne yaptığını bildiren INFO ve HUNTING kuralları."
+
+msgid "Turn off the ones you have looked at and do not need."
+msgstr "İnceleyip gerek duymadığınız kuralları kapatabilirsiniz."
+
+msgid "Once applied on the <a href=\"/changes\">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below."
+msgstr "<a href=\"/changes\">Değişiklikler</a> sayfasında uygulandığında Suricata yeniden başlamadan kurallar yenilenir. Kapatılan kurallar aşağıdan geri açılabilir."
 
 msgid "Alerts"
 msgstr "Uyarı"
@@ -4006,8 +4025,11 @@ msgstr "Diğer"
 msgid "This Suricata does not say why it drops packets, so the share dropped without a rule is an estimate: it also counts the rest of a flow that a rule dropped."
 msgstr "Bu Suricata paketleri neden düşürdüğünü söylemiyor; bu yüzden kuralsız düşürülen payı bir tahmindir: bir kuralın düşürdüğü akışın geri kalanını da sayar."
 
-msgid "Packets dropped for a reason that is not one of your rules are ones Suricata's stream engine decided on (a segment that breaks the TCP rules, a flow it could not follow, a memory limit). If an application breaks after switching to IPS and these numbers climb, switch that network back to IDS and read <a href=\"/docs/guides/suricata/#what-ips-mode-drops\">What ips mode drops</a>."
-msgstr "Sizin kurallarınızdan biri olmayan bir nedenle düşürülen paketlere Suricata'nın akış motoru karar vermiştir (TCP kurallarını bozan bir segment, izleyemediği bir akış, bir bellek sınırı). IPS'e geçtikten sonra bir uygulama bozulur ve bu sayılar artarsa o ağı yeniden IDS'e alın ve <a href=\"/docs/guides/suricata/#what-ips-mode-drops\">What ips mode drops</a> bölümünü okuyun."
+msgid "Packets dropped for a reason that is not one of your rules are ones Suricata's stream engine decided on (a segment that breaks the TCP rules, a flow it could not follow, a memory limit)."
+msgstr "Sizin kurallarınızdan biri olmayan bir nedenle düşürülen paketlere Suricata'nın akış motoru karar vermiştir (TCP kurallarını bozan bir segment, izleyemediği bir akış, bir bellek sınırı)."
+
+msgid "If an application breaks after switching to IPS and these numbers climb, switch that network back to IDS and read <a href=\"/docs/guides/suricata/#what-ips-mode-drops\">What ips mode drops</a>."
+msgstr "IPS'e geçtikten sonra bir uygulama bozulur ve bu sayılar artarsa o ağı yeniden IDS'e alın ve <a href=\"/docs/guides/suricata/#what-ips-mode-drops\">What ips mode drops</a> bölümünü okuyun."
 
 msgid "The rules marked Drop only alert while the mode is IDS; they block once it is IPS."
 msgstr "Engelle olarak işaretlenen kurallar kip IDS iken yalnızca uyarı verir; kip IPS olunca engeller."
@@ -4021,8 +4043,11 @@ msgstr "Trafiğin önüne hiç geçmez: Suricata durursa internet değil, yalnı
 msgid "IPS: in the path, can block"
 msgstr "IPS: yolun üstünde, engelleyebilir"
 
-msgid "Traffic between the watched networks goes through Suricata; the rules marked Drop block it. If Suricata stops, traffic passes uninspected. It costs more CPU than IDS."
-msgstr "İzlenen ağlar arası trafik Suricata'dan geçer; Engelle işaretli kurallar trafiği durdurur. Suricata durursa trafik denetlenmeden geçer. IDS'ten daha çok CPU harcar."
+msgid "Traffic between the watched networks goes through Suricata; the rules marked Drop block it."
+msgstr "İzlenen ağlar arası trafik Suricata'dan geçer; Engelle işaretli kurallar trafiği durdurur."
+
+msgid "If Suricata stops, traffic passes uninspected. It costs more CPU than IDS."
+msgstr "Suricata durursa trafik denetlenmeden geçer. IDS'ten daha çok CPU harcar."
 
 msgid "Start in IDS: for a week or two look at the rules, turn off the noisy ones and mark those you want blocked with Drop. Switch to IPS once you are sure of the list."
 msgstr "Önce IDS ile başlayın: bir iki hafta kurallara bakın, gürültülü olanları kapatın, engellemek istediklerinizi Engelle ile işaretleyin. Listeden emin olunca IPS'e geçin."
@@ -4045,8 +4070,11 @@ msgstr "Engelle"
 msgid "Rules marked Drop"
 msgstr "Engelle olarak işaretlenen kurallar"
 
-msgid "In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert. Back to alert only takes a rule off this list."
-msgstr "IPS kipinde bunlardan birine uyan paket düşürülür; IDS kipinde yalnızca uyarıdır. Yalnızca uyarıya döndür, kuralı bu listeden çıkarır."
+msgid "In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert."
+msgstr "IPS kipinde bunlardan birine uyan paket düşürülür; IDS kipinde yalnızca uyarıdır."
+
+msgid "Back to alert only takes a rule off this list."
+msgstr "Yalnızca uyarıya döndür, kuralı bu listeden çıkarır."
 
 msgid "Back to alert only"
 msgstr "Yalnızca uyarıya döndür"
@@ -5900,8 +5928,11 @@ msgstr "metrics.networks: toplayıcıya yanıt verecek en az bir iç ağ seçin"
 msgid "Rules the brain would silence"
 msgstr "Beynin susturacağı kurallar"
 
-msgid "The brain's model reads the table above and proposes rules that look like noise. You pick, review and apply; the brain changes nothing. Whatever the model answers, a rule is on the list only when its class, its name and its severity all say information, policy or protocol noise; a rule for an attack, an attempt on a device or malware never is. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">How it works</a>."
-msgstr "Beynin modeli yukarıdaki tabloyu okur ve gürültüye benzeyen kuralları önerir. Seçen, gözden geçiren ve uygulayan sizsiniz; beyin hiçbir şeyi değiştirmez. Model ne yanıt verirse versin, bir kural ancak sınıfı, adı ve önemi birlikte bilgi, politika ya da protokol gürültüsü diyorsa listeye girer; bir saldırı, bir cihaza yönelik deneme ya da zararlı yazılım için yazılmış bir kural hiçbir zaman girmez. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">Nasıl çalışır</a>."
+msgid "The brain's model reads the table above and proposes rules that look like noise."
+msgstr "Beynin modeli yukarıdaki tabloyu okur ve gürültüye benzeyen kuralları önerir."
+
+msgid "You pick, review and apply; the brain changes nothing. Whatever the model answers, a rule is on the list only when its class, its name and its severity all say information, policy or protocol noise; a rule for an attack, an attempt on a device or malware never is. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">How it works</a>."
+msgstr "Seçen, gözden geçiren ve uygulayan sizsiniz; beyin hiçbir şeyi değiştirmez. Model ne yanıt verirse versin, bir kural ancak sınıfı, adı ve önemi birlikte bilgi, politika ya da protokol gürültüsü diyorsa listeye girer; bir saldırı, bir cihaza yönelik deneme ya da zararlı yazılım için yazılmış bir kural hiçbir zaman girmez. <a href=\"/docs/guides/suricata/#ask-the-brain-for-rules-to-silence\">Nasıl çalışır</a>."
 
 msgid "not known"
 msgstr "bilinmiyor"
@@ -6002,8 +6033,11 @@ msgstr "Modelin yanıtından elenen: %(n)s (ciddi kurallar, tabloda olmayan kura
 msgid "For a person to judge"
 msgstr "Kararı bir insan vermeli"
 
-msgid "These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud. Look at them before you turn one off in the table above."
-msgstr "Bu kurallar da uyarı verdi, ama saldırılar için yazılmışlar ya da öyle olmadıklarını gösteren bir şey yok. Beyin bunları öneremez: yoksa bir saldırgan çok gürültü yaparak kendi uyarısını susturtabilirdi. Yukarıdaki tabloda birini kapatmadan önce inceleyin."
+msgid "These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud."
+msgstr "Bu kurallar da uyarı verdi, ama saldırılar için yazılmışlar ya da öyle olmadıklarını gösteren bir şey yok. Beyin bunları öneremez: yoksa bir saldırgan çok gürültü yaparak kendi uyarısını susturtabilirdi."
+
+msgid "Look at them before you turn one off in the table above."
+msgstr "Yukarıdaki tabloda birini kapatmadan önce inceleyin."
 
 msgid "Ask the brain for rules to silence"
 msgstr "Susturulacak kuralları beyne sor"

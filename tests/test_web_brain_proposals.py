@@ -209,7 +209,8 @@ def test_a_viewer_reads_the_list_and_can_do_nothing(box):
     other = TestClient(box.client.app, base_url=str(box.client.base_url))
     other.post("/login", data={"username": "vic", "password": PASSWORD})
     text = other.get("/suricata").text.split('id="proposals"')[1].split("<details")[0]
-    assert "noise" in text and "checkbox" not in text and "<button" not in text
+    assert "noise" in text and "checkbox" not in text
+    assert text.count("<button") == text.count("popovertarget=")       # the help's own buttons and no other
     for path in ("ask", "stage"):
         assert other.post(f"/suricata/proposals/{path}", data={"csrf": csrf_of(other)}).status_code == 403
 
