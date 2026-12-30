@@ -291,9 +291,10 @@ If the ratio fails, darken/lighten the value until every theme passes — do not
 
 ### Help text
 
-A section keeps at most one short sentence under its heading. Everything that warns stays on the page too, as
-`<p class="help">` or `class="warn"`: a consequence, a refusal, an error, a secret that leaves the box. Explanation,
-background, formats and examples go into the box behind a "?" (`templates/_help.html`; `base.html` imports it, so
+A page keeps one short sentence under its title that says what it is for (`<p class="muted">`), a section at most one
+under its heading. Everything that warns stays on the page too, as part of that paragraph, as `<p class="help">` or
+`class="warn"`: a consequence, a refusal, an error, a secret that leaves the box. Explanation, background, formats,
+examples and the sentence that changes are staged (the header shows *unapplied*) go into the box behind a "?" (`templates/_help.html`; `base.html` imports it, so
 every page has it). It is built on the `popover` attribute and needs no script:
 
 ```html
@@ -311,6 +312,8 @@ every page has it). It is built on the `popover` attribute and needs no script:
 - `.with-help` goes around a heading, a label, a button or a paragraph. After a `<legend>` the call stands alone.
 - Never inside a `<p>`, a `<label>`, a `<summary>` or a table row: a browser moves the box out or swallows the button.
 - A condition around the text goes around the whole call, so that no "?" opens an empty box.
+- One "?" to a heading: a second text for the same heading goes into the box that is there, the page's own first. A
+  Brain page puts its call in the block `heading_help`, since its title is in `_brain.html`.
 
 `tests/test_web_help.py` checks the markup, the ids and that each guide link leads to a heading that exists.
 
