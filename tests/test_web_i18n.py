@@ -2176,7 +2176,7 @@ def test_a_tr_user_reads_step_two_in_turkish(env, real_tr):
     client, csrf, *_ = env
     set_language(client, csrf, "tr")
     page = client.get("/welcome/2").text
-    assert "<label><code>swirlgateadmin</code> için açık anahtar" in page
+    assert "<label><span><code>swirlgateadmin</code> için açık anahtar</span>" in page
     assert "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın" in page
     assert "diğer her değişiklik gibi hazırlanır ve denetim kaydına girer" in page
     for english in ("Public key for", "Paste the <em>public</em>", "audit log"):
