@@ -10,7 +10,8 @@ quarantine_feed (MACs, treated like [[quarantine]]; when the ruleset has `table 
 own quarantine_feed is filled from the same list in the same transaction, so a listed device is cut off
 between the box's bridged ports too). A feed that fails keeps its cache; one that was
 never fetched contributes nothing. A feed whose url or kind was edited is fetched at the next run, whatever its
-`every` says; its old cache stays in force until then. Parsing drops whatever could lock the box out or block its own
+`every` says; its old cache stays in force until then. One with `auth` is asked for with its stored credential
+(source_secret.py) and is not asked for without it. Parsing drops whatever could lock the box out or block its own
 networks: loopback, link-local, multicast, unspecified, 0.0.0.0/8, and anything overlapping one of
 swirlgate's own static networks."""
 from __future__ import annotations
@@ -25,7 +26,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from swirlgate import config, fsio, netparse, private_files, urltext
+from swirlgate import config, fsio, netparse, private_files, source_secret, urltext
 
 STATE_DIR = Path("/var/lib/swirlgate/block-feed")
 CACHE_DIR = STATE_DIR / "cache"
@@ -109,9 +110,9 @@ def parse_mac(text: str) -> set[str]:
     return out
 
 
-def fetch(url: str) -> str:
+def fetch(url: str, authorization: str | None = None) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "swirlgate-blockfeed"})
-    with urllib.request.urlopen(req, timeout=60) as resp:      # noqa: S310 (URLs from the config)
+    with source_secret.urlopen(req, authorization) as resp:
         data = resp.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError(f"larger than {MAX_BYTES} bytes")
@@ -222,9 +223,9 @@ def load(rendered: Path = RENDERED, run: Callable = subprocess.run, cache: Path 
     return r.returncode == 0
 
 
-def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | None = None,
+def update(cfg: config.Config, get: Callable[..., str] = fetch, now: float | None = None,
            cache: Path = CACHE_DIR, state: Path = STATE, force: bool = False,
-           clock: Callable[[], float] = time.monotonic) -> dict:
+           clock: Callable[[], float] = time.monotonic, root: Path = Path("/")) -> dict:
     """Fetch the feeds that are due; returns the new state. The state is written before and after each download, so a run
     that is cut off neither loses what it fetched nor starts with the same silent server again at the next run."""
     now = time.time() if now is None else now
@@ -244,6 +245,25 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
             rec = {}          # another list under the same name: due now, and what the old one held says nothing about it
         rec.update(source)
         st[f.name] = rec
+        authorization = None
+        if f.auth is None:
+            rec.pop("auth", None)
+        else:
+            if rec.get("auth") != f.auth:
+                rec.pop("tried", None)                 # asked for in another way: due now
+            rec["auth"] = f.auth
+            stored = source_secret.stored_at(root, source_secret.BLOCK_FEED, f.name)
+            if stored is not None and stored > rec.get("tried", stored):
+                rec.pop("tried")                       # a new credential: whatever the old one gave, due now
+            try:
+                authorization = source_secret.authorization(root, source_secret.BLOCK_FEED, f.name, f.auth)
+                problem = None if authorization else "no credential is stored"
+            except source_secret.SecretError as e:
+                problem = str(e)
+            if problem is not None:
+                rec["error"] = f"{problem}: sudo swirlgate block-feed-secret {f.name}"
+                rec.pop("tried", None)                 # nothing was asked: due as soon as there is one
+                continue
         due = force or "tried" not in rec or now - rec["tried"] >= (config.every_seconds(f.every) or 86400)
         if not due or clock() - began > BUDGET_S:
             continue
@@ -252,7 +272,7 @@ def update(cfg: config.Config, get: Callable[[str], str] = fetch, now: float | N
         save()
         rec["error"] = before
         try:
-            text = get(f.url)
+            text = get(f.url) if authorization is None else get(f.url, authorization)
             if f.kind == "mac":
                 entries = sorted(parse_mac(text))
             else:

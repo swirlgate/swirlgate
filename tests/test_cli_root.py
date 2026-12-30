@@ -15,6 +15,7 @@ VERBS = [
     ["crowdsec-enroll"],
     ["crowdsec-reload"],
     ["suricata-source-secret", "et/pro"],
+    ["block-feed-secret", "drop"],
     ["suricata-stats"],
     ["wg-psk", "wg0", "phone"],
     ["openvpn-profile", "laptop"],

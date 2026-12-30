@@ -18,6 +18,7 @@
   swirlgate crowdsec-enroll   (root) enroll the box in the CrowdSec Console (key asked for, or stdin)
   swirlgate crowdsec-reload   (root) reload crowdsec once the Console accepted the instance
   swirlgate suricata-source-secret NAME  (root) a paid rule source's secret code, asked for or from stdin
+  swirlgate block-feed-secret NAME  (root) the credential of a [[block_feed]] with auth, asked for or from stdin
   swirlgate suricata-stats    (root) the newest inline counters and the reasons for dropped packets, from eve.json
   swirlgate ipsec-psk NAME  (root) the pre-shared key of an IPsec tunnel, asked for or from stdin;
                              --generate makes a random one and prints it once (the peer needs it)
@@ -637,6 +638,10 @@ def build_parser() -> argparse.ArgumentParser:
                             help="(root) store a paid Suricata rule source's secret code "
                                  "(the code is asked for, or read from stdin)")
     ap_src.add_argument("name", help="the source, as suricata-update list-sources names it (et/pro, scwx/ti)")
+    ap_feed = sub.add_parser("block-feed-secret",
+                             help="(root) store the credential of a [[block_feed]] with `auth`: user:password for basic, "
+                                  "the token for bearer (asked for, or read from stdin)")
+    ap_feed.add_argument("name", help="the feed, as in [[block_feed]] (its `auth` applied first)")
     sub.add_parser("suricata-stats", help="(root) the newest inline packet counters of Suricata (ips mode) and why "
                                           "packets were dropped, read from its eve.json")
     ap_ipsec = sub.add_parser("ipsec-psk", help="(root) store an IPsec tunnel's pre-shared key "
@@ -870,6 +875,25 @@ def _main(argv: list[str] | None = None) -> int:
                 print(e, file=sys.stderr)
                 return 2
             print(f"stored for {out['source']} (0600); swirlgate apply enables it")
+            return 0
+        if args.cmd == "block-feed-secret":
+            if not _need_root(args.cmd):
+                return 2
+            from swirlgate import source_secret
+            cfg = _load(None)
+            if cfg is None:
+                return 2
+            if sys.stdin.isatty():
+                import getpass
+                line = getpass.getpass(f"credential for {args.name} (user:password for basic, the token for bearer): ")
+            else:
+                line = sys.stdin.readline().rstrip("\n")
+            try:
+                source_secret.set_feed_secret(Path("/"), cfg, args.name, line)
+            except source_secret.SecretError as e:
+                print(e, file=sys.stderr)
+                return 2
+            print(f"stored for {args.name} (0640); the feed is fetched with it within a minute")
             return 0
         if args.cmd == "suricata-stats":
             if not _need_root(args.cmd):
