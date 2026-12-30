@@ -503,13 +503,17 @@ html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex
 
 .subnav a {
   padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);        /* the corners of the groups above it */
   color: var(--muted);
   font-size: var(--text-md);
 }
 .subnav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
 .subnav a.active { background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-tab); }
+/* Swirlgate (no theme attribute): on a pill a line along the bottom is a crescent, so the page in use has a thin ring
+   of the accent all the way round. */
+html:not([data-theme]) .subnav a.active { box-shadow: inset 0 0 0 var(--border-w) var(--accent); }
 /* Graphite: the page in use is marked as the group above it is, by the line under it alone */
+html[data-theme="graphite"] .subnav a { border-radius: var(--radius-sm); }
 html[data-theme="graphite"] .subnav a.active,
 html[data-theme="graphite"] .subnav a.active:hover { background: none; border-radius: 0; }
 
