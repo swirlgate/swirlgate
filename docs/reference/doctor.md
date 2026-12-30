@@ -31,6 +31,14 @@ None of the kernel modules swirlgate refuses is loaded: network protocols and fi
 
 **Usual fix:** `sudo rmmod <module>` or a reboot: one that was loaded before the package came stays until then. If you need one, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there.
 
+## `module-lock`
+
+Whether the kernel does what `[system] module_lock` says. OK: the setting is on and the kernel loads no further module until the next reboot. A warning when it is on and the kernel still loads modules (with the state of `swirlgate-module-lock.service`, which closes the lock), and when it is off and the kernel is still locked. There is no line while the setting is off and the kernel is open.
+
+**Why it matters:** The kernel lets the lock be closed and never opened again. After switching the setting off, or rolling back a change that switched it on, a device of a new kind works only after a reboot.
+
+**Usual fix:** On and not locked: `journalctl -u swirlgate-module-lock.service` says why, and `sudo systemctl restart swirlgate-module-lock.service` tries again. During the first minutes after a boot the unit still waits for the network and the add-ons. Off and still locked: reboot.
+
 ## `ssh`
 
 The SSH server's effective settings (`sshd -T`): keys only, no root login, no forwarding, no package version in the banner.

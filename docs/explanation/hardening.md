@@ -470,6 +470,34 @@ DCCP packets does not use the refused modules.
 To have one back, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there: a file of the same name
 in `/etc` replaces the packaged one. `swirlgate doctor` (`modules`) warns when a refused module is loaded.
 
+### No new kernel module after boot
+
+Off by default: **System → General → Lock the kernel's modules once the box is up**, or `[system] module_lock = true`.
+
+With it on, the kernel loads no further module until the next reboot (`kernel.modules_disabled=1`), whoever asks. An
+intruder who became root cannot hide in the kernel with a module of their own, and a bug in a module that was never loaded
+cannot be reached. Switch it on when the hardware has its final shape.
+
+`swirlgate-module-lock.service` closes the lock, at each boot after the network and the add-ons are up, and at an apply
+that switches the setting on. First it loads every module swirlgate can ask for, whatever your configuration uses today
+(`/run/swirlgate/module-lock` lists them): a VLAN, a tunnel, PPPoE, SQM, an add-on or a backup disk that you set up
+later works without a reboot. A module this kernel does not have is skipped; the unit's journal names it. If the modules of the running
+kernel are gone from the disk, the lock stays open and the unit fails.
+
+What stops working:
+
+- **a device of a new kind that is plugged in later**: a network card, a USB adapter or a modem whose driver was not
+  loaded at boot;
+- **software of your own that asks for another module**, if it starts for the first time after the lock has closed: a container
+  engine, another filesystem, another VPN.
+
+To add a card: switch the lock off, apply, shut the box down, put the card in, start, and switch the lock on again when it
+works. **Switching it off does not open it**: the kernel stays locked until the next reboot. The same holds for a change
+that switched the lock on and was rolled back. The General page and `swirlgate doctor` (`module-lock`) say what the
+kernel does now.
+
+The lock does not stop someone who is root from restarting the box with the setting off.
+
 ### No cron on a new install
 
 The installer removes `cron`. Swirlgate's jobs are systemd timers, and so are Debian's: what is left in

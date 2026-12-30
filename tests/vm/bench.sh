@@ -85,6 +85,10 @@
 #   bench.sh system       [system] timezone moves timedatectl and the `meta hour` of a time rule in the
 #                loaded table (the firewall is reloaded after a zone change), keymap writes
 #                /etc/default/keyboard and setupcon takes it up, and the VM's own values go back
+#   bench.sh module-lock  [system] module_lock, without a reboot: the apply loads swirlgate's modules (WireGuard's, taken out
+#                before, is back), closes the kernel's lock, a module nobody listed is refused, a WireGuard interface applied after
+#                that still comes up, doctor agrees, and the setting off leaves the kernel locked and says so. NEEDS A REBOOT
+#                after it: only that opens the lock (and only one before it, when the kernel is locked already). Not yet run.
 #   bench.sh sshkeys      a key from [[ssh_key]] logs in as a real user, doctor agrees, removing it locks it out
 #   bench.sh v6           IPv6 + radvd + kea-dhcp6 in the up netns as the ISP (an address + a /56), delegated
 #                /64s + ULA + a static inside /64, SLAAC and RDNSS on the clients, ND under input = reject, no
@@ -4072,6 +4076,55 @@ system_test() {   # [system] timezone and keymap — the box's clock, the hours 
     fi
     rm -f $BENCH/tz.toml $BENCH/ny.toml $BENCH/kb.toml $own
     teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+module_lock_test() {   # [system] module_lock: the box is left with a locked kernel, which only a reboot opens
+    local state=/proc/sys/kernel/modules_disabled unit=swirlgate-module-lock.service spare="" m
+    echo "== the kernel's module lock"
+    systemctl cat $unit >/dev/null 2>&1 || { echo "install the .deb first ($unit)"; return 1; }
+    [ "$(cat $state)" = 0 ] || { echo "the kernel is locked already: reboot this host first"; return 1; }
+    teardown >/dev/null; setup >/dev/null; install_units
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null || { echo "apply refused"; return 1; }
+    eq "off by default: the kernel is open" "cat $state" "0"
+    no "and doctor has no line about it" "$CTL doctor | grep -q ' module-lock '"
+    # the module of a feature this config does not use, out of the kernel: only the unit's list can bring it back
+    ip link del wg0 2>/dev/null; modprobe -r wireguard 2>/dev/null
+    no "WireGuard's module is not loaded (the control)" "grep -q '^wireguard ' /proc/modules"
+    # one that exists, is not loaded and is not on the list; it loads now, so that a refusal later is the lock's
+    for m in dummy nlmon vcan team; do
+        grep -q "^$m " /proc/modules && continue
+        modprobe "$m" 2>/dev/null && modprobe -r "$m" 2>/dev/null && ! grep -q "^$m " /proc/modules && { spare=$m; break; }
+    done
+    ok "a module nobody listed could be loaded before (the control: ${spare:-none found})" "[ -n '$spare' ]"
+
+    echo "-- switched on by an apply, no reboot"
+    sed 's/^\[system\]$/[system]\nmodule_lock = true/' $BENCH/bench.toml > $BENCH/lock.toml
+    grep -q '^module_lock = true' $BENCH/lock.toml || { echo "bench.toml has no [system] section to write the setting into"; return 1; }
+    ok "the apply reports no failure" "$CTL apply --window 300 $BENCH/lock.toml > $BENCH/lock.out 2>&1 && $CTL confirm >/dev/null && ! grep -q $unit $BENCH/lock.out"
+    eq "the kernel is locked" "cat $state" "1"
+    ok "the unit is active" "systemctl is-active -q $unit"
+    ok "it loaded WireGuard's module, which this config does not use" "grep -q '^wireguard ' /proc/modules"
+    journalctl -u $unit -o cat --no-pager -n 12 | grep skipped | sed 's/^/      /'
+    [ -n "$spare" ] && no "a module nobody listed is refused now ($spare)" "modprobe $spare"
+    no "the lock cannot be opened, by root either" "echo 0 > $state"
+    ok "doctor: module-lock is ok" "$CTL doctor | grep -q '^OK  *module-lock'"
+
+    echo "-- a feature used for the first time with the lock closed"
+    { cat $BENCH/lock.toml
+      printf '\n[[zone]]\nname = "vpn"\ninput = "accept"\n\n[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "vpn"\nlisten_port = 51822\n'; } > $BENCH/lock-wg.toml
+    ok "a WireGuard interface is applied" "$CTL apply --window 300 $BENCH/lock-wg.toml >/dev/null && $CTL confirm >/dev/null"
+    ok "it comes up with its address" "wait_for 15 'ip -4 addr show wg0 | grep -q 10.13.14.1/24'"
+    ok "and the kernel listens on its port" "wg show wg0 listen-port | grep -qx 51822"
+
+    echo "-- switched off"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    eq "the kernel stays locked" "cat $state" "1"
+    no "the unit is not active any more" "systemctl is-active -q $unit"
+    ok "doctor says a reboot opens it" "$CTL doctor | grep -q '^WARN  *module-lock .*still locked.*until the next reboot'"
+    rm -f /etc/swirlgate/wireguard/wg0.key
+    teardown >/dev/null
+    echo "NOTE  this host's kernel is locked until it reboots: reboot it before the next suite"
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
@@ -8793,7 +8846,7 @@ case "${1:-all}" in
     console-names) console_names_test ;;
     dns-flood) dns_flood_test ;;
     backup) backup_test ;;
-    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
+    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; module-lock) module_lock_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
     multiwan-share) multiwan_share_test ;; multiwan-tunnel) multiwan_tunnel_test ;; multiwan-purge) multiwan_purge_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;

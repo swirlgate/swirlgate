@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import (addon_summary, config, mounts, ppp_files, private_files, safefs, snapshots, status, sysinfo,
+from swirlgate import (addon_summary, config, module_lock, mounts, ppp_files, private_files, safefs, snapshots, status, sysinfo,
                        updates)
 from swirlgate.modules import suricata
 
@@ -279,6 +279,28 @@ def check_modules(root: Path) -> Check:
                      f"sudo rmmod {' '.join(loaded)}, or reboot; if you need one, copy /{MODPROBE_FILES[1]} to "
                      "/etc/modprobe.d/ and take its line out there", key="modules:" + ",".join(sorted(loaded)))
     return Check("modules", "ok", f"none of the {len(refused)} refused kernel modules is loaded")
+
+
+def check_module_lock(root: Path, run: Run) -> Check | None:
+    """[system] module_lock against what the kernel does now. None when it is off and the kernel is open, as on every box
+    that never used it. "On" is the rendered list: the configuration that was activated last, one on trial too."""
+    on, locked = module_lock.switched_on(root), module_lock.locked(root)
+    if not on:
+        return Check("module-lock", "warn", "off, but the kernel is still locked: it loads no module until the next reboot",
+                     "reboot, which opens it, before you plug in a device of a new kind; if it is locked again after that, a "
+                     "file in /etc/sysctl.d sets kernel.modules_disabled", key="module-lock:still-locked") if locked else None
+    if locked:
+        return Check("module-lock", "ok", "the kernel loads no further module until the next reboot")
+    r = _run(run, ["systemctl", "show", module_lock.UNIT, "-p", "LoadState,ActiveState,Result,UnitFileState"])
+    seen = dict(line.split("=", 1) for line in (r.stdout if r is not None and r.returncode == 0 else "").splitlines() if "=" in line)
+    state = ", ".join(dict.fromkeys(v for k in ("LoadState", "UnitFileState", "ActiveState", "Result")
+                                    if (v := seen.get(k)) and v not in ("loaded", "success"))) or "state unknown"
+    # the boot's own run waits for the network and the add-ons: it needs no fix but time
+    fix = ("wait until the unit has run" if seen.get("ActiveState") == "activating" else
+           f"journalctl -u {module_lock.UNIT} says why; to close it now: sudo systemctl unmask {module_lock.UNIT}, then: sudo "
+           f"systemctl enable {module_lock.UNIT} && sudo systemctl restart {module_lock.UNIT}")
+    return Check("module-lock", "warn", f"on, but the kernel still loads modules ({module_lock.UNIT}: {state})", fix,
+                 key="module-lock:open")
 
 
 def check_sshd(root: Path, run: Run, is_root: bool) -> Check:
@@ -2941,7 +2963,8 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     run = run or _system_run
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
-    return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
+    lock = check_module_lock(root, run)
+    return [check_sysctl(root), check_mounts(root), check_modules(root), *([lock] if lock else []), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_private_files(root), check_user_names(root),

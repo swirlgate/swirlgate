@@ -71,6 +71,7 @@ The box itself. Every key is optional: unset, swirlgate leaves that part of the 
 | `timezone` | string | — | The box's clock, a zone name such as `Europe/Berlin`: time rules and every log line use it, and the console's and the MCP tools' local times follow an apply at once (no restart). |
 | `keymap` | string | — | The keyboard of the box's own screen, such as `us`, `de` or `tr:f`. |
 | `logs` | string | — | Where the logs live: `auto` (the default) keeps them in RAM when the root disk is flash (SD card, eMMC, USB stick) and on disk otherwise; `disk` or `ram` pins it. On disk the journal is flushed every 15 minutes and capped; in RAM it is lost at a reboot. Add-on logs (Suricata, Zeek) are capped by the box's RAM either way. |
+| `module_lock` | boolean | `false` | `true`: once the box is up, the kernel loads no further module until the next reboot. Everything swirlgate itself can need is loaded first; a device of a new kind that is plugged in later does not work. `false` opens the lock at the next reboot, not before ([Hardening](../explanation/hardening.md#no-new-kernel-module-after-boot)). |
 
 ## `[[port]]`
 

@@ -1,11 +1,14 @@
-"""The System → General page: the box's host name, clock and keyboard. The setup wizard and the power buttons are
+"""The System → General page: the box's host name, clock and keyboard, and the module lock. The setup wizard and the power buttons are
 reached from here too; their routes are in pages_welcome.py and pages_updates.py.
 
-`[system]` is the section about the machine itself, not about its network. Each field is optional: an
+`[system]` is the section about the machine itself, not about its network. The first three fields are optional: an
 empty choice leaves the installed value alone (swirlgate never picks a zone or a layout by
 itself). What is set becomes the OS host name (modules/hostname.py), the clock every time rule and log line
 runs on (modules/timezone.py) and the keyboard on the box's own screen (modules/keymap.py). Staged like
 every other edit: nothing moves until Apply.
+
+The module lock (modules/module_lock.py) is a checkbox, off by default. The page also says what the kernel does now, which
+the setting alone cannot: a lock that is switched off stays closed until the next reboot.
 
 The time-zone list is the box's own tzdata (`zoneinfo.available_timezones()`), the same files
 `config.zone_ok` checks a name against and `timedatectl list-timezones` walks. The keyboard list is
@@ -20,6 +23,7 @@ import zoneinfo
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
+from swirlgate import module_lock as kernel_lock
 from swirlgate import users
 from swirlgate.config import ZONE_RE, Config
 from swirlgate.web.pages import editor
@@ -58,7 +62,8 @@ def register(app: FastAPI) -> None:
                      error: str | None = None):
         cfg, _ = stage.load()
         return page(request, "general.html", session, status_code, system=cfg.system,
-                    zones=zone_names(cfg.system.timezone), keymaps=keymap_names(cfg.system.keymap), error=error)
+                    zones=zone_names(cfg.system.timezone), keymaps=keymap_names(cfg.system.keymap),
+                    locked=kernel_lock.locked(app.state.sys_root), error=error)
 
     @app.get("/general", response_class=HTMLResponse)
     def general_view(request: Request, session: users.Session = Depends(current)):
@@ -66,7 +71,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/general", dependencies=[Depends(check_origin)])
     def general_save(request: Request, csrf: str = Form(""), hostname: str = Form(""),
-                     timezone: str = Form(""), keymap: str = Form(""),
+                     timezone: str = Form(""), keymap: str = Form(""), module_lock: str = Form(""),
                      session: users.Session = Depends(admin),
                      conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
@@ -75,6 +80,7 @@ def register(app: FastAPI) -> None:
             cfg.system.hostname = hostname.strip() or None
             cfg.system.timezone = timezone.strip() or None
             cfg.system.keymap = keymap.strip() or None
+            cfg.system.module_lock = module_lock == "on"
         return edit(request, session, conn, csrf, "system.general", fn, "/general",
                     lambda e: general_page(request, session, 400, e))
 

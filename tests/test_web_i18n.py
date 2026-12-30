@@ -763,6 +763,7 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
     texts += _brain_pages(client, csrf, stage, priv, running)
 
     texts += _general_pages(client, csrf, stage)
+    texts += _module_lock_pages(client, csrf, stage)
     texts += _updates_pages(client, csrf, stage, priv)
     texts += _snapshots_pages(client, csrf, stage, priv)
     texts += _notify_pages(client, stage, priv)
@@ -1082,6 +1083,22 @@ def _fixed_zones(monkeypatch):
     import zoneinfo
     monkeypatch.setattr(zoneinfo, "available_timezones",
                         lambda: {"Europe/Berlin", "America/New_York"})
+
+
+def _module_lock_pages(client, csrf, stage):
+    """The General page with the module lock on and off, over a kernel that is locked and one that is not. The staged copy
+    is put back afterwards."""
+    staged, texts = stage.text(), []
+    disabled = client.app.state.sys_root / "proc/sys/kernel/modules_disabled"
+    disabled.parent.mkdir(parents=True, exist_ok=True)
+    for setting in ("on", ""):
+        client.post("/general", data={"csrf": csrf, "module_lock": setting})
+        for kernel in ("1", "0"):
+            disabled.write_text(kernel)
+            texts.append(client.get("/general").text)
+    disabled.unlink()
+    stage.write_text(staged)
+    return texts
 
 
 def _general_pages(client, csrf, stage):
@@ -4536,6 +4553,18 @@ def test_a_tr_user_reads_the_general_page_in_turkish(env, real_tr, monkeypatch):
         assert english not in nothing_set
 
 
+def test_a_tr_user_reads_the_module_lock_in_turkish(env, real_tr, monkeypatch):
+    client, csrf, stage, priv, _ = env
+    _fixed_zones(monkeypatch)
+    set_language(client, csrf, "tr")
+    on_locked, on_open, off_locked, off_open = _module_lock_pages(client, csrf, stage)
+    assert "bir sonraki yeniden başlatmaya kadar kilitli." in on_locked and "Kilit, ayar uygulanınca kapanır" in on_open
+    assert "Ayarı kapatmak kilidi açmaz." in off_locked and "Şu an: kilitli değil.</strong>" in off_open
+    for page in (on_locked, on_open, off_locked, off_open):
+        assert "Kutu açıldıktan sonra çekirdek modüllerini kilitle" in page and "yeni türde bir cihaz" in page
+        assert "Module lock" not in page and "Now:" not in page
+
+
 def _unmarked_error_lines(body: str) -> str:
     """Take out of a page body the error paragraphs that carry no pseudo-locale marks: those
     sentences are not the page's own (a root helper's refusal, config.validate's message built
@@ -4557,7 +4586,7 @@ def test_the_general_page_wraps_its_own_words(env, pseudo_tr, monkeypatch):
     set_language(client, csrf, "tr")
     words = BOX_WORDS + " gw renamed Europe Berlin America New York"
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
-    pages = _general_pages(client, csrf, stage)
+    pages = _general_pages(client, csrf, stage) + _module_lock_pages(client, csrf, stage)
     for part in pages:
         body = _unmarked_error_lines(part.split("<main>")[1].split("</main>")[0])
         assert _unmarked_words(body, allowed) == set(), body[:400]

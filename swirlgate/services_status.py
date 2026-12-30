@@ -28,7 +28,7 @@ UNITS = (
     "swirlgate-addon-summary.service", "swirlgate-addon-keys.service", "swirlgate-logtrim.service",
     "swirlgate-boot-state.service", "swirlgate-boot-mark.service", "swirlgate-cert.service", "swirlgate-canary.service",
     "swirlgate-multiwan.service", "swirlgate-ddns.service",
-    "swirlgate-brain-model.service", "swirlgate-alert-stamp.service",
+    "swirlgate-brain-model.service", "swirlgate-alert-stamp.service", "swirlgate-module-lock.service",
     # the add-ons
     "swirlgate-suricata.service", "swirlgate-suricata-update.service", "swirlgate-zeek.service",
     "swirlgate-unbound.service",

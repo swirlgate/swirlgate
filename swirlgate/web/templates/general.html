@@ -18,6 +18,13 @@
   <tr><td>{% trans %}Keyboard{% endtrans %}</td>
     <td>{% if system.keymap %}<code>{{ system.keymap }}</code>{% else %}<span class="muted">{% trans %}not set — the box keeps its own{% endtrans %}</span>{% endif %}</td>
     <td>{% trans %}The layout at the box's own screen and its login prompt.{% endtrans %}</td></tr>
+  <tr><td>{% trans %}Module lock{% endtrans %}</td>
+    <td>{% if system.module_lock %}{% trans %}on{% endtrans %}{% else %}{% trans %}off{% endtrans %}{% endif %}</td>
+    <td>{% trans %}Once the box is up, the kernel loads no further module until the next reboot.{% endtrans %}
+      {%- if locked is not none %} <strong>{% if locked and system.module_lock %}{% trans %}Now: locked until the next reboot.{% endtrans %}
+      {%- elif locked %}{% trans %}Now: still locked until the next reboot. Switching the lock off does not open it.{% endtrans %}
+      {%- elif system.module_lock %}{% trans %}Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Security page say why it is open.{% endtrans %}
+      {%- else %}{% trans %}Now: not locked.{% endtrans %}{% endif %}</strong>{% endif %}</td></tr>
   </tbody>
 </table></div>
 
@@ -40,6 +47,9 @@
       {% for k in keymaps %}<option value="{{ k }}"{% if k == system.keymap %} selected{% endif %}>{{ k }}</option>{% endfor %}
     </select></label>
   <p class="help">{% trans %}Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+  <label class="check"><input type="checkbox" name="module_lock" value="on"{% if system.module_lock %} checked{% endif %}>
+    {% trans %}Lock the kernel's modules once the box is up{% endtrans %}</label>
+  <p class="help">{% trans %}A device of a new kind that you plug in later does not work until the lock is off and the box has rebooted.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% if me.is_admin %}

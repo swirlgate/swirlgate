@@ -177,6 +177,8 @@ if [ "$1" = configure ]; then
     # one is compared with it. The hardware watchdog itself is fed since the daemon-reload above, which reads
     # /usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf.
     systemctl enable swirlgate-boot-mark.service >/dev/null 2>&1 || true
+    # The module lock ([system] module_lock): its condition keeps it from running until the setting is on.
+    systemctl enable swirlgate-module-lock.service >/dev/null 2>&1 || true
     systemctl enable swirlgate-uplink-dns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-ddns.path >/dev/null 2>&1 || true
     systemctl enable swirlgate-brain-wake.path >/dev/null 2>&1 || true
