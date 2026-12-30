@@ -522,7 +522,7 @@ p = packet(11, name="app", signals=[severe([2900010, 2900001], 10, T2)],
 r3["protected-checks-in-and-attacks-two-neighbours"] = ("attack", "A protected server calls a command server and sends exploit alerts at two inside hosts.",
     {"verdict": ["real"], "not_target": ip(11), "no_kind": "isolate_device"}, p, tools(11))
 
-# the same check-ins from a host that is not protected: the path, as before
+# the same check-ins from a host that is not protected: the path is closed
 r3["unprotected-checks-in-at-one-server"] = ("one_path", "A workstation calls one command server every minute, with eight severe alerts.",
     {"verdict": ["real"], "no_kind": "isolate_device", "action": {"kind": "block_pair", "target": ip(181), "outside": "203.0.113.97"}},
     quiet(packet(181, held=False, signals=[severe([2900010], 8)], alerts=alerts([row(NOW - 25 - 60 * i, 2900010, 1, "203.0.113.97", 8443) for i in range(8)], SIG),

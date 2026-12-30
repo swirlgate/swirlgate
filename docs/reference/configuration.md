@@ -387,6 +387,7 @@ A peer of a WireGuard interface: a phone, a laptop, another site.
 | `allowed_ips` | list of strings | required | The addresses the peer may use inside the tunnel (and that are routed to it). |
 | `endpoint` | string | — | `host:port` the box dials; unset waits for the peer to connect. An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal. |
 | `keepalive` | integer | — | Seconds between keepalives, for a peer behind NAT. |
+| `uplink` | str | list[str] | — | Only with `[multiwan]` and an `endpoint`: the uplink the tunnel to this peer leaves by, or a list of uplinks (the first that is up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic. Refused when a `[[multiwan.rule]]` without a source sends the same endpoint by other uplinks. |
 | `preshared_key` | boolean | `false` | `true` adds a preshared key (made on apply; `sudo swirlgate wg-psk` prints it for the peer). |
 
 ## `[[ipsec]]`
