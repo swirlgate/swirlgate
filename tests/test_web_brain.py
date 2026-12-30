@@ -283,7 +283,7 @@ def test_a_report_reaches_the_brain_page_as_escaped_text(brain_env):
     page = admin.get("/brain/reports").text
     assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "[click me](https://198.51.100.99/phish)" in page                    # Markdown stays as typed
-    assert "<a " not in page.split("<h1>Reports</h1>")[1].split("</main>")[0] and 'href="https://198.51.100' not in page
+    assert "<a " not in page.split("What the brain wrote down, newest first.")[1].split("</main>")[0] and 'href="https://198.51.100' not in page
     assert "<b>bold</b>" not in page and "<img src=x" not in page and "&lt;img src=x onerror" in page
     assert "&lt;i&gt;urgent&lt;/i&gt; &amp; &#34;quoted&#34;" in page or "&lt;i&gt;urgent&lt;/i&gt; &amp; &quot;quoted&quot;" in page
     assert "INC-1" in page and "<pre" in page

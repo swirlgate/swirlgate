@@ -3,8 +3,14 @@
    reuses the menu label's msgid. #}
 {% block title %}{% trans %}Firewall · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Zones & forwarding{% endtrans %}</h1>
-<p class="muted">{% trans %}A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out. A forwarding opens one zone to another; everything else is forwarded only if a <a href="/firewall/rules">rule</a> allows it. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Zones & forwarding"), "guides/firewall/#zones") %}
+<p>{% trans %}A forwarding opens one zone to another; everything else is forwarded only if a <a href="/firewall/rules">rule</a> allows it.{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out.{% endtrans %}</p>
 <p class="help">{% trans %}A zone's Forward is the answer for everything from it that no forwarding or rule covers, to every other zone — including zones added later. Accept opens the zone to all of them. Leave it at reject and open the way with a forwarding.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 

@@ -3,8 +3,14 @@
    device and address next to each checkbox. #}
 {% block title %}{% trans %}mDNS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}mDNS reflector{% endtrans %}</h1>
-<p class="muted">{% trans %}A Chromecast, an AirPlay speaker or a printer found through mDNS is only visible on its own network. Tick the networks that should see each other's mDNS and swirlgate runs a reflector between them. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("mDNS reflector")) %}
+<p>{% trans %}A Chromecast, an AirPlay speaker or a printer found through mDNS is only visible on its own network.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Tick the networks that should see each other's mDNS and swirlgate runs a reflector between them.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p>{% if mdns %}{% trans networks=mdns.networks | join(", ") %}Reflecting between <strong>{{ networks }}</strong>.{% endtrans %}
   {% else %}<span class="muted">{% trans %}Off: nothing is reflected between networks.{% endtrans %}</span>{% endif %}</p>

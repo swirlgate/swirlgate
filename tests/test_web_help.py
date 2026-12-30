@@ -12,10 +12,11 @@ TEMPLATES = ROOT / "swirlgate" / "web" / "templates"
 CALL = re.compile(r'{% call help\((.*?)\) %}(.*?){% endcall %}', re.S)
 GUIDE = re.compile(r'"((?:guides|explanation)/[^"]*|first-setup/[^"]*)"\s*$')
 PAGES = ["/", "/addons", "/adblock", "/audit", "/backup", "/brain", "/brain/model", "/brain/permissions",
-         "/brain/schedule", "/certificate", "/changes", "/crowdsec", "/ddns", "/dhcp", "/dns", "/export", "/firewall",
+         "/brain/reports", "/brain/schedule", "/certificate", "/changes", "/crowdsec", "/ddns", "/devices", "/dhcp",
+         "/dns", "/export", "/firewall",
          "/firewall/actions", "/firewall/canary", "/firewall/countries", "/firewall/feeds", "/firewall/quarantine",
-         "/firewall/redirects", "/firewall/rules", "/general", "/ipsec", "/logs", "/mcp-tokens", "/mdns", "/metrics",
-         "/multiwan", "/networks", "/networks/ipv6", "/networks/sqm", "/notifications", "/ntp", "/openvpn", "/ports",
+         "/firewall/redirects", "/firewall/rules", "/general", "/history", "/ipsec", "/logs", "/mcp-tokens", "/mdns",
+         "/metrics", "/multiwan", "/networks", "/networks/ipv6", "/networks/sqm", "/notifications", "/ntp", "/openvpn", "/ports",
          "/security", "/snapshots", "/suricata", "/traffic", "/updates", "/upnp", "/ups", "/users", "/wireguard",
          "/zeek", *(f"/welcome/{n}" for n in range(1, 7))]
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}

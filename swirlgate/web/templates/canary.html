@@ -2,8 +2,14 @@
 {# Stays English: the network names, addresses and ports, the section's name, and what config validation says. #}
 {% block title %}{% trans %}Canary · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Canary{% endtrans %}</h1>
-<p class="muted">{% trans %}A decoy address or port that no device has a reason to touch. Nothing listens on it: the firewall only logs a touch, and the console records it as a hit and tells the notification channels. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Canary"), "guides/canary/#how-a-touch-is-seen") %}
+<p>{% trans %}Nothing listens on it: the firewall only logs a touch, and the console records it as a hit and tells the notification channels.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A decoy address or port that no device has a reason to touch.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p>{% if state == "none" %}<span class="muted">{% trans %}Off: no decoy is set.{% endtrans %}</span>
   {% elif state == "removal" %}{% trans %}Turning it off is staged: the decoys stay in place until you apply it.{% endtrans %}
@@ -17,8 +23,13 @@
 </ul>{% endif %}
 {% if now and now.wan %}<p>{% if bans %}{% trans %}CrowdSec bans a source on the internet that tries one of those ports; the bans are listed on the <a href="/crowdsec">CrowdSec</a> page.{% endtrans %}{% else %}{% trans %}Nothing bans a source that tries one of those ports: CrowdSec is not on. The hits are still recorded.{% endtrans %}{% endif %}</p>{% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Hits{% endtrans %}</h2>
-<p class="muted">{% trans %}A device that touches a decoy is a hit, at most once in ten minutes. It is also in the <a href="/audit">audit log</a> and sent to the notification channels.{% endtrans %}</p>
+{% call help("hits", _("Hits"), "guides/canary/#hits") %}
+<p>{% trans %}It is also in the <a href="/audit">audit log</a> and sent to the notification channels.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A device that touches a decoy is a hit, at most once in ten minutes.{% endtrans %}</p>
 {% if hits.wan %}<p>{% trans attempts=hits.wan.attempts, sources=(hits.wan.sources ~ "+") if hits.wan.over else hits.wan.sources %}Tried from the internet since the last daily row: attempts {{ attempts }}, sources {{ sources }}.{% endtrans %}</p>{% endif %}
 {% if hits.rows %}
 {% if state == "none" %}<p class="muted">{% trans %}No <code>[canary]</code> section is applied: these hits are from before it was removed.{% endtrans %}</p>{% endif %}

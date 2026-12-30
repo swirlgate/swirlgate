@@ -1,9 +1,16 @@
 {% extends "_brain.html" %}
 {% block title %}{% trans %}Brain schedule · swirlgate{% endtrans %}{% endblock %}
 {% block heading %}{% trans %}Schedule{% endtrans %}{% endblock %}
+{% block heading_help %}
+{% if not absent %}
+{% call help("page", _("Schedule"), "guides/brain-running/#a-daily-window") %}
+<p>{% trans %}A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+{% endblock %}
 {% block brain %}
 {% set sc = v.schedule %}
-<p class="muted">{% trans %}A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first. A switch by hand holds until the next start or end. The agent is always on this box; what the window is for is a model whose machine is not on all day. With the MAC of that machine set, the firewall sends it a Wake-on-LAN packet when the brain is switched online; it never powers it off.{% endtrans %}</p>
+<p class="muted">{% trans %}A daily window switches the brain online at its start and offline at its end, in this box's local time; a defense running at the end is allowed to finish first.{% endtrans %}</p>
 {% if sc.next %}<p>{% if sc.next.edge == "start" %}{% trans at=(sc.next.at | ts) %}Next: online at {{ at }}.{% endtrans %}{% else %}{% trans at=(sc.next.at | ts) %}Next: offline at {{ at }}.{% endtrans %}{% endif %}</p>
 {% else %}<p class="muted">{% trans %}No window: the brain is switched by hand only.{% endtrans %}</p>{% endif %}
 {% if me.is_admin %}

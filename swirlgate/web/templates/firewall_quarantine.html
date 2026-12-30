@@ -2,8 +2,14 @@
 {# Stays English: MAC addresses, placeholder examples and the DHCP page's name. #}
 {% block title %}{% trans %}Quarantine · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Device quarantine{% endtrans %}</h1>
-<p class="muted">{% trans %}A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box. Matched by MAC, so it holds on every network. It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Device quarantine"), "guides/firewall/#quarantine") %}
+<p>{% trans %}Matched by MAC, so it holds on every network.{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box.{% endtrans %} {% trans %}It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if form %}

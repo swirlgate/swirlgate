@@ -5,8 +5,14 @@
 {% block title %}{% trans %}Adblock · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 {% from "_sources.html" import source_table with context %}
+<div class="with-help">
 <h1>{% trans %}Adblock (DNS blocklist){% endtrans %}</h1>
-<p class="muted">{% trans %}swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it. The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Adblock (DNS blocklist)")) %}
+<p>{% trans %}The lists are fetched daily and by <em>Update now</em>; a feed that is down falls back to its last good copy, and Apply rebuilds from those copies without going online.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}swirlgate answers NXDOMAIN for every name in these lists — ads and trackers never load on any device behind it.{% endtrans %}</p>
 {% if error %}<p class="error">{{ error | reason }}</p>{% endif %}
 {% if me.is_admin %}
 <form method="post" action="/adblock/allow" class="narrow">
@@ -77,8 +83,13 @@
 <p class="help">{% trans %}Two or three feeds are usually enough; they overlap heavily — the table below shows the total.{% endtrans %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Policies{% endtrans %}</h2>
-<p class="muted">{% trans %}A policy gives some networks their own block list, e.g. a stricter one for IoT or guests, built from the feeds you pick here (an "off" feed is still fetched for a policy that uses it). These networks ask a second DNS server on this box; while it is down they have no DNS. A device with its own DNS-over-HTTPS goes around any DNS block list.{% endtrans %}</p>
+{% call help("policies", _("Policies"), "guides/dns/#block-ai-services-on-one-network") %}
+<p>{% trans %}A device with its own DNS-over-HTTPS goes around any DNS block list.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A policy gives some networks their own block list, e.g. a stricter one for IoT or guests, built from the feeds you pick here (an "off" feed is still fetched for a policy that uses it). These networks ask a second DNS server on this box; while it is down they have no DNS.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Policy{% endtrans %}</th><th>{% trans %}Networks{% endtrans %}</th><th>{% trans %}Feeds{% endtrans %}</th><th>{% trans %}Own names{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>

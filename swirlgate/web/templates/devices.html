@@ -3,8 +3,13 @@
    quotation marks (<q>) on the device's page; in this list the name stands plain, and the line above the table says whose word it is. #}
 {% block title %}{% trans %}Devices · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Devices{% endtrans %}</h1>
-<p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. Without a static lease, the name is what the device calls itself.{% endtrans %}</p>
+{% call help("page", _("Devices"), "guides/devices/#the-list") %}
+<p>{% trans %}Without a static lease, the name is what the device calls itself.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table.{% endtrans %}</p>
 {% if not table_read %}<p class="error">{% trans %}The neighbour table could not be read: devices without a lease are missing.{% endtrans %}</p>{% endif %}
 {% if networks | length > 1 %}
 <nav class="pager" aria-label="{% trans %}Network{% endtrans %}">

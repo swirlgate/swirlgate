@@ -2,12 +2,19 @@
 {# Stays as it is: addresses, ports, unit names and states, the prometheus.yml snippet. #}
 {% block title %}{% trans %}Metrics · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Metrics{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("Metrics"), "guides/metrics/#turn-it-on") %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}The Prometheus exporters are an add-on, and it is not on this box yet. <a href="/addons">Install the Prometheus metrics add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}A Prometheus server on one of your networks can read this box's figures: the machine (processor, memory, disks, interfaces) and the firewall (uplinks, shaping, connections, DHCP leases, add-ons, doctor results). They hold no device's address, MAC or name. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}A Prometheus server on one of your networks can read this box's figures: the machine (processor, memory, disks, interfaces) and the firewall (uplinks, shaping, connections, DHCP leases, add-ons, doctor results). They hold no device's address, MAC or name.{% endtrans %}</p>
 <p class="warn">{% trans %}Neither exporter has a password or encryption. Whoever can reach the two ports can read the figures: pick the network your collector is in, and name the collector under “Only these sources”.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 

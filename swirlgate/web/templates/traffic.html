@@ -2,8 +2,13 @@
 {# MACs, device names and byte figures stay. #}
 {% block title %}{% trans %}Traffic · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Traffic{% endtrans %}</h1>
-<p class="muted">{% trans %}What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one. They are the firewall's own counters, not a sample: every packet that was forwarded is in them.{% endtrans %}</p>
+{% call help("page", _("Traffic")) %}
+<p>{% trans %}They are the firewall's own counters, not a sample: every packet that was forwarded is in them.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one.{% endtrans %}</p>
 {% if counters_error %}<p class="error">{{ gettext(counters_error) }}</p>{% endif %}
 
 <div class="with-help">
@@ -26,10 +31,11 @@
 <div class="with-help">
 <h2>{% trans %}Per device{% endtrans %}</h2>
 {% call help("devices", _("Per device")) %}
+<p>{% trans %}A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again.{% endtrans %}</p>
 <p>{% trans %}Names come from the DHCP leases and the static hosts on the <a href="/dhcp">DHCP page</a>; a device that took its address itself has no name to show.{% endtrans %}</p>
 {% endcall %}
 </div>
-<p class="muted">{% trans %}Uploads only, keyed by the MAC in the packet's source address. A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again.{% endtrans %}</p>
+<p class="muted">{% trans %}Uploads only, keyed by the MAC in the packet's source address.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Sent{% endtrans %}</th><th>{% trans %}Packets{% endtrans %}</th></tr></thead>
   <tbody>

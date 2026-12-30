@@ -79,8 +79,13 @@
 </div>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Snapshot list{% endtrans %}</h2>
-<p class="muted">{% trans limit=kept_pairs %}Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included. The newest {{ limit }} pairs are kept; snapper's own cleanup prunes them. Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem.{% endtrans %}</p>
+{% call help("list", _("Snapshot list"), "guides/snapshots/#what-is-snapshotted-and-when") %}
+<p>{% trans limit=kept_pairs %}The newest {{ limit }} pairs are kept; snapper's own cleanup prunes them.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included.{% endtrans %} {% trans %}Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem.{% endtrans %}</p>
 {% if rows %}
 <div class="table-wrap"><table>
   <thead><tr><th>#</th><th>{% trans %}Date{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Description{% endtrans %}</th><th></th></tr></thead>
@@ -108,10 +113,17 @@
 <p class="muted">{% trans %}No snapshots yet. They start with the next apt run.{% endtrans %}</p>
 {% endif %}
 
-<h2>{% trans %}The old roots{% endtrans %}</h2>
 {% set old = rb.old_roots or [] %}
+<div class="with-help">
+<h2>{% trans %}The old roots{% endtrans %}</h2>
 {% if old %}
-<p class="muted">{% trans %}Each rollback keeps the system it replaced, under its own name, until you delete it. It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href="/docs/guides/snapshots/">Snapshots</a> in the documentation).{% endtrans %}</p>
+{% call help("old", _("The old roots")) %}
+<p>{% trans %}It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href="/docs/guides/snapshots/">Snapshots</a> in the documentation).{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
+{% if old %}
+<p class="muted">{% trans %}Each rollback keeps the system it replaced, under its own name, until you delete it.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Alone it holds{% endtrans %}</th><th></th></tr></thead>
   <tbody>

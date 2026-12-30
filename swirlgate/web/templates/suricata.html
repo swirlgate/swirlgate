@@ -2,15 +2,22 @@
 {% block title %}{% trans %}Suricata · swirlgate{% endtrans %}{% endblock %}
 {% block head %}{% if reload %}<meta http-equiv="refresh" content="10; url=/suricata?proposals={{ reload }}#proposals">{% endif %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Suricata{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("Suricata"), "guides/suricata-quick/#the-two-modes") %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}Suricata is an add-on, and it is not on this box yet. <a href="/addons">Install the Suricata add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
 {% if suricata_mode == "ips" %}
-<p class="muted">{% trans %}Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Suricata only watches a copy of the traffic on the networks you pick below. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Suricata only watches a copy of the traffic on the networks you pick below.{% endtrans %}</p>
 {% endif %}
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if enabled and ids_days is not none %}

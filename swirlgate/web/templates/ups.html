@@ -4,12 +4,19 @@
    edit says about a key of the config. #}
 {% block title %}{% trans %}UPS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}UPS{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("UPS"), "guides/ups/#when-the-box-shuts-down") %}
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}UPS is an add-on, and it is not on this box yet. <a href="/addons">Install the UPS add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href="/notifications">Notifications</a> page), and shuts the box down cleanly before the battery is empty. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Watches an uninterruptible power supply: tells you when the power goes and returns (the channels on the <a href="/notifications">Notifications</a> page), and shuts the box down cleanly before the battery is empty.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
 

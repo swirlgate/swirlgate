@@ -2,14 +2,20 @@
 {# Brain → Status. Stays English: the modes (management, monitoring, defense) and the TOML keys. #}
 {% block title %}{% trans %}Brain · swirlgate{% endtrans %}{% endblock %}
 {% block heading %}{% trans %}Brain{% endtrans %}{% endblock %}
+{% block heading_help %}
+{% call help("page", _("Brain"), "guides/brain/#what-the-brain-is-and-is-not") %}
+{% if v and v.paired %}<p>{% trans %}The firewall works the same without it.{% endtrans %}</p>
+{% else %}<p>{% trans %}The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it.{% endtrans %}</p>{% endif %}
+{% endcall %}
+{% endblock %}
 {% block absent %}
-<p class="muted">{% trans %}The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it.{% endtrans %}</p>
+<p class="muted">{% trans %}The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts.{% endtrans %}</p>
 <p id="brain-absent">{% trans %}The brain needs the AI add-on, which is not installed. Install AI on the <a href="/addons">Add-ons</a> page, then come back here to switch the brain on.{% endtrans %}</p>
 {% endblock %}
 {% block brain %}
 {% if v.paired %}
 {% set p = v.paired %}{% set r = p.row %}
-<p class="muted">{% trans %}The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the <a href="/brain/permissions">permissions</a> you set, and reports back. The firewall works the same without it.{% endtrans %}</p>
+<p class="muted">{% trans %}The brain is switched on: an agent on this box that reads the firewall with a credential of its own, within the <a href="/brain/permissions">permissions</a> you set, and reports back.{% endtrans %}</p>
 {% if not v.section %}<p class="error">{% trans %}The applied configuration has no [brain] section, so the firewall refuses the agent. Stage the <a href="/brain/permissions">permissions</a> and apply them, or switch the brain off.{% endtrans %}</p>{% endif %}
 {% if not v.installed %}<p class="error" id="brain-no-agent">{% trans %}The agent's package is not on this box, so nothing watches. Switch the brain off and on again.{% endtrans %}</p>{% endif %}
 <div class="table-wrap"><table>
@@ -69,7 +75,7 @@
 
 {% else %}
 {% if v.ended %}<p class="warn" id="brain-ended">{% trans name=v.ended %}The brain now runs on this box. The pairing with the brain {{ name }} on another machine has ended and its credential no longer works; nothing is carried over from there. Switch the brain on below.{% endtrans %}</p>{% endif %}
-<p class="muted">{% trans %}The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts. The model runs elsewhere: on a machine of yours or with a provider. The brain is optional: the firewall does not need it.{% endtrans %}</p>
+<p class="muted">{% trans %}The brain is an agent on this box that watches the firewall with the model you choose, tells you what it sees and, within the limits you set, acts.{% endtrans %}</p>
 {% if v.installed %}<p class="error">{% trans %}The agent's package is installed, but it is not paired with the console. Switch the brain on again to mend that.{% endtrans %}</p>{% endif %}
 <h2>{% trans %}Switch it on{% endtrans %}</h2>
 <ol>
@@ -89,8 +95,13 @@
 <p class="muted" id="brain-pages">{% trans %}On pages of their own:{% endtrans %} <a id="model" href="/brain/model"><span id="model-level">{% trans %}Model{% endtrans %}</span></a> · <a href="/brain/permissions">{% trans %}Permissions{% endtrans %}</a> · <a id="schedule" href="/brain/schedule">{% trans %}Schedule{% endtrans %}</a> · <a href="/brain/reports">{% trans %}Reports{% endtrans %}</a></p>
 
 {% set th = v.thresholds %}
+<div class="with-help">
 <h2 id="thresholds">{% trans %}Detection thresholds{% endtrans %}</h2>
-<p class="muted">{% trans %}The counts that decide when the brain is told of a scan, a run of failed logins, a burst of alerts, a string of refusals or a flood of DNS queries. The brain gets them at its next heartbeat after an apply. They are set in [brain.thresholds] of the configuration file; a value outside its range is refused.{% endtrans %}</p>
+{% call help("thresholds", _("Detection thresholds"), "guides/brain-monitoring/#the-thresholds-are-yours-to-set") %}
+<p>{% trans %}The brain gets them at its next heartbeat after an apply.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}The counts that decide when the brain is told of a scan, a run of failed logins, a burst of alerts, a string of refusals or a flood of DNS queries.{% endtrans %} {% trans %}They are set in [brain.thresholds] of the configuration file; a value outside its range is refused.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Signal{% endtrans %}</th><th>{% trans %}What is counted{% endtrans %}</th><th>{% trans %}In force{% endtrans %}</th><th>{% trans %}Default{% endtrans %}</th><th>{% trans %}Allowed{% endtrans %}</th></tr></thead>
   <tbody>

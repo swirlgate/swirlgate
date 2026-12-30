@@ -11,9 +11,14 @@
   <label>{% trans %}Every{% endtrans %} <input name="every" value="{{ f.every }}" size="5" title="1m to 7d"></label>
   <p class="help">{% trans %}http:// is accepted only for a private address (a box on your own network); anything else needs https://.{% endtrans %}</p>
 {% endmacro %}
+<div class="with-help">
 <h1>{% trans %}Block feeds{% endtrans %}</h1>
+{% call help("page", _("Block feeds"), "guides/firewall/#block-feeds-and-countries") %}
+<p>{% trans %}<strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-<p class="muted">{% trans %}A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply. <strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list.{% endtrans %}</p>
+<p class="muted">{% trans %}A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply.{% endtrans %}</p>
 {% if form %}
 <section class="panel wide">
 <h2>{% trans name=editing %}Edit {{ name }}{% endtrans %}</h2>
