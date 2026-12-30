@@ -42,6 +42,85 @@ connection carries a Community ID, so it can be matched with the same flow in Su
 The logs belong to Zeek's own user, `swirlgate-zeek`, and are closed to other accounts: read them with `sudo`, for
 example `sudo tail /opt/zeek/logs/current/conn.log`.
 
+## Threat-intel feeds
+
+A threat-intel feed is a list of indicators: addresses, networks, domains, URLs, file hashes. Name one by its URL, and
+Zeek looks for what it lists in the traffic of the watched networks and writes a notice when something matches. Nothing
+is blocked: to drop the traffic of an address list, add the list as a [block feed](firewall.md) too.
+
+```toml
+[zeek]
+enabled = true
+networks = ["lan", "iot"]
+
+[[zeek.intel]]
+name = "vendor"
+url = "https://feeds.example/indicators.txt"
+every = "1h"            # from 1m to 7d; 1d when left out
+```
+
+Feeds are set in the config file, not on the page; the page's form leaves them as they are. A feed needs Zeek to be on:
+with `enabled` off or missing the config is refused, and both are named. The address is `https://` only. There are at
+most 16 feeds. A feed is not taken when it is larger than 20 MiB or has more than 100,000 indicators, and its line on the
+page says so. Zeek keeps every indicator in memory, in its manager and again in the worker of each watched network.
+
+### What a feed may look like
+
+swirlgate looks at the content, not at who made it. Two forms are read:
+
+- **Zeek's own intel format**: tabs between the columns and a `#fields` line that names `indicator` and `indicator_type`.
+  Read are the types `Intel::ADDR`, `SUBNET`, `DOMAIN`, `URL`, `FILE_HASH`, `CERT_HASH`, `PUBKEY_HASH` and `EMAIL`. The
+  other columns are ignored.
+- **One indicator a line.** Its type is read from its shape: an address, a network, a domain, a URL, or an MD5, SHA-1 or
+  SHA-256 hash. Lines that begin with `#`, `;` or `//` are comments, and what follows the indicator after a space, a
+  comma, a `;` or a `#` is a remark.
+
+A line that is none of these is skipped, and the page counts such lines. So are an address with a port, a wildcard
+(`*.bad.example`), and an address or network that would match your own traffic: loopback, link-local, multicast, and
+anything that overlaps one of the box's own networks. A large number of skipped lines means that the feed has another
+form.
+
+- A domain matches that name exactly, not the names below it. Zeek sees names in DNS queries, in the server name of a TLS
+  handshake, in certificates and in HTTP.
+- A URL matches only unencrypted HTTP: inside HTTPS Zeek sees the server's name and no path.
+- A file hash matches a file Zeek saw whole and in the clear. With a feed configured Zeek hashes every such file, which
+  costs CPU time.
+- An address matches a TCP connection that was established, in either direction.
+
+### Where a match shows
+
+- `notice.log`: a line with the note `Intel::Notice`, the indicator and the connection. Zeek does not repeat the notice for the same indicator
+  between the same two hosts for an hour. The line does not name the feed.
+- `intel.log`: every match, with the feed's name under `sources`.
+- The **Zeek** page: each feed's matches in the last 24 hours, its last update, its entries, its last error and the lines that
+  were skipped. *At least* before a number says that the logs of the day were too large to read in full.
+
+Matches go to Zeek's logs and to the page. swirlgate sends no message for a Zeek notice.
+
+### A feed behind a sign-in
+
+Add `auth = "basic"` (user and password) or `auth = "bearer"` (a token) to the feed, apply, and store the credential:
+
+```
+sudo swirlgate zeek-intel-secret vendor
+```
+
+The command asks for it, or reads one line from standard input: `user:password` for `basic`, the token alone for `bearer`.
+Until one is stored the feed is not fetched, and the page and `swirlgate doctor` say so. It is kept in
+`/etc/swirlgate/sources/zeek_intel/<name>.secret`, never in `swirlgate.toml`, a log line or a page; it is sent to the
+feed's own server only, `swirlgate backup` carries it, and it is removed when a confirmed config no longer has the feed or its `auth`.
+
+### How it is updated
+
+`swirlgate-zeek-intel.timer` runs every minute and fetches the feeds whose `every` has passed. The first fetch comes within
+about a minute after you confirm. A feed that fails, comes back empty or holds no indicator at all keeps its last good list. One that has
+not updated for longer than twice its `every` is marked *late* on the page, and `swirlgate doctor` names it in its `sources` line.
+
+Adding or removing a feed restarts Zeek, like any change of `[zeek]`. A changed list does not: Zeek reads the new file by itself, and an
+indicator that left the feed stops matching. The files Zeek reads are `/var/lib/swirlgate/zeek-intel/<name>.dat`.
+
+Zeek's package manager (`zkg`) is not supported: its packages are code from elsewhere that would run inside Zeek.
+
 ## On the Status page
 
 With Zeek on, **Status** has an *Inspection* card for it: the connections of the last hour, the

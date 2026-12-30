@@ -63,7 +63,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | Feature | What it does | |
 |---|---|---|
 | [Suricata](guides/suricata.md) | Intrusion detection on the networks you name, or prevention inline; rule sources, tuning and a view of the noisiest rules | Add-on |
-| [Zeek](guides/zeek.md) | A log of every connection, DNS query and TLS handshake | Add-on |
+| [Zeek](guides/zeek.md) | A log of every connection, DNS query and TLS handshake, and notices for what your threat-intel feeds list | Add-on |
 | [CrowdSec](guides/crowdsec.md) | Bans addresses that attack the box, and takes the community blocklist | Add-on |
 | [Prometheus metrics](guides/metrics.md) | Two exporters a Prometheus server reads: the machine, and the firewall's own state | Add-on |
 | NetFlow and IPFIX export | Flow records sent to a collector ([`[netflow]`](reference/configuration.md)) | Built in |
