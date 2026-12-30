@@ -1,8 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}SSH keys · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}SSH keys{% endtrans %}</h1>
-<p class="muted">{% trans %}Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>. SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input. A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href="/changes">Changes</a> page; removing the key you are logged in with is undone unless you confirm.{% endtrans %}</p>
+{% call help("page", _("SSH keys")) %}
+<p>{% trans %}SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>.{% endtrans %} {% trans %}A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href="/changes">Changes</a> page; removing the key you are logged in with is undone unless you confirm.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if keys %}
 <div class="table-wrap"><table>

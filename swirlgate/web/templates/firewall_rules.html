@@ -29,8 +29,14 @@
   </span>
   <p class="muted">{% trans %}With no time and no day ticked the rule always applies. A window needs both a start and a stop time. It may pass midnight (e.g. 22:00-06:00).{% endtrans %}</p>
 {% endmacro %}
+<div class="with-help">
 <h1>{% trans %}Rules{% endtrans %}</h1>
-<p class="muted">{% trans %}A rule is checked before the forward policy of a zone. No destination means traffic to this box itself. Empty fields mean "any". Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Rules"), "guides/firewall/#rules") %}
+<p>{% trans %}No destination means traffic to this box itself. Empty fields mean "any".{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A rule is checked before the forward policy of a zone.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if form %}

@@ -2,8 +2,14 @@
 {# Stays as it is: the proto values (static, dhcp, none, pppoe), example addresses, the MTU and device names. #}
 {% block title %}{% trans %}Networks · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Networks{% endtrans %}</h1>
-<p class="muted">{% trans bridge="br-<network>" %}A network is one or more ports bridged together, with a zone and an address. Two ports in one network become a bridge named <code>{{ bridge }}</code>; a single port keeps its own name. Ports are assigned to networks on the <a href="/ports">Ports</a> page. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Networks"), "guides/networks/#several-ports-as-one-switch-bridge") %}
+<p>{% trans bridge="br-<network>" %}Two ports in one network become a bridge named <code>{{ bridge }}</code>; a single port keeps its own name. Ports are assigned to networks on the <a href="/ports">Ports</a> page.{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A network is one or more ports bridged together, with a zone and an address.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if need == "together" %}
 <p class="error">{% trans uplinks=uplinks | reject("equalto", draft.form) | join(", ") %}Nothing was staged: a second uplink works only with Multi-WAN, which uses the lines together. Tick “Use it together with {{ uplinks }} (Multi-WAN)” in the form and send it again.{% endtrans %}{% if draft.retype %} {% trans %}The password was not kept: type it again.{% endtrans %}{% endif %}</p>

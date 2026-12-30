@@ -1146,8 +1146,11 @@ msgstr "Yedek hazırlanamadı. Nedeni denetim logunda."
 msgid "Firewall · swirlgate"
 msgstr "Firewall · swirlgate"
 
-msgid "A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out. A forwarding opens one zone to another; everything else is forwarded only if a <a href=\"/firewall/rules\">rule</a> allows it. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Zone bir politikadır: neyin girebileceğini, çıkabileceğini, kutu üzerinden yönlendirilebileceğini ve çıkışta trafiğinin maskelenip maskelenmeyeceğini belirler. Bir yönlendirme, bir zone'u diğerine açar; gerisi ancak bir <a href=\"/firewall/rules\">kural</a> izin verirse yönlendirilir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "A zone is a policy: what may come in, go out, be forwarded through the box, and whether its traffic is masqueraded on the way out."
+msgstr "Zone bir politikadır: neyin girebileceğini, çıkabileceğini, kutu üzerinden yönlendirilebileceğini ve çıkışta trafiğinin maskelenip maskelenmeyeceğini belirler."
+
+msgid "A forwarding opens one zone to another; everything else is forwarded only if a <a href=\"/firewall/rules\">rule</a> allows it."
+msgstr "Bir yönlendirme, bir zone'u diğerine açar; gerisi ancak bir <a href=\"/firewall/rules\">kural</a> izin verirse yönlendirilir."
 
 msgid "Zones"
 msgstr "Zone'lar"
@@ -1219,8 +1222,11 @@ msgstr "Yönlendirmeyi kaydet"
 msgid "Rules · swirlgate"
 msgstr "Kurallar · swirlgate"
 
-msgid "A rule is checked before the forward policy of a zone. No destination means traffic to this box itself. Empty fields mean \"any\". Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Kurallar, zone'un yönlendirme politikasından önce denenir. Hedef belirtilmezse kutunun kendisine gelen trafik kastedilir. Boş alanlar \"any\" demektir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca kurallar aktif olur."
+msgid "A rule is checked before the forward policy of a zone."
+msgstr "Kurallar, zone'un yönlendirme politikasından önce denenir."
+
+msgid "No destination means traffic to this box itself. Empty fields mean \"any\"."
+msgstr "Hedef belirtilmezse kutunun kendisine gelen trafik kastedilir. Boş alanlar \"any\" demektir."
 
 msgid "Rule"
 msgstr "Kural"
@@ -1329,8 +1335,8 @@ msgstr "Port yönlendirme · swirlgate"
 msgid "Port forwarding"
 msgstr "Port yönlendirme"
 
-msgid "A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Bir port yönlendirme, bir zone'dan belirli bir port (ya da aralık) için gelen trafiği başka bir ağdaki bir makineye yollar. Hedef adres, swirlgate'in bildiği bir ağın içinde olmalıdır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows."
+msgstr "Bir port yönlendirme, bir zone'dan belirli bir port (ya da aralık) için gelen trafiği başka bir ağdaki bir makineye yollar. Hedef adres, swirlgate'in bildiği bir ağın içinde olmalıdır."
 
 msgid "From zone"
 msgstr "Geldiği zone"
@@ -1370,8 +1376,14 @@ msgstr "Karantina · swirlgate"
 msgid "Device quarantine"
 msgstr "Cihaz karantinası"
 
-msgid "A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box. Matched by MAC, so it holds on every network. It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Karantinaya alınan cihaz DHCP kiralamasını yine alır, ama gelen/giden trafiği engellenir. MAC ile eşleştirilir, bu yüzden her ağda geçerlidir. Kutunun köprülenmiş diğer LAN portlarındaki cihazlardan da kesilir; ayrı bir switch'e bağlı cihaz o switch'teki komşularına ulaşmaya devam eder. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca geçerli olur."
+msgid "A quarantined device still gets its DHCP lease, but nothing it sends is forwarded and it cannot reach this box."
+msgstr "Karantinaya alınan cihaz DHCP kiralamasını yine alır, ama gelen/giden trafiği engellenir."
+
+msgid "Matched by MAC, so it holds on every network."
+msgstr "MAC ile eşleştirilir, bu yüzden her ağda geçerlidir."
+
+msgid "It is also cut off from the devices on this box's other bridged LAN ports; a device behind a separate switch still reaches its neighbours on that switch."
+msgstr "Kutunun köprülenmiş diğer LAN portlarındaki cihazlardan da kesilir; ayrı bir switch'e bağlı cihaz o switch'teki komşularına ulaşmaya devam eder."
 
 msgid "Current lease"
 msgstr "Şu anki kiralama"
@@ -1404,8 +1416,11 @@ msgstr "Bir cihazı doğrudan <a href=\"/dhcp\">DHCP</a> sayfasından da karanti
 msgid "Block feeds · swirlgate"
 msgstr "Engelleme listeleri · swirlgate"
 
-msgid "A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply. <strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list."
-msgstr "Belirttiğiniz aralıkta, engellenecek IP veya MAC bilgilerini bir URL'den çekebilirsiniz. <strong>ip</strong>: adresler iki yönde engellenir. <strong>mac</strong>: cihazlar karantinaya alınır. İndirilemeyen bir liste son iyi halini korur. Liste eklenip <a href=\"/changes\">Değişiklikler</a> sayfasından uygulandıktan sonra, çekilen listeler direkt engellenir."
+msgid "A block feed is a URL that returns addresses, fetched on its own schedule and loaded without an apply."
+msgstr "Belirttiğiniz aralıkta, engellenecek IP veya MAC bilgilerini bir URL'den çekebilirsiniz. Liste eklenip <a href=\"/changes\">Değişiklikler</a> sayfasından uygulandıktan sonra, çekilen listeler direkt engellenir."
+
+msgid "<strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list."
+msgstr "<strong>ip</strong>: adresler iki yönde engellenir. <strong>mac</strong>: cihazlar karantinaya alınır. İndirilemeyen bir liste son iyi halini korur."
 
 msgid "Feed"
 msgstr "Liste"
@@ -1432,8 +1447,11 @@ msgstr "Son hata"
 msgid "Networks · swirlgate"
 msgstr "Ağlar · swirlgate"
 
-msgid "A network is one or more ports bridged together, with a zone and an address. Two ports in one network become a bridge named <code>%(bridge)s</code>; a single port keeps its own name. Ports are assigned to networks on the <a href=\"/ports\">Ports</a> page. Changes are staged; nothing happens until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Bir ağ, bir ya da daha fazla portun köprülenmesiyle oluşur; bir zone'u ve bir adresi vardır. Aynı ağdaki iki port <code>%(bridge)s</code> adında bir köprü olur; tek port kendi adını korur. Portların ağlara atamalarını <a href=\"/ports\">Portlar</a> sayfasından yapmanız gerekir. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "A network is one or more ports bridged together, with a zone and an address."
+msgstr "Bir ağ, bir ya da daha fazla portun köprülenmesiyle oluşur; bir zone'u ve bir adresi vardır."
+
+msgid "Two ports in one network become a bridge named <code>%(bridge)s</code>; a single port keeps its own name. Ports are assigned to networks on the <a href=\"/ports\">Ports</a> page."
+msgstr "Aynı ağdaki iki port <code>%(bridge)s</code> adında bir köprü olur; tek port kendi adını korur. Portların ağlara atamalarını <a href=\"/ports\">Portlar</a> sayfasından yapmanız gerekir."
 
 msgid "on"
 msgstr "açık"
@@ -2661,8 +2679,14 @@ msgstr "Hiçbir tuzağa erişim olmadı."
 msgid "SSH keys"
 msgstr "SSH anahtarları"
 
-msgid "Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>. SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input. A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page; removing the key you are logged in with is undone unless you confirm."
-msgstr "SSH üzerinden bu kutuya oturum açabilen anahtarlar aşağıdan eklenebilir. SSH yalnızca zone'u girişe izin veren ağlarda yanıt verir. Buraya eklenen bir anahtar, firewall'da shell açar: yalnızca yöneticilerinizin anahtarlarını ekleyin. Anahtarın aktif olması için <a href=\"/changes\">Değişiklikler</a> sayfasından uygulamanız gereklidir."
+msgid "Keys that may log in to this box over SSH, next to each user's own <code>~/.ssh/authorized_keys</code>."
+msgstr "SSH üzerinden bu kutuya oturum açabilen anahtarlar aşağıdan eklenebilir."
+
+msgid "SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input."
+msgstr "SSH yalnızca zone'u girişe izin veren ağlarda yanıt verir."
+
+msgid "A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page; removing the key you are logged in with is undone unless you confirm."
+msgstr "Buraya eklenen bir anahtar, firewall'da shell açar: yalnızca yöneticilerinizin anahtarlarını ekleyin. Anahtarın aktif olması için <a href=\"/changes\">Değişiklikler</a> sayfasından uygulamanız gereklidir."
 
 msgid "User"
 msgstr "Kullanıcı"
@@ -3077,8 +3101,11 @@ msgstr "tünelleri yeniden yüklemek için uygulayın"
 msgid "Traffic · swirlgate"
 msgstr "Trafik · swirlgate"
 
-msgid "What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one. They are the firewall's own counters, not a sample: every packet that was forwarded is in them."
-msgstr "Yeni bir kural seti yüklemesi veya baştan başlatma sonrasındaki ilgili ağ üzerinden geçen trafik toplamı byte cinsinden. Yönlendirilen tüm trafik paketlerini kapsar."
+msgid "What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one."
+msgstr "Yeni bir kural seti yüklemesi veya baştan başlatma sonrasındaki ilgili ağ üzerinden geçen trafik toplamı byte cinsinden."
+
+msgid "They are the firewall's own counters, not a sample: every packet that was forwarded is in them."
+msgstr "Yönlendirilen tüm trafik paketlerini kapsar."
 
 msgid "Into the network"
 msgstr "Ağa giren"
@@ -3098,8 +3125,11 @@ msgstr "Uplink'in kendi sayacı arkasındaki tüm ağın trafiğini kapsar, bu n
 msgid "Per device"
 msgstr "Cihaz başına"
 
-msgid "Uploads only, keyed by the MAC in the packet's source address. A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again."
-msgstr "Paketin kaynak adresindeki MAC'e göre yükleme trafiği. İndirme trafiği cihaz başına gösterilemez: yönlendirme yoluna vardığında kaynak MAC'i bu kutunun kendisininkidir. Cihaz listesi zaman aşımına uğrar — bir gün önce görülen bir adres, cihaz yeniden bir veri gönderene kadar listeden düşebilir."
+msgid "Uploads only, keyed by the MAC in the packet's source address."
+msgstr "Paketin kaynak adresindeki MAC'e göre yükleme trafiği."
+
+msgid "A download cannot be put next to a device here: by the time it reaches the forward path its source MAC is this box's own, so anything shown as a device's download would be invented. The device list also times out — an address seen a day ago drops out until the device sends something again."
+msgstr "İndirme trafiği cihaz başına gösterilemez: yönlendirme yoluna vardığında kaynak MAC'i bu kutunun kendisininkidir. Cihaz listesi zaman aşımına uğrar — bir gün önce görülen bir adres, cihaz yeniden bir veri gönderene kadar listeden düşebilir."
 
 msgid "Packets"
 msgstr "Paket"
@@ -3120,8 +3150,14 @@ msgstr "MCP · swirlgate"
 msgid "MCP clients"
 msgstr "MCP istemcileri"
 
-msgid "An MCP client can read this box through <code>%(endpoint)s</code> with a token made here; no tool changes the box. Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also the alerts, the audit trail of this console, DHCP leases with device names, the devices' DNS queries and the traffic counters). Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network."
-msgstr "Bir MCP istemcisi, burada üretilen bir anahtarla bu kutuyu <code>%(endpoint)s</code> üzerinden okuyabilir; hiçbir araç kutuda değişiklik yapmaz. Kapsamlar: <strong>status</strong> (sağlık, bağlantılar, hızlar, doctor, IPv6), <strong>config</strong> (ek olarak çalışan yapılandırma ve geçmişi), <strong>traffic</strong> (ek olarak uyarılar, bu konsolun denetim kaydı, cihaz adlarıyla DHCP kiralamaları, cihazların DNS sorguları ve trafik sayaçları). En dar kapsamı verin; <strong>traffic</strong> için kendi ağınızdaki bir modeli tercih edin."
+msgid "An MCP client can read this box through <code>%(endpoint)s</code> with a token made here; no tool changes the box."
+msgstr "Bir MCP istemcisi, burada üretilen bir anahtarla bu kutuyu <code>%(endpoint)s</code> üzerinden okuyabilir; hiçbir araç kutuda değişiklik yapmaz."
+
+msgid "Scope: <strong>status</strong> (health, links, rates, doctor, IPv6), <strong>config</strong> (also the running config and its history), <strong>traffic</strong> (also the alerts, the audit trail of this console, DHCP leases with device names, the devices' DNS queries and the traffic counters)."
+msgstr "Kapsamlar: <strong>status</strong> (sağlık, bağlantılar, hızlar, doctor, IPv6), <strong>config</strong> (ek olarak çalışan yapılandırma ve geçmişi), <strong>traffic</strong> (ek olarak uyarılar, bu konsolun denetim kaydı, cihaz adlarıyla DHCP kiralamaları, cihazların DNS sorguları ve trafik sayaçları)."
+
+msgid "Give the narrowest scope; for <strong>traffic</strong> prefer a model on your own network."
+msgstr "En dar kapsamı verin; <strong>traffic</strong> için kendi ağınızdaki bir modeli tercih edin."
 
 msgid "<strong>Token for %(name)s</strong> — copy it now, it is not shown again:"
 msgstr "<strong>%(name)s için anahtar</strong> — şimdi kopyalayın, bir daha gösterilmeyecek:"
@@ -3613,8 +3649,14 @@ msgstr "Sil"
 msgid "Snapshot list"
 msgstr "Snapshot listesi"
 
-msgid "Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included. The newest %(limit)s pairs are kept; snapper's own cleanup prunes them. Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem."
-msgstr "Her güncelleme öncesi ve sonrası birer kopya otomatik alınır — unattended-upgrades ve <code>swirlgate upgrade</code> dahil. En yeni %(limit)s çift saklanır. Bir çiftin yalnızca <em>pre</em>'si geri dönülecek bir yerdir — post, soruna yol açmış hâldir."
+msgid "Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included."
+msgstr "Her güncelleme öncesi ve sonrası birer kopya otomatik alınır — unattended-upgrades ve <code>swirlgate upgrade</code> dahil."
+
+msgid "The newest %(limit)s pairs are kept; snapper's own cleanup prunes them."
+msgstr "En yeni %(limit)s çift saklanır."
+
+msgid "Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem."
+msgstr "Bir çiftin yalnızca <em>pre</em>'si geri dönülecek bir yerdir — post, soruna yol açmış hâldir."
 
 msgid "Date"
 msgstr "Tarih"
@@ -3634,8 +3676,11 @@ msgstr "Henüz snapshot yok. Bir sonraki apt çalışmasıyla başlarlar."
 msgid "The old roots"
 msgstr "Eski root dizinleri"
 
-msgid "Each rollback keeps the system it replaced, under its own name, until you delete it. It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href=\"/docs/guides/snapshots/\">Snapshots</a> in the documentation)."
-msgstr "Her geri yükleme, değiştirdiği sistemi, siz silene kadar kendi adı altında saklar. Geri yüklediğiniz snapshot yanlış çıkar ise dönüş yolu odur: sonrasına alınmış bir snapshot'a geri yükleyin ya da bir kurtarma sistemiyle üst düzeyi bağlayıp bu adı <code>@rootfs</code> altına taşıyın (belgelerde <a href=\"/docs/guides/snapshots/\">Snapshot'lar</a>)."
+msgid "Each rollback keeps the system it replaced, under its own name, until you delete it."
+msgstr "Her geri yükleme, değiştirdiği sistemi, siz silene kadar kendi adı altında saklar."
+
+msgid "It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href=\"/docs/guides/snapshots/\">Snapshots</a> in the documentation)."
+msgstr "Geri yüklediğiniz snapshot yanlış çıkar ise dönüş yolu odur: sonrasına alınmış bir snapshot'a geri yükleyin ya da bir kurtarma sistemiyle üst düzeyi bağlayıp bu adı <code>@rootfs</code> altına taşıyın (belgelerde <a href=\"/docs/guides/snapshots/\">Snapshot'lar</a>)."
 
 msgid "Alone it holds"
 msgstr "Yalnız tuttuğu alan"
