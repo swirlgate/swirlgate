@@ -582,6 +582,10 @@ html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
 
 .renames { list-style: none; margin: var(--space-3) 0 0; padding: 0; font-family: var(--mono); font-size: var(--text-md); }
 
+/* What the health checks found, under the Overview's verdict */
+.findings { list-style: none; margin: var(--space-2) 0 0; padding: 0; overflow-wrap: anywhere; }
+.findings li + li { margin-top: var(--space-2); }
+
 /* status cards */
 
 .cards { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); }
@@ -897,5 +901,7 @@ nav.pager a { border: var(--border-w) solid var(--line); text-decoration: none; 
 nav.pager .current { font-weight: var(--weight-semibold); border: var(--border-w) solid currentColor; }
 /* A pager or SID link lands on #recent: keep its title and notice clear of the sticky header. */
 details#recent { scroll-margin-top: 7rem; }
+/* The Overview's findings link to their row on the Health page. */
+tr[id^="check-"] { scroll-margin-top: 12rem; }
 /* An old link to a part of the Brain page: clear of the header also on a phone, where it is three rows high. */
 #brain-pages [id], #thresholds { scroll-margin-top: 12rem; }

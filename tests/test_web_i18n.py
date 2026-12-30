@@ -254,7 +254,7 @@ def pseudo_tr(tmp_path, monkeypatch):
     msgids = {k for k in _tr_entries() if k}
     monkeypatch.setattr(web_app, "translate_as", lambda language: web_app.TEMPLATES.env.\
         install_gettext_callables(lambda s: f"⟦{s}⟧" if s in msgids else s,
-                                  lambda s, p, n: s if n == 1 else p))
+                                  lambda s, p, n: (f"⟦{s if n == 1 else p}⟧" if s in msgids else s if n == 1 else p)))
 
 
 def _banners_on(env, tmp_path):
@@ -1660,11 +1660,35 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
                               {"name": "listen", "level": "warn", "detail": "unexpected: tcp 0.0.0.0:8123 python3",
                                "fix": "y", "key": "k2", "accepted": None}]}
     pages += client.get("/health").text                  # an accepted warning, and one that can be accepted
+    pages += _verdict_pages(client, priv)
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
     pages += _restart_pages(client)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
     assert missing == []
+
+
+def _verdict_pages(client, priv) -> str:
+    """The Overview with each verdict of the health checks: nothing found and one warning accepted, a failure and a warning,
+    an old answer, checks that could not run, and a first run that is not done."""
+    import dataclasses
+    from unittest import mock
+    from swirlgate.web import pages_health
+    kept, was, pages = client.app.state.checks, priv.doctor, ""
+    ok, accepted = {"name": "ssh", "level": "ok", "detail": "keys only"}, {"by": "admin", "at": 1790000000, "reason": ""}
+    warn = {"name": "sudo", "level": "warn", "detail": "passwordless sudo", "fix": "x", "key": "k1"}
+    for checks in ([{**warn, "accepted": accepted}], [{**ok, "level": "fail"}, warn]):
+        priv.doctor = {"checks": checks}
+        kept.run()
+        pages += client.get("/").text
+    kept._last = dataclasses.replace(kept._last, at=kept._last.at - 2 * pages_health.KEEP)
+    pages += client.get("/").text
+    for answer in (pages_health.Answer(0.0, [], "the helper died"), None):
+        with mock.patch.object(kept, "latest", return_value=answer):
+            pages += client.get("/").text
+    priv.doctor = was
+    kept.run()
+    return pages
 
 
 def _restart_pages(client) -> str:
@@ -1907,6 +1931,17 @@ def test_the_repo_catalog_translates_the_status_page(env, real_tr, tmp_path):
         assert english not in page
 
 
+def test_a_tr_user_reads_the_verdict_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    pages = _verdict_pages(client, priv)
+    for said in ("1 kontrol yapıldı, ilgilenmeniz gereken bir şey yok", "1 kabul edilmiş uyarı", "1 başarısız", "1 uyarı",
+                 ">Sağlık denetimleri</a> çalışıyor", "Denetimler yapılamadı: the helper died", "önce kontrol edildi"):
+        assert said in pages, said
+    for english in ("nothing to see to", "failure", "accepted warning", "ago</span>", "health checks"):
+        assert english not in pages
+
+
 def test_a_tr_user_reads_the_crowdsec_card_in_turkish(env, real_tr, tmp_path):
     """The CrowdSec card's lines in Turkish; the scenario name stays CrowdSec's own."""
     import json
@@ -1978,7 +2013,9 @@ def test_no_untranslated_word_is_left_in_the_two_page_bodies(env, pseudo_tr, tmp
     pages.append(client.get("/").text)
     client.app.state.staging.running.write_text('[system]\nhostname = "gw-test"\n')
     pages.append(client.get("/").text)               # no ports, no leases
-    bodies = [p.split("<main>")[1].split("</main>")[0] for p in pages]
+    # what the health checks found is the doctor's own text; the line above it is the page's
+    bodies = [re.sub(r'<ul class="findings">.*?</ul>', "", p.split("<main>")[1].split("</main>")[0], flags=re.S) for p in pages]
+    assert "⟦1 warning⟧" in bodies[0]
     users_page = client.get("/account").text         # -> /users
     sections = re.findall(r'<details class="own".*?</details>', users_page, re.S)
     assert len(sections) == 3

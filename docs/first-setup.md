@@ -95,7 +95,7 @@ ends.
 
 ## 4. Check the box
 
-- **Status → Health** shows what `swirlgate doctor` says. No line should say *Fail*. Lines for features
+- **Status → Health** shows what `swirlgate doctor` says; the top of **Status → Overview** has it in one line. No line should say *Fail*. Lines for features
   you have not set up say *Skipped*, and on a fresh box `snapshots` warns *no snapshots yet* until the first
   apt run takes one (and `timezone` warns *UTC* only if you skipped the wizard or never chose a zone: the
   wizard's first step sets it); a legacy-BIOS machine has a third, `secure-boot`

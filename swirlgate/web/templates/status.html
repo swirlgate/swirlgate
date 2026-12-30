@@ -12,6 +12,27 @@
   {% trans %}<a href="/welcome">The setup wizard</a> walks through its name, clock, SSH key, internet link and first LAN; you can skip it and use the pages yourself.{% endtrans %}
 </div>
 {% endif %}
+{#- The doctor's verdict: how many checks looked, and what they found that is not settled. It says what was checked,
+never that all is well. -#}
+{% if verdict.state == "running" %}
+<p class="muted">{% trans %}The <a href="/health">health checks</a> are running; the result is here at the next refresh.{% endtrans %}</p>
+{% elif verdict.state == "error" %}
+<p class="error">{% trans err=verdict.error %}The checks could not run: {{ err }}{% endtrans %} <a href="/health">{% trans %}Health{% endtrans %}</a></p>
+{% else %}
+{% macro aside() %}{% if verdict.accepted or verdict.age is not none %} <span class="muted small">{% if verdict.accepted %}· {% trans count=verdict.accepted %}{{ count }} accepted warning{% pluralize %}{{ count }} accepted warnings{% endtrans %}{% endif %}{% if verdict.age is not none %} · {% trans age=(verdict.age | dur) %}checked {{ age }} ago{% endtrans %}{% endif %}</span>{% endif %}{% endmacro %}
+{% if verdict.open %}
+<div class="banner pending">
+  <a href="/health">{% if verdict.failed %}<span class="error">{% trans count=verdict.failed %}{{ count }} failure{% pluralize %}{{ count }} failures{% endtrans %}</span> · {% endif %}{% if verdict.warnings %}<span class="warn">{% trans count=verdict.warnings %}{{ count }} warning{% pluralize %}{{ count }} warnings{% endtrans %}</span> · {% endif %}{% trans count=verdict.checks %}{{ count }} check{% pluralize %}{{ count }} checks{% endtrans %}</a>{{ aside() }}
+  <ul class="findings">
+    {% for c in verdict.open %}
+    <li><a href="/health#check-{{ c.name }}" class="{{ "error" if c.level == "fail" else "warn" }}">{{ c.name }}</a> {{ c.detail }}{% if c.fix %}<br><span class="muted">{{ c.fix }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% else %}
+<p><a href="/health">{% trans count=verdict.checks %}{{ count }} check, nothing to see to{% pluralize %}{{ count }} checks, nothing to see to{% endtrans %}</a>{{ aside() }}</p>
+{% endif %}
+{% endif %}
 <p class="small">{% if refresh %}<a href="/?refresh=0">{% trans %}Stop auto-refresh{% endtrans %}</a>{% else %}<a href="/">{% trans %}Auto-refresh 10 s{% endtrans %}</a>{% endif %}{% if me.is_admin %} · <a href="/logs?source=swirlgate">{% trans %}Logs{% endtrans %}</a>{% endif %}</p>
 {% if running_errors %}<p class="error">{% trans problems=(running_errors | join("; ")) %}The running config has problems: {{ problems }}{% endtrans %}</p>{% endif %}
 {% if actions_running %}<p><a href="/firewall/actions">{% trans count=actions_running %}{{ count }} timed action running{% pluralize %}{{ count }} timed actions running{% endtrans %}</a></p>{% endif %}

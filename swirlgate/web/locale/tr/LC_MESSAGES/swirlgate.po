@@ -292,6 +292,33 @@ msgstr "<strong>Bu kutunun kurulumunu bitirin.</strong>"
 msgid "<a href=\"/welcome\">The setup wizard</a> walks through its name, clock, SSH key, internet link and first LAN; you can skip it and use the pages yourself."
 msgstr "<a href=\"/welcome\">Kurulum sihirbazı</a> kutunun adını, saatini, SSH anahtarını, internet bağlantısını ve ilk yerel ağı adım adım kurar; isterseniz atlayıp sayfaları kendiniz de kullanabilirsiniz."
 
+# the verdict of the health checks, at the top. A check's name, detail and fix are the doctor's own words.
+msgid "The <a href=\"/health\">health checks</a> are running; the result is here at the next refresh."
+msgstr "<a href=\"/health\">Sağlık denetimleri</a> çalışıyor; sonuç bir sonraki yenilemede burada olur."
+
+msgid "%(count)s check, nothing to see to"
+msgid_plural "%(count)s checks, nothing to see to"
+msgstr[0] "%(count)s kontrol yapıldı, ilgilenmeniz gereken bir şey yok"
+
+msgid "%(count)s failure"
+msgid_plural "%(count)s failures"
+msgstr[0] "%(count)s başarısız"
+
+msgid "%(count)s warning"
+msgid_plural "%(count)s warnings"
+msgstr[0] "%(count)s uyarı"
+
+msgid "%(count)s check"
+msgid_plural "%(count)s checks"
+msgstr[0] "%(count)s kontrol"
+
+msgid "%(count)s accepted warning"
+msgid_plural "%(count)s accepted warnings"
+msgstr[0] "%(count)s kabul edilmiş uyarı"
+
+msgid "checked %(age)s ago"
+msgstr "%(age)s önce kontrol edildi"
+
 msgid "Stop auto-refresh"
 msgstr "Otomatik yenilemeyi durdur"
 

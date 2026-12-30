@@ -577,7 +577,7 @@ What this does not cover:
 | SSH keys from the console (System → SSH keys) | `[[ssh_key]] user/key` → `/run/swirlgate/ssh/<user>.keys` | staged and applied like any section, with a confirm window |
 | Check | `swirlgate doctor` | `ssh-keys`: sshd really reads swirlgate's files (`sshd -T`), and the keys' users exist |
 
-**Health page.** The page is `swirlgate/web/pages_health.py`. `doctor` is a read-only verb the console may ask for.
+**Health page.** The page is `swirlgate/web/pages_health.py`. `doctor` is a read-only verb the console may ask for. The page runs it each time it is opened. The Overview's line at the top uses a kept answer, renewed in the background when it is a minute old, so its reload every ten seconds does not start a root unit each time.
 
 **SSH keys from the console.** The code is `swirlgate/modules/ssh_keys.py`. sshd reads the keys through `/etc/ssh/sshd_config.d/09-swirlgate-keys.conf`, next to `~/.ssh/authorized_keys`. The section is staged and applied like any section (confirm window: removing the key you use is undone unless confirmed).
 

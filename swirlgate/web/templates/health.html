@@ -9,7 +9,7 @@
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Check{% endtrans %}</th><th>{% trans %}Result{% endtrans %}</th><th>{% trans %}Detail{% endtrans %}</th></tr></thead>
   <tbody>{% for c in doctor.checks %}
-  <tr><td>{{ c.name }}</td>
+  <tr id="check-{{ c.name }}"><td>{{ c.name }}</td>
     <td>{% if c.level == "ok" %}<span class="ok">{% trans %}OK{% endtrans %}</span>{% elif c.level == "warn" and c.accepted %}<span class="muted">{% trans %}Accepted{% endtrans %}</span>{% elif c.level == "warn" %}<span class="warn">{% trans %}Warning{% endtrans %}</span>{% elif c.level == "fail" %}<span class="error">{% trans %}Fail{% endtrans %}</span>{% else %}<span class="muted">{% trans %}Skipped{% endtrans %}</span>{% endif %}</td>
     <td>{% if c.level == "warn" and c.accepted %}<span class="muted">{{ c.detail }}</span>
       <br><span class="muted">{% trans by=c.accepted.by, at=(c.accepted.at | ts) %}Accepted by {{ by }} on {{ at }}.{% endtrans %}{% if c.accepted.reason %} {{ c.accepted.reason }}{% endif %} {% trans %}It is a warning again if what the check finds changes.{% endtrans %}</span>

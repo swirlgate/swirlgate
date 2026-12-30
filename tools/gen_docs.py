@@ -297,7 +297,12 @@ def doctor_page() -> str:
            "and is a warning again when what the check finds changes. A failing check cannot be accepted. "
            "`sudo swirlgate doctor withdraw CHECK` takes it back. The exit code is 1 when a check fails and 0 "
            "otherwise, an accepted warning included; `--json` keeps the level `warn` and adds `key` and "
-           "`accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).", ""]
+           "`accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).", "",
+           "**Status → Overview** has the result in one line at the top: how many checks looked (a skipped one is not "
+           "counted), and below it each failure and each warning that is not accepted, with its fix. The Overview does "
+           "not run the checks each time it reloads: it asks for new ones when its answer is a minute old, and says how old the "
+           "answer is until they are done. Opening **Status → Health** always runs them. *The checks could not run* is no "
+           "result: the reason is behind it.", ""]
     for name in doctor_names():
         t = texts[name]
         out += [f"## `{name}`", "", cell(t["what"]), "", f"**Why it matters:** {cell(t['why'])}", "",

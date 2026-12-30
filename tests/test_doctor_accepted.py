@@ -384,10 +384,10 @@ def test_accepting_marks_the_row_with_who_and_why_and_leaves_a_row(page):
     assert r.status_code == 303 and r.headers["location"] == "/health"
     html = client.get("/health").text
     assert "Accepted by admin on" in html and "dev box" in html and "It is a warning again if what the check finds changes." in html
-    row = re.search(r"<tr><td>sudo</td>(.*?)</tr>", html, re.S).group(1)
+    row = re.search(r'<tr id="check-sudo"><td>sudo</td>(.*?)</tr>', html, re.S).group(1)
     assert "Accepted</span>" in row and "Warning</span>" not in row and "prefer sudo with a password" not in row
     assert 'action="/security/withdraw"' in row and 'action="/security/accept"' not in row
-    assert re.search(r"<tr><td>listen</td>.*?Warning</span>", html, re.S)
+    assert re.search(r'<tr id="check-listen"><td>listen</td>.*?Warning</span>', html, re.S)
     assert rows == [("admin", "doctor.accept", "sudo: dev box")]
 
 
