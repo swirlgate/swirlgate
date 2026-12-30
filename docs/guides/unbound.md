@@ -30,7 +30,7 @@ DNS over HTTPS when you trust a DNS provider more than your line, and Unbound wh
 
 1. Install the add-on: **Add-ons → Install → Unbound**, or `sudo swirlgate priv addon-install unbound`. It comes from
    Debian. Nothing changes yet, and nothing listens.
-2. On **Network → DNS**, remove the DNS over HTTPS servers and empty **Upstream servers**, if you have any. They name
+2. On **Network → Names → DNS**, remove the DNS over HTTPS servers and empty **Upstream servers**, if you have any. They name
    somebody to ask, Unbound asks nobody, so the two are refused together, with both settings named.
 3. In the section **Unbound** on the same page, tick **Resolve names with Unbound**, save, apply and confirm.
 

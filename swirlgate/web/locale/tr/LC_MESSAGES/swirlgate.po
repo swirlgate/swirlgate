@@ -1824,8 +1824,8 @@ msgstr "Özel adreslerle yanıt verebilen alan adları (rebind istisnaları)"
 msgid "Log every query (name, type, asking device) to the journal"
 msgstr "Her soruyu (ad, tür, soran cihaz) loga yaz"
 
-msgid "Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector."
-msgstr "Varsayılan olarak kapalı: log, her cihazın gezinti geçmişidir. Açıkken gezinti geçmişi loglara yansır ve Log Export (Sistem → Log Export) DNS sorgularını ve DHCP olaylarını log sunucusuna iletir."
+msgid "Off by default: the log is each device's browsing history. With it on, a journal export (System → Maintenance → Export) carries the queries and DHCP events to the collector."
+msgstr "Varsayılan olarak kapalı: log, her cihazın gezinti geçmişidir. Açıkken gezinti geçmişi loglara yansır ve Log Export (Sistem → Bakım → Log Export) DNS sorgularını ve DHCP olaylarını log sunucusuna iletir."
 
 # only with the AI add-on installed
 msgid "An MCP client with the <em>traffic</em> scope can read them too."
@@ -5206,8 +5206,8 @@ msgstr "bu kutu kendisi bir NFS paylaşımı bağlıyor (şu anda ya da /etc/fst
 msgid "rpcbind is on this box already and is enabled or running: the add-on would mask it, and an NFS version 3 mount or an NFS server of your own needs it. If nothing here does, run systemctl disable --now rpcbind.socket rpcbind.service, then install the add-on"
 msgstr "rpcbind bu kutuda zaten var ve etkin ya da çalışıyor: eklenti onu maskeler; oysa size ait bir NFS sürüm 3 bağlantısı ya da NFS sunucusu ona gerek duyar. Burada kullanan yoksa systemctl disable --now rpcbind.socket rpcbind.service komutunu çalıştırın, sonra eklentiyi kurun"
 
-msgid "Lets the nightly backup go to an NFS share (System → Backup)."
-msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Yedekleme)."
+msgid "Lets the nightly backup go to an NFS share (System → Maintenance → Backup)."
+msgstr "Gecelik yedeğin bir NFS paylaşımına yazılmasını sağlar (Sistem → Bakım → Yedekleme)."
 
 msgid "MCP access for AI clients, and what the brain needs from the firewall."
 msgstr "AI istemcileri için MCP erişimi ve beynin firewall'dan ihtiyaç duydukları."
@@ -5292,7 +5292,7 @@ msgstr "başka bir süreç dpkg kilidini tutuyor"
 msgid "%(unit)s is running"
 msgstr "%(unit)s çalışıyor"
 
-# ddns.html, Network → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
+# ddns.html, Network → Names → Dynamic DNS. The provider's name, host names, addresses, the action words in the state and what the
 # updater or the provider say (the last error) are the box's own words and stay.
 msgid "Dynamic DNS"
 msgstr "Dinamik DNS"

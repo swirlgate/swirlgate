@@ -1,4 +1,4 @@
-"""System → Updates: what the box still needs, and the administrator's buttons: check, install, reboot, shut down.
+"""System → Maintenance → Updates: what the box still needs, and the administrator's buttons: check, install, reboot, shut down.
 
 Everything live comes from the root helper (`priv("updates-status")`): apt is root's, and the
 console only sees the fixed fields swirlgate/updates.py keeps. A part of the status that failed is one

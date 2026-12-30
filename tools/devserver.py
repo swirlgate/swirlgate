@@ -301,7 +301,7 @@ def cert_status(cfg: config.Config, now: int) -> dict:
 DOCTOR = [
     ("sysctl", "ok", "34 settings in effect", ""),
     ("ssh", "ok", "keys only, no root login", ""),
-    ("updates", "warn", "2 security updates pending", "System → Updates"),
+    ("updates", "warn", "2 security updates pending", "System → Maintenance → Updates"),
     ("reboot", "ok", "no reboot pending", ""),
     ("packages", "ok", "dpkg has finished every package", ""),
     ("secure-boot", "ok", "on", ""),

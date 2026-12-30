@@ -1,4 +1,4 @@
-"""Firewall → Block countries and the DB-IP attribution."""
+"""Firewall → Blocking → Block countries and the DB-IP attribution."""
 from tests.web_util import env, viewer  # noqa: F401
 from swirlgate import config
 

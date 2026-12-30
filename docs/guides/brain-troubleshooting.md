@@ -149,7 +149,7 @@ line *Model's level*.
 |---|---|---|
 | *This model has not been measured yet. It is outside your network …* | Each question may be a paid call, so the brain does not start by itself. A model given by a host name counts as outside too | Press **Measure this model**. For a model on your LAN, write its address instead of its name |
 | *This model has not been measured yet*, and the model is on your network | It was set a short while ago, the brain is offline, the model does not answer, or a measurement could not be finished | `journalctl -u swirlagent \| grep model_` shows `model_measuring` when one began and `model_not_measured` with the reason when it was stopped. It is tried again an hour later, up to three times, then with the next reason, a week later at most. The button does not wait for that |
-| the button is off: *the brain's agent is too old to measure a model* | `swirlagent` is older than 0.0.67 | Upgrade it on **System → Updates** |
+| the button is off: *the brain's agent is too old to measure a model* | `swirlagent` is older than 0.0.67 | Upgrade it on **System → Maintenance → Updates** |
 | there is no level on the page at all | `swirlgate` is older than 0.0.67, or no model is applied | Upgrade it; without it the agent measures nothing by itself |
 | a table with counts, and the level is `judges` | The model did not pass for `full` | `sudo swirlagent score --no-keep` prints which incidents it got wrong and what it missed for `full`. Another model may do better; with a model outside your network add `--paid` |
 | *This measurement says full, the ones before said judges* | One measurement alone does not change a level | Wait for the next, or press the button once six hours have passed. `sudo swirlagent score` measures at once |

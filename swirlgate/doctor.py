@@ -2780,7 +2780,7 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
     fixes: list[str] = []
     if not st["secret_set"]:
         problems.append("no API token is stored")
-        fixes.append("System -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
+        fixes.append("Network -> Names -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
     if st["problem"]:
         problems.append(f"{st['name']} cannot be kept: {st['problem']}")
         fixes.append("publish the name from a box that has the public address, or ask the ISP for a public address")
@@ -2788,11 +2788,11 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
         problems.append("the uplink has no IPv4 address to publish")
     elif last.get("ok") is False and last.get("error") and not st["problem"]:
         problems.append("the last update failed: " + str(last["error"]))
-        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
     elif (last.get("address") and last["address"] != st["local"]
           and t - float(last.get("attempt_at") or last.get("checked_at") or 0) > 900):
         problems.append(f"{st['name']} was last set to {last['address']}, the uplink has {st['local']}")
-        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
     if problems:
         return Check("ddns", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
     if not last.get("address"):
@@ -2892,7 +2892,7 @@ def _check_backup_target(b: config.Backup, root: Path, run: Run, now: float) -> 
         try:
             backup_target.find_disk(b.usb_uuid, run)
         except backup.BackupError as e:
-            add("disk", str(e), "plug the disk in, or choose another one on System → Backup")
+            add("disk", str(e), "plug the disk in, or choose another one on System → Maintenance → Backup")
     st = backup.read_state(root, backup.target_id(b))
     last, good = st.get("last", {}), st.get("good")
     start = f"sudo systemctl start {backup.UNIT} and read journalctl -u swirlgate-backup"

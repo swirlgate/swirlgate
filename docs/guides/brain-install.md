@@ -84,7 +84,7 @@ While `[brain]` is gone the agent sends no heartbeats the console accepts, so yo
 
 ## Updates
 
-`swirlgate` and `swirlagent` are two packages and they update separately. **System → Updates** lists `swirlagent` when your
+`swirlgate` and `swirlagent` are two packages and they update separately. **System → Maintenance → Updates** lists `swirlagent` when your
 source has a newer one and upgrades it like any other package of the box; a running agent is restarted onto the new version.
 The [nightly run](updates.md) takes Debian's packages only, so it upgrades neither of the two. Neither upgrade waits for the
 other, and neither is blocked by it.

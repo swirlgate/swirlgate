@@ -521,7 +521,7 @@ On a new install only; an upgrade removes nothing from a running box.
 
 | What | Where | Notes |
 |---|---|---|
-| Backup download from the console | System → Backup, `POST /backup/download` | the one console answer that carries every secret on the box; admins only, password asked again |
+| Backup download from the console | System → Maintenance → Backup, `POST /backup/download` | the one console answer that carries every secret on the box; admins only, password asked again |
 
 **Backup download from the console.** The page is `swirlgate/web/pages_backup.py`. The root verb is `backup-download` (`swirlgate/verbs.py`, `swirlgate/backup.py`). It is the one console answer that carries every secret on the box: WireGuard private keys, the PPPoE password, the console's accounts, notification tokens, the brain's model key.
 

@@ -61,7 +61,7 @@ Whether an update asked for a reboot (a new kernel or C library), and which pack
 
 **Why it matters:** The fix is installed but not running until the box restarts.
 
-**Usual fix:** Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment.
+**Usual fix:** Reboot from the console (System → General → Reboot…, or System → Maintenance → Updates) at a quiet moment.
 
 ## `watchdog`
 
@@ -445,7 +445,7 @@ With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address t
 
 **Why it matters:** A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it.
 
-**Usual fix:** Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one.
+**Usual fix:** Network → Names → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one.
 
 ## `backup`
 

@@ -100,7 +100,7 @@ time and was rolled back (the CA and that trial's certificates stay on disk).
 
 ## The console page
 
-Add-ons → OpenVPN (shown once the add-on is installed):
+Network → VPN → OpenVPN (shown once the add-on is installed):
 
 - **The server settings**: everything in `[openvpn]` except the client list. Saving stages the
   change like every other page; "Turn the server off" removes the section.

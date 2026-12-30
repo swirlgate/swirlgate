@@ -36,7 +36,7 @@ fix = "`apt install unattended-upgrades` and keep `APT::Periodic::Unattended-Upg
 [reboot]
 what = "Whether an update asked for a reboot (a new kernel or C library), and which packages did."
 why = "The fix is installed but not running until the box restarts."
-fix = "Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment."
+fix = "Reboot from the console (System → General → Reboot…, or System → Maintenance → Updates) at a quiet moment."
 
 [watchdog]
 what = "The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it."
@@ -286,7 +286,7 @@ fix = "For an address that is not named, `sudo swirlgate-priv cert-renew` makes 
 [ddns]
 what = "With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address to publish, the last update succeeded, and the address the provider was last given is the one on the uplink now (a difference older than a quarter of an hour). Quiet when `[ddns]` is off. The check reads the updater's own record of what it sent; it does not ask the provider or a public resolver."
 why = "A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it."
-fix = "Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one."
+fix = "Network → Names → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one."
 
 [console-name]
 what = "With `[console] name` set: the name resolves, from this box, to one of this box's own addresses."

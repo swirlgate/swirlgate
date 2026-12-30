@@ -338,7 +338,7 @@ folder = "The directory on the disk or share for this box's archives; it is made
 
 [ddns]
 _ = """Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
-section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+section nothing is updated. The provider's API token is not here: set it on Network → Names → Dynamic DNS (it is kept in
 `/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
 itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only."""
 name = "The name to keep up to date, such as `home.example.org`: a lower-case fully qualified name inside a zone the provider hosts. Required. The record is created when it is missing; no other record is touched."

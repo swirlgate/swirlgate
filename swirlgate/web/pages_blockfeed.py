@@ -1,5 +1,5 @@
-"""Firewall → Block feeds ([[block_feed]]: add, change, switch on and off, delete, their state, and "Update now",
-where the root helper fetches every feed and refills the sets at once) and Firewall → Block countries
+"""Firewall → Blocking → Block feeds ([[block_feed]]: add, change, switch on and off, delete, their state, and "Update now",
+where the root helper fetches every feed and refills the sets at once) and Firewall → Blocking → Block countries
 ([geoip], the blocked countries on top)."""
 from __future__ import annotations
 

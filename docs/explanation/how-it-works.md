@@ -245,7 +245,7 @@ confirm drops the change on trial, as before.
 
 ## History
 
-Every confirmed config is kept under `/var/lib/swirlgate/history/`. **System → History** shows them,
+Every confirmed config is kept under `/var/lib/swirlgate/history/`. **System → Maintenance → History** shows them,
 with the difference to the one before, and can stage any of them again. The last 50 are kept, plus
 the first config of each earlier month; older ones are removed after a confirm.
 

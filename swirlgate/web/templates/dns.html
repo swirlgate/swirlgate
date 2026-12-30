@@ -220,7 +220,7 @@
     <input name="rebind_domains" value="{{ dns.rebind_domains | join(', ') }}" placeholder="example.org"></label>
   <label class="check"><input type="checkbox" name="log_queries" value="on"{% if dns.log_queries %} checked{% endif %}>
     {% trans %}Log every query (name, type, asking device) to the journal{% endtrans %}</label>
-  <p class="help">{% trans %}Off by default: the log is each device's browsing history. With it on, a journal export (System → Export) carries the queries and DHCP events to the collector.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}An MCP client with the <em>traffic</em> scope can read them too.{% endtrans %}{% endif %}</p>
+  <p class="help">{% trans %}Off by default: the log is each device's browsing history. With it on, a journal export (System → Maintenance → Export) carries the queries and DHCP events to the collector.{% endtrans %}{% if "ai" in installed_addons %} {% trans %}An MCP client with the <em>traffic</em> scope can read them too.{% endtrans %}{% endif %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}

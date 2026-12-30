@@ -1,4 +1,4 @@
-"""Network → Dynamic DNS: whom the page asks, what it stages, and that the API token goes to the root helper's stdin
+"""Network → Names → Dynamic DNS: whom the page asks, what it stages, and that the API token goes to the root helper's stdin
 and back out of nothing: not a response, not the staged config, not the audit row. The updater's own logic is
 swirlgate/ddns.py's (tests/test_ddns.py); the fake helper in tests/web_util.py stands in for it."""
 import sqlite3

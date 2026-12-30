@@ -1,4 +1,4 @@
-"""The System → Updates page.
+"""The System → Maintenance → Updates page.
 
 The fake helper answers with the same fixed fields swirlgate/updates.py produces (tests/test_updates.py
 owns their parsing); here the page's job is to render them, to gate the three actions on admin, to

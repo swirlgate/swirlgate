@@ -11,13 +11,13 @@ direction = "in"             # "in": from those countries; "both": also to them
 every = "7d"                 # how often the file is downloaded: "1d" to "7d"
 ```
 
-In the console: **Firewall → Block countries**. The blocked countries are listed at the top, each with a
+In the console: **Firewall → Blocking → Block countries**. The blocked countries are listed at the top, each with a
 *Remove* button (removing the last one turns country blocking off); the form below it writes the same
 section (codes separated by spaces or commas, any case; *Turn off country blocking* removes it), staged
 like every other change.
 
-![Firewall → Block countries](../images/console/countries.png#gh-light-mode-only)
-![Firewall → Block countries](../images/console/countries-dark.png#gh-dark-mode-only)
+![Firewall → Blocking → Block countries](../images/console/countries.png#gh-light-mode-only)
+![Firewall → Blocking → Block countries](../images/console/countries-dark.png#gh-dark-mode-only)
 
 No `[geoip]` section = off. The section is checked when the config is read: an unknown or lower-case
 code, a country listed twice, a `direction` other than `in`/`both`, or an `every` shorter than a day
@@ -51,7 +51,7 @@ country takes effect from the last file that actually arrived, without a downloa
 The block-feed timer (`swirlgate-blockfeed.timer`, every minute) runs it: each source's own `every`
 decides what actually downloads, and `swirlgate-priv blockfeed-update` fetches everything now.
 `swirlgate-priv blockfeed-status` carries the record under `geoip`: entries, last success, last error.
-The Firewall → Block countries page shows the last update, the number of ranges and the last error below the
+The Firewall → Blocking → Block countries page shows the last update, the number of ranges and the last error below the
 list. `swirlgate doctor` warns when `[geoip]` is configured and the file has never downloaded (`geoip`: a country
 whose ranges never arrived matches nothing, and nothing else would notice), and when it has not updated for longer
 than twice `every` (`sources`).

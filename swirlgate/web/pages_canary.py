@@ -1,4 +1,4 @@
-"""Firewall → Canary: the decoy address and decoy ports (`[canary]`).
+"""Firewall → Blocking → Canary: the decoy address and decoy ports (`[canary]`).
 
 The page shows the section's state and the latest hits, and edits the section. Save stages it
 like every other section (Changes → Apply → Confirm) and `config.validate` (which runs `canary.problems`) refuses

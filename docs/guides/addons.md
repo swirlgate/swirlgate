@@ -6,8 +6,9 @@ The console only ever names an add-on: what gets installed comes from the regist
 page. Installing and removing act on the box at once, are written to **Status → Audit**
 (`addon.install`, `addon.remove`) and are not part of the staged configuration.
 
-An installed add-on's pages appear in the **Add-ons** menu beside **Install** (the Prometheus exporters' in **System**,
-beside Export; the brain has the menu **Brain**, which is always there); when it is removed, they
+An installed add-on's pages appear in the **Add-ons** menu beside **Install**. Three have their page elsewhere: OpenVPN and
+IPsec are tabs of **Network → VPN**, beside WireGuard, and the Prometheus exporters are **System → Metrics**. The brain has the
+menu **Brain**, which is always there. When an add-on is removed, its pages
 go away and their addresses lead back to **Add-ons → Install**.
 
 | Add-on | What it is | Guide |
@@ -28,13 +29,13 @@ All but AI are packages: installing one runs apt on the box (from Debian, from t
 signed repository with its key pinned, or, for the brain, from the source this box takes `swirlgate` from), which can take several minutes. When another apt run holds apt's
 lock at that moment (Debian's daily package update, unattended-upgrades), the install waits for it, up to two
 minutes each for the package lists, the download and dpkg; if it is still held then, the install is refused with
-*another apt run … held apt's lock*: try again when **System → Updates** no longer says apt is busy. Removing
+*another apt run … held apt's lock*: try again when **System → Maintenance → Updates** no longer says apt is busy. Removing
 waits the same way.
 
 When an install fails, the message shows the last lines apt and dpkg printed, so the reason is in it (a vendor's
 server refusing a download, a package's own set-up step failing). If the package was left half-configured, the
 message says so and names the way out, `sudo dpkg --configure -a`, which is also what `swirlgate doctor` (check
-`packages`) and **System → Updates** show for that state.
+`packages`) and **System → Maintenance → Updates** show for that state.
 
 A configuration that needs an add-on this box does not have is told so before it is applied: `swirlgate validate`,
 the console's staging and apply list every missing add-on at once, each with the command that installs it. A
@@ -51,7 +52,7 @@ refused until the add-on is installed.
 ## Updating an add-on
 
 Debian's add-on packages (Suricata, OpenVPN, IPsec, UPS, Unbound, the Prometheus node exporter, the NFS client) are in the nightly update run. The ones from the project's own
-repository (Zeek, CrowdSec) are upgraded by **Install now** on System → Updates, or `swirlgate upgrade`, not at night
+repository (Zeek, CrowdSec) are upgraded by **Install now** on System → Maintenance → Updates, or `swirlgate upgrade`, not at night
 ([why](updates.md#zeek-crowdsec-and-the-nightly-run)). After any package run, an add-on service that a failed
 step left stopped is started again, and one that still runs a program the package replaced is restarted
 ([When one package cannot be installed](updates.md#when-one-package-cannot-be-installed)).
@@ -165,7 +166,7 @@ Removing it is switching the brain off: the service stops, the pairing ends (the
 the package is removed. What the agent wrote down, its incident book, stays in `/var/lib/swirlagent.img` unless
 you tick *Delete its data*. The brain's reports on Brain → Reports are the console's and stay in any case.
 
-From then on System → Updates shows and upgrades `swirlagent` like any package of the box. It and `swirlgate` are
+From then on System → Maintenance → Updates shows and upgrades `swirlagent` like any package of the box. It and `swirlgate` are
 updated separately: they need not have the same version, and neither waits for the other. `swirlgate doctor` (check
 [`brain-agent`](../reference/doctor.md#brain-agent)) names both versions and says whether the service runs, the pairing is
 whole and the agent is heard.

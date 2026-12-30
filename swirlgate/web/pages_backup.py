@@ -1,4 +1,4 @@
-"""System → Backup: the [backup] section (a nightly archive into a directory the admin mounted, onto a USB disk or
+"""System → Maintenance → Backup: the [backup] section (a nightly archive into a directory the admin mounted, onto a USB disk or
 onto an NFS share), and how the last run went.
 
 Routes: GET /backup; POST /backup  enabled ("on"), place (dir, usb, nfs), dir, usb_uuid, nfs_server, nfs_export, folder,
@@ -137,5 +137,5 @@ def register(app: FastAPI) -> None:
     def backup_download_get(session: users.Session = Depends(current),
                             conn: sqlite3.Connection = Depends(get_conn)):
         # no audit row: a viewer, or a cross-site <img>, could flood the audit table with GETs
-        return Response("The download is a POST from System → Backup.", status_code=405,
+        return Response("The download is a POST from System → Maintenance → Backup.", status_code=405,
                         media_type="text/plain", headers={"Allow": "POST", "Cache-Control": "no-store"})
