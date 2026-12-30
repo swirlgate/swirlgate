@@ -173,6 +173,16 @@ swirlgate block-feed-secret [-h] name
 
 - `name`: The feed, as in [[block_feed]] (its `auth` applied first)
 
+## `zeek-intel-secret`
+
+(root) Store the credential of a [[zeek.intel]] feed with `auth`: user:password for basic, the token for bearer (asked for, or read from stdin)
+
+```
+swirlgate zeek-intel-secret [-h] name
+```
+
+- `name`: The feed, as in [[zeek.intel]] (its `auth` applied first)
+
 ## `suricata-stats`
 
 (root) The newest inline packet counters of Suricata (ips mode) and why packets were dropped, read from its eve.json

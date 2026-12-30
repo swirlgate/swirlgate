@@ -24,7 +24,7 @@ UNITS = (
     "swirlgate-notify.service", "swirlgate-openvpn.service", "swirlgate-pppoe.service",
     "swirlgate-sqm.service", "swirlgate-uplink-dns.service", "swirlgate-uplink-dns-look.service", "swirlgate-watch.service",
     "swirlgate-brain-watch.service", "swirlgate-actions.service", "swirlgate-render.service",
-    "swirlgate-backup.service", "swirlgate-blocklist.service", "swirlgate-blockfeed.service",
+    "swirlgate-backup.service", "swirlgate-blocklist.service", "swirlgate-blockfeed.service", "swirlgate-zeek-intel.service",
     "swirlgate-addon-summary.service", "swirlgate-addon-keys.service", "swirlgate-logtrim.service",
     "swirlgate-boot-state.service", "swirlgate-boot-mark.service", "swirlgate-cert.service", "swirlgate-canary.service",
     "swirlgate-multiwan.service", "swirlgate-ddns.service",

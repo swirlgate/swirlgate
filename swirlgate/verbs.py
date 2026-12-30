@@ -90,6 +90,7 @@ _ALL = (
     Verb("ai-upgrade", "(postinst) once per box: the AI add-on stays on if MCP or the brain is in use"),
     _ro("suricata-alerts", "the newest Suricata alerts (fixed fields only)"),
     _ro("zeek-status", "Zeek node states and current log sizes"),
+    _ro("zeek-intel", "each [[zeek.intel]] feed: its matches in Zeek's intel.log in the last day, the lines of it that were skipped (counts only)"),
     # the brain's `alerts`: MINUTES (1-1440) and HOST (`any`)
     _ro("suricata-window", "the window's Suricata alerts as counted rows (HOST: any)", "MINUTES", "HOST"),
     # `host_view`'s alerts: MINUTES (1-1440) and HOST, one address

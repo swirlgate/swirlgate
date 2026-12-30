@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_sources.html" import source_head, source_cells, source_unanswered with context %}
 {% block title %}{% trans %}Zeek · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Zeek{% endtrans %}</h1>
@@ -30,6 +31,25 @@
 {% else %}
 <p>{% if enabled %}{% trans %}Watching:{% endtrans %}{% else %}{% trans %}Off.{% endtrans %}{% endif %}
   {% if networks %}{{ networks | selectattr("watched") | map(attribute="net.name") | join(", ") or gettext("nothing") }}{% endif %}</p>
+{% endif %}
+
+<h2>{% trans %}Threat-intel feeds{% endtrans %}</h2>
+<p class="help">{% trans %}Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic. A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>.{% endtrans %}</p>
+{% if intel %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Matches, last 24 hours{% endtrans %}</th>{{ source_head() }}<th>{% trans %}Lines skipped{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for s in intel %}
+  <tr><td>{{ s.name }}</td>
+    <td>{% if s.matches is none %}—{% elif counted %}{{ s.matches }}{% else %}{% trans n=s.matches %}at least {{ n }}{% endtrans %}{% endif %}</td>
+    {{- source_cells(s) }}
+    <td>{{ s.skipped if s.skipped is not none else "—" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{{ source_unanswered(answered) }}
+<p class="help">{% trans %}Skipped lines held no indicator that Zeek can look for, or one that covers the box's own networks.{% endtrans %}</p>
+{% else %}<p class="muted">{% trans %}No feeds.{% endtrans %}</p>
 {% endif %}
 
 <h2>{% trans %}Where it looks{% endtrans %}</h2>

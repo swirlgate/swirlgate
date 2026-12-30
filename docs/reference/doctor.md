@@ -265,11 +265,11 @@ With country blocking configured, the country list has been downloaded and the s
 
 ## `sources`
 
-Every source the box downloads on a schedule (DNS feeds, block feeds, the GeoIP file, Suricata's rule sources) that is on has updated within twice its interval (never judged under 15 minutes), and every block feed with `auth` has its credential stored. One that never updated is named once a fetch failed, or once the configuration has stood for twice the interval. Not judged in the first 15 minutes after a boot. A GeoIP file that never arrived is the `geoip` check's, a paid rule source without its code the `suricata-sources` check's.
+Every source the box downloads on a schedule (DNS feeds, block feeds, the GeoIP file, Suricata's rule sources, Zeek's intel feeds) that is on has updated within twice its interval (never judged under 15 minutes), and every block feed and Zeek intel feed with `auth` has its credential stored. One that never updated is named once a fetch failed, or once the configuration has stood for twice the interval. Not judged in the first 15 minutes after a boot. A GeoIP file that never arrived is the `geoip` check's, a paid rule source without its code the `suricata-sources` check's.
 
 **Why it matters:** A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating: the list only grows old.
 
-**Usual fix:** The line names the source, its last error and the page where it is edited: correct the address there, or turn the source off. For a missing credential: `sudo swirlgate block-feed-secret NAME`. `sudo swirlgate priv sources-status` prints every source's state.
+**Usual fix:** The line names the source, its last error and the page where it is edited: correct the address there, or turn the source off. For a missing credential: `sudo swirlgate block-feed-secret NAME`, or `zeek-intel-secret NAME` for a Zeek intel feed. `sudo swirlgate priv sources-status` prints every source's state.
 
 ## `dns-feeds`
 

@@ -9,7 +9,7 @@ One `tar.gz` with owners and modes kept:
 
 | Path | What |
 |---|---|
-| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the block feeds' credentials (`sources/block_feed/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
+| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the block feeds' credentials (`sources/block_feed/`), the Zeek intel feeds' (`sources/zeek_intel/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
 | `var/lib/swirlgate/history/` | every confirmed config (System → History) |
 | `var/lib/swirlgate/confirmed.toml` | the last confirmed config, the copy a rollback goes back to |
 | `var/lib/swirlgate/console/swirlgate.db` | console accounts, MCP tokens, the audit log (copied with SQLite's backup API) |

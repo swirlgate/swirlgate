@@ -2391,6 +2391,24 @@ msgstr "çalışıyor"
 msgid "No nodes."
 msgstr "Düğüm yok."
 
+msgid "Threat-intel feeds"
+msgstr "Tehdit istihbaratı listeleri"
+
+msgid "Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic. A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>."
+msgstr "Zeek'in trafikte aradığı adres, ağ, alan adı, URL ve dosya özeti listeleri. Her eşleşme Zeek'in <code>intel.log</code> dosyasında bir satır, <code>notice.log</code> dosyasında bir bildirimdir; hiçbir şey engellenmez. Listeler <code>swirlgate.toml</code> içindeki <code>[[zeek.intel]]</code> tablolarıdır."
+
+msgid "Matches, last 24 hours"
+msgstr "Eşleşme, son 24 saat"
+
+msgid "Lines skipped"
+msgstr "Atlanan satır"
+
+msgid "Skipped lines held no indicator that Zeek can look for, or one that covers the box's own networks."
+msgstr "Atlanan satırlarda Zeek'in arayabileceği bir gösterge yoktu ya da gösterge kutunun kendi ağlarını kapsıyordu."
+
+msgid "zeek.intel: intel feeds and a Zeek that is off contradict each other: set enabled = true under [zeek], or take the [[zeek.intel]] tables out"
+msgstr "zeek.intel: tehdit istihbaratı listeleri ile kapalı bir Zeek birbiriyle çelişiyor: [zeek] altında enabled = true yapın ya da [[zeek.intel]] tablolarını çıkarın"
+
 msgid "Current logs"
 msgstr "Güncel loglar"
 

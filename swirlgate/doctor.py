@@ -417,7 +417,7 @@ def check_packages(root: Path, run: Run, is_root: bool = False) -> Check:
 
 # The timers the package enables by itself (the list of its postinst): they carry the daily and hourly upkeep.
 PACKAGE_TIMERS = ("swirlgate-blocklist.timer", "swirlgate-addon-keys.timer", "swirlgate-backup.timer",
-                  "swirlgate-blockfeed.timer", "swirlgate-uplink-dns-look.timer",
+                  "swirlgate-blockfeed.timer", "swirlgate-zeek-intel.timer", "swirlgate-uplink-dns-look.timer",
                   "swirlgate-logtrim.timer", "swirlgate-addon-summary.timer",
                   "swirlgate-notify.timer", "swirlgate-watch.timer", "swirlgate-brain-watch.timer",
                   "swirlgate-cert.timer", "swirlgate-actions-look.timer", "swirlgate-ddns.timer",
@@ -1633,7 +1633,7 @@ def check_geoip(root: Path) -> Check:
 
 def check_sources(root: Path, run: Run, is_root: bool, now: float | None = None) -> Check:
     """A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating. This
-    names each one that is on and late (sources.late), and each block feed whose credential was never stored. A country
+    names each one that is on and late (sources.late), and each feed whose credential was never stored. A country
     file that never arrived is check_geoip's, which says what follows from it; a paid rule source without its code is
     check_suricata_sources's: neither is named twice."""
     if not is_root:
@@ -1646,7 +1646,7 @@ def check_sources(root: Path, run: Run, is_root: bool, now: float | None = None)
         since = cfg_file.stat().st_mtime
     except (OSError, ValueError):
         return Check("sources", "ok", "the config does not parse (apply refuses it)")
-    from swirlgate import sources
+    from swirlgate import source_secret, sources
     now = time.time() if now is None else now
     rows = sources.rows(cfg, root, run)
     up = sysinfo.uptime(root)
@@ -1655,10 +1655,10 @@ def check_sources(root: Path, run: Run, is_root: bool, now: float | None = None)
     for r in rows:
         what, where = sources.PLACES[r["kind"]]
         if r["secret"] is False:
-            if r["kind"] != "block_feed" or not r["on"]:
+            if r["kind"] not in source_secret.COMMANDS or not r["on"]:
                 continue
             said.append(f"{what} '{r['name']}' has `auth` and no stored credential: it is not fetched")
-            fix = f"sudo swirlgate block-feed-secret {r['name']} ({where})"
+            fix = f"sudo swirlgate {source_secret.COMMANDS[r['kind']]} {r['name']} ({where})"
         elif not settling and sources.late(r, now, since) and not (r["kind"] == "geoip" and r["updated"] is None):
             when = "has never been fetched" if r["updated"] is None else \
                 "has not updated since " + datetime.fromtimestamp(r["updated"]).strftime("%Y-%m-%d %H:%M")

@@ -62,6 +62,9 @@
 #   bench.sh builtins     DNS forcing, quarantine, port forwarding, WireGuard
 #   bench.sh zeek         add-on: Zeek (OBS repository) installed through swirlgate-priv; an inside sweep
 #                         from the iot client is listed by the brain's scans tool (zeek-scans, 0640)
+#   bench.sh zeek-intel   [[zeek.intel]] from an https server in the up netns, one address and one domain: a notice for each once a
+#                client touches them, the feed's row and matches on the page, a changed list taken up without a restart of
+#                Zeek (the old domain matches no more), nothing left when the feed goes. Installs Zeek if it is missing
 #   bench.sh suricata     add-on: install via swirlgate-priv, watch iot/home/srv, local test rule, alerts in eve.json
 #   bench.sh ips          [suricata] mode = "ips" — the forward path queued to NFQUEUE, a local drop
 #                rule cutting one TCP connection and not the next, and the box still routing (fail-open)
@@ -4347,6 +4350,112 @@ feeds_test() {   # [[block_feed]] ip + mac from an http server on the srv segmen
     $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     no "without feeds the sets are gone" "nft list set inet swirlgate block_v4"
     ok "and home reaches the address again" "in_ c_home nc -z -w3 198.51.100.1 80"
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+zeek_intel_test() {   # [[zeek.intel]] from an https server in the up netns, a match for an address and one for a domain
+    echo "== threat-intel feeds for Zeek"
+    local HERE=1 DAT=/var/lib/swirlgate/zeek-intel/bench.dat LOGS=/opt/zeek/logs/current pids
+    [ -x /opt/zeek/bin/zeekctl ] || { HERE=0; env -u PYTHONPATH swirlgate-priv addon-install zeek </dev/null >/dev/null; }
+    teardown >/dev/null; setup >/dev/null; install_units
+    systemctl stop swirlgate-zeek-intel.timer; rm -rf /var/lib/swirlgate/zeek-intel
+    umask 077; mkdir -p $BENCH/tls; umask 022; mkdir -p $BENCH/intel
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=benchintel.invalid" -addext "subjectAltName=DNS:benchintel.invalid" \
+        -keyout $BENCH/tls/ik.pem -out $BENCH/tls/ic.pem >/dev/null 2>&1
+    # an interrupted run must not leave the CA trusted, the hosts entry, the console account or the timer stopped
+    intel_undo() {
+        rm -f /usr/local/share/ca-certificates/swirlgate-bench-intel.crt; sed -i "/benchintel.invalid/d" /etc/hosts
+        update-ca-certificates >/dev/null 2>&1
+        [ ! -e $BENCH/intel-page.py ] || sudo -u swirlgate env PYTHONPATH=/opt/swirlgate python3 $BENCH/intel-page.py drop >/dev/null 2>&1
+        systemctl start swirlgate-zeek-intel.timer
+    }
+    trap intel_undo EXIT
+    cp $BENCH/tls/ic.pem /usr/local/share/ca-certificates/swirlgate-bench-intel.crt; update-ca-certificates >/dev/null
+    grep -q benchintel.invalid /etc/hosts || echo "100.64.0.1 benchintel.invalid" >> /etc/hosts
+    printf '# bench\n198.51.100.1\nintel-one.test\n<b>not an indicator</b>\n192.168.0.0/16\n' > $BENCH/intel/list.txt
+    cat > $BENCH/intel.py <<'PY'
+import functools, http.server, ssl, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("100.64.0.1", 18445), functools.partial(H, directory=sys.argv[3]))
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(sys.argv[1], sys.argv[2])
+s.socket = ctx.wrap_socket(s.socket, server_side=True)
+s.serve_forever()
+PY
+    # the Zeek page as a signed-in viewer gets it: a console account for the run, and no password typed anywhere
+    cat > $BENCH/intel-page.py <<'PY'
+import secrets, ssl, sys, urllib.request
+from swirlgate import db, users
+from swirlgate.web import app
+conn = db.connect()
+for r in users.all_users(conn):
+    if r["username"] == "bench-intel":
+        users.delete(conn, r["id"], actor="bench")
+if sys.argv[1] == "show":
+    users.create(conn, "bench-intel", secrets.token_urlsafe(24), "viewer", actor="bench")
+    row = next(r for r in users.all_users(conn) if r["username"] == "bench-intel")
+    token = users.start_session(conn, users.User(row["id"], row["username"], row["role"]))
+    req = urllib.request.Request("https://127.0.0.1:8443/zeek", headers={"Cookie": f"{app.SESSION_COOKIE}={token}"})
+    print(urllib.request.urlopen(req, context=ssl._create_unverified_context()).read().decode())
+PY
+    page_row() { sudo -u swirlgate env PYTHONPATH=/opt/swirlgate python3 $BENCH/intel-page.py show | tr -d '\n' | grep -oE '<tr><td>bench</td>.*' | sed 's,</tr>.*,,'; }
+    answer() { sudo -u swirlgate swirlgate priv zeek-intel | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+    noticed() { grep '"note":"Intel::Notice"' $LOGS/notice.log | grep -q "\"sub\":\"$1\""; }
+    matched() { grep "\"seen.indicator\":\"$1\"" $LOGS/intel.log | grep -q '"sources":\["bench"\]'; }
+    touch_both() { in_ c_iot nc -z -w2 198.51.100.1 80; in_ c_iot dig +short +time=1 +tries=1 @192.168.30.1 $1 >/dev/null 2>&1; }
+
+    { cat $BENCH/bench.toml; printf '\n[zeek]\nenabled = false\nnetworks = ["iot"]\n\n[[zeek.intel]]\nname = "bench"\nurl = "https://benchintel.invalid:18445/list.txt"\nevery = "1m"\n'; } > $BENCH/zintel-off.toml
+    ok "a feed with Zeek off is refused with both named" "$CTL validate $BENCH/zintel-off.toml 2>&1 | grep 'zeek.intel' | grep -q 'enabled = true'"
+    sed 's/^enabled = false$/enabled = true/' $BENCH/zintel-off.toml > $BENCH/zintel.toml
+    $CTL apply --window 300 $BENCH/zintel.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl restart swirlgate-dnsmasq.service
+    in_ up sh -c "python3 $BENCH/intel.py $BENCH/tls/ic.pem $BENCH/tls/ik.pem $BENCH/intel >/dev/null 2>&1 &"; sleep 1
+    ok "the feed's server answers the box" "curl -sf https://benchintel.invalid:18445/list.txt | grep -q intel-one.test"
+    ok "Zeek runs although no feed has arrived yet" "zeek_up 1"
+    no "and its file is not there" "test -e $DAT"
+    pids=$(zeek_pids | sort | md5sum)
+    dhcp c_iot >/dev/null
+    systemctl start swirlgate-zeek-intel.service
+    eq "the file holds the two indicators, the feed's name and nothing else of its text" "sed 1d $DAT | tr '\t\n' ' |'" \
+       "198.51.100.1 Intel::ADDR bench T F|intel-one.test Intel::DOMAIN bench T F|"
+    ok "Zeek's user can read it" "setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups test -r $DAT"
+    sleep 15; touch_both intel-one.test
+    ok "a notice for the address" "wait_for 60 noticed 198.51.100.1"
+    ok "a notice for the domain" "wait_for 60 noticed intel-one.test"
+    ok "intel.log names the feed as the source of both" "wait_for 30 'matched 198.51.100.1 && matched intel-one.test'"
+    eq "Zeek was not restarted for it" "zeek_pids | sort | md5sum" "$pids"
+    ok "the helper counts the matches and the skipped lines, asked as the console asks" "[ \"\$(answer 'd[\"matches\"][\"bench\"] >= 2, d[\"skipped\"][\"bench\"], d[\"complete\"]')\" = '(True, 2, True)' ]"
+    ok "the page has the feed's row: its entries and its skipped lines" "page_row | grep '<td>2</td>' | grep -vq 'never fetched'"
+    ok "the doctor is quiet about it" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(\"bench\" in c[\"detail\"])'"
+
+    echo "-- a list that changes"
+    printf '198.51.100.1\nintel-two.test\n' > $BENCH/intel/list.txt
+    sleep 61; systemctl start swirlgate-zeek-intel.service
+    ok "the file takes the old domain out" "grep -qP '^intel-one.test\tIntel::DOMAIN\tbench\tF\tT$' $DAT"
+    sleep 15
+    local before; before=$(grep -c intel-one.test $LOGS/intel.log)
+    touch_both intel-one.test; touch_both intel-two.test
+    ok "the new domain matches" "wait_for 60 matched intel-two.test"
+    eq "the old one does not any more" "grep -c intel-one.test $LOGS/intel.log" "$before"
+    eq "still the same processes" "zeek_pids | sort | md5sum" "$pids"
+    no "Zeek's reader had nothing to say about the file" "grep -h bench.dat $LOGS/reporter.log | grep -qE 'Could not convert|Did not find requested field|Not enough fields'"
+
+    echo "-- the feed is taken away"
+    { cat $BENCH/bench.toml; printf '\n[zeek]\nenabled = true\nnetworks = ["iot"]\n'; } > $BENCH/zplain.toml
+    $CTL apply --window 300 $BENCH/zplain.toml >/dev/null && $CTL confirm >/dev/null
+    ok "Zeek is up again" "zeek_up 1"
+    no "without the intel framework" "grep -qi intel /run/swirlgate/zeek/local.zeek"
+    touch_both intel-two.test
+    ok "the connection is logged" "wait_for 90 \"grep -q '198.51.100.1' $LOGS/conn.log\""
+    no "and nothing matches: the new processes write no intel.log" "test -s $LOGS/intel.log"
+    systemctl start swirlgate-zeek-intel.service
+    eq "the next run removes its files" "ls -A /var/lib/swirlgate/zeek-intel" ""
+    no "and after that the unit has nothing to do" "systemctl start swirlgate-zeek-intel.service; [ \"\$(systemctl show -p ConditionResult --value swirlgate-zeek-intel.service)\" = yes ]"
+    intel_undo; trap - EXIT
+    [ $HERE = 1 ] || env -u PYTHONPATH swirlgate-priv addon-remove zeek </dev/null >/dev/null
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -8907,7 +9016,7 @@ case "${1:-all}" in
     console-names) console_names_test ;;
     dns-flood) dns_flood_test ;;
     backup) backup_test ;;
-    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; module-lock) module_lock_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;; feeds-auth) feeds_auth_test ;;
+    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; module-lock) module_lock_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;; feeds-auth) feeds_auth_test ;; zeek-intel) zeek_intel_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
     multiwan-share) multiwan_share_test ;; multiwan-tunnel) multiwan_tunnel_test ;; multiwan-purge) multiwan_purge_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;

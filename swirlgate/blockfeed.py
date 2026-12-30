@@ -245,25 +245,9 @@ def update(cfg: config.Config, get: Callable[..., str] = fetch, now: float | Non
             rec = {}          # another list under the same name: due now, and what the old one held says nothing about it
         rec.update(source)
         st[f.name] = rec
-        authorization = None
-        if f.auth is None:
-            rec.pop("auth", None)
-        else:
-            if rec.get("auth") != f.auth:
-                rec.pop("tried", None)                 # asked for in another way: due now
-            rec["auth"] = f.auth
-            stored = source_secret.stored_at(root, source_secret.BLOCK_FEED, f.name)
-            if stored is not None and stored > rec.get("tried", stored):
-                rec.pop("tried")                       # a new credential: whatever the old one gave, due now
-            try:
-                authorization = source_secret.authorization(root, source_secret.BLOCK_FEED, f.name, f.auth)
-                problem = None if authorization else "no credential is stored"
-            except source_secret.SecretError as e:
-                problem = str(e)
-            if problem is not None:
-                rec["error"] = f"{problem}: sudo swirlgate block-feed-secret {f.name}"
-                rec.pop("tried", None)                 # nothing was asked: due as soon as there is one
-                continue
+        may, authorization = source_secret.for_fetch(root, source_secret.BLOCK_FEED, f, rec)
+        if not may:
+            continue
         due = force or "tried" not in rec or now - rec["tried"] >= (config.every_seconds(f.every) or 86400)
         if not due or clock() - began > BUDGET_S:
             continue

@@ -757,6 +757,7 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
 
     texts += _suricata_pages(client, csrf, stage, priv)
     texts += _zeek_pages(client, csrf, stage, priv)
+    texts += _zeek_intel_pages(client, csrf, stage, priv)
     texts += _security_pages(client, csrf, stage, priv)
     texts += _addons_pages(client, csrf, stage, priv)
     texts += _traffic_mcp_export_pages(client, csrf, priv, running)
@@ -4198,6 +4199,36 @@ def _zeek_pages(client, csrf, stage, priv):
     priv.zeek = {"nodes": [], "logs": []}
     stage.write_text(staged)
     return texts
+
+
+def _zeek_intel_pages(client, csrf, stage, priv):
+    """The Zeek page with one intel feed: its matches counted whole, counted in part, and the save refused that switches
+    Zeek off under it."""
+    staged, counts = stage.text(), priv.zeek_intel
+    cfg, _ = stage.load()
+    cfg.extra["zeek"] = {"enabled": True, "networks": [cfg.networks[-1].name],
+                         "intel": [{"name": "vendor", "url": "https://feeds.example/i.txt"}]}
+    stage.save(cfg)
+    texts = []
+    for complete in (True, False):
+        priv.zeek_intel = {"hours": 24, "available": True, "complete": complete, "matches": {"vendor": 3},
+                           "skipped": {"vendor": 14}}
+        texts.append(client.get("/zeek").text)
+    texts.append(client.post("/zeek", data={"csrf": csrf, "networks": [cfg.networks[-1].name]}).text)
+    priv.zeek_intel = counts
+    stage.write_text(staged)
+    return texts
+
+
+def test_a_tr_user_reads_the_zeek_pages_intel_feeds_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    priv.installed.add("zeek")
+    set_language(client, csrf, "tr")
+    whole, part, refused = _zeek_intel_pages(client, csrf, stage, priv)
+    assert "<h2>Tehdit istihbaratı listeleri</h2>" in whole and "<td>3</td>" in whole and "<td>14</td>" in whole
+    assert "<th>Eşleşme, son 24 saat</th>" in whole and "<th>Atlanan satır</th>" in whole
+    assert "<td>en az 3</td>" in part
+    assert "tehdit istihbaratı listeleri ile kapalı bir Zeek birbiriyle çelişiyor" in refused
 
 
 def test_a_tr_user_reads_the_zeek_page_in_turkish(env, real_tr):

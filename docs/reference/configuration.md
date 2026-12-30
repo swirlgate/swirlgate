@@ -58,6 +58,7 @@ Add-on sections (each needs its add-on installed):
 [`[crowdsec]`](#crowdsec) ·
 [`[suricata]`](#suricata) ·
 [`[zeek]`](#zeek) ·
+[`[[zeek.intel]]`](#zeek-intel) ·
 [`[ups]`](#ups) ·
 [`[unbound]`](#unbound) ·
 [`[metrics]`](#metrics)
@@ -698,6 +699,19 @@ Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on 
 |---|---|---|---|
 | `enabled` | boolean | `false` | Run Zeek. |
 | `networks` | list of strings | `[]` | The networks it watches. |
+
+## <a id="zeek-intel"></a>`[[zeek.intel]]`
+
+A threat-intel feed: a list of addresses, networks, domains, URLs or file hashes, fetched on a schedule. Zeek
+writes a notice when one of them turns up in the traffic ([the guide](../guides/zeek.md#threat-intel-feeds)). At most
+16, and only with `enabled = true` under `[zeek]`; a feed of more than 20 MiB or 100,000 indicators is not taken.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | Its name: lowercase letters, digits and dashes, up to 32, a letter or a digit first. Zeek reports it as the source of a match. |
+| `url` | string | required | Where the list comes from, `https://` only. |
+| `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
+| `auth` | string | — | How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate zeek-intel-secret NAME`; until then the feed is not fetched and the doctor says so. |
 
 ## `[ups]`
 
