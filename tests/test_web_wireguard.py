@@ -161,15 +161,20 @@ def test_with_several_uplinks_a_dialled_peer_names_its_uplink_and_an_edit_shows_
     assert 'name="uplink" value="wan2, wan"' in form
     was = form.split('name="was" value="')[1].split('"')[0]
     r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": was, "peer": "office", "public_key": K1,
-                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "wan"},
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "wan", "has_uplink": "1"},
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     assert stage.load()[0].wireguard_peers[0].uplink == "wan"
     r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
                     .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
-                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": ""},
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": ""},
                     follow_redirects=False)
-    assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink is None
+    assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink == "wan"      # a form without the field keeps it
+    r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
+                    .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "", "has_uplink": "1"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink is None        # the field emptied takes it away
 
 
 def test_an_uplink_without_an_endpoint_is_refused_in_the_form(env):

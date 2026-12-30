@@ -62,7 +62,7 @@
     <input name="allowed_ips" value="{{ form.allowed_ips }}" placeholder="10.8.0.2/32" required title="{% trans %}the peer's tunnel address; networks behind it, comma-separated{% endtrans %}">
     <input name="endpoint" value="{{ form.endpoint }}" placeholder="{% trans %}host:port (optional){% endtrans %}" title="{% trans %}only for a peer this box dials{% endtrans %}">
     <input name="keepalive" value="{{ form.keepalive }}" placeholder="{% trans %}keepalive s{% endtrans %}" size="6" inputmode="numeric" title="{% trans %}optional, for a peer behind NAT{% endtrans %}">
-    {% if uplinks %}<input name="uplink" value="{{ form.uplink }}" placeholder="{% trans %}uplink (optional){% endtrans %}" size="12" title="{% trans %}only with an endpoint: the uplink this tunnel leaves by, or several separated by commas (the first that is up); empty, it follows the box's own traffic{% endtrans %}">{% endif %}
+    {% if uplinks %}<input type="hidden" name="has_uplink" value="1"><input name="uplink" value="{{ form.uplink }}" placeholder="{% trans %}uplink (optional){% endtrans %}" size="12" title="{% trans %}only with an endpoint: the uplink this tunnel leaves by, or several separated by commas (the first that is up); empty, it follows the box's own traffic{% endtrans %}">{% endif %}
     {% if form.preshared_key %}<span class="muted">{% trans %}preshared key: on (kept){% endtrans %}</span>
     {% else %}<label class="inline"><input type="checkbox" name="preshared_key">{% trans %}preshared key{% endtrans %}</label>{% endif %}
     <button class="small">{% trans %}Save{% endtrans %}</button>

@@ -167,14 +167,16 @@ def register(app: FastAPI) -> None:
     def peer_edit(request: Request, name: str, old: str, csrf: str = Form(""), was: str = Form(""),
                   peer: str = Form(""), public_key: str = Form(""), allowed_ips: str = Form(""),
                   endpoint: str = Form(""), keepalive: str = Form(""), preshared_key: str = Form(""),
-                  uplink: str | None = Form(None),
+                  uplink: str = Form(""), has_uplink: str = Form(""),
                   session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         def fn(cfg: Config):
             p = check_unchanged(next((q for q in cfg.wireguard_peers if (q.interface, q.name) == (name, old)), None),
                                 was)
-            fields = peer_fields(peer, public_key, allowed_ips, endpoint, keepalive, uplink or "")
-            if uplink is None:
-                del fields["uplink"]          # the form had no such field (one uplink): what the file says is kept
+            fields = peer_fields(peer, public_key, allowed_ips, endpoint, keepalive, uplink)
+            if not has_uplink:
+                # The form had no such field (one uplink): what the file says is kept. An empty field and a missing
+                # one arrive alike, so the form says by a hidden field of its own that it showed this one.
+                del fields["uplink"]
             if p.preshared_key and fields["name"] != p.name:
                 # The key is stored under the peer's name: a new name would get a new key and leave
                 # the old one behind, and the device would stop connecting.
@@ -185,7 +187,7 @@ def register(app: FastAPI) -> None:
             if preshared_key and not p.preshared_key:
                 p.preshared_key = True
         typed = {"name": peer, "public_key": public_key, "allowed_ips": allowed_ips, "endpoint": endpoint,
-                 "keepalive": keepalive, "uplink": uplink or "", "preshared_key": bool(preshared_key), "was": was}
+                 "keepalive": keepalive, "uplink": uplink, "preshared_key": bool(preshared_key), "was": was}
         return edit(request, session, conn, csrf, "wireguard.peers.edit", fn, "/wireguard",
                     lambda e: wg_page(request, session, 400, e, None if e in STALE else [name, old],
                                       None if e in STALE else typed))
