@@ -61,34 +61,53 @@
       <option value="acme"{% if console.tls == "acme" %} selected{% endif %}>{% trans %}Let's Encrypt (ACME, DNS challenge){% endtrans %}</option>
       <option value="file"{% if console.tls == "file" %} selected{% endif %}>{% trans %}a certificate file of my own{% endtrans %}</option>
     </select></label>
+  <div class="with-help">
   <label>{% trans %}Name of the console{% endtrans %}
     <input name="name" value="{{ console.name or '' }}" placeholder="swirlgate.example.net" maxlength="253"></label>
-  <p class="help">{% trans %}A fully qualified name that leads to this box: a certificate is issued for it. Required for Let's Encrypt; for a file of your own it is checked against what the certificate says. Add a DNS record for it on the DNS page, so devices on your network reach the box under it.{% endtrans %}</p>
+  {% call help("name", _("Name of the console"), "guides/certificate/#the-name-has-to-lead-to-the-box") %}
+  <p>{% trans %}A fully qualified name that leads to this box: a certificate is issued for it. Required for Let's Encrypt; for a file of your own it is checked against what the certificate says. Add a DNS record for it on the DNS page, so devices on your network reach the box under it.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <fieldset>
     <legend>{% trans %}Let's Encrypt{% endtrans %}</legend>
+    {% call help("acme", _("Let's Encrypt"), "guides/certificate/#lets-encrypt") %}
+    <p>{% trans %}swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet.{% endtrans %}</p>
+    {% endcall %}
     <label>{% trans %}DNS provider{% endtrans %}
       <select name="provider">{% for key, p in providers.items() %}<option value="{{ key }}"{% if console.provider == key %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></label>
     <label>{% trans %}Contact e-mail (optional){% endtrans %}
       <input name="email" type="email" value="{{ console.email or '' }}" placeholder="you@example.net"></label>
     <label class="check"><input type="checkbox" name="staging" value="on"{% if console.staging %} checked{% endif %}>
       {% trans %}Use Let's Encrypt's staging service (its certificates are not trusted by browsers; for trying the setup without rate limits){% endtrans %}</label>
+    <div class="with-help">
     <label>{% trans %}DNS API token (optional){% endtrans %}
       <input type="password" name="token" autocomplete="new-password" maxlength="256"></label>
-    <p class="help">{% trans %}A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
-    <p class="help">{% trans %}swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet. certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored.{% endtrans %}</p>
+    {% call help("token-new", _("DNS API token (optional)"), "guides/certificate/#lets-encrypt") %}
+    <p>{% trans %}A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply.{% endtrans %}</p>
+    {% endcall %}
+    </div>
+    <p class="help">{% trans %}While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+    <p class="help">{% trans %}certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored.{% endtrans %}</p>
   </fieldset>
   <fieldset>
     <legend>{% trans %}A certificate file of my own{% endtrans %}</legend>
+    {% call help("file", _("A certificate file of my own"), "guides/certificate/#a-certificate-of-your-own") %}
+    <p>{% trans %}Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up.{% endtrans %}</p>
+    {% endcall %}
     <label>{% trans %}Certificate (PEM, with its chain){% endtrans %}
       <input name="cert" value="{{ console.cert or '' }}" placeholder="/srv/certs/console.pem"></label>
     <label>{% trans %}Private key (PEM){% endtrans %}
       <input name="key" value="{{ console.key or '' }}" placeholder="/srv/certs/console.key"></label>
-    <p class="help">{% trans %}Any CA will do, an internal one included. The files are checked when you apply and read again every day, so a certificate you renew yourself is picked up.{% endtrans %}</p>
   </fieldset>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 
+<div class="with-help">
 <h2>{% trans %}DNS API token{% endtrans %}</h2>
+{% call help("token", _("DNS API token"), "guides/certificate/#lets-encrypt") %}
+<p>{% trans %}It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/certificate/token" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>{% trans provider=provider_title %}Token for {{ provider }}{% endtrans %}
@@ -101,12 +120,17 @@
   <button class="small">{% trans %}Remove token{% endtrans %}</button>
 </form>
 {% endif %}
-<p class="help">{% trans %}The token needs permission to edit DNS records of the zone and nothing else. It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+<p class="help">{% trans %}The token needs permission to edit DNS records of the zone and nothing else.{% endtrans %}</p>
 
+<div class="with-help">
 <h2>{% trans %}Renew now{% endtrans %}</h2>
+{% call help("renew", _("Renew now"), "guides/certificate/#renewal") %}
+<p>{% trans %}It also tries again after a failure. This takes up to a minute or two; it is done every day by itself.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/certificate/renew" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <p class="help">{% trans %}Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use. It also tries again after a failure. This takes up to a minute or two; it is done every day by itself.{% endtrans %}</p>
+  <p class="help">{% trans %}Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use.{% endtrans %}</p>
   <button>{% trans %}Renew now{% endtrans %}</button>
 </form>
 {% endif %}

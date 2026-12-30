@@ -3107,8 +3107,11 @@ msgstr "Küçük harfler, rakamlar ve <code>-</code>, en çok 63 karakter."
 msgid "The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule \"after 22:00\" and every log line follow this clock."
 msgstr "Bulunduğunuz saat dilimi — zaman içeren kural ve loglar bu saat dilimine uyar."
 
-msgid "Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "Seçeceğiniz klavye dili yapılandırma dosyasına <code>layout:variant</code> olarak yazılır. <a href=\"/changes\">Değişiklikler</a> sayfasında uyguladığınızda yeni klavye dili aktif olur."
+msgid "Other layouts work too, written in the config file as <code>layout:variant</code>."
+msgstr "Seçeceğiniz klavye dili yapılandırma dosyasına <code>layout:variant</code> olarak yazılır."
+
+msgid "Changes are staged: nothing moves on the box until you apply them on the <a href=\"/changes\">Changes</a> page."
+msgstr "<a href=\"/changes\">Değişiklikler</a> sayfasında uyguladığınızda yeni klavye dili aktif olur."
 
 msgid "Module lock"
 msgstr "Modül kilidi"
@@ -3498,8 +3501,11 @@ msgstr "Kutu şimdi kapatılsın mı?"
 msgid "Its network goes down and stays down: everything behind it loses the internet, and the box only comes back when someone presses its power button."
 msgstr "Ağı kapanır ve kapalı kalır: arkasındaki her şey internetsiz kalır, kutu da ancak biri güç düğmesine bastığında geri gelir."
 
-msgid "Both ask on the Updates page before anything happens. A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button."
+msgid "Both ask on the Updates page before anything happens."
 msgstr "Güncellemeler sayfasına yönlendirir, 2 aşamalı onay sonrasında yeniden başlatma veya kapatma tetiklenir."
+
+msgid "A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button."
+msgstr "Yeniden başlatma ağı yaklaşık bir dakika keser; kapatma ise biri kutunun güç düğmesine basana kadar ağı kapalı tutar."
 
 msgid "A zone's Forward is the answer for everything from it that no forwarding or rule covers, to every other zone — including zones added later. Accept opens the zone to all of them. Leave it at reject and open the way with a forwarding."
 msgstr "Bir zone'un yönlendirme ayarı, o zone'dan çıkıp hiçbir yönlendirmenin ya da kuralın kapsamadığı her trafiğe cevabıdır — sonradan eklenen bütün zone'lar da dahildir. accept, zone'u hepsine açar. Yolu yönlendirme ile açacaksanız reject'i seçmelisiniz."
@@ -4584,8 +4590,11 @@ msgstr "İletişim e-postası (isteğe bağlı)"
 msgid "Use Let's Encrypt's staging service (its certificates are not trusted by browsers; for trying the setup without rate limits)"
 msgstr "Let's Encrypt'in deneme hizmetini kullan (sertifikalarına tarayıcılar güvenmez; kurulumu sınır olmadan denemek içindir)"
 
-msgid "swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet. certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored."
-msgstr "swirlgate adın kendisine ait olduğunu, DNS sağlayıcınıza yayımlattığı bir kayıtla kanıtlar; bu yüzden konsol için internete açık bir port gerekmez. certbot ve sağlayıcının eklentisi kurulu (apt install certbot python3-certbot-dns-cloudflare) ve aşağıdaki belirteç kayıtlı olmalıdır."
+msgid "swirlgate proves it owns the name by a record it asks your DNS provider to publish, so the console needs no port open to the internet."
+msgstr "swirlgate adın kendisine ait olduğunu, DNS sağlayıcınıza yayımlattığı bir kayıtla kanıtlar; bu yüzden konsol için internete açık bir port gerekmez."
+
+msgid "certbot and the provider's plugin must be installed (apt install certbot python3-certbot-dns-cloudflare), and the token below stored."
+msgstr "certbot ve sağlayıcının eklentisi kurulu (apt install certbot python3-certbot-dns-cloudflare) ve aşağıdaki belirteç kayıtlı olmalıdır."
 
 msgid "A certificate file of my own"
 msgstr "Kendi sertifika dosyam"
@@ -4611,14 +4620,20 @@ msgstr "Belirteci tanımla"
 msgid "Remove token"
 msgstr "Belirteci kaldır"
 
-msgid "The token needs permission to edit DNS records of the zone and nothing else. It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back."
-msgstr "Belirtecin yalnızca zone'un DNS kayıtlarını düzenleme izni olmalı, başka bir yetkisi olmamalı. Bu kutuda saklanır (yalnızca root, /etc/swirlgate/acme.secret); yapılandırmaya, geçmişine, bir denetim satırına ya da bir sayfaya asla girmez ve geri gösterilmez."
+msgid "The token needs permission to edit DNS records of the zone and nothing else."
+msgstr "Belirtecin yalnızca zone'un DNS kayıtlarını düzenleme izni olmalı, başka bir yetkisi olmamalı."
+
+msgid "It is stored on this box right away (root only, /etc/swirlgate/acme.secret), never in the config, its history, an audit line or a page, and never shown back."
+msgstr "Bu kutuda saklanır (yalnızca root, /etc/swirlgate/acme.secret); yapılandırmaya, geçmişine, bir denetim satırına ya da bir sayfaya asla girmez ve geri gösterilmez."
 
 msgid "Renew now"
 msgstr "Şimdi yenile"
 
-msgid "Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use. It also tries again after a failure. This takes up to a minute or two; it is done every day by itself."
-msgstr "Uygulanmış ayarlardaki sertifikayı yoksa alır, zamanı geldiyse yeniler ve kullanıma alır. Bir başarısızlıktan sonra yeniden de dener. Bir iki dakika sürebilir; zaten her gün kendiliğinden yapılır."
+msgid "Gets the certificate of the applied settings if there is none, renews it if it is due, and puts it in use."
+msgstr "Uygulanmış ayarlardaki sertifikayı yoksa alır, zamanı geldiyse yeniler ve kullanıma alır."
+
+msgid "It also tries again after a failure. This takes up to a minute or two; it is done every day by itself."
+msgstr "Bir başarısızlıktan sonra yeniden de dener. Bir iki dakika sürebilir; zaten her gün kendiliğinden yapılır."
 
 # the sentences the Certificate page's routes put on it
 msgid "A certificate was issued and is in use; the console restarts in a few seconds to load it (you stay signed in)."
@@ -4856,8 +4871,11 @@ msgstr "PPPoE şifresini eklediğinizde yalnızca root erişimiyle saklanır; ya
 msgid "DNS API token (optional)"
 msgstr "DNS API belirteci (isteğe bağlı)"
 
-msgid "A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply. While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
-msgstr "Burada yazılan belirteç Kaydet'e bastığınız anda bu kutuda saklanır (yalnız root); yapılandırmaya ve geçmişine girmez, geri de gösterilmez. Değişiklikler altından uygulanınca aktif olur. Aktif edilmeden geri alınırsa Let's Encrypt belirteci silinir. Saklı belirteci korumak için alanı boş bırakın; yeni bir belirteç hemen onun yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
+msgid "A token typed here is stored on this box as soon as you press Save (root only), never in the config, its history or a page, and never shown back; the settings wait for Apply."
+msgstr "Burada yazılan belirteç Kaydet'e bastığınız anda bu kutuda saklanır (yalnız root); yapılandırmaya ve geçmişine girmez, geri de gösterilmez. Değişiklikler altından uygulanınca aktif olur."
+
+msgid "While the console is not yet using Let's Encrypt, a discard or a rollback of the change removes the token again. Leave the field empty to keep the stored token; a new one replaces it at once, and a discard or a rollback does not bring the old one back."
+msgstr "Aktif edilmeden geri alınırsa Let's Encrypt belirteci silinir. Saklı belirteci korumak için alanı boş bırakın; yeni bir belirteç hemen onun yerine geçer, vazgeçmek ya da geri almak eskisini geri getirmez."
 
 msgid "API key (type it again: it is never kept in this page)"
 msgstr "API anahtarı (yeniden yazın: bu sayfada hiç tutulmaz)"
