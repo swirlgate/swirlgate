@@ -3,10 +3,15 @@
    updater or the provider say (the last error). #}
 {% block title %}{% trans %}Dynamic DNS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Dynamic DNS{% endtrans %}</h1>
+{% call help("page", _("Dynamic DNS"), "guides/ddns/#set-it-up") %}
+<p>{% trans %}The address is read from the uplink itself, nothing asks an outside service for it.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
-<p class="muted">{% trans %}Keeps a public name pointed at this box's uplink address, for a line whose address changes (a WireGuard endpoint, a service you reach from outside). The address is read from the uplink itself, nothing asks an outside service for it. Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Update now act at once on what is applied.{% endtrans %}</p>
+<p class="muted">{% trans %}Keeps a public name pointed at this box's uplink address, for a line whose address changes (a WireGuard endpoint, a service you reach from outside).{% endtrans %} {% trans %}Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Update now act at once on what is applied.{% endtrans %}</p>
 
 {% if not st %}
 <p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>

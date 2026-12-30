@@ -3,8 +3,14 @@
    the device names, ports and descriptions the table shows. #}
 {% block title %}{% trans %}UPnP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}UPnP and port mapping{% endtrans %}</h1>
-<p class="muted">{% trans %}Game consoles and some programs ask the router to open a port for them. With this on, any device on the listed networks can open a port to itself from the internet, and nobody confirms it here. A device can map only its own address, only the ports allowed below, and never a port the box itself uses. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("UPnP and port mapping"), "guides/upnp/#in-the-console") %}
+<p>{% trans %}A device can map only its own address, only the ports allowed below, and never a port the box itself uses.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Game consoles and some programs ask the router to open a port for them. With this on, any device on the listed networks can open a port to itself from the internet, and nobody confirms it here.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p>{% if upnp %}{% trans networks=upnp.networks | join(", ") %}On for <strong>{{ networks }}</strong>.{% endtrans %}
   {% else %}<span class="muted">{% trans %}Off: no device can open a port.{% endtrans %}</span>{% endif %}</p>

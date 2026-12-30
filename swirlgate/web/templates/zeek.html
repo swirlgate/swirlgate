@@ -2,12 +2,20 @@
 {% from "_sources.html" import source_head, source_cells, source_unanswered with context %}
 {% block title %}{% trans %}Zeek · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Zeek{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("Zeek"), "guides/zeek/#where-the-logs-are") %}
+<p>{% trans %}It does not record the content of the traffic.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}Zeek is an add-on, and it is not on this box yet. <a href="/addons">Install the Zeek add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Zeek keeps a record of every connection on the networks you pick: who talked to whom, which names were asked, which sites were visited (connection, DNS, HTTP and TLS records). It does not record the content of the traffic. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Zeek keeps a record of every connection on the networks you pick: who talked to whom, which names were asked, which sites were visited (connection, DNS, HTTP and TLS records).{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if me.is_admin %}

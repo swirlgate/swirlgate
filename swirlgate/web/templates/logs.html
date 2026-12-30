@@ -5,10 +5,11 @@
 <div class="with-help">
 <h1>{% trans %}Logs{% endtrans %}</h1>
 {% call help("lines", _("Logs"), "guides/logs/#reading-the-journal-in-the-console") %}
+<p>{% trans %}Choose the boot, how much detail and where the lines come from.{% endtrans %}</p>
 <p>{% trans %}Messages can contain text that devices or peers chose (host names, for one), so they are shown as plain text. Lines that could carry a secret are blanked, and a message is cut at 2000 characters.{% endtrans %}</p>
 {% endcall %}
 </div>
-<p class="muted">{% trans %}The box's journal, newest first — what to read after a power cut or a reboot without logging in over SSH. Choose the boot, how much detail and where the lines come from.{% endtrans %}</p>
+<p class="muted">{% trans %}The box's journal, newest first — what to read after a power cut or a reboot without logging in over SSH.{% endtrans %}</p>
 {% if refused %}<p class="error">{{ gettext(refused) }}</p>{% endif %}
 <form method="get" action="/logs" class="inline">
   <label>{% trans %}Boot{% endtrans %}

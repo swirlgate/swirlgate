@@ -13,12 +13,20 @@
     <label>{% trans %}Local id{% endtrans %} <input name="local_id" value="{{ f.local_id }}" placeholder="{% trans %}optional; default: this box's address{% endtrans %}"></label>
     <label>{% trans %}Remote id{% endtrans %} <input name="remote_id" value="{{ f.remote_id }}" placeholder="{% trans %}optional; default: remote{% endtrans %}"></label>
 {% endmacro %}
+<div class="with-help">
 <h1>{% trans %}IPsec site-to-site{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("IPsec site-to-site"), "guides/ipsec/#the-console-page") %}
+<p>{% trans %}Each tunnel is an interface in a zone, like a <a href="/wireguard">WireGuard</a> one: what its peers may reach is set on the <a href="/firewall">Firewall</a> page.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}strongSwan is an add-on, and it is not on this box yet. <a href="/addons">Install the IPsec add-on first</a>; its tunnels appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Tunnels to another gateway. Each tunnel is an interface in a zone, like a <a href="/wireguard">WireGuard</a> one: what its peers may reach is set on the <a href="/firewall">Firewall</a> page. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Tunnels to another gateway.{% endtrans %}</p>
 <p class="help">{% trans %}A tunnel's pre-shared key is <strong>not</strong> in the config or the history: it is kept in a root-only file on this box and never shown back. A backup of the box holds it, as a restore needs it. The one exception: a key you generate here is shown once, because the other end needs it. A tunnel with no key is skipped at apply.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}

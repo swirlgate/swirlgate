@@ -2,8 +2,13 @@
 {# Stays as it is: lease times (12h), address and MAC examples, pool numbers and network names. #}
 {% block title %}{% trans %}DHCP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}DHCP{% endtrans %}</h1>
-<p class="muted">{% trans %}swirlgate hands out addresses on the networks below; those devices use it as their DNS server. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("DHCP"), "guides/networks/#dhcp") %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}swirlgate hands out addresses on the networks below; those devices use it as their DNS server.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <h2>{% trans %}Per network{% endtrans %}</h2>
 <div class="table-wrap"><table>

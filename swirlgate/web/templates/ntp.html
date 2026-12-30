@@ -3,8 +3,13 @@
    formatted before the sentence, since a literal % cannot sit inside a trans body. #}
 {% block title %}{% trans %}NTP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Time (NTP){% endtrans %}</h1>
-<p class="muted">{% trans %}swirlgate keeps its own clock and can serve time to the networks you tick. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Time (NTP)")) %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}swirlgate keeps its own clock and can serve time to the networks you tick.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p>{% if time.running %}
   {% if time.tracking.synced %}{% set offset = "%.3f" | format((time.tracking.offset or 0) * 1000) %}{% trans ref=time.tracking.reference or "?", stratum=time.tracking.stratum, offset=offset %}<span class="ok">Synchronised</span> to {{ ref }}, stratum {{ stratum }}, offset {{ offset }} ms.{% endtrans %}

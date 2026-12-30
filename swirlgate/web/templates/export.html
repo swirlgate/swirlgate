@@ -3,8 +3,13 @@
    [journal_export] are config words. #}
 {% block title %}{% trans %}Export · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Export{% endtrans %}</h1>
-<p class="muted">{% trans %}Two feeds go out to collectors on another machine: the flows a flow collector counts and the log lines a log collector reads. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Export")) %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Two feeds go out to collectors on another machine: the flows a flow collector counts and the log lines a log collector reads.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 <h2>NetFlow</h2>

@@ -5,11 +5,12 @@
 <div class="with-help">
 <h1>{% trans %}Backup{% endtrans %}</h1>
 {% call help("restore", _("Backup"), "guides/backup/#restore") %}
+<p>{% trans %}The newest archives are kept, older ones deleted.{% endtrans %}</p>
 <p>{% trans %}Restore on a fresh install: <code>sudo tar --numeric-owner -xpzf swirlgate-….tar.gz -C /</code>, then <code>sudo systemctl restart swirlgate-web swirlgate-priv.socket swirlgate-priv-ro.socket</code> and apply <code>/etc/swirlgate/swirlgate.toml</code> with <code>sudo swirlgate apply /etc/swirlgate/swirlgate.toml</code> + <code>swirlgate confirm</code>.{% endtrans %}</p>
 {% endcall %}
 </div>
 {% if error %}<p class="error">{{ error|reason }}</p>{% endif %}
-<p class="muted">{% trans %}Every night, within 20 minutes after the hour set here, swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) to the place you choose. If the disk or share cannot be reached the run fails and nothing is written anywhere else. The newest archives are kept, older ones deleted.{% endtrans %}</p>
+<p class="muted">{% trans %}Every night, within 20 minutes after the hour set here, swirlgate writes one archive (config and history, secrets in <code>/etc/swirlgate</code>, console accounts) to the place you choose. If the disk or share cannot be reached the run fails and nothing is written anywhere else.{% endtrans %}</p>
 {% if st and st.applied %}
 <h2>{% trans %}Last backup{% endtrans %}</h2>
 {% set last = st.state.last %}
