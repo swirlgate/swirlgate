@@ -1803,8 +1803,11 @@ msgstr "başka bir sabit kiralamanın adı zaten bu"
 msgid "DNS · swirlgate"
 msgstr "DNS · swirlgate"
 
-msgid "swirlgate answers DNS on the networks where it runs DHCP. This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href=\"/adblock\">Adblock</a> page. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page."
-msgstr "swirlgate, DHCP çalıştırdığı ağlarda DNS sorularını kendisi yanıtlar. Bu sayfa üç bölümdür: yanıtların nereden geldiği, bu kutunun kendi yanıtladığı adlar ve çoğu kutuda dokunulmayan iki ayar. Reklam engelleme listesi ve engellenmeyecek istisna adlar <a href=\"/adblock\">Reklam engelleme</a> sayfasındadır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "swirlgate answers DNS on the networks where it runs DHCP."
+msgstr "swirlgate, DHCP çalıştırdığı ağlarda DNS sorularını kendisi yanıtlar."
+
+msgid "This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href=\"/adblock\">Adblock</a> page."
+msgstr "Bu sayfa üç bölümdür: yanıtların nereden geldiği, bu kutunun kendi yanıtladığı adlar ve çoğu kutuda dokunulmayan iki ayar. Reklam engelleme listesi ve engellenmeyecek istisna adlar <a href=\"/adblock\">Reklam engelleme</a> sayfasındadır."
 
 msgid "Where the answers come from"
 msgstr "Yanıtlar nereden gelir"
@@ -1833,11 +1836,17 @@ msgstr "Üst akış sunucuları yalın yoldur: hızlıdır, şifresizdir ve sunu
 msgid "Unbound is an add-on: <a href=\"/addons\">install it</a> to see it here."
 msgstr "Unbound bir eklentidir: burada görmek için <a href=\"/addons\">kurun</a>."
 
-msgid "DNS servers you name, asked without encryption. Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change."
-msgstr "Sizin yazdığınız DNS sunucuları; şifrelemeden sorulur. Listeyi boş bırakırsanız kutu, internet bağlantınızın verdiği sunuculara sorar ve değiştiklerinde onları izler."
+msgid "DNS servers you name, asked without encryption."
+msgstr "Sizin yazdığınız DNS sunucuları; şifrelemeden sorulur."
 
-msgid "The queries leave the box encrypted, to the provider you add here. Choose it when you trust a DNS provider more than the networks between you and it."
-msgstr "Sorgular kutudan, buraya eklediğiniz sağlayıcıya şifreli çıkar. Bir DNS sağlayıcısına, aradaki ağlardan daha çok güveniyorsanız bunu seçin."
+msgid "Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change."
+msgstr "Listeyi boş bırakırsanız kutu, internet bağlantınızın verdiği sunuculara sorar ve değiştiklerinde onları izler."
+
+msgid "The queries leave the box encrypted, to the provider you add here."
+msgstr "Sorgular kutudan, buraya eklediğiniz sağlayıcıya şifreli çıkar."
+
+msgid "Choose it when you trust a DNS provider more than the networks between you and it."
+msgstr "Bir DNS sağlayıcısına, aradaki ağlardan daha çok güveniyorsanız bunu seçin."
 
 msgid "Names this box answers itself"
 msgstr "Bu kutunun kendi yanıtladığı adlar"
@@ -1848,8 +1857,11 @@ msgstr "Gelişmiş"
 msgid "Rebind exceptions and the query log"
 msgstr "Rebind istisnaları ve sorgu günlüğü"
 
-msgid "Most boxes leave both as they are. A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for."
-msgstr "Çoğu kutuda ikisi de olduğu gibi kalır. Rebind istisnası, adları ağınızın içindeki adresleri gösteren kendi alan adınız içindir; sorgu günlüğü, bir cihazın neyi sorduğunu bulmak içindir."
+msgid "Most boxes leave both as they are."
+msgstr "Çoğu kutuda ikisi de olduğu gibi kalır."
+
+msgid "A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for."
+msgstr "Rebind istisnası, adları ağınızın içindeki adresleri gösteren kendi alan adınız içindir; sorgu günlüğü, bir cihazın neyi sorduğunu bulmak içindir."
 
 msgid "DNS over HTTPS"
 msgstr "DNS over HTTPS"
@@ -1940,8 +1952,11 @@ msgstr "Soru logu: kapalı."
 msgid "Local DNS records"
 msgstr "Yerel DNS kayıtları"
 
-msgid "Names swirlgate answers itself, without asking upstream. A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan)."
+msgid "Names swirlgate answers itself, without asking upstream."
 msgstr "swirlgate'in upstream sunucuya gitmeden yanıtladığı adlar."
+
+msgid "A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan)."
+msgstr "Sabit kiralamaların adları zaten çözülür; bunların dışındaki adlar ya da alan adı içeren adlar (printer.lan) için kayıt ekleyin."
 
 msgid "Covers"
 msgstr "Neyi kapsar"
@@ -1967,8 +1982,11 @@ msgstr "Kayıtlar yalnızca DHCP'nin açık olduğu ağlarda işe yarar, çünk�
 msgid "Names answered NXDOMAIN"
 msgstr "NXDOMAIN yanıtı verilen adlar"
 
-msgid "swirlgate answers \"no such name\" for these names and everything below them, and never asks upstream. A short hand-written list — the blocklists on the <a href=\"/adblock\">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box."
-msgstr "swirlgate bu adlar ve alt adları için \"böyle bir ad yok\" yanıtı verir; upstream sunucularına sormaz. <a href=\"/adblock\">Reklam engelleme</a> sayfasındaki listeler indirilir; burası elle yazdığınız birkaç ad içindir. Eklenmesi önerilen tek ad <code>resolver.arpa</code>: cihazlar şifreli bir DNS sunucusu bulmak için bu adı sorar; yanıt alamayınca swirlgate'e sormaya devam ederler."
+msgid "swirlgate answers \"no such name\" for these names and everything below them, and never asks upstream."
+msgstr "swirlgate bu adlar ve alt adları için \"böyle bir ad yok\" yanıtı verir; upstream sunucularına sormaz."
+
+msgid "A short hand-written list — the blocklists on the <a href=\"/adblock\">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box."
+msgstr "<a href=\"/adblock\">Reklam engelleme</a> sayfasındaki listeler indirilir; burası elle yazdığınız birkaç ad içindir. Eklenmesi önerilen tek ad <code>resolver.arpa</code>: cihazlar şifreli bir DNS sunucusu bulmak için bu adı sorar; yanıt alamayınca swirlgate'e sormaya devam ederler."
 
 msgid "A name here cannot also have a local record: the NXDOMAIN answer would win and the record would never be seen."
 msgstr "Buraya yazılan bir ad için yerel kayıt eklenemez: \"böyle bir ad yok\" yanıtı önce gelir ve kayıt hiç kullanılmaz."
@@ -2094,8 +2112,17 @@ msgstr "İndirilemeyen bir listenin son geçerli hali kullanılır."
 msgid "Unbound"
 msgstr "Unbound"
 
-msgid "A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures. No DNS provider sees the queries; your internet provider can still read them. It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty. See <a href=\"/docs/guides/unbound/\">Unbound</a> in the documentation."
-msgstr "Bu kutunun kendi çözümleyicisi: her adı kökten başlayarak doğrudan o adın ad sunucularına sorar ve DNSSEC imzalarını doğrular. Sorguları hiçbir DNS sağlayıcısı görmez; internet sağlayıcınız yine de okuyabilir. Upstream sunucularının ve DNS over HTTPS'in yerine geçer; bu yüzden ikisi de boş olmalıdır. Belgelerde: <a href=\"/docs/guides/unbound/\">Unbound</a>."
+msgid "A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures."
+msgstr "Bu kutunun kendi çözümleyicisi: her adı kökten başlayarak doğrudan o adın ad sunucularına sorar ve DNSSEC imzalarını doğrular."
+
+msgid "No DNS provider sees the queries; your internet provider can still read them."
+msgstr "Sorguları hiçbir DNS sağlayıcısı görmez; internet sağlayıcınız yine de okuyabilir."
+
+msgid "It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty."
+msgstr "Upstream sunucularının ve DNS over HTTPS'in yerine geçer; bu yüzden ikisi de boş olmalıdır."
+
+msgid "See <a href=\"/docs/guides/unbound/\">Unbound</a> in the documentation."
+msgstr "Belgelerde: <a href=\"/docs/guides/unbound/\">Unbound</a>."
 
 msgid "Unbound answers and validates (%(ms)s ms)."
 msgstr "Unbound yanıt veriyor ve doğruluyor (%(ms)s ms)."
@@ -3920,11 +3947,17 @@ msgstr "Eylemler"
 msgid "Actions · swirlgate"
 msgstr "Eylemler · swirlgate"
 
-msgid "Cut access to an address or a device for 1 minute to 24 hours (a device keeps its DHCP lease). It takes effect at once and survives a reboot. The box's own addresses and ports and everything on the protected list are never touched."
-msgstr "Bir adrese veya cihaza erişimi 1 dakikadan 24 saate kadar kesmek için aşağıdaki bilgileri girebilirsiniz (DHCP kirası korunur). Hemen geçerli olur ve yeniden başlatmalarda da geçerliliğini korur. Kutunun kendi adresleri ve portları ile korunan listede bulunanlar asla etkilenmez."
+msgid "Cut access to an address or a device for 1 minute to 24 hours (a device keeps its DHCP lease). It takes effect at once and survives a reboot."
+msgstr "Bir adrese veya cihaza erişimi 1 dakikadan 24 saate kadar kesmek için aşağıdaki bilgileri girebilirsiniz (DHCP kirası korunur). Hemen geçerli olur ve yeniden başlatmalarda da geçerliliğini korur."
 
-msgid "An isolation cuts only what passes through this box (the internet, DNS, the console, other networks and VLANs, the box's other bridged ports). Two devices on the same switch on the LAN still reach each other."
-msgstr "Yalıtım, sadece bu kutu üzerinden geçene etki eder (internet, DNS, konsol erişimi, diğer ağlar ve VLAN'lar, kutunun köprülenmiş diğer portları). LAN üzerindeki bir switch'e bağlı iki cihaz arasındaki erişime etki etmez."
+msgid "The box's own addresses and ports and everything on the protected list are never touched."
+msgstr "Kutunun kendi adresleri ve portları ile korunan listede bulunanlar asla etkilenmez."
+
+msgid "An isolation cuts only what passes through this box (the internet, DNS, the console, other networks and VLANs, the box's other bridged ports)."
+msgstr "Yalıtım, sadece bu kutu üzerinden geçene etki eder (internet, DNS, konsol erişimi, diğer ağlar ve VLAN'lar, kutunun köprülenmiş diğer portları)."
+
+msgid "Two devices on the same switch on the LAN still reach each other."
+msgstr "LAN'da aynı switch'e bağlı iki cihaz birbirine erişmeye devam eder."
 
 msgid "The root helper did not answer: the tables below may be out of date."
 msgstr "Kök yardımcı yanıt vermedi: aşağıdaki tablolar güncel olmayabilir."
@@ -4001,8 +4034,11 @@ msgstr "Yönetici kutuda <code>swirlgate action --force</code> kullanarak engell
 msgid "Block one path"
 msgstr "Tek bir yolu engelle"
 
-msgid "Drops what goes between one device and one outside address through this box, both ways; everything else of the device goes on. It is tied to the device's address: a device that takes another address, or that also uses an IPv6 address, is not covered there."
-msgstr "Bir cihaz ile dışarıdaki bir adres arasında bu kutu üzerinden geçen trafiği iki yönde de engeller; cihazın diğer bütün trafiği devam eder. Engel cihazın adresine bağlıdır: cihaz başka bir adres alırsa ya da ayrıca bir IPv6 adresi kullanıyorsa o adresin trafiği engellenmez."
+msgid "Drops what goes between one device and one outside address through this box, both ways; everything else of the device goes on."
+msgstr "Bir cihaz ile dışarıdaki bir adres arasında bu kutu üzerinden geçen trafiği iki yönde de engeller; cihazın diğer bütün trafiği devam eder."
+
+msgid "It is tied to the device's address: a device that takes another address, or that also uses an IPv6 address, is not covered there."
+msgstr "Engel cihazın adresine bağlıdır: cihaz başka bir adres alırsa ya da ayrıca bir IPv6 adresi kullanıyorsa o adresin trafiği engellenmez."
 
 msgid "Inside address"
 msgstr "İçerideki adres"
@@ -4045,8 +4081,14 @@ msgstr "30 dk engelle"
 msgid "Protected"
 msgstr "Korunanlar"
 
-msgid "Timed actions never apply to the devices on this list. An administrator can force one only with <code>--force</code>. One per line. The protection starts when you apply it on the <a href=\"/changes\">Changes</a> page."
-msgstr "Bu listedeki cihazlar için yukarıdaki süreli eylemler geçerli olmaz. Yönetici süreli bir eylemi korunan cihazlar için yalnızca <code>--force</code> ile zorlayabilir. Satır başına bir giriş yapılmalıdır. Korunanlar listesine eklenen cihazların koruması, <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar aktif olmaz."
+msgid "Timed actions never apply to the devices on this list."
+msgstr "Bu listedeki cihazlar için yukarıdaki süreli eylemler geçerli olmaz."
+
+msgid "An administrator can force one only with <code>--force</code>. One per line."
+msgstr "Yönetici süreli bir eylemi korunan cihazlar için yalnızca <code>--force</code> ile zorlayabilir. Satır başına bir giriş yapılmalıdır."
+
+msgid "The protection starts when you apply it on the <a href=\"/changes\">Changes</a> page."
+msgstr "Korunanlar listesine eklenen cihazların koruması, <a href=\"/changes\">Değişiklikler</a> sayfasında uygulayana kadar aktif olmaz."
 
 msgid "Protected targets"
 msgstr "Korunan hedefler"
@@ -4055,15 +4097,24 @@ msgstr "Korunan hedefler"
 msgid "Testers"
 msgstr "Özel izinli cihazlar"
 
-msgid "Devices with a special permission, for example for a planned penetration test: addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them. One per line; active once applied on the <a href=\"/changes\">Changes</a> page."
-msgstr "Planlı sızma testi gibi durumlarda belirli cihazlara özel izin verebilirsiniz: adresler, MAC adresleri ya da en fazla /24 (IPv6: /120) aralıklar. Beyin onların uyarılarını raporlamaya devam eder ama onları engellemez ya da yalıtmaz. Satır başına bir giriş yapılmalıdır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "Devices with a special permission, for example for a planned penetration test: addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them."
+msgstr "Planlı sızma testi gibi durumlarda belirli cihazlara özel izin verebilirsiniz: adresler, MAC adresleri ya da en fazla /24 (IPv6: /120) aralıklar. Beyin onların uyarılarını raporlamaya devam eder ama onları engellemez ya da yalıtmaz."
+
+msgid "One per line; active once applied on the <a href=\"/changes\">Changes</a> page."
+msgstr "Satır başına bir giriş yapılmalıdır; <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
 # the expected flows on actions.html
 msgid "Expected traffic"
 msgstr "Beklenen trafik"
 
-msgid "Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain. Alerts about malware, exploits, scans or command servers always count. Active once applied on the <a href=\"/changes\">Changes</a> page."
-msgstr "Gece yedeği ya da medya kutusu gibi, bildiğiniz akışlar. Bu akışlardaki politika ve bilgi uyarıları artık beyin için bir olay oluşturmaz. Zararlı yazılım, istismar, tarama ve komuta sunucusu uyarıları her zaman sayılır. <a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
+msgid "Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain."
+msgstr "Gece yedeği ya da medya kutusu gibi, bildiğiniz akışlar. Bu akışlardaki politika ve bilgi uyarıları artık beyin için bir olay oluşturmaz."
+
+msgid "Alerts about malware, exploits, scans or command servers always count."
+msgstr "Zararlı yazılım, istismar, tarama ve komuta sunucusu uyarıları her zaman sayılır."
+
+msgid "Active once applied on the <a href=\"/changes\">Changes</a> page."
+msgstr "<a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif olur."
 
 msgid "Several devices and every destination: this entry hides the most. Name a destination if you can."
 msgstr "Birden çok cihaz ve bütün hedefler: en çok uyarıyı bu giriş gizler. Mümkünse bir hedef yazın."

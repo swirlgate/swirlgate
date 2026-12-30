@@ -9,10 +9,15 @@
 {% macro kind(a) %}{% if a.kind == "block_ip" %}{% trans %}Block address{% endtrans %}{% elif a.kind == "block_pair" %}{% trans %}Block one path{% endtrans %}{% else %}{% trans %}Isolate device{% endtrans %}{% endif %}{% endmacro %}
 {% macro target(a) %}{% if a.page %}<a href="{{ a.page }}"><code>{{ a.inside or a.target }}</code></a>{% else %}<code>{{ a.inside or a.target }}</code>{% endif %}{% if a.outside %} ↔ <code>{{ a.outside }}</code>{% endif %}{% endmacro %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Actions{% endtrans %}</h1>
+{% call help("page", _("Actions"), "guides/firewall/#timed-actions") %}
+<p>{% trans %}The box's own addresses and ports and everything on the protected list are never touched.{% endtrans %}</p>
+<p>{% trans %}An isolation cuts only what passes through this box (the internet, DNS, the console, other networks and VLANs, the box's other bridged ports).{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-<p class="muted">{% trans %}Cut access to an address or a device for 1 minute to 24 hours (a device keeps its DHCP lease). It takes effect at once and survives a reboot. The box's own addresses and ports and everything on the protected list are never touched.{% endtrans %}</p>
-<p class="muted">{% trans %}An isolation cuts only what passes through this box (the internet, DNS, the console, other networks and VLANs, the box's other bridged ports). Two devices on the same switch on the LAN still reach each other.{% endtrans %}</p>
+<p class="muted">{% trans %}Cut access to an address or a device for 1 minute to 24 hours (a device keeps its DHCP lease). It takes effect at once and survives a reboot.{% endtrans %} {% trans %}Two devices on the same switch on the LAN still reach each other.{% endtrans %}</p>
 {% if not known %}<p class="error">{% trans %}The root helper did not answer: the tables below may be out of date.{% endtrans %}</p>{% endif %}
 
 <h2>{% trans %}Running{% endtrans %}</h2>
@@ -60,10 +65,11 @@
 <div class="with-help">
 <h3>{% trans %}Block one path{% endtrans %}</h3>
 {% call help("path", _("Block one path"), "guides/firewall/#timed-actions") %}
+<p>{% trans %}It is tied to the device's address: a device that takes another address, or that also uses an IPv6 address, is not covered there.{% endtrans %}</p>
 <p>{% trans %}The inside address is one device's; the outside one may also be a prefix of at most /16 (IPv6: /32). Both are IPv4 or both IPv6.{% endtrans %}</p>
 {% endcall %}
 </div>
-<p class="muted">{% trans %}Drops what goes between one device and one outside address through this box, both ways; everything else of the device goes on. It is tied to the device's address: a device that takes another address, or that also uses an IPv6 address, is not covered there.{% endtrans %}</p>
+<p class="muted">{% trans %}Drops what goes between one device and one outside address through this box, both ways; everything else of the device goes on.{% endtrans %}</p>
 <form method="post" action="/firewall/actions/add" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="block_pair">
   <label>{% trans %}Inside address{% endtrans %} <input name="inside" required maxlength="64" placeholder="192.0.2.10"></label>
@@ -92,8 +98,13 @@
   {% endfor %}
   </tbody>
 </table></div>
+<div class="with-help">
 <h2>{% trans %}Protected{% endtrans %}</h2>
-<p class="muted">{% trans %}Timed actions never apply to the devices on this list. An administrator can force one only with <code>--force</code>. One per line. The protection starts when you apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("protected", _("Protected"), "guides/firewall/#timed-actions") %}
+<p>{% trans %}An administrator can force one only with <code>--force</code>. One per line.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Timed actions never apply to the devices on this list.{% endtrans %} {% trans %}The protection starts when you apply it on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
 {% if me.is_admin %}
 <form method="post" action="/firewall/actions/protected" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -103,8 +114,13 @@
 {% elif protected %}
 <ul>{% for p in protected %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
 {% else %}<p class="muted">—</p>{% endif %}
+<div class="with-help">
 <h2>{% trans %}Testers{% endtrans %}</h2>
-<p class="muted">{% trans %}Devices with a special permission, for example for a planned penetration test: addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them. One per line; active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("testers", _("Testers"), "guides/brain-defense/#testers-and-attacks-on-protected-hosts") %}
+<p>{% trans %}One per line; active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Devices with a special permission, for example for a planned penetration test: addresses, MAC addresses or prefixes of at most /24 (IPv6: /120). The brain still reports their alerts, and never blocks or isolates them.{% endtrans %}</p>
 {% if me.is_admin %}
 <form method="post" action="/firewall/actions/testers" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -114,8 +130,14 @@
 {% elif testers %}
 <ul>{% for p in testers %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
 {% else %}<p class="muted">—</p>{% endif %}
+<div class="with-help">
 <h2>{% trans %}Expected traffic{% endtrans %}</h2>
-<p class="muted">{% trans %}Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain. Alerts about malware, exploits, scans or command servers always count. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("expected", _("Expected traffic"), "guides/brain-permissions/#expected-traffic") %}
+<p>{% trans %}Alerts about malware, exploits, scans or command servers always count.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Flows you know about, such as a nightly backup or a media box. Policy and informational alerts in them no longer add up to an incident of the brain.{% endtrans %}</p>
 {% if expected %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Destination{% endtrans %}</th><th>{% trans %}Port{% endtrans %}</th><th>{% trans %}Note{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>

@@ -4,8 +4,14 @@
    reasons Unbound gives for a name that failed. #}
 {% block title %}{% trans %}DNS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}DNS{% endtrans %}</h1>
-<p class="muted">{% trans %}swirlgate answers DNS on the networks where it runs DHCP. This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href="/adblock">Adblock</a> page. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("DNS"), "guides/dns/") %}
+<p>{% trans %}This page has three parts: where the answers come from, the names this box answers itself, and two settings most boxes leave alone. The ad block list and the never-block names are on the <a href="/adblock">Adblock</a> page.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}swirlgate answers DNS on the networks where it runs DHCP.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% set source = "unbound" if unbound and unbound.on else ("doh" if dns.doh else "upstream") %}
 
@@ -24,7 +30,12 @@
 
 <details{% if source == "upstream" or error %} open{% endif %}>
 <summary>{% trans %}Upstream servers{% endtrans %}</summary>
-<p class="muted">{% trans %}DNS servers you name, asked without encryption. Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change.{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}DNS servers you name, asked without encryption.{% endtrans %}</p>
+{% call help("upstream", _("Upstream servers")) %}
+<p>{% trans %}Leave the list empty and the box asks the servers your internet connection hands out, and follows them when they change.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if me.is_admin %}
 <form method="post" action="/dns/settings" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -41,7 +52,12 @@
 
 <details{% if source == "doh" or server or error %} open{% endif %}>
 <summary>{% trans %}DNS over HTTPS{% endtrans %}</summary>
-<p class="muted">{% trans %}The queries leave the box encrypted, to the provider you add here. Choose it when you trust a DNS provider more than the networks between you and it.{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}The queries leave the box encrypted, to the provider you add here.{% endtrans %}</p>
+{% call help("doh", _("DNS over HTTPS"), "guides/unbound/#dns-over-https-or-unbound") %}
+<p>{% trans %}Choose it when you trust a DNS provider more than the networks between you and it.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if doh %}
 <p>{% if doh.answered %}<span class="ok">{% trans ms=doh.ms %}DoH is answering in {{ ms }} ms.{% endtrans %}</span>
   {% elif doh.active %}<span class="error">{% trans err=doh.error %}The proxy is running but nothing gets answered: {{ err }}{% endtrans %}</span>
@@ -111,7 +127,12 @@
 {% if unbound %}
 <details{% if source == "unbound" or error %} open{% endif %}>
 <summary>{% trans %}Unbound{% endtrans %}</summary>
-<p class="muted">{% trans %}A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures. No DNS provider sees the queries; your internet provider can still read them. It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty. See <a href="/docs/guides/unbound/">Unbound</a> in the documentation.{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}A resolver of this box's own: it asks the name servers of each name itself, from the root down, and checks the DNSSEC signatures.{% endtrans %} {% trans %}It takes the place of the upstream servers and of DNS over HTTPS, so both must be empty.{% endtrans %}</p>
+{% call help("unbound", _("Unbound")) %}
+<p>{% trans %}No DNS provider sees the queries; your internet provider can still read them.{% endtrans %} {% trans %}See <a href="/docs/guides/unbound/">Unbound</a> in the documentation.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if unbound.status %}
 {% set st = unbound.status %}
 <p>{% if st.validating %}<span class="ok">{% trans ms=st.ms %}Unbound answers and validates ({{ ms }} ms).{% endtrans %}</span>
@@ -142,7 +163,13 @@
 <h2>{% trans %}Names this box answers itself{% endtrans %}</h2>
 <details open>
 <summary>{% trans %}Local DNS records{% endtrans %}</summary>
-<p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream. A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan).{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}Names swirlgate answers itself, without asking upstream.{% endtrans %}</p>
+{% call help("records", _("Local DNS records"), "guides/dns/#local-records") %}
+<p>{% trans %}A static lease's name already resolves; add a record for anything else, or for a name with a domain (printer.lan).{% endtrans %}</p>
+{% if me.is_admin %}<p>{% trans %}Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>{% endif %}
+{% endcall %}
+</div>
 {% if form %}
 <form method="post" action="/dns/records/{{ editing }}/edit" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -180,18 +207,18 @@
   <label class="check" title="{% trans %}also answer x.name, y.x.name, …{% endtrans %}"><input type="checkbox" name="subdomains" value="on"> {% trans %}with subdomains{% endtrans %}</label>
   <button class="small">{% trans %}Add{% endtrans %}</button>
 </form>
-<div class="with-help">
 <p class="help">{% trans %}A record wins over a blocklist entry for the same name.{% endtrans %}</p>
-{% call help("records", _("Local DNS records"), "guides/dns/#local-records") %}
-<p>{% trans %}Records work where swirlgate runs DHCP, since those are the networks that use it as their DNS server — see the <a href="/dhcp">DHCP</a> page.{% endtrans %}</p>
-{% endcall %}
-</div>
 {% endif %}
 </details>
 
 <details{% if dns.nxdomain or error %} open{% endif %}>
 <summary>{% trans %}Names answered NXDOMAIN{% endtrans %}</summary>
-<p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream. A short hand-written list — the blocklists on the <a href="/adblock">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box.{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}swirlgate answers "no such name" for these names and everything below them, and never asks upstream.{% endtrans %}</p>
+{% call help("nxdomain", _("Names answered NXDOMAIN"), "guides/dns/#names-answered-nxdomain") %}
+<p>{% trans %}A short hand-written list — the blocklists on the <a href="/adblock">Adblock</a> page are downloaded feeds; this is the few names you decide yourself. <code>resolver.arpa</code> is the one worth having: devices use it to discover an encrypted resolver, and answering it keeps every query on this box.{% endtrans %}</p>
+{% endcall %}
+</div>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Covers{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -221,7 +248,12 @@
 <h2>{% trans %}Advanced{% endtrans %}</h2>
 <details{% if error %} open{% endif %}>
 <summary>{% trans %}Rebind exceptions and the query log{% endtrans %}</summary>
-<p class="muted">{% trans %}Most boxes leave both as they are. A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for.{% endtrans %}</p>
+<div class="with-help">
+<p class="muted">{% trans %}Most boxes leave both as they are.{% endtrans %}</p>
+{% call help("advanced", _("Rebind exceptions and the query log"), "guides/dns/#rebind-protection-and-loopback-answers") %}
+<p>{% trans %}A rebind exception is for a domain of your own whose names point at addresses inside your network; the query log is for finding out what a device asks for.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if me.is_admin %}
 <form method="post" action="/dns/settings" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
