@@ -87,7 +87,7 @@ def test_the_same_flow_is_an_incident_without_the_entry_and_none_with_it(tmp_pat
 
 
 @pytest.mark.parametrize("entry", [f'source = "{HOST}"', 'source = "192.168.40.0/24"', 'source = "home"', f'source = "{MAC}"',
-                                   f'source = "home"\ndestination = "203.0.113.0/24"'])
+                                   'source = "home"\ndestination = "203.0.113.0/24"'])
 def test_every_kind_of_source_matches(tmp_path, entry):
     now = time.time()
     box = Box(tmp_path, entry, leases=f"{int(now) + 3600} {MAC} {HOST} tv *\n")
