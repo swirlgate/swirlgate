@@ -4424,7 +4424,7 @@ PY
     ok "a notice for the domain" "wait_for 60 noticed intel-one.test"
     ok "intel.log names the feed as the source of both" "wait_for 30 'matched 198.51.100.1 && matched intel-one.test'"
     eq "Zeek was not restarted for it" "zeek_pids | sort | md5sum" "$pids"
-    ok "the helper counts the matches and the skipped lines, asked as the console asks" "[ \"\$(answer 'd[\"matches\"][\"bench\"] >= 2, d[\"skipped\"][\"bench\"], d[\"complete\"]')\" = '(True, 2, True)' ]"
+    ok "the helper counts the matches and the skipped lines, asked as the console asks" "[ \"\$(answer 'd[\"matches\"][\"bench\"] >= 2, d[\"skipped\"][\"bench\"], d[\"complete\"]')\" = 'True 2 True' ]"
     ok "the page has the feed's row: its entries and its skipped lines" "page_row | grep '<td>2</td>' | grep -vq 'never fetched'"
     ok "the doctor is quiet about it" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(\"bench\" in c[\"detail\"])'"
 
