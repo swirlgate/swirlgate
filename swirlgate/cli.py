@@ -287,7 +287,7 @@ def _brain_config(config_path: Path | None):
 
 
 def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
-    """`swirlgate brain online|offline|status`: what Add-ons → Brain's switch does, from a shell (a cron, a
+    """`swirlgate brain online|offline|status`: what the switch on Brain → Status does, from a shell (a cron, a
     home-automation call over SSH), as actor `cli`; `status` prints the state line. Nothing secret is printed."""
     import time
     from swirlgate import brain
@@ -333,7 +333,7 @@ def _brain_switch(conn, verb: str, config_path: Path | None = None) -> int:
 
 def _brain_reports(conn, args) -> int:
     """`swirlgate brain reports` lists what the brain's `report` tool stored, newest first, one line each;
-    `swirlgate brain report ID` prints one in full. Read only: the same rows Add-ons → Brain → Reports shows."""
+    `swirlgate brain report ID` prints one in full. Read only: the same rows Brain → Reports shows."""
     import time
     from swirlgate import brain_reports
 

@@ -34,7 +34,7 @@ from .channel import ChannelDown, ToolRefused
 from .defense import ACT_KINDS, by_brain, shown
 
 NOTIFY_TEXT_MAX = 1000          # the firewall's own limit for a notification's text (swirlgate/mcp.py)
-REST_POINTER = "… the rest is on the Brain page"     # fixed text, never the model's words
+REST_POINTER = "… the rest is on Brain → Reports"     # fixed text, never the model's words
 FIRST_SECTIONS = ("WAITING FOR YOU", "HEALTH")       # what the owner must act on, first
 LINE_MAX = 300                                        # a line's room in the notification, at most
 

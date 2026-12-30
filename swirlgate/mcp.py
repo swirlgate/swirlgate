@@ -1805,7 +1805,7 @@ def _held(ctx: Context, actor: str, budget: str = "notify") -> None:
              "isolate are not named in a message." if budget == "isolate" else "")
     notify.emit("brain", "warn", HELD_TITLE,
                 f"The brain reached {HELD_WHAT[budget]}; the rest of that kind are not sent this hour.{extra} Every "
-                "action's own message still comes from the firewall. Its reports are on Add-ons → Brain.",
+                "action's own message still comes from the firewall. Its reports are on Brain → Reports.",
                 source="swirlgate", also=("system", "actions"), keep=True)
 
 

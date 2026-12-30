@@ -1,7 +1,11 @@
-"""Add-ons → Brain (swirlgate/brain.py has the logic). Admins only for the POSTs; a viewer sees the state.
+"""The Brain menu (swirlgate/brain.py has the logic). Admins only for the POSTs; a viewer sees the state.
 
-  GET  /brain          the page: with the brain switched off, how to switch it on; switched on, its state and the two
-                       switches. Below both the settings: model, permissions, schedule. Admins only for the POSTs.
+  GET  /brain          Status: with the brain switched off, how to switch it on; switched on, its state, the two switches
+                       and the mode; the detection thresholds
+  GET  /brain/model, /brain/permissions, /brain/schedule, /brain/reports
+                       the settings, a page each, and what the brain wrote down. They are there while the brain is
+                       switched off, because it can be switched on only once a [brain] section is applied. Without the
+                       AI add-on all five only say what is missing
   POST /brain/on, /brain/off
                        switch the brain on or off: the root helper's addon-install and addon-remove for the add-on
                        `brain` (its package, its pairing, its service), audited like any add-on
@@ -27,6 +31,7 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
 from swirlgate import audit, brain, brain_act, brain_model, brain_reports, brain_score, config, mcp, users
+from swirlgate.addons import ai
 from swirlgate.config import BRAIN_APIS, BRAIN_MODES, GRANTABLE, Brain, BrainGrants, BrainModel, Config
 from swirlgate.web.pages import FormError, SecretStep, editor
 
@@ -49,7 +54,7 @@ PROPOSED_GRANTS = {
 
 
 def section(cfg: Config) -> Brain:
-    """The staged [brain], made with every default when there is none yet: any form of the page may be the first."""
+    """The staged [brain], made with every default when there is none yet: any form of these pages may be the first."""
     if cfg.brain is None:
         cfg.brain = Brain()
     return cfg.brain
@@ -131,6 +136,10 @@ def thresholds_view(staged: Config, running: Config | None) -> dict:
             "bounds": {k: (low, high) for k, (_, low, high, _why) in config.BRAIN_THRESHOLDS.items()}}
 
 
+TEMPLATE_OF = {"/brain": "brain.html", "/brain/model": "brain_model.html", "/brain/permissions": "brain_permissions.html",
+               "/brain/schedule": "brain_schedule.html", "/brain/reports": "brain_reports.html"}
+
+
 def register(app: FastAPI) -> None:
     h = app.state.helpers
     stage = app.state.staging
@@ -138,7 +147,10 @@ def register(app: FastAPI) -> None:
     edit = editor(app)
 
     def brain_page(request: Request, session: users.Session, conn: sqlite3.Connection, status_code: int = 200,
-                   error: str | None = None, confirm: dict | None = None, notice: str | None = None):
+                   error: str | None = None, confirm: dict | None = None, notice: str | None = None, at: str = "/brain"):
+        """The page at `at`; a form's POST answers with the page the form is on."""
+        if not ai.installed(app.state.sys_root):
+            return page(request, TEMPLATE_OF[at], session, status_code, page_path=at, absent=True)
         running = running_config(stage)
         staged = stage.load()[0]
         row = brain.get(conn)
@@ -168,13 +180,17 @@ def register(app: FastAPI) -> None:
         view["model"] = model_view(staged, running, app.state.sys_root)
         view["score"] = brain_score.view(conn, running, now)
         view["thresholds"] = thresholds_view(staged, running)
-        return page(request, "brain.html", session, status_code, v=view, error=error, confirm=confirm, notice=notice,
-                    reports=brain_reports.newest(conn))
+        return page(request, TEMPLATE_OF[at], session, status_code, page_path=at, v=view, error=error, confirm=confirm,
+                    notice=notice, reports=brain_reports.newest(conn) if at == "/brain/reports" else [])
 
     @app.get("/brain", response_class=HTMLResponse)
+    @app.get("/brain/model", response_class=HTMLResponse)
+    @app.get("/brain/permissions", response_class=HTMLResponse)
+    @app.get("/brain/schedule", response_class=HTMLResponse)
+    @app.get("/brain/reports", response_class=HTMLResponse)
     def brain_view(request: Request, session: users.Session = Depends(current),
                    conn: sqlite3.Connection = Depends(get_conn)):
-        return brain_page(request, session, conn)
+        return brain_page(request, session, conn, at=request.url.path)
 
     def switch(request: Request, session: users.Session, conn: sqlite3.Connection, verb: str, action: str):
         """On and off are the add-on's install and removal (swirlgate/addons/install.py), with their audit rows. The
@@ -232,8 +248,8 @@ def register(app: FastAPI) -> None:
             b = section(cfg)
             b.window = window.strip() or None
             b.wake_mac = wake_mac.strip().lower() or None
-        return edit(request, session, conn, csrf, "brain.schedule", fn, "/brain",
-                    lambda e: brain_page(request, session, conn, 400, e))
+        return edit(request, session, conn, csrf, "brain.schedule", fn, "/brain/schedule",
+                    lambda e: brain_page(request, session, conn, 400, e, at="/brain/schedule"))
 
     @app.post("/brain/grants", dependencies=[Depends(check_origin)])
     async def brain_grants(request: Request, session: users.Session = Depends(admin),
@@ -253,7 +269,7 @@ def register(app: FastAPI) -> None:
                 return brain_page(request, session, conn, 200, confirm={
                     "kind": "grants", "action": "/brain/grants", "fields": fields,
                     "host": config.model_endpoint(before.model.url)[0], "leaks": leaks(before, new_grants),
-                    "incident": bool(form.get("incident_reads"))})
+                    "incident": bool(form.get("incident_reads"))}, at="/brain/permissions")
 
         def fn(cfg: Config):
             try:
@@ -265,8 +281,8 @@ def register(app: FastAPI) -> None:
             b.defense_minutes = minutes
             b.grants = BrainGrants(**new_grants)
             b.incident_reads = bool(form.get("incident_reads"))      # ticking the box is the owner's consent
-        return edit(request, session, conn, str(form.get("csrf", "")), "brain.grants", fn, "/brain",
-                    lambda e: brain_page(request, session, conn, 400, e))
+        return edit(request, session, conn, str(form.get("csrf", "")), "brain.grants", fn, "/brain/permissions",
+                    lambda e: brain_page(request, session, conn, 400, e, at="/brain/permissions"))
 
     @app.post("/brain/model", dependencies=[Depends(check_origin)])
     def brain_model_set(request: Request, csrf: str = Form(""), api: str = Form(""), url: str = Form(""),
@@ -278,7 +294,7 @@ def register(app: FastAPI) -> None:
         try:
             tokens = int(fields["context_tokens"])
         except ValueError:
-            return brain_page(request, session, conn, 400, "context tokens: a whole number, 4096-2000000")
+            return brain_page(request, session, conn, 400, "context tokens: a whole number, 4096-2000000", at="/brain/model")
         where = config.model_location(fields["url"])
         host = (config.model_endpoint(fields["url"]) or ("",))[0]
         old = staged.brain.model if staged.brain is not None else None
@@ -288,13 +304,13 @@ def register(app: FastAPI) -> None:
             if secret:
                 brain_model.check(secret)
         except ValueError as e:
-            return brain_page(request, session, conn, 400, f"the secret was refused, nothing was staged: {e}")
+            return brain_page(request, session, conn, 400, f"the secret was refused, nothing was staged: {e}", at="/brain/model")
         if where == "external" and not confirm and not already:
             # The key is not carried over in a hidden field: the confirmation asks for it again.
             return brain_page(request, session, conn, 200, confirm={
                 "kind": "model", "action": "/brain/model", "host": host, "leaks": leaks(staged.brain),
                 "incident": staged.brain is not None and staged.brain.incident_reads,
-                "fields": [*fields.items(), ("confirm", "on")], "ask_key": bool(secret)})
+                "fields": [*fields.items(), ("confirm", "on")], "ask_key": bool(secret)}, at="/brain/model")
 
         def fn(cfg: Config):
             section(cfg).model = BrainModel(api=fields["api"], url=fields["url"], model=fields["model"],
@@ -303,8 +319,8 @@ def register(app: FastAPI) -> None:
                                            powers=old.powers if old is not None else "measured",
                                            request=dict(old.request) if old is not None else {})
         step = SecretStep("brain-model-key", (), secret, brain_model.check, ("brain.model.key", "set"))
-        resp = edit(request, session, conn, csrf, "brain.model", fn, "/brain",
-                    lambda e: brain_page(request, session, conn, 400, e), step)
+        resp = edit(request, session, conn, csrf, "brain.model", fn, "/brain/model",
+                    lambda e: brain_page(request, session, conn, 400, e, at="/brain/model"), step)
         if where == "external" and resp.status_code in (302, 303):
             audit.record(conn, session.user.username, "brain.model.external", host)
         return resp
@@ -316,8 +332,8 @@ def register(app: FastAPI) -> None:
             if cfg.brain is None or cfg.brain.model is None:
                 raise FormError("no model is staged")
             cfg.brain.model = None
-        return edit(request, session, conn, csrf, "brain.model.remove", fn, "/brain",
-                    lambda e: brain_page(request, session, conn, 400, e))
+        return edit(request, session, conn, csrf, "brain.model.remove", fn, "/brain/model",
+                    lambda e: brain_page(request, session, conn, 400, e, at="/brain/model"))
 
     @app.post("/brain/model/measure", dependencies=[Depends(check_origin)])
     def brain_model_measure(request: Request, csrf: str = Form(""), confirm: str = Form(""),
@@ -325,16 +341,16 @@ def register(app: FastAPI) -> None:
         h["check_csrf"](session, csrf)
         running, now = running_config(stage), time.time()
         if (why := brain_score.refusal(conn, running, now)) is not None:
-            return brain_page(request, session, conn, 400, why)
+            return brain_page(request, session, conn, 400, why, at="/brain/model")
         m = running.brain.model
         if brain_score.outside(m) and not confirm:
             return brain_page(request, session, conn, 200, confirm={
-                "kind": "measure", "host": config.model_endpoint(m.url)[0], "calls": brain_score.CALLS})
+                "kind": "measure", "host": config.model_endpoint(m.url)[0], "calls": brain_score.CALLS}, at="/brain/model")
         try:
             brain_score.ask(conn, running, actor=session.user.username, now=now)
         except brain_score.ScoreError as e:
-            return brain_page(request, session, conn, 400, str(e))
-        return h["back"]("/brain")
+            return brain_page(request, session, conn, 400, str(e), at="/brain/model")
+        return h["back"]("/brain/model")
 
     @app.post("/brain/model/key", dependencies=[Depends(check_origin)])
     def brain_model_key(request: Request, csrf: str = Form(""), key: str = Form(""), remove: str = Form(""),
@@ -343,13 +359,13 @@ def register(app: FastAPI) -> None:
         h["check_csrf"](session, csrf)
         staged = stage.load()[0]
         if staged.brain is None or staged.brain.model is None:
-            return brain_page(request, session, conn, 400, "set the model first: the key belongs to the model")
+            return brain_page(request, session, conn, 400, "set the model first: the key belongs to the model", at="/brain/model")
         line = "" if remove else key.strip()
         if not remove and not line:
-            return brain_page(request, session, conn, 400, "type the key")
+            return brain_page(request, session, conn, 400, "type the key", at="/brain/model")
         code, out = stage.priv("brain-model-key", input=line + "\n")
         if code or not isinstance(out, dict):
-            return brain_page(request, session, conn, 400, (out or {}).get("error") or "the root helper did not store the key")
+            return brain_page(request, session, conn, 400, (out or {}).get("error") or "the root helper did not store the key", at="/brain/model")
         audit.record(conn, session.user.username, "brain.model.key", "removed" if remove else "set")
         return brain_page(request, session, conn, 200, notice="the key was removed from this box" if remove
-                          else "the key is stored on this box; it is shown nowhere")
+                          else "the key is stored on this box; it is shown nowhere", at="/brain/model")

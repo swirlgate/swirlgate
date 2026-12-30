@@ -280,10 +280,10 @@ def test_a_report_reaches_the_brain_page_as_escaped_text(brain_env):
     r = call(bc, token, "report", {"kind": "incident", "severity": "urgent", "title": title, "body": body,
                                     "incident": "INC-1"})
     assert r["result"]["isError"] is False
-    page = admin.get("/brain").text
+    page = admin.get("/brain/reports").text
     assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "[click me](https://198.51.100.99/phish)" in page                    # Markdown stays as typed
-    assert "<a " not in page.split("<h2>Reports</h2>")[1].split("</main>")[0] and 'href="https://198.51.100' not in page
+    assert "<a " not in page.split("<h1>Reports</h1>")[1].split("</main>")[0] and 'href="https://198.51.100' not in page
     assert "<b>bold</b>" not in page and "<img src=x" not in page and "&lt;img src=x onerror" in page
     assert "&lt;i&gt;urgent&lt;/i&gt; &amp; &#34;quoted&#34;" in page or "&lt;i&gt;urgent&lt;/i&gt; &amp; &quot;quoted&quot;" in page
     assert "INC-1" in page and "<pre" in page
@@ -296,7 +296,7 @@ def test_the_brain_page_lists_the_newest_20_reports_newest_first(brain_env):
     for i in range(25):
         conn.execute("INSERT INTO brain_reports (at, actor, kind, severity, title, body) VALUES (?, 'brain:test', "
                      "'note', 'info', ?, 'b')", (1_700_000_000 + i, f"report number {i:02d}"))
-    page = admin.get("/brain").text
+    page = admin.get("/brain/reports").text
     assert page.count("report number") == 20
     assert page.index("report number 24") < page.index("report number 05") and "report number 04" not in page
 
@@ -470,7 +470,7 @@ def test_the_switch_is_admin_only_and_viewers_see_the_state(brain_env, viewer):
     client, csrf, stage = viewer
     page = client.get("/brain").text
     assert ">Online<" in page and "Switch offline" not in page and 'action="/brain/online"' not in page
-    assert 'action="/brain/schedule"' not in page
+    assert 'action="/brain/schedule"' not in client.get("/brain/schedule").text
     assert client.post("/brain/online", data={"csrf": csrf, "online": "0"}).status_code == 403
     assert client.post("/brain/schedule", data={"csrf": csrf, "window": "07:00-08:30"}).status_code == 403
     assert brain.get(conn)["online"] == 1 and stage.load()[0].brain.window is None
@@ -493,7 +493,7 @@ def test_the_schedule_form_stages_exactly_the_two_keys(brain_env):
     assert staged_lines - running_lines - {"[brain]"} == {'window = "07:00-08:30"', 'wake_mac = "02:00:00:00:00:ab"'}
     assert running_lines - staged_lines == set()
     assert ("admin", "staged.brain.schedule") in audit_actions(conn)
-    page = admin.get("/brain").text
+    page = admin.get("/brain/schedule").text
     assert 'value="07:00-08:30"' in page and 'value="02:00:00:00:00:ab"' in page
     admin.post("/brain/schedule", data={"csrf": csrf_of_page(admin), "window": "", "wake_mac": ""})
     assert stage.load()[0].brain == config_of(admin).brain                # empty takes the keys away again
@@ -517,9 +517,9 @@ def test_a_bad_schedule_says_why_and_stages_nothing(brain_env, data, message):
 def test_the_page_shows_the_next_edge_of_the_running_window(brain_env):
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
-    assert "No window: the brain is switched by hand only." in admin.get("/brain").text
+    assert "No window: the brain is switched by hand only." in admin.get("/brain/schedule").text
     running.write_text(EXAMPLE.read_text() + LINK + 'window = "00:00-23:59"\n' + GRANTS)
-    page = admin.get("/brain").text
+    page = admin.get("/brain/schedule").text
     assert "Next: offline at " in page or "Next: online at " in page
     assert "No window" not in page
 

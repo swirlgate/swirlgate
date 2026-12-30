@@ -1,0 +1,48 @@
+{% extends "_brain.html" %}
+{% block title %}{% trans %}Brain permissions · swirlgate{% endtrans %}{% endblock %}
+{% block heading %}{% trans %}Permissions{% endtrans %}{% endblock %}
+{% block brain %}
+{% set perm = v.perm %}
+{% macro grow(g, kind, activity=false) %}
+<tr><th><code>{{ g }}</code></th><td>{{ gettext(kind) }}</td>
+  {% for m in perm.modes %}<td><input type="checkbox" name="g_{{ m }}_{{ g }}" value="on" {% if g in perm.grants[m] %}checked{% endif %} {% if not me.is_admin %}disabled{% endif %}></td>{% endfor %}
+  <td>{{ caller() }}{% if activity %} <strong>{% trans %}activity data{% endtrans %}</strong>{% endif %}</td></tr>
+{% endmacro %}
+<p class="muted">{% trans %}A mode is the set of tool groups ticked for it. The brain can use only the tools of its current mode; any other call is refused. Its own few tools (heartbeat and the mode) are always there. Groups marked activity data show what your devices and people do: prefer a model on your own network for them.{% endtrans %}</p>
+{% if not perm.staged %}<p class="muted">{% trans %}Not set yet: these are proposed defaults, and nothing is granted until you stage and apply them.{% endtrans %}</p>{% endif %}
+<form method="post" action="/brain/grants" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{% trans %}Group{% endtrans %}</th><th>{% trans %}Kind{% endtrans %}</th>{% for m in perm.modes %}<th>{{ m }}</th>{% endfor %}<th>{% trans %}Lets the brain{% endtrans %}</th></tr></thead>
+    <tbody>
+    {% call grow("health", "read") %}{% trans %}see the box: status, doctor checks, IPv6{% endtrans %}{% endcall %}
+    {% call grow("config", "read") %}{% trans %}read the running configuration and its history (it holds no secrets){% endtrans %}{% endcall %}
+    {% call grow("alerts", "read") %}{% trans %}read detections and the audit trail{% endtrans %}{% endcall %}
+    {% call grow("devices", "read", true) %}{% trans %}see who is on the network: DHCP leases and the names devices chose{% endtrans %}{% endcall %}
+    {% call grow("dns", "read", true) %}{% trans %}see which names the devices looked up{% endtrans %}{% endcall %}
+    {% call grow("traffic", "read", true) %}{% trans %}see counters of what flows through the box{% endtrans %}{% endcall %}
+    {% call grow("notify", "say") %}{% trans %}send you a message through your notification channels{% endtrans %}{% endcall %}
+    {% call grow("propose", "draft") %}{% trans %}prepare a list of noisy Suricata rules when you ask for one; you pick, stage and apply{% endtrans %}{% endcall %}
+    {% call grow("maintain", "act") %}{% trans %}refresh block lists, feeds and update lists{% endtrans %}{% endcall %}
+    {% call grow("block", "act") %}{% trans %}block an address for a limited time{% endtrans %}{% endcall %}
+    {% call grow("isolate", "act") %}{% trans %}cut a device off the network for a limited time{% endtrans %}{% endcall %}
+    </tbody>
+  </table></div>
+  <p><label id="incident-reads"><input type="checkbox" name="incident_reads" value="on" {% if perm.incident_reads %}checked{% endif %} {% if not me.is_admin %}disabled{% endif %}> {% include "_brain_incident.html" %}{% if perm.external_host %} <strong class="warn">{% trans host=perm.external_host %}The model is outside your network: these logs go to that provider, <code>{{ host }}</code>.{% endtrans %}</strong>{% endif %}</label></p>
+  <div class="help" id="incident-triggers">{% trans %}Triggered means one of these, in the firewall's own data:{% endtrans %}
+    <ul>
+      <li>{% trans alerts=perm.bar.alerts, severity=perm.bar.severity, minutes=perm.minutes %}In the last {{ minutes }} minutes Suricata logged {{ alerts }} or more alerts of severity {{ severity }} or worse (1 is the worst) to or from the device.{% endtrans %}</li>
+      <li>{% trans hosts=v.thresholds.now.scan_hosts, ports=v.thresholds.now.scan_ports, percent=v.thresholds.now.scan_unanswered_percent %}In Zeek's summary of the last 10 minutes the device reached {{ hosts }} or more inside hosts, or tried {{ ports }} or more ports of one of them, and at least {{ percent }} percent of its connections got no answer.{% endtrans %}</li>
+      <li>{% trans failures=v.thresholds.now.login_failures, window=v.thresholds.now.login_window_minutes, minutes=perm.minutes %}Within {{ window }} minutes {{ failures }} or more sign-ins to this box failed from the device, the last of them in the last {{ minutes }} minutes.{% endtrans %}</li>
+    </ul>
+  </div>
+  <p>
+    <label>{% trans %}The brain may enter up to{% endtrans %} <select name="may_enter" {% if not me.is_admin %}disabled{% endif %}>{% for m in perm.modes %}<option value="{{ m }}" {% if m == perm.may_enter %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <label>{% trans %}Defense lasts{% endtrans %} <input type="number" name="defense_minutes" min="10" max="1440" value="{{ perm.defense_minutes }}" {% if not me.is_admin %}disabled{% endif %}> {% trans %}minutes unless the brain renews it{% endtrans %}</label>
+  </p>
+  {% if me.is_admin %}
+  <p class="help">{% trans %}Active once applied on the Changes page. The brain may always go down a mode; it can go up only as far as set above.{% endtrans %}</p>
+  <button class="small">{% trans %}Stage the permissions{% endtrans %}</button>
+  {% endif %}
+</form>
+{% endblock %}

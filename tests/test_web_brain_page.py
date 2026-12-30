@@ -1,4 +1,4 @@
-"""Add-ons → Brain in its states, its forms, the Overview card, and "nothing else mentions a
+"""The Brain pages in their states, their forms, the Overview card, and "nothing else mentions a
 brain". Fixtures and helpers come from test_web_brain.py."""
 import re
 
@@ -14,7 +14,8 @@ from tests.web_util import csrf_of, env, viewer  # noqa: F401
 def test_switched_off_with_no_section_the_page_says_what_comes_first(env):
     admin, csrf, stage, priv, running = env
     page = admin.get("/brain").text
-    assert "Switch it on" in page and "Stage the permissions below" in page and "nothing is granted until you stage" in page
+    assert "Switch it on" in page and 'Stage the <a href="/brain/permissions">permissions</a>' in page
+    assert "nothing is granted until you stage" in admin.get("/brain/permissions").text
     assert re.search(r'class="small primary" disabled>Switch the brain on<', page)
     assert 'id="brain-missing"' in page and "brain-ended" not in page
     for gone in ("/brain/link", "/brain/code", "/brain/pair", "/brain/unpair", "/brain/proxy-install"):
@@ -169,7 +170,7 @@ def test_the_permissions_form_lists_eleven_groups_in_three_modes_with_the_propos
     admin, bc, conn, sent = brain_env
     running = admin.app.state.staging.running
     running.write_text(EXAMPLE.read_text() + LINK)                     # a link and no grants yet
-    page = admin.get("/brain").text
+    page = admin.get("/brain/permissions").text
     assert page.count('type="checkbox"') == 33 + 1          # and the consent for a triggered device
     for g in config.GRANTABLE:
         for m in config.BRAIN_MODES:
@@ -196,7 +197,7 @@ def test_the_permissions_form_stages_exactly_what_was_ticked(brain_env):
         (["health", "notify"], ["health", "dns"], ["block"])
     assert "[brain.grants]" in stage.text() and ("admin", "staged.brain.grants") in audit_actions(conn)
     assert config.loads(stage.running_text())[0].brain.grants.defense[-1] == "isolate"
-    page = admin.get("/brain").text                                     # the page shows what is staged
+    page = admin.get("/brain/permissions").text                                     # the page shows what is staged
     assert re.search(r'name="g_defense_block" value="on" checked', page)
     assert not re.search(r'name="g_defense_isolate" value="on" checked', page)
     assert '<option value="monitoring" selected>' in page and 'value="30"' in page
@@ -231,16 +232,16 @@ def test_a_bad_permissions_form_says_why_and_stages_nothing(brain_env, data, mes
 
 def test_the_permissions_form_is_there_before_pairing_and_after(brain_env):
     admin, bc, conn, sent = brain_env
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched off
+    assert 'name="g_defense_block"' in admin.get("/brain/permissions").text          # switched off
     paired_token(brain_env)
-    assert 'name="g_defense_block"' in admin.get("/brain").text          # switched on
+    assert 'name="g_defense_block"' in admin.get("/brain/permissions").text          # switched on
 
 
 def test_a_viewer_cannot_post_the_permissions_or_the_mode(brain_env, viewer):
     admin, bc, conn, sent = brain_env
     paired_token(brain_env)
     client, csrf, stage = viewer
-    page = client.get("/brain").text
+    page = client.get("/brain").text + client.get("/brain/permissions").text
     assert "Stage the permissions" not in page and 'action="/brain/mode"' not in page
     assert client.post("/brain/grants", data={"csrf": csrf, "may_enter": "monitoring", "defense_minutes": "30"}).status_code == 403
     assert client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "x"}).status_code == 403

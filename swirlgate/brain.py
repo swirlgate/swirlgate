@@ -150,7 +150,7 @@ def pair(conn: sqlite3.Connection, *, actor: str, name: str = "brain", now: floa
         if keep is not None:
             keep(token)
     _emit(emit, "brain", "warn", f"A brain was paired: {name}",
-          f"{actor} paired the brain '{name}'. If that was not you, switch it off on Add-ons → Brain.")
+          f"{actor} paired the brain '{name}'. If that was not you, switch it off on Brain → Status.")
     return token
 
 
@@ -423,7 +423,7 @@ def _set_mode(conn: sqlite3.Connection, cfg: config.Config, mode, reason, *, act
     elif told == MODE_TOLD_PER_HOUR + 1:
         _emit(emit, "brain", "warn", MODE_FLAP_TITLE,
               f"{actor} changed the mode {told} times in the last hour; the next changes this hour are in the audit "
-              f"trail only. It is now {mode}: {reason}. Look at Add-ons → Brain.")
+              f"trail only. It is now {mode}: {reason}. Look at Brain → Status.")
     # The mode it changed from, the firewall's own word (the agent puts a raise back to it).
     return {"mode": mode, "changed": True, "from": old}
 

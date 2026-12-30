@@ -303,7 +303,7 @@ def _not_done_notice(conn, actor: str, tool: str, target: str, device, why: str,
     audit.record(conn, "swirlgate", "brain.notify.notdone", notify.shorten(f"{key} {why}", 200))
     notify.emit("brain", "urgent", notify.shorten(f"NOT {verb} {shown}: {title}", notify.TITLE_MAX),
                 f"NOT {verb}: {shown}. {actor} asked for {tool} and the firewall refused it (rule limit): {why}. If "
-                f"that device is attacking, a person should {advice} on Firewall → Actions. Look at Add-ons → Brain.",
+                f"that device is attacking, a person should {advice} on Firewall → Actions. Look at Brain → Status.",
                 source="swirlgate", also=("actions",))
 
 

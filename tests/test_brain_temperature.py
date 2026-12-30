@@ -95,5 +95,5 @@ def test_staging_the_model_again_keeps_the_temperature(env):
 def test_the_page_shows_the_temperature(env):
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS + LOCAL + "temperature = 0.9\n")
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "Temperature" in page and "<td>0.9 " in page

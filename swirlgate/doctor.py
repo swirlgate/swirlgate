@@ -2440,7 +2440,7 @@ def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False)
     host, port, _ = config.model_endpoint(m.url)
     if m.api == "anthropic" and not brain_model.is_set(root):
         return Check("brain-model", "fail", f"the model at {host} is an anthropic endpoint and has no API key",
-                     "Add-ons → Brain -> Set key, or: swirlgate-priv brain-model-key")
+                     "Brain → Model -> Set key, or: swirlgate-priv brain-model-key")
     wrong = _agent_egress(root, run, cfg, is_root) if run is not None else []
     if wrong:
         return Check("brain-model", "fail", "what holds the brain's agent to its model is not in place: " + "; ".join(wrong),
@@ -2471,7 +2471,7 @@ def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False)
     detail += ". The box holds the agent to the address, not to your account there"
     return Check("brain-model", "warn", detail,
                  "run the model on a machine of your network and give its address, or take devices, dns and traffic out "
-                 "of the modes' groups on Add-ons → Brain"
+                 "of the modes' groups on Brain → Permissions"
                  + (", and untick the sharing of a triggered device's logs there" if b.incident_reads else ""))
 
 
@@ -2575,7 +2575,7 @@ def check_brain_agent(root: Path, run: Run, is_root: bool, now: float | None = N
         if cfg is not None and cfg.brain is None:
             return Check("brain-agent", "warn", f"{versions}: the brain is switched on, but the running configuration has no "
                                                 "[brain] section, so the firewall refuses the agent",
-                         "apply [brain] again (Add-ons → Brain), or switch the brain off")
+                         "apply [brain] again (Brain → Permissions), or switch the brain off")
         if brain.state(row, cfg, time.time() if now is None else now) == "silent":
             return Check("brain-agent", "warn", f"{versions}: no heartbeat for {brain.SILENT_AFTER} seconds. "
                                                 + brain_unit.explain(unit), brain_unit.JOURNAL)
