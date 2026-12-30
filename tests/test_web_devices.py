@@ -116,7 +116,7 @@ def test_the_list_has_a_row_for_each_kind_of_device(box):
     found = rows(page.text)
     assert page.status_code == 200 and list(found) == [CAM, PRINTER, LAPTOP, WEB]      # by network, then the named ones
     assert "gone" not in page.text and "100.64.0.1" not in page.text                    # a lease that ended, the uplink's side
-    assert "<q>laptop</q>" in found[LAPTOP] and "<q>" not in found[WEB] and ">web</a>" in found[WEB]
+    assert ">laptop</a>" in found[LAPTOP] and "<q>" not in found[LAPTOP] and ">web</a>" in found[WEB]
     assert "<td>now</td>" in found[LAPTOP] and "<td>earlier</td>" in found[PRINTER] and "<td>—</td>" in found[WEB]
     marks = {mac: re.findall(r'class="badge[^"]*">([^<]+)<', r) for mac, r in found.items()}
     assert marks == {CAM: ["quarantined", "timed action"], PRINTER: ["protected"], LAPTOP: ["alerts", "tester"],
@@ -189,7 +189,8 @@ def test_the_quarantined_device_and_a_hostile_name(box):
     client, *_ = box
     for path in ("/devices", f"/devices/{CAM}"):
         page = client.get(path).text
-        assert "<script" not in page and "<q>&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</q>" in page
+        assert "<script" not in page and "&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" in page
+        assert ("<q>&#34;&gt;&lt;script&gt;" in page) == (path != "/devices")          # the list shows the name plain, the device's page in quotation marks
         assert not [x for x in re.findall(r'(?:href|title)="([^"]*)"|<h\d>([^<]*)|<title>([^<]*)', page) if "script" in "".join(x)]
     page = main(client.get(f"/devices/{CAM}").text)
     assert "<h1>192.168.30.12</h1>" in page and f'href="/firewall/quarantine?edit={CAM.replace(":", "%3A")}"' in page

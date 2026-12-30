@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {# Addresses, MACs, network names and the administrator's own names stay as they are. A name a device announced itself is in
-   quotation marks (<q>), and the line above the table says what they mean. #}
+   quotation marks (<q>) on the device's page; in this list the name stands plain, and the line above the table says whose word it is. #}
 {% block title %}{% trans %}Devices · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <h1>{% trans %}Devices{% endtrans %}</h1>
-<p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. A name in quotation marks is what the device calls itself.{% endtrans %}</p>
+<p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. Without a static lease, the name is what the device calls itself.{% endtrans %}</p>
 {% if not table_read %}<p class="error">{% trans %}The neighbour table could not be read: devices without a lease are missing.{% endtrans %}</p>{% endif %}
 {% if networks | length > 1 %}
 <nav class="pager" aria-label="{% trans %}Network{% endtrans %}">
@@ -18,7 +18,7 @@
   <tbody>
   {% for d in devices %}
   <tr>
-    <td>{% if d.name %}<a href="/devices/{{ d.key }}">{{ d.name }}</a>{% elif d.said %}<a href="/devices/{{ d.key }}"><q>{{ d.said }}</q></a>{% else %}—{% endif %}</td>
+    <td>{% if d.name %}<a href="/devices/{{ d.key }}">{{ d.name }}</a>{% elif d.said %}<a href="/devices/{{ d.key }}">{{ d.said }}</a>{% else %}—{% endif %}</td>
     <td><a href="/devices/{{ d.key }}">{{ d.addresses[0] }}</a>{% if d.addresses | length > 1 %} <span class="muted">+{{ d.addresses | length - 1 }}</span>{% endif %}</td>
     <td><code>{{ d.mac }}</code></td>
     <td>{{ d.networks | join(", ") or "—" }}</td>

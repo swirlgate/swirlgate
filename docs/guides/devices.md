@@ -13,7 +13,7 @@ address. A phone that makes up a new MAC address for each network is a new devic
 
 | Column | What it says |
 |---|---|
-| **Name** | The name you gave it as a static lease. Otherwise the name it announced itself, in quotation marks |
+| **Name** | The name you gave it as a static lease. Otherwise the name it announced itself |
 | **Address** | Its address; `+1` means that it has one more |
 | **Last seen** | *now*: the kernel has just checked it. A time: when it last asked for its lease. *earlier*: an old neighbour entry, which has no time. A dash: only your configuration knows it |
 | **Marks** | *alerts* in the last 15 minutes, *quarantined*, a *timed action* that is running, *protected*, *tester* |
@@ -62,7 +62,7 @@ page says that they are for an admin.
 <p class="admonition-title"><strong>A name proves nothing</strong></p>
 
 A device chooses the name it announces, and the names it looks up. A camera can call itself `laptop`. That is why such
-a name is in quotation marks and never the page's heading. The MAC address and the network are what the box saw itself, and
+a name is in quotation marks on the device's page, and never that page's heading. The MAC address and the network are what the box saw itself, and
 a MAC address can be changed too.
 
 </div>

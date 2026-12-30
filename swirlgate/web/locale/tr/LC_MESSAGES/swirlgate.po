@@ -6493,8 +6493,8 @@ msgstr "Kullanıcı adı ya da şifre yanlış."
 msgid "Devices · swirlgate"
 msgstr "Cihazlar · swirlgate"
 
-msgid "Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. A name in quotation marks is what the device calls itself."
-msgstr "DHCP kiralaması, sabit kiralaması ya da bu kutunun komşu tablosunda kaydı olan her cihaz. Tırnak içindeki ad, cihazın kendine verdiği addır."
+msgid "Every device with a DHCP lease, a static lease or an entry in this box's neighbour table. Without a static lease, the name is what the device calls itself."
+msgstr "DHCP kiralaması, sabit kiralaması ya da bu kutunun komşu tablosunda kaydı olan her cihaz. Sabit kiralaması olmayan cihazın adı, cihazın kendine verdiği addır."
 
 msgid "The neighbour table could not be read: devices without a lease are missing."
 msgstr "Komşu tablosu okunamadı: kiralaması olmayan cihazlar listede eksik."
