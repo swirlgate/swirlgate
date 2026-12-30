@@ -461,9 +461,8 @@ html[data-theme="graphite"] header nav a.active:hover {
   border-radius: 0;
   box-shadow: var(--shadow-tab);
 }
-/* The search stands between the name and the groups. Where the groups wrap (a phone, a long language in a wide
-   typeface) it stays on the name's row, and only a long name on a phone gives it a row of its own. */
-header .search { flex: 1 1 6rem; max-width: 8.5rem; margin-left: auto; }
+/* The search stands with the buttons on the right, between Docs and the light/dark switch, and wraps with them. */
+header .search { flex: 0 1 8.5rem; min-width: 5rem; }
 header .search input {
   width: 100%;
   padding: var(--space-1) var(--space-4);
@@ -471,7 +470,6 @@ header .search input {
   background: var(--bg);
   font-size: var(--text-md);
 }
-header .search + nav { margin-left: 0; }
 html[data-theme="terminal"] header .search input,
 html[data-theme="graphite"] header .search input { border-radius: var(--radius-sm); }
 /* Docs is a way out, not a group: a gap sets it apart from the seven groups before it */

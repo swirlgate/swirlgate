@@ -69,16 +69,16 @@
 <header>
   <a class="brand" href="/"><img src="/static/brand/swirlgate-mark.svg" alt="" width="20" height="23">{{ device_name or "swirlgate" }}</a>
   {% if me %}
-  {# One field and no button: Enter sends it, and a phone's keyboard has a key for it. #}
-  <form method="get" action="/search" class="search" role="search">
-    <input type="search" name="q" maxlength="100" value="{{ query | default('') }}" placeholder="{% trans %}Search{% endtrans %}" aria-label="{% trans %}Search the console{% endtrans %}">
-  </form>
   <nav>
     {% for gkey, label in NAV %}
     <a href="{{ roots.get(gkey, "/") }}"{% if group == gkey %} class="active"{% endif %}>{{ gettext(label) }}{% if gkey == "changes" and unapplied %} <span class="badge">{% trans %}unapplied{% endtrans %}</span>{% endif %}</a>
     {% endfor %}
     {# Docs is not a group: it sits with the buttons on the right and opens the guide for this page in its own tab. #}
     <a class="docs-link" href="{{ docs_url }}" target="_blank" rel="noopener">{% trans %}Docs{% endtrans %}</a>
+    {# One field and no button: Enter sends it, and a phone's keyboard has a key for it. #}
+    <form method="get" action="/search" class="search" role="search">
+      <input type="search" name="q" maxlength="100" value="{{ query | default('') }}" placeholder="{% trans %}Search{% endtrans %}" aria-label="{% trans %}Search the console{% endtrans %}">
+    </form>
     {# One click between light and dark, in the user's own theme: the form posts the mode the page is not showing, and
        CSS picks which of the two buttons is visible (no JavaScript). Auto and the theme stay under System → Users. #}
     <form method="post" action="/account/theme" class="inline theme-toggle">
