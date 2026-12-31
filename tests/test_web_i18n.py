@@ -9,6 +9,7 @@ The tr catalog here is a handful of labels compiled into a temp locale dir: the 
 is checked in its own section. A box whose .mo is missing (a source tree, before the build compiles it) must
 still serve pages — in English.
 """
+import functools
 import html
 import re
 import struct
@@ -19,7 +20,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from swirlgate import apply
+from swirlgate import apply, brain_reports, db, sources
 from swirlgate.addons import REGISTRY, install
 from swirlgate.config import Ipv6, Network, Zone
 from swirlgate.web.app import FAIL_LIMIT
@@ -138,11 +139,20 @@ def test_the_post_from_another_origin_is_refused(env):
     assert r.status_code == 403
 
 
-def test_the_signed_out_pages_stay_english(env, tr_catalog):
-    """The setup and sign-in pages have no user to ask, so they render in the source language."""
+def test_the_signed_out_pages_are_in_the_language_the_browser_last_had(env, real_tr):
+    """The setup and sign-in pages have no user to ask. A browser that never chose a language gets the source language;
+    one whose user chose Turkish keeps it across the sign-out, by the look cookie."""
     client, csrf, *_ = env
     client.post("/logout", data={"csrf": csrf})
-    assert '<html lang="en">' in client.get("/login").text
+    page = client.get("/login").text
+    assert '<html lang="en">' in page and "<h1>Sign in</h1>" in page
+    client.post("/login", data={"username": "admin", "password": PASSWORD})
+    set_language(client, csrf_of(client), "tr")
+    client.post("/logout", data={"csrf": csrf_of(client)})
+    page = client.get("/login").text
+    assert '<html lang="tr"' in page and "<h1>Oturum aç</h1>" in page and "Sign in" not in page
+    r = client.post("/login", data={"username": "admin", "password": "not-the-password"})
+    assert r.status_code == 401 and "Kullanıcı adı ya da şifre yanlış." in r.text
 
 
 def test_a_box_with_no_tr_catalog_falls_back_to_english(env, monkeypatch):
@@ -217,19 +227,37 @@ def _compile(src: Path, dest_dir: Path) -> Path:
     return mo
 
 
-def _tr_entries():
+@functools.cache
+def _read_tr():
     from tools.msgfmt import parse_po
     return parse_po(TR_PO_PATH.read_text(encoding="utf-8"))
 
 
+def _tr_entries():
+    """The repo's tr .po, read once per process; every caller gets a dict of its own."""
+    return dict(_read_tr())
+
+
+_COMPILED: list[Path] = []
+
+
+def _compiled_tr(tmp_path_factory) -> Path:
+    """A locale directory with the repo's own tr catalog, compiled once per process: no test writes into it. Not a
+    fixture, because other test files import `real_tr` alone."""
+    if not _COMPILED:
+        root = tmp_path_factory.mktemp("locale")
+        lc = root / "tr" / "LC_MESSAGES"
+        lc.mkdir(parents=True)
+        _compile(TR_PO_PATH, lc)
+        _COMPILED.append(root)
+    return _COMPILED[0]
+
+
 @pytest.fixture
-def real_tr(tmp_path, monkeypatch):
+def real_tr(tmp_path_factory, monkeypatch):
     """The repo's own tr catalog, compiled and pointed at the console."""
     from swirlgate.web import app as web_app
-    lc = tmp_path / "tr" / "LC_MESSAGES"
-    lc.mkdir(parents=True)
-    _compile(TR_PO_PATH, lc)
-    monkeypatch.setattr(web_app, "LOCALE_DIR", tmp_path)
+    monkeypatch.setattr(web_app, "LOCALE_DIR", _compiled_tr(tmp_path_factory))
     monkeypatch.setattr(web_app, "_catalogs", {})
 
 
@@ -245,7 +273,7 @@ def pseudo_tr(tmp_path, monkeypatch):
     msgids = {k for k in _tr_entries() if k}
     monkeypatch.setattr(web_app, "translate_as", lambda language: web_app.TEMPLATES.env.\
         install_gettext_callables(lambda s: f"⟦{s}⟧" if s in msgids else s,
-                                  lambda s, p, n: s if n == 1 else p))
+                                  lambda s, p, n: (f"⟦{s if n == 1 else p}⟧" if s in msgids else s if n == 1 else p)))
 
 
 def _banners_on(env, tmp_path):
@@ -282,13 +310,13 @@ def _banners_on(env, tmp_path):
 def _frame_pages(client, priv):
     """base.html as every nav group shows it, plus the status page with an apply waiting.
 
-    The sub-menu is per group, so no single page holds all the menu labels; and the apply banner
+    The sub-menu is per group and the tabs per entry, so no single page holds all the menu labels; and the apply banner
     replaces the unapplied one, so one page has to be fetched with an apply pending. Together these
     pages say everything base.html can ask for.
     """
     texts = [client.get(path).text for path in
-             ("/", "/networks", "/ports", "/firewall", "/firewall/feeds", "/addons", "/changes",
-              "/general", "/account")]
+             ("/", "/networks", "/ports", "/dns", "/firewall", "/firewall/feeds", "/addons", "/changes",
+              "/general", "/updates", "/account")]
     priv.state = {"state": "pending", "deadline": 10 ** 10, "started": 1}
     texts.append(client.get("/").text)
     return "\n".join(texts)
@@ -510,8 +538,13 @@ def _history_pages(client, tmp_path):
             client.get("/history/20251119-130000").text]
 
 
+def _brain_all(client):
+    """The five Brain pages as they are now, as one text."""
+    return "".join(client.get(p).text for p in ("/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports"))
+
+
 def _brain_pages(client, csrf, stage, priv, running):
-    """Add-ons → Brain in every state it has (switched off with no section, with one staged, with one applied and with a
+    """The Brain pages in every state it has (switched off with no section, with one staged, with one applied and with a
     package that lost its pairing; switched on, alive and silent, and with the section gone) and the messages its
     routes hand over, plus the Overview's Brain card."""
     from unittest import mock
@@ -526,7 +559,11 @@ def _brain_pages(client, csrf, stage, priv, running):
     staged = stage.load()[0]
     staged.brain.thresholds = config.BrainThresholds(scan_ports=100)
     stage.save(staged)
-    return [*texts, client.get("/brain").text]
+    texts.append(_brain_all(client))
+    from tests.ai_switch import AI
+    with mock.patch.object(AI, "on", False):                       # the menu without the AI add-on
+        texts.append(_brain_all(client))
+    return texts
 
 
 def _brain_model_answers(client, conn, running, link):
@@ -543,7 +580,7 @@ def _brain_model_answers(client, conn, running, link):
         running.write_text(EXAMPLE.read_text() + link + f'fallback = "{fallback}"\n' + model)
         conn.execute("UPDATE brain SET online = 1, came_up = 1, online_since = ?, last_seen_at = ?", (since, now))
         db.set_setting(conn, brain.MODEL_SEEN_KEY, json.dumps({"period": since, "ok": ok, "ok_at": now if ok else None}))
-        texts += [client.get("/brain").text, client.get("/").text]
+        texts += [_brain_all(client), client.get("/").text]
     running.write_text(before)
     return texts
 
@@ -562,7 +599,7 @@ def _brain_score_texts(client, csrf, conn, running, link):
         running.write_text(EXAMPLE.read_text() + link + "\n[brain.model]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in lines.items()))
 
     def show():
-        texts.append(client.get("/brain").text)
+        texts.append(_brain_all(client))
 
     def press(**data):
         texts.append(client.post("/brain/model/measure", data={"csrf": csrf, **data}).text)
@@ -598,7 +635,7 @@ def _brain_model_texts(client, csrf, priv, running, link):
     post = lambda path, **kw: client.post(path, data={"csrf": csrf, **kw})
     local = {"api": "openai", "url": "http://192.168.50.21:8081/v1", "model": "local-one", "context_tokens": "16384"}
     hosted = {"api": "anthropic", "url": "https://api.example.net/v1", "model": "hosted-one", "context_tokens": "65536"}
-    texts = [client.get("/brain").text]                              # no model yet
+    texts = [_brain_all(client)]                              # no model yet
     texts.append(post("/brain/model", **{**local, "context_tokens": "lots"}).text)
     texts.append(post("/brain/model", **{**local, "api": "mistral"}).text)
     texts.append(post("/brain/model", **local).text)                 # staged, not applied
@@ -620,24 +657,24 @@ def _brain_model_texts(client, csrf, priv, running, link):
     cfg, _ = config.loads(client.app.state.staging.text())
     running.write_text(config.dumps(cfg))                            # applied
     root = client.app.state.sys_root
-    texts.append(client.get("/brain").text)                          # the key form, anthropic without a key
+    texts.append(_brain_all(client))                          # the key form, anthropic without a key
     texts.append(post("/brain/model/key", key=" ").text)
     priv.bm_refuse = "1-512 printable characters without a space"
     texts.append(post("/brain/model/key", key="a b").text)
     priv.bm_refuse = None
     texts.append(post("/brain/model/key", key="sk-not-real-0000").text)
     brain_model.write(root, "sk-not-real-0000", chown=lambda p: None)
-    texts.append(client.get("/brain").text)                          # key set, the remove button
+    texts.append(_brain_all(client))                          # key set, the remove button
     texts.append(post("/brain/model/key", remove="1").text)
     (root / brain_model.SECRET).unlink(missing_ok=True)
     texts.append(post("/brain/model/remove").text)
     texts.append(post("/brain/model/remove").text)                   # nothing staged any more
     post("/brain/model", **{**local, "api": "openai", "url": "http://192.168.50.20:8080/v1"})
-    texts.append(client.get("/brain").text)                          # openai: the key is optional
+    texts.append(_brain_all(client))                          # openai: the key is optional
     client.post("/changes/discard", data={"csrf": csrf})
     for url in ("http://127.0.0.1:8081/v1", "http://192.168.50.1:8081/v1", "http://169.254.7.7:8081/v1"):
         running.write_text(EXAMPLE.read_text() + link + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-        texts.append(client.get("/brain").text)                      # a running config from before the refusal
+        texts.append(_brain_all(client))                      # a running config from before the refusal
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
     return texts
@@ -648,36 +685,36 @@ def _brain_texts(client, csrf, stage, priv, running, link):
     from tests.conftest import EXAMPLE
     client.post("/changes/discard", data={"csrf": csrf})            # the page reads the staged copy first
     running.write_text(EXAMPLE.read_text())
-    texts = [client.get("/brain").text]                             # switched off, no section anywhere
+    texts = [_brain_all(client)]                             # switched off, no section anywhere
     running.write_text(EXAMPLE.read_text() + link)
     cfg = stage.load()[0]
     running.write_text(EXAMPLE.read_text())
     stage.save(cfg)
-    texts.append(client.get("/brain").text)                         # the section staged, not applied
+    texts.append(_brain_all(client))                         # the section staged, not applied
     client.post("/changes/discard", data={"csrf": csrf})
     running.write_text(EXAMPLE.read_text() + link)
-    texts.append(client.get("/brain").text)                         # the section applied: ready
+    texts.append(_brain_all(client))                         # the section applied: ready
     client.post("/brain/on", data={"csrf": csrf})                   # the fake helper installs and pairs nothing
-    texts.append(client.get("/brain").text)
+    texts.append(_brain_all(client))
     client.post("/brain/off", data={"csrf": csrf})
     conn = db.connect(client.app.state.state_dir)
     db.set_setting(conn, brain.ENDED_KEY, "rack")
-    texts.append(client.get("/brain").text)                         # a pairing with another machine ended
+    texts.append(_brain_all(client))                         # a pairing with another machine ended
     conn.close()
     texts += _brain_model_texts(client, csrf, priv, running, link)
     conn = db.connect(client.app.state.state_dir)
     try:
         brain.pair(conn, actor="admin", name="test", emit=lambda *a, **k: True)
         conn.execute("UPDATE brain SET came_up = 1, last_seen_at = ?", (int(__import__("time").time()),))
-        texts.append(client.get("/brain").text)                     # paired, alive
+        texts.append(_brain_all(client))                     # paired, alive
         # offline (its agent running), the refused mode, a bad switch, starting, the Schedule with a window
         texts.append(client.post("/brain/online", data={"csrf": csrf, "online": "x"}).text)
         client.post("/brain/online", data={"csrf": csrf, "online": "0"})
-        texts.append(client.get("/brain").text)                     # offline, its agent is running
+        texts.append(_brain_all(client))                     # offline, its agent is running
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "x"}).text)
         texts.append(client.get("/").text)                          # the card, offline
         client.post("/brain/online", data={"csrf": csrf, "online": "1"})
-        texts.append(client.get("/brain").text)                     # starting
+        texts.append(_brain_all(client))                     # starting
         texts.append(client.get("/").text)                          # the card, starting
         import time
         lt = time.localtime()
@@ -685,14 +722,14 @@ def _brain_texts(client, csrf, stage, priv, running, link):
         hm = lambda x: f"{x % 1440 // 60:02d}:{x % 60:02d}"
         for a, b in ((m + 30, m + 90), (m - 30, m + 30)):          # the next edge: a start, then an end
             running.write_text(EXAMPLE.read_text() + link + f'window = "{hm(a)}-{hm(b)}"\n')
-            texts.append(client.get("/brain").text)
+            texts.append(_brain_all(client))
         running.write_text(EXAMPLE.read_text() + link)
         conn.execute("UPDATE brain SET came_up = 1")
         conn.execute("INSERT INTO brain_reports (at, actor, kind, severity, title, body, incident) VALUES "
                      "(1000000, 'brain:test', 'checkup', 'info', 'First checkup', 'all quiet', '')")
-        texts.append(client.get("/brain").text)                     # with a report
+        texts.append(_brain_all(client))                     # with a report
         client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": "a drill"})
-        texts.append(client.get("/brain").text)                     # paired, in defense (its clock)
+        texts.append(_brain_all(client))                     # paired, in defense (its clock)
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "defense", "reason": " "}).text)
         texts.append(client.post("/brain/mode", data={"csrf": csrf, "mode": "panic", "reason": "x"}).text)
         texts.append(client.post("/brain/grants", data={"csrf": csrf, "defense_minutes": "soon"}).text)
@@ -701,10 +738,10 @@ def _brain_texts(client, csrf, stage, priv, running, link):
         texts += _brain_model_answers(client, conn, running, link)
         texts += _brain_score_texts(client, csrf, conn, running, link)
         conn.execute("UPDATE brain SET last_seen_at = 1000000")
-        texts.append(client.get("/brain").text)                     # silent
+        texts.append(_brain_all(client))                     # silent
         texts.append(client.get("/").text)
         running.write_text(EXAMPLE.read_text())
-        texts.append(client.get("/brain").text)                     # switched on, the section gone
+        texts.append(_brain_all(client))                     # switched on, the section gone
         brain.unpair(conn, actor="admin", emit=lambda *a, **k: True)
     finally:
         conn.close()
@@ -757,12 +794,15 @@ def _page_texts(client, csrf, stage, priv, running, tmp_path):
 
     texts += _suricata_pages(client, csrf, stage, priv)
     texts += _zeek_pages(client, csrf, stage, priv)
+    texts += _zeek_intel_pages(client, csrf, stage, priv)
     texts += _security_pages(client, csrf, stage, priv)
     texts += _addons_pages(client, csrf, stage, priv)
     texts += _traffic_mcp_export_pages(client, csrf, priv, running)
     texts += _brain_pages(client, csrf, stage, priv, running)
+    texts += _device_pages(client, csrf, priv, running, tmp_path)
 
     texts += _general_pages(client, csrf, stage)
+    texts += _module_lock_pages(client, csrf, stage)
     texts += _updates_pages(client, csrf, stage, priv)
     texts += _snapshots_pages(client, csrf, stage, priv)
     texts += _notify_pages(client, stage, priv)
@@ -851,7 +891,7 @@ def _tr_coverage_pages(client, csrf, stage, priv, running):
     from tests.conftest import EXAMPLE
     running.write_text(EXAMPLE.read_text())
     stage.write_text(running.read_text())
-    texts.append(client.get("/brain").text)
+    texts.append(_brain_all(client))
     running.write_text(running_was)
     stage.write_text(saved)
     return texts
@@ -952,7 +992,7 @@ def _notify_pages(client, stage, priv):
 
 
 def _ddns_pages(client, csrf, stage, priv):
-    """The Network -> Dynamic DNS page in its shapes: off, applied and published, a failed attempt, a private uplink
+    """The Network -> Names -> Dynamic DNS page in its shapes: off, applied and published, a failed attempt, a private uplink
     address, no address at all, a token set, the helper not answering, and every sentence the routes put on it."""
     base = dict(priv.ddns)
     texts = [client.get("/ddns").text]
@@ -1039,6 +1079,16 @@ def _certificate_pages(client, csrf, stage, priv):
     return texts
 
 
+def _expected_flow_pages(client, csrf):
+    """The expected flows on Firewall -> Actions: what the form refuses, and the list with an entry that hides a lot. The
+    entry is taken out again."""
+    post = lambda path, **kw: client.post(f"/firewall/actions/expected{path}", data={"csrf": csrf, **kw}).text    # noqa: E731
+    texts = [post(""), post("", source="192.0.2.40", port="x"), post("", source="192.0.2.40\n192.0.2.41"),
+             post("/remove", source="192.0.2.40"), post("", source="192.0.2.0/24")]
+    post("/remove", source="192.0.2.0/24")
+    return texts
+
+
 def _actions_pages(client, csrf, tmp_path):
     """The Firewall -> Actions page: empty, with a running and an ended action, a device's own name,
     the helper's refusal, and the helper not answering."""
@@ -1066,6 +1116,7 @@ def _actions_pages(client, csrf, tmp_path):
     priv.act_fail = None
     texts.append(client.post("/firewall/actions/protected",           # a refused line, the form's error
                              data={"csrf": csrf, "protected": "nope"}).text)
+    texts += _expected_flow_pages(client, csrf)
     from swirlgate import db
     import time
     conn = db.connect(tmp_path / "console")
@@ -1082,6 +1133,22 @@ def _fixed_zones(monkeypatch):
     import zoneinfo
     monkeypatch.setattr(zoneinfo, "available_timezones",
                         lambda: {"Europe/Berlin", "America/New_York"})
+
+
+def _module_lock_pages(client, csrf, stage):
+    """The General page with the module lock on and off, over a kernel that is locked and one that is not. The staged copy
+    is put back afterwards."""
+    staged, texts = stage.text(), []
+    disabled = client.app.state.sys_root / "proc/sys/kernel/modules_disabled"
+    disabled.parent.mkdir(parents=True, exist_ok=True)
+    for setting in ("on", ""):
+        client.post("/general", data={"csrf": csrf, "module_lock": setting})
+        for kernel in ("1", "0"):
+            disabled.write_text(kernel)
+            texts.append(client.get("/general").text)
+    disabled.unlink()
+    stage.write_text(staged)
+    return texts
 
 
 def _general_pages(client, csrf, stage):
@@ -1159,7 +1226,8 @@ def _feeds_pages(client, csrf, stage, priv):
     The reference box has no [[block_feed]] and no [geoip], which is where `No feeds.` and the
     `Block countries` summary come from. Then: two feeds, one switched off (`off`, `Turn on`), and
     a [geoip] with both directions, with a downloaded database and without one (the never-downloaded
-    line and its `last error`). The last fetch goes through a root helper that says nothing, which
+    line and its last error). A helper then answers with a feed whose credential is stored, one
+    without it and none for a third, which waits for Apply. The last fetch goes through a root helper that says nothing, which
     is what makes the page answer that the status may be out of date. Everything staged here goes
     back afterwards, and the fake helper's geo record with it.
     """
@@ -1180,7 +1248,11 @@ def _feeds_pages(client, csrf, stage, priv):
     priv.geo = {"geoip": {"tried": 1700000000, "error": "dbip-country-lite-2026-11.csv.gz: HTTP 404"}}
     texts.append(client.get("/firewall/countries").text)
     loud = stage.priv
-    silent = lambda verb, *a, **k: (1, {}) if verb == "blockfeed-status" else loud(verb, *a, **k)
+    add("signed", "ip")
+    rows = [sources.row("block_feed", "drop", secret=False), sources.row("block_feed", "mac-list", secret=True, updated=1)]
+    stage.priv = lambda verb, *a, **k: (0, {"sources": rows}) if verb == "sources-status" else loud(verb, *a, **k)
+    texts.append(client.get("/firewall/feeds").text)
+    silent = lambda verb, *a, **k: (1, {}) if verb == "sources-status" else loud(verb, *a, **k)
     stage.priv = silent
     texts.append(client.get("/firewall/feeds").text)
     stage.priv, priv.geo = loud, {}
@@ -1233,16 +1305,16 @@ def _firewall_pages(client, csrf, stage):
     return texts
 
 
-def _msgid_shown(msgid: str, pages: str) -> bool:
+def _msgid_shown(msgid: str, pages: str, plain: str) -> bool:
     """A msgid with named placeholders prints with its placeholders filled in, so what has to be
     on the page is the text around each of them.
 
     A page escapes what a template prints outside a `{% trans %}` body, so a sentence with an
     apostrophe or a quote in it arrives as `&#x27;` / `&quot;`: the second check compares the
-    unescaped page with the unescaped sentence."""
+    unescaped page with the unescaped sentence. `plain` is `html.unescape(pages)`: the caller has it made once,
+    the pages are megabytes and the catalog has thousands of sentences."""
     # a literal % next to a placeholder is %% in the msgid (gettext's escape) and % on the page
     parts = [p.replace("%%", "%").replace("&", "&amp;") for p in re.split(r"%\([a-z_]+\)s", msgid) if p]
-    plain = html.unescape(pages)
     return all(part in pages or html.unescape(part) in plain for part in parts)
 
 
@@ -1527,7 +1599,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     """Each msgid must be something the console actually prints, or it does not belong in the file.
 
     The English pages say the msgids themselves (no catalog), so the pages fetched with every
-    banner on (across all six nav groups, since the sub-menu is per group), plus the pages fetched
+    banner on (across all seven nav groups, since the sub-menu is per group), plus the pages fetched
     in the shapes that show each of their messages, are the list of what is asked for.
     """
     client, csrf, stage, priv, running = env
@@ -1544,6 +1616,9 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
         (tmp_path / name).write_text(text + "\n")
     pages += client.get("/").text                    # the disk-writes card's other mode, two fans, tracked connections
     pages += client.get("/?refresh=0").text          # auto-refresh stopped: the link to start it
+    from fastapi.testclient import TestClient
+    stranger = TestClient(client.app, base_url="https://swirlgate.test")      # nobody signed in: the sign-in page, and a refusal
+    pages += stranger.get("/login").text + stranger.post("/login", data={"username": "admin", "password": "not-it"}).text
     pages += _applying_texts(client, csrf, stage, priv, tmp_path)
     pages += _moved_texts(client, csrf, stage, running)
     was, priv.state = priv.state, {"state": "idle"}
@@ -1604,12 +1679,40 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
                                "key": "k1", "accepted": {"by": "admin", "at": 1790000000, "reason": "dev box"}},
                               {"name": "listen", "level": "warn", "detail": "unexpected: tcp 0.0.0.0:8123 python3",
                                "fix": "y", "key": "k2", "accepted": None}]}
-    pages += client.get("/security").text                # an accepted warning, and one that can be accepted
+    pages += client.get("/health").text                  # an accepted warning, and one that can be accepted
+    pages += _verdict_pages(client, priv)
     pages += _multiwan_pages(client, csrf, stage, priv, running)
     pages += _metrics_pages(client, csrf, stage, priv)
     pages += _restart_pages(client)
-    missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages)]
+    priv.installed |= {"openvpn", "ipsec", "suricata", "zeek", "crowdsec", "ups", "metrics"}
+    monkeypatch.setattr("swirlgate.web.app.ADDONS_CACHE_SECS", -1)
+    pages += client.get("/search").text + client.get("/search?q=nosuchword").text       # every page's words, and no match
+    plain = html.unescape(pages)
+    missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages, plain)]
     assert missing == []
+
+
+def _verdict_pages(client, priv) -> str:
+    """The Overview with each verdict of the health checks: nothing found and one warning accepted, a failure and a warning,
+    an old answer, checks that could not run, and a first run that is not done."""
+    import dataclasses
+    from unittest import mock
+    from swirlgate.web import pages_health
+    kept, was, pages = client.app.state.checks, priv.doctor, ""
+    ok, accepted = {"name": "ssh", "level": "ok", "detail": "keys only"}, {"by": "admin", "at": 1790000000, "reason": ""}
+    warn = {"name": "sudo", "level": "warn", "detail": "passwordless sudo", "fix": "x", "key": "k1"}
+    for checks in ([{**warn, "accepted": accepted}], [{**ok, "level": "fail"}, warn]):
+        priv.doctor = {"checks": checks}
+        kept.run()
+        pages += client.get("/").text
+    kept._last = dataclasses.replace(kept._last, at=kept._last.at - 2 * pages_health.KEEP)
+    pages += client.get("/").text
+    for answer in (pages_health.Answer(0.0, [], "the helper died"), None):
+        with mock.patch.object(kept, "latest", return_value=answer):
+            pages += client.get("/").text
+    priv.doctor = was
+    kept.run()
+    return pages
 
 
 def _restart_pages(client) -> str:
@@ -1695,6 +1798,11 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
                      "rules": [{"name": "game_pc", "uplink": "wan", "fallback": "any", "state": "fallback", "since": 1, "connections": 2, "addresses": None},
                                {"name": "bank", "uplink": "wan2", "fallback": "block", "state": "blocking", "since": 1, "connections": 0, "addresses": None}]}
     pages += client.get("/multiwan").text + client.get("/multiwan?edit=bank").text
+    # a tunnel the box dials, tied to an uplink: the field in the peer's form and the note beside its endpoint
+    client.post("/wireguard/add", data={"csrf": csrf, "name": "wg7", "address": "10.13.15.1/24", "zone": "lab"})
+    client.post("/wireguard/wg7/peers/add", data={"csrf": csrf, "peer": "far", "public_key": "D" * 42 + "E=",
+                                                  "allowed_ips": "10.13.15.2/32", "endpoint": "198.51.100.77:51820", "uplink": "wan2"})
+    pages += client.get("/wireguard").text
     priv.multiwan["rules"][1]["state"] = "backup"
     priv.multiwan["rules"][1]["using"] = "wan2"
     priv.multiwan.update(restricted_only=True, restricted_rules=1)
@@ -1829,6 +1937,14 @@ def test_no_untranslated_word_is_left_in_the_header_or_footer(env, pseudo_tr):
     assert "⟦Sign out⟧" in page and "⟦Status⟧" in page
 
 
+def test_the_search_page_wraps_its_own_words(env, pseudo_tr):
+    client, csrf, *_ = env
+    set_language(client, csrf, "tr")
+    for path in ("/search", "/search?q=nosuchword"):
+        body = client.get(path).text.split("<main>")[1].split("</main>")[0]
+        assert "⟦Quarantine⟧" in body and _unmarked_words(body, {"nosuchword"}) == set()
+
+
 def test_the_repo_catalog_translates_the_status_page(env, real_tr, tmp_path):
     """A tr user's status page: the headings and card labels in Turkish, the figures untouched."""
     client, csrf, *_ = env
@@ -1845,6 +1961,17 @@ def test_the_repo_catalog_translates_the_status_page(env, real_tr, tmp_path):
     assert "süresiz" in page and "Kiralama yok." not in page     # a lease is on the tree, so the row shows
     for english in ("<h2>Ports</h2>", "Memory", "Uptime", "Received", "Rate in", "Expires", "down"):
         assert english not in page
+
+
+def test_a_tr_user_reads_the_verdict_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    set_language(client, csrf, "tr")
+    pages = _verdict_pages(client, priv)
+    for said in ("1 kontrol yapıldı, ilgilenmeniz gereken bir şey yok", "1 kabul edilmiş uyarı", "1 başarısız", "1 uyarı",
+                 ">Sağlık denetimleri</a> çalışıyor", "Denetimler yapılamadı: the helper died", "önce kontrol edildi"):
+        assert said in pages, said
+    for english in ("nothing to see to", "failure", "accepted warning", "ago</span>", "health checks"):
+        assert english not in pages
 
 
 def test_a_tr_user_reads_the_crowdsec_card_in_turkish(env, real_tr, tmp_path):
@@ -1918,7 +2045,9 @@ def test_no_untranslated_word_is_left_in_the_two_page_bodies(env, pseudo_tr, tmp
     pages.append(client.get("/").text)
     client.app.state.staging.running.write_text('[system]\nhostname = "gw-test"\n')
     pages.append(client.get("/").text)               # no ports, no leases
-    bodies = [p.split("<main>")[1].split("</main>")[0] for p in pages]
+    # what the health checks found is the doctor's own text; the line above it is the page's
+    bodies = [re.sub(r'<ul class="findings">.*?</ul>', "", p.split("<main>")[1].split("</main>")[0], flags=re.S) for p in pages]
+    assert "⟦1 warning⟧" in bodies[0]
     users_page = client.get("/account").text         # -> /users
     sections = re.findall(r'<details class="own".*?</details>', users_page, re.S)
     assert len(sections) == 3
@@ -2047,14 +2176,14 @@ def test_a_tr_user_reads_step_two_in_turkish(env, real_tr):
     client, csrf, *_ = env
     set_language(client, csrf, "tr")
     page = client.get("/welcome/2").text
-    assert "<label><code>swirlgateadmin</code> için açık anahtar" in page
+    assert "<label><span><code>swirlgateadmin</code> için açık anahtar</span>" in page
     assert "Elinizdeki bir anahtarın <em>açık</em> yarısını buraya yapıştırın" in page
     assert "diğer her değişiklik gibi hazırlanır ve denetim kaydına girer" in page
     for english in ("Public key for", "Paste the <em>public</em>", "audit log"):
         assert english not in page
     client.post("/welcome/2", data={"csrf": csrf, "key": ED})
     page = client.get("/welcome/2").text
-    assert "Yapılandırma zaten 1 anahtar içeriyor; Güvenlik sayfası onları listeler" in page
+    assert "Yapılandırma zaten 1 anahtar içeriyor; SSH anahtarları sayfası onları listeler" in page
     assert "The config already holds" not in page
 
 
@@ -2092,7 +2221,7 @@ def test_a_tr_user_reads_step_four_in_turkish(env, real_tr):
     cfg.zones.append(Zone(name="lan", input="reject"))
     client.app.state.staging.save(cfg)
     page = client.get("/welcome/4").text
-    assert "<legend>Portlar</legend>" in page
+    assert "<legend>Portlar <button" in page
     assert "— bugünkü yerel ağ</span>" in page
     assert "<label>Bu kutunun alacağı adres, önekiyle" in page
     assert "Bu kutu segmentin <code>.1</code> adresi olur" in page
@@ -2473,6 +2602,10 @@ def test_a_tr_user_reads_the_brain_page_in_turkish(env, real_tr):
     page = client.get("/brain").text
     assert "<h1>Beyin</h1>" in page and "Beyni aç" in page and "Değişiklikler sayfasında uygulayın" in page
     assert "Switch it on" not in page and "Switch the brain on" not in page
+    for path, title in (("/brain/model", "Model"), ("/brain/permissions", "İzinler"), ("/brain/schedule", "Zamanlama"), ("/brain/reports", "Raporlar")):
+        page = client.get(path).text
+        assert f"<h1>{title}</h1>" in page and f'<a href="{path}" class="active">{title}</a>' in page
+        assert '<a href="/brain" class="active">Beyin</a>' in page and '<a href="/brain">Durum</a>' in page
 
 
 def test_a_tr_user_reads_the_networks_page_in_turkish(env, real_tr):
@@ -3105,7 +3238,7 @@ def test_a_tr_user_reads_the_openvpn_page_in_turkish(env, real_tr):
     assert "kurulduktan sonra ayarları burada görünür" in not_installed
     assert "port tam sayı olmalı" in port_refused and "whole number" not in port_refused
     assert "uzak cihazlar için VPN sunucusu" in no_server
-    assert "<summary>Sunucuyu aç</summary>" in no_server and ">Sunucuyu kapat<" not in no_server
+    assert ">Sunucuyu aç</span>" in no_server and ">Sunucuyu kapat<" not in no_server
     assert "Kutu kendi sertifika otoritesidir" in no_server
     assert "önce sunucu ayarlarını kaydedin" in add_refused
     assert "save the server settings first" not in add_refused
@@ -3123,7 +3256,7 @@ def test_a_tr_user_reads_the_openvpn_page_in_turkish(env, real_tr):
     assert ">verildi<" in live and "bitiş: 2029-02-26" in live and ">Profili indir<" in live
     assert "tarihinden beri" in live and "198.51.100.7:51234" in live and "10.9.0.2" in live
     assert "Kaldırılanlar: old (iptal edildi), phone (bir sonraki değişiklik onaylandığında iptal edilir)" in live
-    assert "<summary>Sunucu ayarlarını değiştir</summary>" in live and ">Sunucuyu kapat<" in live
+    assert ">Sunucu ayarlarını değiştir</span>" in live and ">Sunucuyu kapat<" in live
     for label in ("Zone", "İstemci havuzu", "Protokol", "Port", "İstemciler için rotalar",
                   "Profillerin aradığı adres", "İstemciler DNS için bu kutuyu kullanır",
                   "Tüm istemci trafiğini bu kutu üzerinden geçir"):
@@ -3341,7 +3474,7 @@ def test_a_tr_user_reads_the_ipsec_page_in_turkish(env, real_tr):
                    "<th>Anahtar</th>", "<th>Durum</th>", "<th>Başlama</th>",
                    "<th>Trafik (alınan / gönderilen)</th>"):
         assert header in no_tunnel
-    assert "Tünel yok." in no_tunnel and "<summary>Tünel ekle</summary>" in no_tunnel
+    assert "Tünel yok." in no_tunnel and ">Tünel ekle</span>" in no_tunnel
     assert ">Tünel ekle<" in no_tunnel and "Bu kutu arar" in no_tunnel
     assert "isteğe bağlı; varsayılan: bu kutunun adresi" in no_tunnel
     assert "isteğe bağlı; varsayılan: karşı uç" in no_tunnel
@@ -3395,6 +3528,86 @@ def test_the_ipsec_page_wraps_its_own_words(env, pseudo_tr):
     assert "⟦No tunnels.⟧" in pages and "⟦Add a tunnel⟧" in pages
     assert "⟦strongSwan is an add-on, and it is not on this box yet." in pages
     assert "⟦strongSwan running⟧" in pages and "⟦connecting⟧" in pages
+
+
+def _device_pages(client, csrf, priv, running, tmp_path):
+    """Status → Devices: the list with every mark, with no device and with the neighbour table unread; a device with
+    everything known of it, one on a network nothing watches, one whose logs cannot be read, one the box does not know,
+    what is no device, the sections with their sources off, and a viewer's page."""
+    import time
+    from fastapi.testclient import TestClient
+    from tests.test_web_devices import CAM, LAPTOP, SETTINGS, action, leases
+    now, before = int(time.time()), (running.read_text(), priv.act, priv.neigh)
+    lease_file = tmp_path / "var/lib/swirlgate/dnsmasq.leases"
+    kept = lease_file.read_text() if lease_file.exists() else None
+    conn = db.connect(tmp_path / "console")
+    brain_reports.add(conn, kind="incident", severity="warn", title="t", body="192.168.40.21", actor="brain:local")
+    conn.close()
+    text = running.read_text()
+    running.write_text(text.replace("[dns]\n", "[dns]\nlog_queries = true\n", 1) + SETTINGS)
+    leases(tmp_path, (0, LAPTOP, "192.168.40.21", "laptop"), (now + 60, CAM, "192.168.30.12", "cam"))
+    priv.neigh = [{"dev": "lan3", "address": a, "mac": LAPTOP, "state": "reachable"} for a in ("192.168.40.21", "192.168.40.22")]
+    priv.neigh.append({"dev": "br-srv", "address": "192.168.50.9", "mac": "02:00:00:00:50:09", "state": "stale"})
+    priv.act = {"live": [action(1, "isolate_device", CAM, now)], "recent": [action(2, "block_ip", "192.168.40.21", now)]}
+    part = {"complete": False, "covered_s": 300}
+    peers = [{"address": "203.0.113.80", "port": 443, "proto": "tcp", "connections": 1, "bytes_out": 1, "bytes_in": 1,
+              "first_at": now, "last_at": now}]
+    scans = {"available": True, "updated": now, "window_s": 600, "origins": [
+        {"origin": "192.168.40.21", "responders": 1, "conns": 1, "failed": 1, "top_responders": ["192.168.50.6"]}]}
+    priv.reads = {
+        "suricata-window": {"available": True, "rows": [{"src_ip": "192.168.40.21", "dest_ip": "203.0.113.9"}]},
+        "suricata-host": {"available": True, "count": 2, "severity": {"high": 1, "medium": 0, "low": 1}, "sids": 1,
+                          "by_sid": [{"sid": 1, "count": 2, "severity": 1, "signature": "s", "category": "c", "expected": True}],
+                          "rows": [{"at": now, "sid": 1, "severity": 1, "direction": d, "peer": "203.0.113.9", "peer_port": 1}
+                                   for d in ("from", "to")], **part},
+        "zeek-conns": {"available": True, "connections": 9, "peers_total": 9, "peers": peers, **part}, "zeek-scans": scans,
+        "dns-queries": {"truncated": True, "clients": [{"client": "192.168.40.21", "queries": 9,
+                                                        "top": [{"name": "n", "type": "A", "count": 1}]}]}}
+    get = lambda *paths: [client.get("/devices" + p).text for p in paths]              # noqa: E731
+    texts = get("", f"/{LAPTOP}", f"/{CAM}", "/192.168.50.9", "/192.168.50.200", "/nothing")
+    client.post("/users", data={"csrf": csrf, "username": "dv", "password": PASSWORD, "role": "viewer"})
+    other = TestClient(client.app, base_url=str(client.base_url))
+    other.post("/login", data={"username": "dv", "password": PASSWORD})
+    other.post("/account/language", data={"csrf": csrf_of(other), "language": "tr"})
+    texts.append(other.get(f"/devices/{LAPTOP}").text)
+    priv.reads = {"neighbours": {"error": "x"}, "suricata-host": {"available": False}, "zeek-conns": {"available": False},
+                  "suricata-window": {"available": False}, "dns-queries": {"error": "x"}}
+    priv.act_fail = "x"
+    texts += get("", f"/{LAPTOP}")
+    priv.reads, priv.act_fail = {}, None
+    running.write_text(text)
+    texts += get(f"/{LAPTOP}")                                                         # every source off
+    lease_file.unlink()
+    priv.neigh = []
+    running.write_text('[system]\nhostname = "gw-test"\n')
+    texts += get("")
+    if kept is not None:
+        lease_file.write_text(kept)
+    running.write_text(before[0])
+    priv.act, priv.neigh = before[1:]
+    return texts
+
+
+def test_a_tr_user_reads_the_device_pages_in_turkish(env, real_tr, tmp_path):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    texts = _device_pages(client, csrf, priv, running, tmp_path)
+    assert "<h1>Cihazlar</h1>" in texts[0] and ">Cihazlar</a>" in texts[0] and ">karantinada<" in texts[0]
+    assert "<h2>Son 15 dakika</h2>" in texts[1] and "Bu cihaz için ayarlananlar" in texts[1]
+    assert "yalnızca yöneticiye gösterilir" in texts[6]
+    assert "Sorgu günlüğü kapalı" in texts[9]
+
+
+def test_the_device_pages_wrap_their_own_words(env, pseudo_tr, tmp_path):
+    client, csrf, stage, priv, running = env
+    set_language(client, csrf, "tr")
+    words = BOX_WORDS + (" laptop cam web until updated off at night one other device reject nightly copy admin why warn"
+                         " tcp udp SID Multi WAN swirlgate")
+    allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
+    for part in _device_pages(client, csrf, priv, running, tmp_path):
+        body = part.split("<main>")[1].split("</main>")[0]
+        body = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{2,4}", " ", body)
+        assert _unmarked_words(re.sub(r"<code>[^<]*</code>", " ", body), allowed) == set(), body[:400]
 
 
 def _traffic_mcp_export_pages(client, csrf, priv, running):
@@ -3707,7 +3920,7 @@ def test_a_tr_user_reads_the_block_feeds_page_in_turkish(env, real_tr):
     page = client.get("/firewall/feeds").text
     assert "<h1>Engelleme listeleri</h1>" in page
     assert "<th>Tür</th>" in page and "<th>Sıklık</th>" in page and "<th>Girdi</th>" in page
-    assert "<th>Son başarı</th>" in page and "<th>Son hata</th>" in page
+    assert "<th>Son güncelleme</th>" in page and "<th>Son hata</th>" in page and ">gecikti<" in page
     assert ">Kapat<" in page and ">Sil<" in page and ">Şimdi güncelle<" in page
     assert "uygulanmış her listeyi hemen indirir" in page
     assert "İndirilemeyen bir liste son iyi halini korur." in page and "çekilen listeler direkt engellenir" in page
@@ -3729,19 +3942,19 @@ def test_a_tr_user_reads_the_countries_line_in_turkish(env, real_tr):
     page = client.get("/firewall/countries").text
     assert "<h2>Engellenen ülkeler</h2>" in page and "RU, CN" in page and "<th>Ülke</th>" in page
     assert "Bu ülkelerden gelen ve bu ülkelere giden trafik kutuda düşürülür" in page
-    assert "41233 aralık, güncelleme" in page
+    assert "<th>Son güncelleme</th>" in page and "<td>41233</td>" in page
     assert ">Ülkeleri engelleme" not in page and "Engellenen ülkeleri değiştir" in page
     assert "IP konum belirleme" in page and "DB-IP" in page and "/docs/guides/geoip/" in page
-    for english in ("ranges, updated", "Traffic from and to these countries", "Blocked countries",
-                    "the database has never downloaded", "IP geolocation by"):
+    for english in ("Last update", "Traffic from and to these countries", "Blocked countries",
+                    "never fetched", "IP geolocation by"):
         assert english not in page
     # the other direction, and a database that has never come down
     priv.geo = {"geoip": {"tried": 1700000000, "error": "dbip-country-lite-2026-11.csv.gz: HTTP 404"}}
     stage.write_text(stage.running_text() + '\n[geoip]\ncountries = ["DE"]\n')
     page = client.get("/firewall/countries").text
     assert "Bu ülkelerden gelen trafik kutuda düşürülür" in page
-    assert "veritabanı hiç indirilmedi" in page and ", son hata:" in page
-    assert "from these countries" not in page and "last error" not in page
+    assert "hiç indirilmedi" in page and "<th>Son hata</th>" in page
+    assert "from these countries" not in page and "Last error" not in page
 
 
 def test_a_tr_user_reads_the_helper_refusal_in_turkish(env, real_tr):
@@ -3749,7 +3962,7 @@ def test_a_tr_user_reads_the_helper_refusal_in_turkish(env, real_tr):
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
     loud = stage.priv
-    stage.priv = lambda verb, *a, **k: (1, {}) if verb == "blockfeed-status" else loud(verb, *a, **k)
+    stage.priv = lambda verb, *a, **k: (1, {}) if verb == "sources-status" else loud(verb, *a, **k)
     page = client.get("/firewall/feeds").text
     assert "Yetkili yardımcı cevap vermedi: yukarıdaki durum eskimiş olabilir." in page
     assert "The root helper did not answer" not in page
@@ -3806,7 +4019,7 @@ def test_a_tr_user_reads_the_dns_page_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     page = client.get("/dns").text
     assert "<h1>DNS</h1>" in page and "<title>DNS · swirlgate</title>" in page
-    assert "<summary>DNS over HTTPS</summary>" in page and "<h2>Yanıtlar nereden gelir</h2>" in page
+    assert ">DNS over HTTPS</span>" in page and "<h2>Yanıtlar nereden gelir</h2>" in page
     assert "<th>Ad</th>" in page and "<th>Adres</th>" in page and "<th>Neyi kapsar</th>" in page
     assert "Yok — DNS kutudan şifrelenmeden çıkar." in page
     assert "Yok." in page
@@ -3914,8 +4127,7 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert "<title>Reklam engelleme · swirlgate</title>" in page
     assert "<h2>Listeler</h2>" in page and "<h2>İlkeler</h2>" in page
     assert "<h2>Üretim durumu</h2>" in page
-    assert "<th>Kaynak</th>" in page and "<th>Durum</th>" in page and "<th>Not</th>" in page
-    assert "<th>Son indirme</th>" in page and "<th>Ad</th>" in page
+    assert "<th>Kaynak</th>" in page and "<th>Durum</th>" in page and "liste yok" in page.lower()
     assert "Yok — hiçbir şey engellenmiyor." in page
     assert "Uygulanan ilke bulunmuyor: her ağ açık olan listeleri kullanır." in page
     assert "Engelleme listesi hiç üretilmedi." in page
@@ -3937,7 +4149,7 @@ def test_a_tr_user_reads_the_adblock_page_in_turkish(env, real_tr, tmp_path):
     assert "<h3>strict ilkesini düzenle</h3>" in editing and ">Vazgeç<" in editing and "Edit policy" not in editing
     assert "Son üretim:" in page and " ad." in page
     assert "300 000 adın üzerinde: küçük bir kutuda dnsmasq çok bellek ister" in page
-    assert "önbellekten" in page and "hiç indirilmedi" in page
+    assert "<th>Son güncelleme</th>" in page and "hiç indirilmedi" in page and "paketle birlikte gelir" in page
     assert "Her gün kendiliğinden yapılan indirmeyi şimdi çalıştırır." in page
     assert "İki ya da üç liste genellikle yeter" in page
     assert "burada yalnız alan adı listeleri kullanılabilir" in page
@@ -4163,6 +4375,36 @@ def _zeek_pages(client, csrf, stage, priv):
     return texts
 
 
+def _zeek_intel_pages(client, csrf, stage, priv):
+    """The Zeek page with one intel feed: its matches counted whole, counted in part, and the save refused that switches
+    Zeek off under it."""
+    staged, counts = stage.text(), priv.zeek_intel
+    cfg, _ = stage.load()
+    cfg.extra["zeek"] = {"enabled": True, "networks": [cfg.networks[-1].name],
+                         "intel": [{"name": "vendor", "url": "https://feeds.example/i.txt"}]}
+    stage.save(cfg)
+    texts = []
+    for complete in (True, False):
+        priv.zeek_intel = {"hours": 24, "available": True, "complete": complete, "matches": {"vendor": 3},
+                           "skipped": {"vendor": 14}}
+        texts.append(client.get("/zeek").text)
+    texts.append(client.post("/zeek", data={"csrf": csrf, "networks": [cfg.networks[-1].name]}).text)
+    priv.zeek_intel = counts
+    stage.write_text(staged)
+    return texts
+
+
+def test_a_tr_user_reads_the_zeek_pages_intel_feeds_in_turkish(env, real_tr):
+    client, csrf, stage, priv, _ = env
+    priv.installed.add("zeek")
+    set_language(client, csrf, "tr")
+    whole, part, refused = _zeek_intel_pages(client, csrf, stage, priv)
+    assert "<h2>Tehdit istihbaratı listeleri</h2>" in whole and "<td>3</td>" in whole and "<td>14</td>" in whole
+    assert "<th>Eşleşme, son 24 saat</th>" in whole and "<th>Atlanan satır</th>" in whole
+    assert "<td>en az 3</td>" in part
+    assert "tehdit istihbaratı listeleri ile kapalı bir Zeek birbiriyle çelişiyor" in refused
+
+
 def test_a_tr_user_reads_the_zeek_page_in_turkish(env, real_tr):
     """zeek.html: the heading (the menu's word, reused), the two intro lines, the form (its legend and
     button, shared with the Suricata page), the two h2s and the four + two table headers, the two
@@ -4293,21 +4535,22 @@ def _canary_pages(client, csrf, stage):
 
 
 def _security_pages(client, csrf, stage, priv):
-    """The Security page in its shapes — the box's two doctor checks and no key, the same table
-    with a failed and a skipped check, the page of a helper that did not answer (the checks line),
+    """The Health and the SSH keys page in their shapes — the box's two doctor checks, the same table
+    with a failed and a skipped check, the page of a helper that did not answer (the checks line), no key,
     the key table with two keys, a remove of a key that is no longer there (the page's own refusal),
     and a refused add (root has no key here). The staged copy is put back afterwards, and the pages
     are read before anything is staged, so no "unapplied changes" banner rides along."""
     from tests.ssh_test_keys import ED, R3
     staged = stage.text()
     stage.discard()
-    texts = [client.get("/security").text]                              # two checks, no key
+    texts = [client.get("/health").text]                                # two checks
     priv.doctor = {"checks": [{"name": "ssh", "level": "fail", "detail": "root login is on", "fix": ""},
                               {"name": "ntp", "level": "skipped", "detail": "no ntp section", "fix": ""}]}
-    texts.append(client.get("/security").text)
+    texts.append(client.get("/health").text)
     priv.doctor_fail = True
-    texts.append(client.get("/security").text)                          # the checks could not run
+    texts.append(client.get("/health").text)                            # the checks could not run
     priv.doctor_fail = False
+    texts.append(client.get("/security").text)                          # no key
     client.post("/security/keys/add", data={"csrf": csrf, "user": "admin", "key": ED})
     client.post("/security/keys/add", data={"csrf": csrf, "user": "admin", "key": R3})
     texts.append(client.get("/security").text)                          # two keys
@@ -4318,16 +4561,16 @@ def _security_pages(client, csrf, stage, priv):
     return texts
 
 
-def test_a_tr_user_reads_the_security_page_in_turkish(env, real_tr):
-    """security.html: the h1 (the menu's word, reused), the intro line, the checks table's three
-    headers and its four level cells, the SSH keys heading, its long help line, the key table's four
+def test_a_tr_user_reads_the_health_and_ssh_keys_pages_in_turkish(env, real_tr):
+    """health.html: the h1 (the menu's word, reused), the intro line, the checks table's three
+    headers and its four level cells; security.html: the SSH keys heading, its long help line, the key table's four
     headers and its Remove button, the empty-keys line and the add form. A check's own name, detail
     and fix, a user name, a key type, a fingerprint and a comment stay as they are."""
     client, csrf, stage, priv, _ = env
     set_language(client, csrf, "tr")
-    checks, other_levels, helper_down, keys_page, gone, refused = _security_pages(client, csrf, stage, priv)
+    checks, other_levels, helper_down, no_keys, keys_page, gone, refused = _security_pages(client, csrf, stage, priv)
 
-    assert "<h1>Güvenlik</h1>" in checks and "<title>Güvenlik · swirlgate</title>" in checks
+    assert "<h1>Sağlık</h1>" in checks and "<title>Sağlık · swirlgate</title>" in checks
     assert "<code>swirlgate doctor</code>'ın bu kutuda buldukları" in checks
     for header in ("<th>Kontrol</th>", "<th>Sonuç</th>", "<th>Ayrıntı</th>"):
         assert header in checks
@@ -4336,24 +4579,24 @@ def test_a_tr_user_reads_the_security_page_in_turkish(env, real_tr):
     assert '<span class="muted">Atlandı</span>' in other_levels
     assert "Denetimler yapılamadı: " in helper_down and "the helper died" in helper_down
     assert "The checks could not run" not in helper_down
-    assert "<h2>SSH anahtarları</h2>" in keys_page
+    assert "<h1>SSH anahtarları</h1>" in keys_page and "<title>SSH anahtarları · swirlgate</title>" in keys_page
     assert "Buraya eklenen bir anahtar, firewall'da shell açar" in keys_page
     for header in ("<th>Kullanıcı</th>", "<th>Tür</th>", "<th>Parmak izi</th>", "<th>Yorum</th>"):
         assert header in keys_page
     assert ">Kaldır<" in keys_page and "admin" in keys_page
-    assert "Burada anahtar tanımlı değil." in checks and "No keys set here." not in checks
-    assert "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)" in checks
-    assert "özel anahtarı yapıştırmadığınıza dikkat edin" in checks and ">Anahtar ekle<" in checks
+    assert "Burada anahtar tanımlı değil." in no_keys and "No keys set here." not in no_keys
+    assert "Genel anahtar (tek satır: tür, anahtar, isteğe bağlı yorum)" in no_keys
+    assert "özel anahtarı yapıştırmadığınıza dikkat edin" in no_keys and ">Anahtar ekle<" in no_keys
     assert "o anahtar artık yapılandırmada değil" in gone
     assert "that key is not in the config any more" not in gone
     assert "not root" in refused                       # config's own message, built around a name
     for english in ("<th>Check</th>", "<th>Result</th>", "SSH keys", "Add key", "Public key",
                     "No keys set here.", "recommended", "never the private key"):
-        assert english not in checks
+        assert english not in checks + no_keys
 
 
-def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
-    """The pseudo-locale check over the body of the Security page in its six shapes. What may stay
+def test_the_health_and_ssh_keys_pages_wrap_their_own_words(env, pseudo_tr):
+    """The pseudo-locale check over the body of the Health and the SSH keys page in their shapes. What may stay
     outside the marks is the doctor's own record (a check's name, its detail and its fix, both read
     from the box) and the config's own refusal, which is built around a name."""
     client, csrf, stage, priv, _ = env
@@ -4370,8 +4613,8 @@ def test_the_security_page_wraps_its_own_words(env, pseudo_tr):
         body = part.split("<main>")[1].split("</main>")[0]
         body = re.sub(r"[A-Za-z0-9/+]{20,}", " ", body)      # a key blob and a fingerprint are not words
         assert _unmarked_words(body, allowed) == set(), body[:400]
-    assert "⟦SSH keys⟧" in pages[0] and "⟦No keys set here.⟧" in pages[0]
-    assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[3]
+    assert "⟦SSH keys⟧" in pages[3] and "⟦No keys set here.⟧" in pages[3]
+    assert "⟦Skipped⟧" in pages[1] and "⟦Remove⟧" in pages[4]
 
 
 def test_the_canary_hits_wrap_their_own_words(env, pseudo_tr):
@@ -4531,6 +4774,18 @@ def test_a_tr_user_reads_the_general_page_in_turkish(env, real_tr, monkeypatch):
         assert english not in nothing_set
 
 
+def test_a_tr_user_reads_the_module_lock_in_turkish(env, real_tr, monkeypatch):
+    client, csrf, stage, priv, _ = env
+    _fixed_zones(monkeypatch)
+    set_language(client, csrf, "tr")
+    on_locked, on_open, off_locked, off_open = _module_lock_pages(client, csrf, stage)
+    assert "bir sonraki yeniden başlatmaya kadar kilitli." in on_locked and "Kilit, ayar uygulanınca kapanır" in on_open
+    assert "Ayarı kapatmak kilidi açmaz." in off_locked and "Şu an: kilitli değil.</strong>" in off_open
+    for page in (on_locked, on_open, off_locked, off_open):
+        assert "Kutu açıldıktan sonra çekirdek modüllerini kilitle" in page and "yeni türde bir cihaz" in page
+        assert "Module lock" not in page and "Now:" not in page
+
+
 def _unmarked_error_lines(body: str) -> str:
     """Take out of a page body the error paragraphs that carry no pseudo-locale marks: those
     sentences are not the page's own (a root helper's refusal, config.validate's message built
@@ -4552,7 +4807,7 @@ def test_the_general_page_wraps_its_own_words(env, pseudo_tr, monkeypatch):
     set_language(client, csrf, "tr")
     words = BOX_WORDS + " gw renamed Europe Berlin America New York"
     allowed = PRODUCT_NAMES | UNITS | set(re.split(r"[^A-Za-z0-9]+", words))
-    pages = _general_pages(client, csrf, stage)
+    pages = _general_pages(client, csrf, stage) + _module_lock_pages(client, csrf, stage)
     for part in pages:
         body = _unmarked_error_lines(part.split("<main>")[1].split("</main>")[0])
         assert _unmarked_words(body, allowed) == set(), body[:400]
@@ -4904,7 +5159,7 @@ def test_a_tr_user_reads_the_snapshots_page_in_turkish(env, real_tr):
     assert ">Sil<" in drop_panel and "Bu, son geri yüklemenin değiştirdiği sistemdir" in drop_panel
     assert "Bu kutuda işletim sistemi geri yükleme yok: the root filesystem is ext4." in no_rollback
     assert "swirlgate'in ISO'sundan yapılan bir kurulum" in no_rollback
-    assert "Sistem → Güvenlik</a>" in no_rollback
+    assert "Durum → Sağlık</a>" in no_rollback
     assert "is not a snapshot this box can roll back to" in post_refused   # the route's own line
     assert "açıklama yok" in panel_staged and "tek bir snapshot" in panel_staged
     assert "bir apt çalışmasından önce" in panel and "açıklama yok" not in panel
@@ -5090,3 +5345,15 @@ def test_the_upnp_page_wraps_its_own_words(env, pseudo_tr):
         assert left == set(), left
     joined = "".join(pages)
     assert "⟦UPnP and port mapping⟧" in joined and "⟦Remove⟧" in joined and "⟦Open mappings⟧" in joined
+
+
+def test_a_tr_user_reads_the_expected_flows_in_turkish(env, real_tr):
+    client, csrf, *_ = env
+    set_language(client, csrf, "tr")
+    *refused, listed = _expected_flow_pages(client, csrf)
+    for page, words in zip(refused, ("bir kaynak yazın", "1 ile 65535 arasında", "tek bir kaynak", "böyle bir giriş artık yok")):
+        assert words in page
+    assert "<h2>Beklenen trafik</h2>" in listed and "en çok uyarıyı bu giriş gizler" in listed
+    assert "sayfasında uygulanınca aktif olur" in listed and "her hedef" in listed and "her port" in listed
+    for english in ("Expected traffic", "hides the most", "every destination", "every port", "Source:", "Destination:"):
+        assert english not in listed

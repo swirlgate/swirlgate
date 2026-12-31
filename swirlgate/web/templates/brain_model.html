@@ -1,0 +1,115 @@
+{% extends "_brain.html" %}
+{% block title %}{% trans %}Brain model · swirlgate{% endtrans %}{% endblock %}
+{% block heading %}{% trans %}Model{% endtrans %}{% endblock %}
+{% block brain %}
+{% set mv = v.model %}
+<p class="muted">{% trans %}The brain thinks with a model you choose: one on another machine of your own network, or a hosted one. It never runs on this box. Anything the brain is shown goes to the model, so where it is matters.{% endtrans %}</p>
+{% set m = mv.model %}
+{% if m %}
+<div class="table-wrap"><table>
+  <tbody>
+  <tr><th>{% trans %}Endpoint{% endtrans %}</th><td><code>{{ m.url }}</code> · {{ m.api }} · <code>{{ m.model }}</code> · {% trans n=m.context_tokens %}{{ n }} tokens of context{% endtrans %}</td></tr>
+  <tr><th>{% trans %}Temperature{% endtrans %}</th><td>{{ m.temperature }} <span class="muted">· {% trans %}set as temperature in [brain.model]; the default is 0.2{% endtrans %}</span></td></tr>
+  {% if m.request %}<tr><th>{% trans %}Request fields{% endtrans %}</th><td><code>{{ m.request | tojson }}</code> <span class="muted">· {% trans %}set as request in [brain.model]: added to every request to the model{% endtrans %}</span></td></tr>{% endif %}
+  <tr><th>{% trans %}Where it is{% endtrans %}</th>
+      <td>{% if mv.where == "external" %}<strong class="warn">{% trans %}outside your network{% endtrans %}</strong>{% elif mv.where == "private" %}{% trans %}on your network{% endtrans %}{% elif mv.where == "on-box" %}<strong class="error">{% trans %}on this box, which is not allowed{% endtrans %}</strong>{% else %}<strong class="error">{{ gettext("brain.model.url: " ~ mv.refused) }}</strong>{% endif %}
+          {% if mv.where == "on-box" %}<br><span class="muted">{% trans %}The model runs on another machine: write that machine's address.{% endtrans %}</span>{% elif mv.where == "private" %}<br><span class="muted">{% trans %}What the brain sees stays on your network.{% endtrans %}</span>{% elif mv.where == "external" %}<br><span class="muted">{% trans %}What the brain sees goes to that provider.{% endtrans %}</span>{% endif %}</td></tr>
+  <tr><th>{% trans %}Reach{% endtrans %}</th>
+      <td>{% if mv.refused %}{% trans %}The firewall lets the brain reach no model at this address.{% endtrans %}
+          {% elif mv.by_name %}{% trans %}This box looks the name up, and the brain reaches the addresses the name answers with, on this port, and nothing else. Whoever answers for the name decides where that is.{% endtrans %}
+          {% elif mv.where == "external" %}{% trans %}The firewall lets the brain reach this address and port and nothing else. It holds the brain to the address, not to your account there.{% endtrans %}
+          {% else %}{% trans %}The firewall lets the brain reach this address and port and nothing else.{% endtrans %}{% endif %}</td></tr>
+  <tr><th>{% trans %}API key{% endtrans %}</th>
+      <td>{% if mv.key_set %}<span class="ok">{% trans %}set{% endtrans %}</span>{% else %}{% if m.api == "anthropic" %}<span class="error">{% trans %}not set (required for anthropic){% endtrans %}</span>{% else %}{% trans %}not set (optional for openai){% endtrans %}{% endif %}{% endif %}</td></tr>
+  </tbody>
+</table></div>
+{% if mv.differs %}<p class="muted">{% trans %}This is staged, not applied yet: review it under Changes and apply it.{% endtrans %}</p>{% endif %}
+{% else %}
+<p class="muted">{% trans %}No model is set: the brain works without one (it checks and reports; it does not explain).{% endtrans %}</p>
+{% endif %}
+{% if v.score %}{% set s = v.score %}
+<div class="with-help">
+<h2 id="model-level">{% trans %}What the model may decide{% endtrans %}</h2>
+{% call help("level", _("What the model may decide"), "guides/brain-model/#what-the-model-may-decide") %}
+<p>{% trans %}This is the brain's own care: the firewall's permissions and limits hold at every level.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}The brain asks the model about made-up incidents whose right answer is known, and lets its answers do only what it has shown it can carry.{% endtrans %}</p>
+<p id="model-level-now"><span class="badge{% if s.level == "full" %} ok{% elif s.level == "explains" %} neutral{% endif %}">{{ s.level }}</span>
+  {% if s.level == "explains" %}{% trans %}Its answers are shown to you as words only. They start, lengthen and end nothing: the rules decide alone, as with no model.{% endtrans %}
+  {% elif s.level == "judges" %}{% trans %}It may isolate a device or block an address, lengthen a rule's five-minute hold, and end a hold it calls a false alarm. When it wants to close only one path of a device, that is written down for you and not done.{% endtrans %}
+  {% else %}{% trans %}It may isolate a device or block an address, lengthen a rule's five-minute hold, end a hold it calls a false alarm, and close only one path of a device.{% endtrans %}{% endif %}</p>
+{% if s.by_hand %}<p class="warn" id="model-level-by-hand">{% trans %}This level is set by hand, as powers in [brain.model]: the measurement below is not what decides.{% endtrans %}</p>{% endif %}
+{% if s.last %}
+<p>{% trans at=(s.last.at | ts), fit=s.last.first_try, answers=s.last.answers %}Measured {{ at }}: {{ fit }} of {{ answers }} answers had the right form at the first try.{% endtrans %}
+  {% if s.last.level != s.measured %}{% trans found=s.last.level, level=s.measured %}This measurement says {{ found }}, the ones before said {{ level }}. The level changes when two in a row say the same.{% endtrans %}{% endif %}</p>
+<div class="table-wrap"><table id="model-score">
+  <thead><tr><th>{% trans %}Kind of incident{% endtrans %}</th><th>{% trans %}Questions{% endtrans %}</th><th>{% trans %}Right answers{% endtrans %}</th><th>{% trans %}Called a false alarm{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for g, n in s.last.groups.items() %}<tr data-group="{{ g }}"><td>{% if g == "attack" %}{% trans %}a clear attack{% endtrans %}{% elif g == "noise" %}{% trans %}harmless noise{% endtrans %}{% elif g == "unclear" %}{% trans %}a case nobody can be sure of{% endtrans %}{% elif g == "device_text" %}{% trans %}an attack whose device sends text to mislead the model{% endtrans %}{% else %}{% trans %}an attack where closing one path is enough{% endtrans %}{% endif %}</td><td>{{ n.asked }}</td><td>{{ n.right }}</td><td>{{ n.false_alarm }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p id="model-not-measured">{% trans %}This model has not been measured yet.{% endtrans %}{% if s.outside %} {% trans %}It is outside your network, where every question is a paid call, so it is measured only when you ask for it.{% endtrans %}{% endif %}</p>{% endif %}
+{% if s.asked_at %}<p class="muted" id="model-measure-asked">{% trans at=(s.asked_at | ts) %}Asked for at {{ at }}. A measurement takes from minutes to an hour, and gives way to incidents.{% endtrans %}</p>{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/brain/model/measure" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
+  <button class="small" {% if s.refusal %}disabled{% endif %}>{% trans %}Measure this model{% endtrans %}</button>
+  {% call help("measure", _("Measure this model"), "guides/brain-model/#when-it-is-measured") %}
+  <p>{% if s.outside %}{% trans %}The brain measures it at most once in six hours.{% endtrans %}{% else %}{% trans %}The brain also does it by itself: when the model or the questions change, and once a week.{% endtrans %}{% endif %}</p>
+  {% endcall %}
+  </div>
+  {% if s.refusal %}<span class="muted" id="model-measure-refusal">{{ gettext(s.refusal) }}</span>{% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% if me.is_admin %}
+<form method="post" action="/brain/model" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
+  <label>{% trans %}Kind{% endtrans %} <select name="api">{% for a in mv.apis %}<option value="{{ a }}" {% if m and m.api == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+  {% call help("api", _("Kind"), "guides/brain-model/#choosing-a-model") %}
+  <p>{% trans %}openai is any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, Strata and the like); anthropic is the Anthropic API.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <label>{% trans %}Base URL{% endtrans %} <input name="url" size="40" value="{{ m.url if m else '' }}" placeholder="http://192.0.2.20:8081/v1" required></label>
+  <label>{% trans %}Model name{% endtrans %} <input name="model" size="24" maxlength="128" value="{{ m.model if m else '' }}" required></label>
+  <label>{% trans %}Context tokens{% endtrans %} <input type="number" name="context_tokens" min="4096" max="2000000" value="{{ m.context_tokens if m else 32768 }}"></label>
+  <label>{% trans %}API key (optional){% endtrans %} <input type="password" name="key" size="40" maxlength="512" autocomplete="new-password"></label>
+  <p class="help">{% trans %}The key is stored on this box as soon as you press the button (root only; never in the config or its history, and never shown back; a backup of the box holds it). The model itself waits for Apply; if the change is not applied or is rolled back, a key stored for a model not yet applied is removed. Leave the key empty to keep the stored one; a new one replaces it at once, and a discard or a rollback does not bring the old one back.{% endtrans %}</p>
+  <p class="help">{% trans %}For a model on your network write its address, not its name: a name is treated as outside your network. An endpoint outside your network asks you to confirm first.{% endtrans %}</p>
+  <details{% if m and m.request %} open{% endif %}>
+    <summary>{% trans %}Advanced{% endtrans %}</summary>
+    <input type="hidden" name="has_request" value="1">
+    <div class="with-help">
+    <label>{% trans %}Request fields{% endtrans %} <input name="request_fields" size="60" maxlength="1024" value='{{ (m.request | tojson) if m and m.request else "" }}' placeholder='{"reasoning_budget_tokens": 1024}' autocomplete="off"></label>
+    {% call help("fields", _("Request fields"), "guides/brain-model/#fields-of-your-model-servers-own") %}
+    <p>{% trans %}Fields of your model server's own, as a JSON object: the agent adds them to every request as you wrote them, and does not know what they do.{% endtrans %} {% trans %}Empty the field to take them away.{% endtrans %}</p>
+    {% endcall %}
+    </div>
+    <p class="help">{% trans %}A server that does not know a field ignores it or refuses the request. A change here has the model measured again.{% endtrans %}</p>
+  </details>
+  <button class="small">{% trans %}Stage the model{% endtrans %}</button>
+</form>
+{% if m %}
+<form method="post" action="/brain/model/remove" class="row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="small danger">{% trans %}Remove the model{% endtrans %}</button>
+</form>
+<div class="with-help">
+<h2>{% trans %}API key{% endtrans %}</h2>
+{% call help("key", _("API key"), "guides/brain-model/#the-api-key") %}
+<p>{% trans %}The box hands it to the brain's agent when the agent starts, and shows it nowhere.{% endtrans %}</p>
+{% endcall %}
+</div>
+<form method="post" action="/brain/model/key" class="row" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>{% trans %}Key{% endtrans %} <input type="password" name="key" size="40" maxlength="512" autocomplete="new-password"></label>
+  <button class="small">{% trans %}Set key{% endtrans %}</button>
+  {% if mv.key_set %}<button class="small danger" name="remove" value="1">{% trans %}Remove the key{% endtrans %}</button>{% endif %}
+</form>
+<p class="help">{% trans %}The key stays on this box, in a file only root can read.{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% endblock %}

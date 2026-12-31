@@ -1,4 +1,4 @@
-"""Firewall → Canary: the decoy address and decoy ports (`[canary]`).
+"""Firewall → Blocking → Canary: the decoy address and decoy ports (`[canary]`).
 
 The page shows the section's state and the latest hits, and edits the section. Save stages it
 like every other section (Changes → Apply → Confirm) and `config.validate` (which runs `canary.problems`) refuses
@@ -24,7 +24,7 @@ def state_of(stage, cfg: Config) -> str:
     """How the staged section compares with the applied one: "none" (neither has it), "on" (the same),
     "staged" (a new or changed section waits for Apply), "removal" (taking it out waits for Apply)."""
     try:
-        running, bad = config.loads(stage.running_text())
+        running, bad = stage.load_running()
         applied = None if bad else running.canary
     except (OSError, ValueError):
         applied = None

@@ -290,7 +290,7 @@ signature, so extending an expiry also changes the file. Steps, in this order:
    with `SWIRLGATE_APT_KEY=<the old subkey fingerprint>`: the release is signed by the key every box already
    trusts, and carries the new file. `tools/apt-repo.sh` accepts this file (one `pub`, the signing key is among
    its subkeys).
-3. Boxes get the file with their next upgrade of `swirlgate` (System → Updates, or `swirlgate
+3. Boxes get the file with their next upgrade of `swirlgate` (System → Maintenance → Updates, or `swirlgate
    upgrade`); the nightly run does not install swirlgate, so the owner of a box decides when. Keep signing with
    the old subkey until shortly before it expires; only then switch `SWIRLGATE_APT_KEY` to the new one.
 4. A box that did not upgrade in time refuses the repository (`Missing key`). What cannot be solved by a package:

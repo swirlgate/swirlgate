@@ -72,7 +72,7 @@ def test_a_full_evidence_is_whole_json_for_a_small_model(full):
 
 def test_the_oldest_alert_rows_go_first_then_peers_and_names_past_ten(full):
     sizes = {}
-    for context in (32768, EDGE, 13000, 8500, 7500, 6570):
+    for context in (32768, EDGE, 13000, 8500, 7500, 6640):
         m, _ = asked(full, context)
         assert "[cut " not in m.packet and len(m.packet) <= loop.packet_room(m, "triage")
         ev = json.loads(m.packet)["evidence"]
@@ -88,7 +88,7 @@ def test_the_oldest_alert_rows_go_first_then_peers_and_names_past_ten(full):
         assert (ev["alerts"]["count"], len(ev["alerts"]["by_sid"])) == (60, len(full["alerts"]["by_sid"]))
     assert sizes[32768] == (len(full["alerts"]["rows"]), 20, 20)
     assert sizes[EDGE] == sizes[32768] and 0 < sizes[13000][0] < sizes[EDGE][0], sizes
-    assert sizes[7500][0] == 0 and 10 < sizes[7500][1] < 20 and 10 < sizes[6570][2] < 20, sizes
+    assert sizes[7500][0] == 0 and 10 < sizes[7500][1] < 20 and 10 < sizes[6640][2] < 20, sizes
 
 
 def test_the_smallest_context_the_owner_may_set_still_gets_an_answer(full):

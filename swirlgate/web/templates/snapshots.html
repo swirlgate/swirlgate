@@ -5,7 +5,18 @@
    placeholder. #}
 {% block title %}{% trans %}Snapshots · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Snapshots{% endtrans %} &amp; {% trans %}OS rollback{% endtrans %}</h1>
+{% if rb.layout_ok %}
+{% call help("shell", _("Snapshots"), "guides/snapshots/#from-a-shell") %}
+<p>{% trans %}From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>.{% endtrans %}</p>
+{% endcall %}
+{% else %}
+{% call help("layout", _("OS rollback"), "guides/snapshots/#a-box-whose-root-is-not-btrfs") %}
+<p>{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/health">Status → Health</a>.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if s_error %}<p class="error">{{ gettext(s_error) }}</p>{% endif %}
 {% for e in st.errors or [] %}<p class="error">{{ e }}</p>{% endfor %}
@@ -13,7 +24,6 @@
 
 {% if not rb.layout_ok %}
 <p class="error">{% trans reason=rb.reason %}No OS rollback on this box: {{ reason }}.{% endtrans %}</p>
-<p class="help">{% trans %}An install from swirlgate's ISO puts <code>/</code> on btrfs with its snapshots in a subvolume of their own, and Debian's snapper hook takes a pair around every apt run. This box was installed before that, or its layout is not that one — a reinstall is the way to get it. What doctor sees: <a href="/security">System → Security</a>.{% endtrans %}</p>
 {% else %}
 
 {% if rb.staged %}
@@ -68,8 +78,13 @@
 </div>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Snapshot list{% endtrans %}</h2>
-<p class="muted">{% trans limit=kept_pairs %}Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included. The newest {{ limit }} pairs are kept; snapper's own cleanup prunes them. Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem.{% endtrans %}</p>
+{% call help("list", _("Snapshot list"), "guides/snapshots/#what-is-snapshotted-and-when") %}
+<p>{% trans limit=kept_pairs %}The newest {{ limit }} pairs are kept; snapper's own cleanup prunes them.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Debian's apt hook takes a pair before and after every apt run — the nightly unattended-upgrades and <code>swirlgate upgrade</code> included.{% endtrans %} {% trans %}Only the <em>pre</em> of a pair is a place to roll back to — the post is the state that caused the problem.{% endtrans %}</p>
 {% if rows %}
 <div class="table-wrap"><table>
   <thead><tr><th>#</th><th>{% trans %}Date{% endtrans %}</th><th>{% trans %}Type{% endtrans %}</th><th>{% trans %}Description{% endtrans %}</th><th></th></tr></thead>
@@ -97,10 +112,17 @@
 <p class="muted">{% trans %}No snapshots yet. They start with the next apt run.{% endtrans %}</p>
 {% endif %}
 
-<h2>{% trans %}The old roots{% endtrans %}</h2>
 {% set old = rb.old_roots or [] %}
+<div class="with-help">
+<h2>{% trans %}The old roots{% endtrans %}</h2>
 {% if old %}
-<p class="muted">{% trans %}Each rollback keeps the system it replaced, under its own name, until you delete it. It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href="/docs/guides/snapshots/">Snapshots</a> in the documentation).{% endtrans %}</p>
+{% call help("old", _("The old roots")) %}
+<p>{% trans %}It is the way back if the snapshot you rolled into turns out to be the wrong one: roll back to a snapshot made after it, or from a rescue system mount the top level and move this name back to <code>@rootfs</code> (<a href="/docs/guides/snapshots/">Snapshots</a> in the documentation).{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
+{% if old %}
+<p class="muted">{% trans %}Each rollback keeps the system it replaced, under its own name, until you delete it.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Alone it holds{% endtrans %}</th><th></th></tr></thead>
   <tbody>
@@ -121,6 +143,5 @@
 <p class="muted">{% trans %}Nothing left behind by a rollback.{% endtrans %}</p>
 {% endif %}
 
-<p class="help">{% trans %}From a shell: <code>swirlgate snapshots</code> (the same picture), <code>sudo swirlgate rollback N</code> and <code>sudo swirlgate rollback --cancel</code>. A staged rollback is finished by the console's reboot, or by <code>sudo systemctl reboot</code>.{% endtrans %}</p>
 {% endif %}
 {% endblock %}

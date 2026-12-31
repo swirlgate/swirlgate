@@ -19,7 +19,7 @@ setting one up, can start at [For AI agents](agents.md).
 Add-ons → MCP → *Make token*: a name and a scope. The token is shown once; swirlgate keeps only its
 hash. Revoke it on the same page. Making and revoking a token take effect at once and need no Apply: tokens
 are kept in the console's database, not in `swirlgate.toml`, so they are not part of the staged configuration
-and a configuration rollback does not bring a revoked token back. A token's *Last used* time is accurate to 5 minutes. Calls are in System → Audit as `mcp:<name>`: a read tool once per hour per token and tool (the first
+and a configuration rollback does not bring a revoked token back. A token's *Last used* time is accurate to 5 minutes. Calls are in Status → Audit as `mcp:<name>`: a read tool once per hour per token and tool (the first
 call of the hour), any write tool on every call.
 
 A paired [brain](brain.md) polls much more often, so its
@@ -68,7 +68,7 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | `neighbours` | `address` (optional): the firewall's IPv4 (ARP) and IPv6 (NDP) entries on the inside networks, each with its address, MAC, network and state (`reachable`, `stale`, `delay`, `probe`, `permanent`, `noarp`); uplink entries are left out; at most 200. A device with a static address has no lease, and its MAC is here. An inside address given in `address` that the table does not hold is probed once (one ARP or NDP request; at most one per address a minute and ten a minute in all), and the answer says `probed`. With `address` also: `isolated` (`action`, `mac`, `since`, `until`) when a running isolation's start removed that address's entry (the isolated device had it then) |
 | `counters` | bytes per network and the 20 busiest devices, as totals since the counters were created, with the sample time: read twice and subtract |
 | `wait` | `seconds` (1-25) and `after` (the last `counter`, 0 at first): `changed` and `counter`, at once when something changed since, else when it does or the time is over. A Suricata alert of severity 1 about an inside address changes it, and a failed console sign-in; it does not say which. Not in the audit log |
-| `report` | a report on the Brain page: `kind`, `severity`, `title` (120), `body` (8000 characters of plain text), `incident`; 30 an hour, and 10 more for incidents whose action ran or was refused (none for an incident that already had 3 reports in the hour). The kind `score` is the agent's measurement of the model, as JSON: only its counts and the level are kept, for the page, at most 12 an hour |
+| `report` | a report on Brain → Reports: `kind`, `severity`, `title` (120), `body` (8000 characters of plain text), `incident`; 30 an hour, and 10 more for incidents whose action ran or was refused (none for an incident that already had 3 reports in the hour). The kind `score` is the agent's measurement of the model, as JSON: only its counts and the level are kept, for the page, at most 12 an hour |
 | `brain_config` | the brain's settings: the model (api, url, model, context_tokens; for a model given by name, the addresses this box resolved it to), `fallback`, the protected hosts and testers, the limits (`max_action_minutes`, `actions_per_hour`, and `extend_actions`: this firewall can lengthen a running action and the agent's version knows how; it grants nothing), the poll intervals and `digest_hour`, the thresholds when one is not its default, `incident_reads`, and `powers`: the owner's setting for what the model's answers may do, whether the model is outside the network, and `measure`, which changes when a person asks to have it measured. The API key is not in it: the console cannot read it, and the agent's service gets it from systemd |
 | `notify` | a message through your notification channels: `severity`, `title` (120), `text` (1000), `class` (`incident`, `routine`), `about` (`{"action": id}` or `{"isolate": target}`), `device` (a MAC or address a person should act on: the firewall adds that device's MAC, address and lease name from its own tables to the delivered message, never to the answer); the delivered title starts with `[brain]`; 20 an hour (routine at most 8 of them), and 10 more an hour `about` an action the brain started in the last 15 minutes (once each) or a host a person should isolate (once an hour each) |
 | `silence_request` | the open request of a person on the console for Suricata rules to silence, or `request: null`: per rule its SID, name, class, kind, severity, count and share, how many inside devices, whether a severe alert came from one of them, and `may_propose` |
@@ -89,6 +89,9 @@ can](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can).
 `host_view` joins what the other tools give in parts. A section whose group the client lacks is left out and named in
 `not_granted`; one whose source is off (no Suricata, no Zeek, no DNS query log) is left out and named in `unavailable`
 with the reason.
+
+When the owner listed expected flows (`[[actions.expected]]`), `alerts` has `suricata.expected` and `host_view` marks
+alerts and rules `expected: true`; only policy and informational rules are ever marked.
 
 For the paired brain, `[brain] incident_reads = true` adds one thing: while the firewall's own data shows the address as
 triggered, the answer holds every section, whatever the mode grants

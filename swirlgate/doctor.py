@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from swirlgate import (addon_summary, config, mounts, ppp_files, private_files, safefs, snapshots, status, sysinfo,
+from swirlgate import (addon_summary, config, module_lock, mounts, ppp_files, private_files, safefs, snapshots, status, sysinfo,
                        updates)
 from swirlgate.modules import suricata
 
@@ -281,6 +281,28 @@ def check_modules(root: Path) -> Check:
     return Check("modules", "ok", f"none of the {len(refused)} refused kernel modules is loaded")
 
 
+def check_module_lock(root: Path, run: Run) -> Check | None:
+    """[system] module_lock against what the kernel does now. None when it is off and the kernel is open, as on every box
+    that never used it. "On" is the rendered list: the configuration that was activated last, one on trial too."""
+    on, locked = module_lock.switched_on(root), module_lock.locked(root)
+    if not on:
+        return Check("module-lock", "warn", "off, but the kernel is still locked: it loads no module until the next reboot",
+                     "reboot, which opens it, before you plug in a device of a new kind; if it is locked again after that, a "
+                     "file in /etc/sysctl.d sets kernel.modules_disabled", key="module-lock:still-locked") if locked else None
+    if locked:
+        return Check("module-lock", "ok", "the kernel loads no further module until the next reboot")
+    r = _run(run, ["systemctl", "show", module_lock.UNIT, "-p", "LoadState,ActiveState,Result,UnitFileState"])
+    seen = dict(line.split("=", 1) for line in (r.stdout if r is not None and r.returncode == 0 else "").splitlines() if "=" in line)
+    state = ", ".join(dict.fromkeys(v for k in ("LoadState", "UnitFileState", "ActiveState", "Result")
+                                    if (v := seen.get(k)) and v not in ("loaded", "success"))) or "state unknown"
+    # the boot's own run waits for the network and the add-ons: it needs no fix but time
+    fix = ("wait until the unit has run" if seen.get("ActiveState") == "activating" else
+           f"journalctl -u {module_lock.UNIT} says why; to close it now: sudo systemctl unmask {module_lock.UNIT}, then: sudo "
+           f"systemctl enable {module_lock.UNIT} && sudo systemctl restart {module_lock.UNIT}")
+    return Check("module-lock", "warn", f"on, but the kernel still loads modules ({module_lock.UNIT}: {state})", fix,
+                 key="module-lock:open")
+
+
 def check_sshd(root: Path, run: Run, is_root: bool) -> Check:
     if not (root / "usr/sbin/sshd").exists():
         return Check("ssh", "ok", "no SSH server installed")
@@ -299,7 +321,7 @@ def check_sshd(root: Path, run: Run, is_root: bool) -> Check:
         return Check("ssh", "ok", "keys only, no root login, no forwarding, no package version in the banner")
     if not (root / SSHD_DROPIN).exists():
         return Check("ssh", "fail", "hardening not installed: " + ", ".join(wrong),
-                     "add an admin's SSH key (console: Security page, or ~/.ssh/authorized_keys), "
+                     "add an admin's SSH key (console: System → SSH keys, or ~/.ssh/authorized_keys), "
                      "then: apt reinstall swirlgate")
     return Check("ssh", "fail", "overridden: " + ", ".join(wrong),
                  "a drop-in sorting before 10-swirlgate.conf (or sshd_config itself) sets these")
@@ -395,7 +417,7 @@ def check_packages(root: Path, run: Run, is_root: bool = False) -> Check:
 
 # The timers the package enables by itself (the list of its postinst): they carry the daily and hourly upkeep.
 PACKAGE_TIMERS = ("swirlgate-blocklist.timer", "swirlgate-addon-keys.timer", "swirlgate-backup.timer",
-                  "swirlgate-blockfeed.timer", "swirlgate-uplink-dns-look.timer",
+                  "swirlgate-blockfeed.timer", "swirlgate-zeek-intel.timer", "swirlgate-uplink-dns-look.timer",
                   "swirlgate-logtrim.timer", "swirlgate-addon-summary.timer",
                   "swirlgate-notify.timer", "swirlgate-watch.timer", "swirlgate-brain-watch.timer",
                   "swirlgate-cert.timer", "swirlgate-actions-look.timer", "swirlgate-ddns.timer",
@@ -1417,7 +1439,7 @@ def check_ssh_keys(root: Path, run: Run, is_root: bool) -> Check:
                      "AuthorizedKeysFile: add " + SWIRLGATE_KEYS + " there")
     if missing:
         return Check("ssh-keys", "warn", "keys for a user this box does not have: " + ", ".join(missing),
-                     "create the user, or remove the key on the Security page")
+                     "create the user, or remove the key under System → SSH keys")
     n = len(cfg.ssh_keys)
     return Check("ssh-keys", "ok", f"{n} key{'s' if n != 1 else ''} for {', '.join(users)}")
 
@@ -1607,6 +1629,50 @@ def check_geoip(root: Path) -> Check:
                      "record says why (download.db-ip.com unreachable, no rows for those countries)")
     return Check("geoip", "ok", f"{len(cfg.geoip.countries)} countries, {rec.get('entries', 0)} ranges "
                                 f"from {rec.get('source', 'DB-IP Lite')}")
+
+
+def check_sources(root: Path, run: Run, is_root: bool, now: float | None = None) -> Check:
+    """A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating. This
+    names each one that is on and late (sources.late), and each feed whose credential was never stored. A country
+    file that never arrived is check_geoip's, which says what follows from it; a paid rule source without its code is
+    check_suricata_sources's: neither is named twice."""
+    if not is_root:
+        return Check("sources", "skip", "the sources' state is root's", "run: sudo swirlgate doctor")
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("sources", "ok", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+        since = cfg_file.stat().st_mtime
+    except (OSError, ValueError):
+        return Check("sources", "ok", "the config does not parse (apply refuses it)")
+    from swirlgate import source_secret, sources
+    now = time.time() if now is None else now
+    rows = sources.rows(cfg, root, run)
+    up = sysinfo.uptime(root)
+    settling = up is not None and up < sources.LATE_FLOOR      # a box that was off for days fetches in its first minutes
+    said, fixes, keys = [], [], []
+    for r in rows:
+        what, where = sources.PLACES[r["kind"]]
+        if r["secret"] is False:
+            if r["kind"] not in source_secret.COMMANDS or not r["on"]:
+                continue
+            said.append(f"{what} '{r['name']}' has `auth` and no stored credential: it is not fetched")
+            fix = f"sudo swirlgate {source_secret.COMMANDS[r['kind']]} {r['name']} ({where})"
+        elif not settling and sources.late(r, now, since) and not (r["kind"] == "geoip" and r["updated"] is None):
+            when = "has never been fetched" if r["updated"] is None else \
+                "has not updated since " + datetime.fromtimestamp(r["updated"]).strftime("%Y-%m-%d %H:%M")
+            said.append(f"{what} '{r['name']}' {when}" + (f" ({r['error']})" if r["error"] else ""))
+            fix = f"{where}: correct the source or turn it off"
+        else:
+            continue
+        keys.append(f"{r['kind']}/{r['name']}")
+        if fix not in fixes:
+            fixes.append(fix)
+    if said:
+        return Check("sources", "warn", "; ".join(said), "; ".join(fixes), key="sources:" + ",".join(sorted(keys)))
+    count = sum(1 for r in rows if r["on"] and r["interval"] is not None)
+    return Check("sources", "ok", f"{count} sources, none late" if count else "nothing is downloaded on a schedule")
 
 
 def check_dns_feeds(root: Path) -> Check:
@@ -2083,7 +2149,8 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
         problems.append(f"the box is on its restricted uplink: only the traffic of {st.get('restricted_rules', 0)} rule(s) passes and "
                         "everything else is refused at once; this is not an outage of the firewall, an ordinary uplink is down")
         fixes.append("restricted: check the ordinary uplink (its cable and modem); swirlgate uplinks shows why it is down and which rules still pass")
-    named = {u for r in cfg.multiwan.rule for u in config.multiwan_rule_uplinks(r)} | {n.uplink for n in cfg.networks if n.uplink}
+    named = {u for r in [*cfg.multiwan.rule, *config.multiwan_tunnel_rules(cfg)] for u in config.multiwan_rule_uplinks(r)} \
+        | {n.uplink for n in cfg.networks if n.uplink}
     for n in config.uplinks(cfg):
         if n.restricted and n.name not in named:
             problems.append(f"the restricted uplink {n.name} is named by no rule and no pin: it carries nothing, not even when "
@@ -2113,7 +2180,8 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
         if r.get("state") == "blocking" and r.get("since") and (now or time.time()) - r["since"] > 300:
             problems.append(f"rule {r['name']} has refused its connections for {int(((now or time.time()) - r['since']) // 60)} minutes: "
                             f"its uplink {r['uplink']} is down and the rule says block")
-            fixes.append(f"bring {r['uplink']} back, or set fallback = \"any\" on the rule if another line will do")
+            fixes.append(f"bring {r['uplink']} back, or give the peer's `uplink` a second name if another line will do" if r.get("own")
+                         else f"bring {r['uplink']} back, or set fallback = \"any\" on the rule if another line will do")
         elif r.get("state") == "active" and r.get("addresses") == 0 and r.get("since") \
                 and (now or time.time()) - r["since"] > 600:
             problems.append(f"rule {r['name']} names domains and its set of addresses is empty: no lookup has gone through "
@@ -2372,7 +2440,7 @@ def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False)
     host, port, _ = config.model_endpoint(m.url)
     if m.api == "anthropic" and not brain_model.is_set(root):
         return Check("brain-model", "fail", f"the model at {host} is an anthropic endpoint and has no API key",
-                     "Add-ons → Brain -> Set key, or: swirlgate-priv brain-model-key")
+                     "Brain → Model -> Set key, or: swirlgate-priv brain-model-key")
     wrong = _agent_egress(root, run, cfg, is_root) if run is not None else []
     if wrong:
         return Check("brain-model", "fail", "what holds the brain's agent to its model is not in place: " + "; ".join(wrong),
@@ -2403,7 +2471,7 @@ def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False)
     detail += ". The box holds the agent to the address, not to your account there"
     return Check("brain-model", "warn", detail,
                  "run the model on a machine of your network and give its address, or take devices, dns and traffic out "
-                 "of the modes' groups on Add-ons → Brain"
+                 "of the modes' groups on Brain → Permissions"
                  + (", and untick the sharing of a triggered device's logs there" if b.incident_reads else ""))
 
 
@@ -2507,7 +2575,7 @@ def check_brain_agent(root: Path, run: Run, is_root: bool, now: float | None = N
         if cfg is not None and cfg.brain is None:
             return Check("brain-agent", "warn", f"{versions}: the brain is switched on, but the running configuration has no "
                                                 "[brain] section, so the firewall refuses the agent",
-                         "apply [brain] again (Add-ons → Brain), or switch the brain off")
+                         "apply [brain] again (Brain → Permissions), or switch the brain off")
         if brain.state(row, cfg, time.time() if now is None else now) == "silent":
             return Check("brain-agent", "warn", f"{versions}: no heartbeat for {brain.SILENT_AFTER} seconds. "
                                                 + brain_unit.explain(unit), brain_unit.JOURNAL)
@@ -2712,7 +2780,7 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
     fixes: list[str] = []
     if not st["secret_set"]:
         problems.append("no API token is stored")
-        fixes.append("System -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
+        fixes.append("Network -> Names -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
     if st["problem"]:
         problems.append(f"{st['name']} cannot be kept: {st['problem']}")
         fixes.append("publish the name from a box that has the public address, or ask the ISP for a public address")
@@ -2720,11 +2788,11 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
         problems.append("the uplink has no IPv4 address to publish")
     elif last.get("ok") is False and last.get("error") and not st["problem"]:
         problems.append("the last update failed: " + str(last["error"]))
-        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
     elif (last.get("address") and last["address"] != st["local"]
           and t - float(last.get("attempt_at") or last.get("checked_at") or 0) > 900):
         problems.append(f"{st['name']} was last set to {last['address']}, the uplink has {st['local']}")
-        fixes.append("System -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
     if problems:
         return Check("ddns", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
     if not last.get("address"):
@@ -2734,7 +2802,7 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
 
 # The names in the warning change every night; the key of the finding does not, so that accepting it lasts.
 STAYED_FIX = ("let the box delete files there, or delete the old archives yourself before the place is full; if it is meant "
-              "to keep everything, accept this warning on the Security page")
+              "to keep everything, accept this warning on the Health page")
 
 
 def check_backup(root: Path, run: Run, now: float | None = None) -> Check:
@@ -2824,7 +2892,7 @@ def _check_backup_target(b: config.Backup, root: Path, run: Run, now: float) -> 
         try:
             backup_target.find_disk(b.usb_uuid, run)
         except backup.BackupError as e:
-            add("disk", str(e), "plug the disk in, or choose another one on System → Backup")
+            add("disk", str(e), "plug the disk in, or choose another one on System → Maintenance → Backup")
     st = backup.read_state(root, backup.target_id(b))
     last, good = st.get("last", {}), st.get("good")
     start = f"sudo systemctl start {backup.UNIT} and read journalctl -u swirlgate-backup"
@@ -2939,10 +3007,11 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     run = run or _system_run
     is_root = os.geteuid() == 0 if is_root is None else is_root
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
-    return [check_sysctl(root), check_mounts(root), check_modules(root), check_sshd(root, run, is_root), check_updates(root, run),
+    lock = check_module_lock(root, run)
+    return [check_sysctl(root), check_mounts(root), check_modules(root), *([lock] if lock else []), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
-            check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_notify(root), check_private_files(root), check_user_names(root),
+            check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_sources(root, run, is_root), check_notify(root), check_private_files(root), check_user_names(root),
             check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),
             check_suricata_sources(root),

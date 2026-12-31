@@ -1,8 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}History{% endtrans %} · swirlgate{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}History{% endtrans %}</h1>
-<p class="muted">{% trans %}Every config that was confirmed after an apply, newest first. Opening one shows how it differs from the running config; an admin can copy it back into the staged copy and apply it from there.{% endtrans %}</p>
+{% call help("page", _("History")) %}
+<p>{% trans %}Opening one shows how it differs from the running config; an admin can copy it back into the staged copy and apply it from there.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Every config that was confirmed after an apply, newest first.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if names %}
 <div class="table-wrap"><table>

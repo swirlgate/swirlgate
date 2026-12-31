@@ -6,11 +6,14 @@ Which model does the brain think with, where does it run, what leaves your netwo
 
 The brain thinks with a model **you** choose. Swirlgate ships none and works with any of them: an
 OpenAI-compatible endpoint (`api = "openai"`: Ollama, llama.cpp, vLLM, Strata and the like) or the
-Anthropic API (`api = "anthropic"`). It is set in the console, on **Add-ons → Brain → Model**, and runs on **another machine**:
+Anthropic API (`api = "anthropic"`). It is set in the console, on **Brain → Model**, and runs on **another machine**:
 on your network, or at a provider. It never runs on the firewall.
 Reasoning ("thinking") models are supported: the agent asks for room for the thinking and the answer,
 and when a reply is still cut off at that limit it asks once more with twice the room.
 A triage has 90 seconds of the model's time when the firewall's evidence about the host is in its packet, else 3 minutes.
+
+![Brain → Model](../images/console/brain-model.png#gh-light-mode-only)
+![Brain → Model](../images/console/brain-model-dark.png#gh-dark-mode-only)
 
 **Where to run it.** The agent sits on the firewall, so the model's machine is the only other machine the brain depends on.
 We recommend a machine that only serves the model, connected to the firewall by a cable of its own: a
@@ -60,7 +63,7 @@ The agent asks the model with a temperature of **0.2** unless you set another: `
 that setting a model now and then answers in words where the brain needs a tool call. No seed is sent. The
 Anthropic API takes 0 to 1, so the agent sends at most 1 there; a server that answers HTTP 400 and names the
 temperature (a model that takes no sampling settings) is asked again at once without it, and the agent leaves it
-out from then on. The Brain page shows the value.
+out from then on. **Brain → Model** shows the value.
 
 ```toml
 [brain.model]
@@ -88,7 +91,8 @@ request = { reasoning_budget_tokens = 1024 }     # your server's own name and va
   To try a value before it goes into the config:
   `swirlagent score --url http://192.0.2.20:8081/v1 --model NAME --request '{"reasoning_budget_tokens": 1024}'`
   measures from where you run it and keeps nothing.
-- The Brain page shows the table when it is not empty.
+- In the console the table is on **Brain → Model**, under **Advanced** in the model's form, written as a JSON object
+  (`{"reasoning_budget_tokens": 1024}`); emptying the field takes it away. The page shows the table when it is not empty.
 
 A cap on thinking is the usual reason. A local model that reasons before it answers spends most of an answer's time
 there, and its slowest answers are the ones where it reasons longest; a cap shortens those and leaves the others as
@@ -96,7 +100,7 @@ they are. Measure before and after: too low a cap costs right answers.
 
 ### A hosted model
 
-Setting an endpoint outside your network asks first. On **Add-ons → Brain → Model** the form answers
+Setting an endpoint outside your network asks first. On **Brain → Model** the form answers
 with a confirmation instead of saving: it lists, **from your current permissions**, what would be
 sent to that provider in each mode. In plain words, for example:
 
@@ -133,7 +137,7 @@ because it is given the key when it starts; no further Apply is needed.
 
 The key is optional for an `openai` endpoint and required for `anthropic` (doctor fails without it).
 It is **not** in `swirlgate.toml`: it is a file, `/etc/swirlgate/brain-model.secret`, readable by
-root alone. Set it in the model's form, or on **Add-ons → Brain → Set key** (for the staged model too), or on the
+root alone. Set it in the model's form, or on **Brain → Model → Set key** (for the staged model too), or on the
 box:
 
 ```
@@ -176,7 +180,7 @@ and then works on without a model. List it in `[actions] protected` if you would
 
 A model can be wrong, and models differ. So the brain **measures** the one you chose: it asks it about some fifty made-up
 incidents whose right answer is known, with the same instructions and the same form of answer as in a real one. The result
-is a **level**, and the level says what the model's verdicts may do. You see it on **Add-ons → Brain**, under the model.
+is a **level**, and the level says what the model's verdicts may do. You see it on **Brain → Model**, under the model.
 
 | Level | What a verdict may do |
 |---|---|
@@ -219,7 +223,7 @@ and keeps nothing: a way to try a model before you set it ([command line referen
 
 - **A model on your network** is measured by itself: soon after it is set, when its settings change, when an update of the
   agent brings other questions or instructions, and once a week.
-- **A model outside your network** is measured only when you press **Measure this model** on **Add-ons → Brain**, because
+- **A model outside your network** is measured only when you press **Measure this model** on **Brain → Model**, because
   each question may be a paid call. Every [host name](#choosing-a-model) counts as outside. One measurement is about a
   hundred calls with several hundred thousand tokens of input in all; the page asks you to confirm. Nothing from your
   network is in the questions.

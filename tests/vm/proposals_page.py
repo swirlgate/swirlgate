@@ -1,4 +1,4 @@
-"""The Suricata page's "Rules the brain would silence", and the model's level on the Brain page, as an admin uses them, one
+"""The Suricata page's "Rules the brain would silence", and the model's level on Brain → Model, as an admin uses them, one
 step per call, for bench.sh.
 
     proposals_page.py STATE signin | ask | says TEXT | show | offers SID | hides SID | stage SID | staged-only SID | discard | cleanup
@@ -56,7 +56,7 @@ def main(path: str, step: str, *args: str) -> bool:
         if step == "ask":
             return post("/suricata/proposals/ask")
         if step == "brain-says":
-            return args[0] in c.get("/brain").text
+            return args[0] in c.get("/brain/model").text
         if step == "measure":
             return post("/brain/model/measure")
         if step == "says":

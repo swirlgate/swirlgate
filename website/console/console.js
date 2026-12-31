@@ -47,14 +47,17 @@
   }
 
   function fill() {
-    // Group the pages the way the console does: each top-bar entry and the sub-bar under it.
-    var top = pages.status.links.filter(function (l) { return !l.sub; });
+    // Group the pages the way the console does: each top-bar entry, the sub-bar under it, and an entry's tabs after it.
+    var top = pages.status.links.filter(function (l) { return !l.sub && !l.tab; });
     var placed = {};
     top.forEach(function (t) {
       var g = document.createElement("optgroup");
       g.label = t.label;
-      var members = [t.to].concat(pages[t.to].links.filter(function (l) { return l.sub; })
-                                                    .map(function (l) { return l.to; }));
+      var members = [t.to];
+      pages[t.to].links.filter(function (l) { return l.sub; }).forEach(function (l) {
+        members.push(l.to);
+        pages[l.to].links.filter(function (tab) { return tab.tab; }).forEach(function (tab) { members.push(tab.to); });
+      });
       members.forEach(function (id) {
         if (placed[id] || !pages[id]) return;
         placed[id] = true;

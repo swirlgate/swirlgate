@@ -31,6 +31,7 @@ nav = [
     { "Internet uplink" = "guides/uplink.md" },
     { "Several uplinks (Multi-WAN)" = "guides/multiwan.md" },
     { "Networks and VLANs" = "guides/networks.md" },
+    { "Devices" = "guides/devices.md" },
     { "Firewall" = [
       { "Quick start" = "guides/firewall-quick.md" },
       { "Full guide" = "guides/firewall.md" },
@@ -102,6 +103,7 @@ nav = [
     { "Brand and logos" = "brand/README.md" },
   ] },
   { "Release notes" = [
+    { "0.0.69" = "releases/0.0.69.md" },
     { "0.0.68" = "releases/0.0.68.md" },
     { "0.0.67" = "releases/0.0.67.md" },
     { "0.0.66" = "releases/0.0.66.md" },

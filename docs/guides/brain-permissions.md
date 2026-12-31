@@ -7,12 +7,15 @@ guide](brain.md#the-pages).
 ## Modes and permissions
 
 What the brain may see and do is not up to the brain, and not up to what it is told. It is a list
-you tick on **Add-ons → Brain → Permissions**: eleven **groups** of tools, in three **modes**. The mode the
+you tick on **Brain → Permissions**: eleven **groups** of tools, in three **modes**. The mode the
 brain is in decides which groups it has. The firewall shows the brain only the tools of those groups
 (`tools/list`) and refuses a call to any other, so a model that was talked into something still finds
 no tool to do it with. Such a refusal is audited as `mcp.refused.<tool>`; for the six act tools it is
 `brain.refused` with the rule `group`. Either is one row a minute per tool, and the other refusals of that minute
 are one `× N more in that minute` row (see [What the brain can do](#what-the-brain-can-do-and-what-it-never-can)).
+
+![Brain → Permissions](../images/console/brain-permissions.png#gh-light-mode-only)
+![Brain → Permissions](../images/console/brain-permissions-dark.png#gh-dark-mode-only)
 
 Whatever is ticked, a paired brain always has its own six tools: `heartbeat`, `wait`, `mode_get`, `mode_set`,
 `report` and `brain_config` (its settings, without the model's key, see [The API key](brain-model.md#the-api-key)).
@@ -107,7 +110,7 @@ that is how far Zeek's summary reaches.
 
 **Where you see it.** The first such read of a device writes one row `brain.incident_read` in the audit trail, with the
 address, the sections and the reason: *192.0.2.21: device, connections, dns — Suricata alert of severity 1*. It is on the
-**Audit** page (and in the `events` tool); the Brain page does not list it. As long as the device stays triggered there is no
+**Audit** page (and in the `events` tool); the Brain pages do not list it. As long as the device stays triggered there is no
 second row. When the audit trail cannot be written, nothing is opened.
 
 **With a model outside your network** these logs go to that provider. The checkbox then says so and names the host, the
@@ -144,7 +147,7 @@ second row. When the audit trail cannot be written, nothing is opened.
   mode by hand or switch the brain offline; release them on the Actions page if you want them gone. Only the
   lowering does this: after it an admin may still set a higher mode by hand, and it stands.
 
-- **An admin**, on the page: three buttons and a reason. An admin has no limit. A mode an admin sets is not a
+- **An admin**, on **Brain → Status**: three buttons and a reason. An admin has no limit. A mode an admin sets is not a
   ceiling for the brain: a new attack after it may raise the mode again, as far as `may_enter`, by a verdict or by
   the rule for attacks on protected hosts. To keep the brain below defense, lower `may_enter` (the shadow mode).
 
@@ -418,6 +421,46 @@ You ask on the Suricata page ([Ask the brain for rules to silence](suricata.md#a
 Without the group in the current mode the two tools do not exist for the brain, and a call is refused and audited as
 `mcp.refused.propose_silence`. In defense the page does not ask: the incident goes first.
 
+## Expected traffic
+
+A nightly backup, photos from your phones to a server, a media box: traffic you know about can set off many policy and
+informational rules of Suricata. Five different ones from one device within 10 minutes are an incident
+([`ids.many`](brain-monitoring.md#the-signals)). List such a flow on **Firewall → Actions** under *Expected traffic*, or
+in the file, and those alerts no longer add up to one:
+
+```toml
+[[actions.expected]]
+source = "192.0.2.40"              # who opens the connection
+destination = "198.51.100.10"      # optional
+port = 443                         # optional
+note = "nightly backup"
+```
+
+- **`source`** is an address, a prefix, a MAC, or the name of an inside network or a WireGuard interface. A name stands for
+  the prefixes written in that network's configuration; for an IPsec tunnel, or an IPv6 prefix your provider delegates,
+  write the prefix. A MAC is followed to the address it has now.
+- **`destination`** is an address or a prefix. Domain names are not accepted. Without it the entry holds for every
+  destination, without `port` for every port.
+- The source is the side that **opens** the connection. Answers belong to the same flow; a connection somebody else opens
+  to that device does not.
+
+**What it changes.** Only alerts of the [weak classes](brain-monitoring.md#a-rules-class-weighs-too) in a matching flow are
+left out of the count for `ids.many`. A rule also seen with that device outside the flow counts as before. Nothing is
+deleted: the alerts stay on the Suricata page and in the brain's answers. When an incident of that device opens for another
+reason, they stand in its evidence marked `expected: true`, and the model is told that they are no evidence against it. A
+new entry works fully about 10 minutes after you apply it, when the alerts read before have left the window.
+
+**What it never changes.** Alerts about malware, exploits, scans and command servers, and of any class the firewall does not
+know, count as always, in the expected flow too. So do `ids.severe`, `ids.spread` and `zeek.scan`, and the rules that hold
+a device in an attack.
+
+An entry can still hide something: data sent out through a flow you called expected sets off only the alerts you asked not
+to hear about. Keep entries narrow. One that covers several devices and every destination hides the most, and the page warns
+of it.
+
+At most 64 entries. Refused, with both named: a source that is in [`testers`](brain-defense.md#testers-and-attacks-on-protected-hosts)
+(nothing is done against a tester anyway), and two entries of which one covers the other.
+
 ## What the brain can do, and what it never can
 
 Without the `maintain`, `block` and `isolate` groups the brain only looks and talks. With them ticked for
@@ -544,7 +587,7 @@ name and client id keep coming back on new MACs, isolate by hand and look for th
 - **Firewall → Actions** lists the brain's actions like any other, with the actor `brain:<name>` and the
   reason the model wrote. The reason is shown as text, never as markup, and is the model's words: read it
   as such.
-- **Add-ons → Brain** shows *Actions in the last hour: N of M*.
+- **Brain → Status** shows *Actions in the last hour: N of M*.
 - At the hourly limit, one urgent *NOT isolated …: the brain reached its action limit — a person should
   isolate it* through your [notification](notifications.md) channels for each device it did not act on (once
   an hour per device, at most 20 an hour for the box).

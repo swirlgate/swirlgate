@@ -318,7 +318,7 @@ agent's user can change.
 - **A hosted model.** The warning and the confirmation stay. The box can hold the agent to the addresses the model's
   name answers with and to its port. It cannot hold it to *your account* there: behind those addresses a provider or
   a content network serves many customers, and a taken-over agent that holds your key can talk to the same service as
-  somebody else, or to another service on the same addresses. `swirlgate doctor` (`brain-model`) and the Brain page
+  somebody else, or to another service on the same addresses. `swirlgate doctor` (`brain-model`) and the page Brain → Model
   say so in these words.
 - **Nothing the model says is fetched.** The agent opens two kinds of connections, both to places from the
   configuration. No tool result, model answer or redirect becomes an address it opens: redirects are not followed,
@@ -415,7 +415,7 @@ ability: systemd builds sandboxes with it. On a kernel without this Debian setti
 themselves this way stop working for ordinary users until you override the setting. To do that, put
 `kernel.unprivileged_userns_clone = 1` in `/etc/sysctl.d/99-local.conf` and run `sudo sysctl --system`; later upgrades
 keep your value. `swirlgate doctor` (`sysctl`) then warns and names the setting. Accept that warning
-(`sudo swirlgate doctor accept sysctl`, or the console's Security page) and it stays on the list, marked as accepted. The
+(`sudo swirlgate doctor accept sysctl`, or the console's Health page) and it stays on the list, marked as accepted. The
 same goes for io_uring, below. The other settings in the file are different: one that is overridden is a failure and
 cannot be accepted.
 
@@ -470,6 +470,34 @@ DCCP packets does not use the refused modules.
 To have one back, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there: a file of the same name
 in `/etc` replaces the packaged one. `swirlgate doctor` (`modules`) warns when a refused module is loaded.
 
+### No new kernel module after boot
+
+Off by default: **System → General → Lock the kernel's modules once the box is up**, or `[system] module_lock = true`.
+
+With it on, the kernel loads no further module until the next reboot (`kernel.modules_disabled=1`), whoever asks. An
+intruder who became root cannot hide in the kernel with a module of their own, and a bug in a module that was never loaded
+cannot be reached. Switch it on when the hardware has its final shape.
+
+`swirlgate-module-lock.service` closes the lock, at each boot after the network and the add-ons are up, and at an apply
+that switches the setting on. First it loads every module swirlgate can ask for, whatever your configuration uses today
+(`/run/swirlgate/module-lock` lists them): a VLAN, a tunnel, PPPoE, SQM, an add-on or a backup disk that you set up
+later works without a reboot. A module this kernel does not have is skipped; the unit's journal names it. If the modules of the running
+kernel are gone from the disk, the lock stays open and the unit fails.
+
+What stops working:
+
+- **a device of a new kind that is plugged in later**: a network card, a USB adapter or a modem whose driver was not
+  loaded at boot;
+- **software of your own that asks for another module**, if it starts for the first time after the lock has closed: a container
+  engine, another filesystem, another VPN.
+
+To add a card: switch the lock off, apply, shut the box down, put the card in, start, and switch the lock on again when it
+works. **Switching it off does not open it**: the kernel stays locked until the next reboot. The same holds for a change
+that switched the lock on and was rolled back. The General page and `swirlgate doctor` (`module-lock`) say what the
+kernel does now.
+
+The lock does not stop someone who is root from restarting the box with the setting off.
+
 ### No cron on a new install
 
 The installer removes `cron`. Swirlgate's jobs are systemd timers, and so are Debian's: what is left in
@@ -493,7 +521,7 @@ On a new install only; an upgrade removes nothing from a running box.
 
 | What | Where | Notes |
 |---|---|---|
-| Backup download from the console | System → Backup, `POST /backup/download` | the one console answer that carries every secret on the box; admins only, password asked again |
+| Backup download from the console | System → Maintenance → Backup, `POST /backup/download` | the one console answer that carries every secret on the box; admins only, password asked again |
 
 **Backup download from the console.** The page is `swirlgate/web/pages_backup.py`. The root verb is `backup-download` (`swirlgate/verbs.py`, `swirlgate/backup.py`). It is the one console answer that carries every secret on the box: WireGuard private keys, the PPPoE password, the console's accounts, notification tokens, the brain's model key.
 
@@ -541,15 +569,15 @@ What this does not cover:
 - **Code running in the unit.** `CAP_SYS_ADMIN` can undo the read-only file system. The sandbox bounds mistakes and
   leaves an attacker inside this unit close to root. The unit runs for seconds a night and reads nothing from the target but names.
 
-## In place: Security page and SSH keys
+## In place: Health page and SSH keys
 
 | What | Where | Notes |
 |---|---|---|
-| Security page | console, System → Security | `swirlgate doctor`'s checks through the read-only root verb `doctor`; viewers see it too |
-| SSH keys from the console | `[[ssh_key]] user/key` → `/run/swirlgate/ssh/<user>.keys` | staged and applied like any section, with a confirm window |
+| Health page | console, Status → Health | `swirlgate doctor`'s checks through the read-only root verb `doctor`; viewers see it too |
+| SSH keys from the console (System → SSH keys) | `[[ssh_key]] user/key` → `/run/swirlgate/ssh/<user>.keys` | staged and applied like any section, with a confirm window |
 | Check | `swirlgate doctor` | `ssh-keys`: sshd really reads swirlgate's files (`sshd -T`), and the keys' users exist |
 
-**Security page.** The page is `swirlgate/web/pages_security.py`. `doctor` is a read-only verb the console may ask for.
+**Health page.** The page is `swirlgate/web/pages_health.py`. `doctor` is a read-only verb the console may ask for. The page runs it each time it is opened. The Overview's line at the top uses a kept answer, renewed in the background when it is a minute old, so its reload every ten seconds does not start a root unit each time.
 
 **SSH keys from the console.** The code is `swirlgate/modules/ssh_keys.py`. sshd reads the keys through `/etc/ssh/sshd_config.d/09-swirlgate-keys.conf`, next to `~/.ssh/authorized_keys`. The section is staged and applied like any section (confirm window: removing the key you use is undone unless confirmed).
 
@@ -567,7 +595,7 @@ is not hidden.
 | What | Where | Notes |
 |---|---|---|
 | The list | `/var/lib/swirlgate/accepted-warnings.json` | root's, 0640; not the configuration. Check, finding key, who, when, why, and the text accepted |
-| In the console | System → Security | **Accept** (with a reason) on a warning, **Withdraw** on an accepted one; admins only; the root verbs `doctor-accept` and `doctor-withdraw` |
+| In the console | Status → Health | **Accept** (with a reason) on a warning, **Withdraw** on an accepted one; admins only; the root verbs `doctor-accept` and `doctor-withdraw` |
 | On the box | `sudo swirlgate doctor accept CHECK [--reason TEXT]`, `sudo swirlgate doctor withdraw CHECK` | the same refusals and audit rows as the console |
 | Audit | `doctor.accept`, `doctor.withdraw`, `doctor.accept.lapsed` | the check's name and the reason; the actor is the signed-in name, or `root` |
 
@@ -585,7 +613,7 @@ command refuse it, and a list that names one is read as if it did not. A check t
 accept.
 
 **What it changes.** `swirlgate doctor` prints `ACCEPT` instead of `WARN`, with who accepted it and when, and without
-the advice; the Security page says *Accepted* in grey with the same. The check's **level stays `warn`** in
+the advice; the Health page says *Accepted* in grey with the same. The check's **level stays `warn`** in
 `swirlgate doctor --json` and in the answer of the `doctor` MCP tool, which gain two fields, `key` and `accepted`
 (`null`, or `by`, `at` and `reason`): everything that reads levels, the brain included, sees the same warning it saw
 before and can read the acceptance next to it. The exit code of `swirlgate doctor` is 1 when a check fails and 0

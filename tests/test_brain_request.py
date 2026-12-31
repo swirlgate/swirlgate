@@ -123,7 +123,7 @@ def test_staging_the_model_again_keeps_the_table(env):
 def test_the_page_shows_the_table_and_no_row_without_one(env):
     admin, csrf, stage, priv, running = env
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS + LOCAL)
-    assert "Request fields" not in admin.get("/brain").text
+    assert "<th>Request fields</th>" not in admin.get("/brain/model").text          # the form has the field; the table has no row
     running.write_text(EXAMPLE.read_text() + LINK + GRANTS + LOCAL + CAP)
-    page = admin.get("/brain").text
-    assert "Request fields" in page and "reasoning_budget_tokens" in page and "1024" in page
+    page = admin.get("/brain/model").text
+    assert "<th>Request fields</th>" in page and "reasoning_budget_tokens" in page and "1024" in page

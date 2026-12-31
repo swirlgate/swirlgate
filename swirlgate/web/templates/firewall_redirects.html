@@ -15,8 +15,13 @@
   <label>{% trans %}Destination address{% endtrans %} <input name="dest_ip" required placeholder="192.168.10.5" value="{{ f.dest_ip }}"></label>
   <label>{% trans %}Destination port{% endtrans %} <input name="dest_port" placeholder="{% trans %}same as above{% endtrans %}" value="{{ f.dest_port }}"></label>
 {% endmacro %}
+<div class="with-help">
 <h1>{% trans %}Port forwarding{% endtrans %}</h1>
-<p class="muted">{% trans %}A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Port forwarding"), "guides/firewall/#port-forwarding") %}
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A port forwarding sends traffic that arrives from a zone for one port (or a range) to a machine inside another network. The destination address must be inside a network swirlgate knows.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if form %}

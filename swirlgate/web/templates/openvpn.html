@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}OpenVPN · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}OpenVPN{% endtrans %}</h1>
+{% if installed %}
+{% call help("ca", _("OpenVPN"), "guides/openvpn/#certificates") %}
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p>{% trans %}A new client gets its certificate at the next apply.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}OpenVPN is an add-on, and it is not on this box yet. <a href="/addons">Install the OpenVPN add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}A VPN server for remote devices that cannot run <a href="/wireguard">WireGuard</a> or are on networks that only let TCP 443 out. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
-<p class="help">{% trans %}The box is its own certificate authority; its keys are never in the config or the history. A backup of the box holds them, as a restore needs them. A new client gets its certificate at the next apply. A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access.{% endtrans %}</p>
+<p class="muted">{% trans %}A VPN server for remote devices that cannot run <a href="/wireguard">WireGuard</a> or are on networks that only let TCP 443 out.{% endtrans %}</p>
+<p class="help">{% trans %}The box is its own certificate authority; its keys are never in the config or the history. A backup of the box holds them, as a restore needs them.{% endtrans %} {% trans %}A removed client loses access when the change is applied and its certificate is revoked when the change is confirmed; a rollback restores its access.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if section %}
@@ -16,7 +24,14 @@
   {% if state.server_expires %}{% trans expires=state.server_expires %}· server certificate until {{ expires }}{% endtrans %}{% endif %}
   {% if state.ca_expires %}{% trans expires=state.ca_expires %}· CA until {{ expires }}{% endtrans %}{% endif %}</p>
 
+<div class="with-help">
 <h2>{% trans %}Clients{% endtrans %}</h2>
+{% if me.is_admin %}
+{% call help("profile", _("Clients"), "guides/openvpn/#a-clients-profile") %}
+<p>{% trans %}Every download is in the audit log.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Certificate{% endtrans %}</th><th>{% trans %}Connected{% endtrans %}</th><th>{% trans %}From{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}Traffic (rx / tx){% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
   <tbody>
@@ -52,13 +67,18 @@
   <input name="name" placeholder="laptop" required pattern="[a-z0-9][a-z0-9-]{0,30}" title="{% trans %}lowercase letters, digits and '-', up to 31{% endtrans %}">
   <button class="small">{% trans %}Add client{% endtrans %}</button>
 </form>
-<p class="help">{% trans %}A profile is a single <code>.ovpn</code> file that <strong>includes the client's private key</strong>: treat it like a password, hand it over privately and delete it once imported. Every download is in the audit log.{% endtrans %}</p>
+<p class="help">{% trans %}A profile is a single <code>.ovpn</code> file that <strong>includes the client's private key</strong>: treat it like a password, hand it over privately and delete it once imported.{% endtrans %}</p>
 {% endif %}
 {% endif %}
 
 {% if me.is_admin %}
+{% if zones %}
+{% call help("server", _("Change the server settings") if section else _("Turn the server on"), "guides/openvpn/#the-config", button=false) %}
+<p>{% trans %}Give the VPN its own zone; what its clients may reach is set on the <a href="/firewall">Firewall</a> page.{% endtrans %} {% trans %}Use TCP 443 for networks that only let web traffic out. With "all client traffic" the zone also needs a forwarding to the uplink's zone. With no address to dial, profiles use the uplink's current address.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
 <details{% if not section or error %} open{% endif %}>
-  <summary>{% if section %}{% trans %}Change the server settings{% endtrans %}{% else %}{% trans %}Turn the server on{% endtrans %}{% endif %}</summary>
+  <summary aria-labelledby="fold-server"><span id="fold-server">{% if section %}{% trans %}Change the server settings{% endtrans %}{% else %}{% trans %}Turn the server on{% endtrans %}{% endif %}</span> {% if zones %}{{ help_button("server", _("Change the server settings") if section else _("Turn the server on")) }}{% endif %}</summary>
   {% if zones %}
   <form method="post" action="/openvpn" class="narrow">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -74,7 +94,7 @@
     <label class="check"><input type="checkbox" name="full_tunnel"{% if section and section.full_tunnel %} checked{% endif %}> {% trans %}Send all client traffic through this box{% endtrans %}</label>
     <button>{% trans %}Save{% endtrans %}</button>
   </form>
-  <p class="help">{% trans %}Give the VPN its own zone; what its clients may reach is set on the <a href="/firewall">Firewall</a> page. The port is opened on the uplink. Use TCP 443 for networks that only let web traffic out. With "all client traffic" the zone also needs a forwarding to the uplink's zone. With no address to dial, profiles use the uplink's current address.{% endtrans %}</p>
+  <p class="help">{% trans %}The port is opened on the uplink.{% endtrans %}</p>
   {% else %}
   <p class="muted">{% trans %}Add a zone on the <a href="/firewall">Firewall</a> page first: the server belongs to one.{% endtrans %}</p>
   {% endif %}

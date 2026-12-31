@@ -1,12 +1,21 @@
 {% extends "base.html" %}
+{% from "_sources.html" import source_head, source_cells, source_unanswered with context %}
 {% block title %}{% trans %}Zeek · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Zeek{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("Zeek"), "guides/zeek/#where-the-logs-are") %}
+<p>{% trans %}It does not record the content of the traffic.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}Zeek is an add-on, and it is not on this box yet. <a href="/addons">Install the Zeek add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Zeek keeps a record of every connection on the networks you pick: who talked to whom, which names were asked, which sites were visited (connection, DNS, HTTP and TLS records). It does not record the content of the traffic. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Zeek keeps a record of every connection on the networks you pick: who talked to whom, which names were asked, which sites were visited (connection, DNS, HTTP and TLS records).{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if me.is_admin %}
@@ -32,8 +41,37 @@
   {% if networks %}{{ networks | selectattr("watched") | map(attribute="net.name") | join(", ") or gettext("nothing") }}{% endif %}</p>
 {% endif %}
 
+<div class="with-help">
+<h2>{% trans %}Threat-intel feeds{% endtrans %}</h2>
+{% call help("intel", _("Threat-intel feeds"), "guides/zeek/#threat-intel-feeds") %}
+<p>{% trans %}A match is a line in Zeek's <code>intel.log</code> and a notice in its <code>notice.log</code>; nothing is blocked. The feeds are <code>[[zeek.intel]]</code> tables in <code>swirlgate.toml</code>.{% endtrans %}</p>
+{% if intel %}<p>{% trans %}Skipped lines held no indicator that Zeek can look for, or one that covers the box's own networks.{% endtrans %}</p>{% endif %}
+{% endcall %}
+</div>
+<p class="help">{% trans %}Lists of addresses, networks, domains, URLs and file hashes that Zeek looks for in the traffic.{% endtrans %}</p>
+{% if intel %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Source{% endtrans %}</th><th>{% trans %}Matches, last 24 hours{% endtrans %}</th>{{ source_head() }}<th>{% trans %}Lines skipped{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for s in intel %}
+  <tr><td>{{ s.name }}</td>
+    <td>{% if s.matches is none %}—{% elif counted %}{{ s.matches }}{% else %}{% trans n=s.matches %}at least {{ n }}{% endtrans %}{% endif %}</td>
+    {{- source_cells(s) }}
+    <td>{{ s.skipped if s.skipped is not none else "—" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{{ source_unanswered(answered) }}
+{% else %}<p class="muted">{% trans %}No feeds.{% endtrans %}</p>
+{% endif %}
+
+<div class="with-help">
 <h2>{% trans %}Where it looks{% endtrans %}</h2>
-<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% call help("where", _("Where it looks"), "guides/zeek/#which-networks") %}
+<p>{% trans %}Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole.{% endtrans %}</p>
 
 <h2>{% trans %}Nodes{% endtrans %}</h2>
 <div class="table-wrap"><table>

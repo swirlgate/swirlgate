@@ -99,10 +99,10 @@ switches it on. The second alone also makes a new pairing for a brain that is on
 
 Look in this order:
 
-1. **Add-ons → Brain**: is it **Online**? *Offline* is a switch, yours or the daily window's. For *Silent*, the message
+1. **Brain → Status**: is it **Online**? *Offline* is a switch, yours or the daily window's. For *Silent*, the message
    you were sent says what is wrong with the service ([The heartbeat and "silent"](brain-running.md#the-heartbeat-and-silent)).
 2. The **Model** row on the same page: without a model that answers, the brain checks and reports, and acts by its fixed rules only.
-3. The **Permissions**: a mode with no group ticked grants nothing.
+3. **Brain → Permissions**: a mode with no group ticked grants nothing.
 4. `sudo swirlagent status` for the last problem in full, and `sudo swirlgate doctor`
    ([what it finds](#what-brain-agent-finds)).
 
@@ -142,14 +142,14 @@ For a host the agent does not take for an inside one (a public address, for exam
 ### The model stays at `judges`
 
 `judges` is the level of a model that was not measured, and of one that was measured and may not close a path by itself. It
-does everything else, so nothing is broken. **Add-ons → Brain** says which it is, and `sudo swirlagent status` has it in the
+does everything else, so nothing is broken. **Brain → Model** says which it is, and `sudo swirlagent status` has it in the
 line *Model's level*.
 
 | What you see | Why | What to do |
 |---|---|---|
 | *This model has not been measured yet. It is outside your network …* | Each question may be a paid call, so the brain does not start by itself. A model given by a host name counts as outside too | Press **Measure this model**. For a model on your LAN, write its address instead of its name |
 | *This model has not been measured yet*, and the model is on your network | It was set a short while ago, the brain is offline, the model does not answer, or a measurement could not be finished | `journalctl -u swirlagent \| grep model_` shows `model_measuring` when one began and `model_not_measured` with the reason when it was stopped. It is tried again an hour later, up to three times, then with the next reason, a week later at most. The button does not wait for that |
-| the button is off: *the brain's agent is too old to measure a model* | `swirlagent` is older than 0.0.67 | Upgrade it on **System → Updates** |
+| the button is off: *the brain's agent is too old to measure a model* | `swirlagent` is older than 0.0.67 | Upgrade it on **System → Maintenance → Updates** |
 | there is no level on the page at all | `swirlgate` is older than 0.0.67, or no model is applied | Upgrade it; without it the agent measures nothing by itself |
 | a table with counts, and the level is `judges` | The model did not pass for `full` | `sudo swirlagent score --no-keep` prints which incidents it got wrong and what it missed for `full`. Another model may do better; with a model outside your network add `--paid` |
 | *This measurement says full, the ones before said judges* | One measurement alone does not change a level | Wait for the next, or press the button once six hours have passed. `sudo swirlagent score` measures at once |
@@ -179,7 +179,7 @@ The **firewall's**, which the agent cannot read:
 | The model's API key | `/etc/swirlgate/brain-model.secret`, readable by root alone; in a backup |
 | The agent's token | `/etc/swirlgate/brain-agent/token`, readable by root alone; **not** in a backup |
 | The pairing (the token's hash), the mode, online or offline, the last heartbeat | the console's database |
-| The brain's reports (the newest 200) | the console's database, shown on **Add-ons → Brain** |
+| The brain's reports (the newest 200) | the console's database, shown on **Brain → Reports** |
 | The model's level and the counts of its last measurement; the last request to measure it | the console's database (one each, replaced by the next, gone when the brain is switched off) |
 | The last request for rules to silence, its table and its answer | the console's database (one, replaced by the next) |
 | Its timed actions | the actions ledger in the console's database, and the kernel's sets while they run |

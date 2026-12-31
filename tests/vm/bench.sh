@@ -21,6 +21,9 @@
 #                pppd's sandbox refuses, what follows a session outside it (DNS, resolv.conf, chrony, upnp),
 #                sessions that flap, hostile notes, two sessions with [multiwan]
 #   bench.sh multiwan-share  two PPPoE uplinks in balance: how the clients' new connections are shared between them
+#   bench.sh multiwan-tunnel  two PPPoE uplinks and a WireGuard tunnel the box dials, whose peer names its uplink: the far
+#                side sees the tunnel come from that line, it moves when the key changes and when the line goes, and with no
+#                line of its own left it is refused and not sent by the other
 #   bench.sh multiwan-purge  `apt purge` with two PPPoE and with two static uplinks in use: no rule, route, address or resolver
 #                file of [multiwan] stays. Needs the .deb of the installed version in dist/, which it installs again at the end
 #   bench.sh pppoe-sandbox  the part of `pppoe` about what a taken-over pppd can reach, alone: files, systemd, sockets. And
@@ -59,6 +62,9 @@
 #   bench.sh builtins     DNS forcing, quarantine, port forwarding, WireGuard
 #   bench.sh zeek         add-on: Zeek (OBS repository) installed through swirlgate-priv; an inside sweep
 #                         from the iot client is listed by the brain's scans tool (zeek-scans, 0640)
+#   bench.sh zeek-intel   [[zeek.intel]] from an https server in the up netns, one address and one domain: a notice for each once a
+#                client touches them, the feed's row and matches on the page, a changed list taken up without a restart of
+#                Zeek (the old domain matches no more), nothing left when the feed goes. Installs Zeek if it is missing
 #   bench.sh suricata     add-on: install via swirlgate-priv, watch iot/home/srv, local test rule, alerts in eve.json
 #   bench.sh ips          [suricata] mode = "ips" — the forward path queued to NFQUEUE, a local drop
 #                rule cutting one TCP connection and not the next, and the box still routing (fail-open)
@@ -82,6 +88,10 @@
 #   bench.sh system       [system] timezone moves timedatectl and the `meta hour` of a time rule in the
 #                loaded table (the firewall is reloaded after a zone change), keymap writes
 #                /etc/default/keyboard and setupcon takes it up, and the VM's own values go back
+#   bench.sh module-lock  [system] module_lock, without a reboot: the apply loads swirlgate's modules (WireGuard's, taken out
+#                before, is back), closes the kernel's lock, a module nobody listed is refused, a WireGuard interface applied after
+#                that still comes up, doctor agrees, and the setting off leaves the kernel locked and says so. NEEDS A REBOOT
+#                after it: only that opens the lock (and only one before it, when the kernel is locked already). Not yet run.
 #   bench.sh sshkeys      a key from [[ssh_key]] logs in as a real user, doctor agrees, removing it locks it out
 #   bench.sh v6           IPv6 + radvd + kea-dhcp6 in the up netns as the ISP (an address + a /56), delegated
 #                /64s + ULA + a static inside /64, SLAAC and RDNSS on the clients, ND under input = reject, no
@@ -89,6 +99,9 @@
 #                families (and DHCP still works through it), everything gone with ipv6 off
 #   bench.sh feeds        [[block_feed]] ip + mac from an http server on srv: blocked, quarantined (DHCP still
 #                works), own networks never loaded, refilled after an apply, last good list kept
+#   bench.sh feeds-auth   [[block_feed]] auth from an https server in the up netns that wants Basic auth: not asked without the
+#                stored credential (doctor names the command), fetched within a run once it is stored, the secret in no
+#                state file, status answer or log line, gone at the confirm that drops the feed. Its CA is trusted for the run
 #   bench.sh geoip        [geoip] countries from a local DB-IP-style CSV on srv (never the real feed):
 #                the fake upstream's /24 mapped to a made-up country and dropped from home, the file's
 #                own segment never loaded, doctor warn then ok, direction = "both" adds the daddr
@@ -1845,6 +1858,73 @@ PY
     networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
     chronyc online >/dev/null       # each source starts with a burst; the next suite wants them past it
     ok "and its time sources" "wait_for 40 \"chronyc activity | grep -q '^[1-9][0-9]* sources online'\""
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+tunnel_config() {   # the peer's uplink, as TOML: tunnel.toml is multi.toml with a tunnel to the upstream netns by that uplink
+    python3 - "$1" <<PY
+import sys; sys.path.insert(0, "$REPO")
+import json
+from pathlib import Path
+from swirlgate import config
+cfg, _ = config.load(Path("$BENCH/multi.toml"))
+cfg.wireguard.append(config.Wireguard(name="wg7", address="10.77.0.1/24", zone="home"))
+cfg.wireguard_peers.append(config.WireguardPeer(interface="wg7", name="far", public_key=Path("$BENCH/up.pub").read_text().strip(),
+                                                allowed_ips=["10.77.0.2/32"], endpoint="198.51.100.1:51820", keepalive=1,
+                                                uplink=json.loads(sys.argv[1])))
+Path("$BENCH/tunnel.toml").write_text(config.dumps(cfg))
+PY
+}
+tunnel_from() { in_ up wg show wgup endpoints | awk '{ print $2 }'; }     # the address the far side last heard the box from
+tunnel_alive() { ping -c1 -W2 10.77.0.2 >/dev/null 2>&1; }     # the far side answers through the tunnel
+multiwan_tunnel_test() {
+    echo "== two PPPoE uplinks and a tunnel the box dials: the peer's uplink decides the line"
+    teardown >/dev/null; setup >/dev/null; install_units
+    isp_up 10.64.0.1; pppoe_config; second_isp; multi_config; plain_resolver
+    local n
+    for n in wan wan2; do printf 'benchpass\n' | $CTL pppoe-password --network $n >/dev/null; done
+    umask 077; wg genkey > $BENCH/up.key; wg pubkey < $BENCH/up.key > $BENCH/up.pub; umask 022
+    tunnel_config '"wan2"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    while ip route show default | grep -q 'dev eth0'; do ip route del default dev eth0; done
+    ok "both uplinks take new connections" "wait_for 90 'nft list chain ip swirlgate_multiwan prerouting | grep -q \"numgen inc mod 2\"'"
+    in_ up ip link add wgup type wireguard
+    in_ up wg set wgup private-key $BENCH/up.key listen-port 51820 peer "$(wg show wg7 public-key)" allowed-ips 10.77.0.1/32
+    in_ up ip addr add 10.77.0.2/24 dev wgup; in_ up ip link set wgup up
+    ok "the tunnel is up" "wait_for 30 tunnel_alive"
+    ok "and comes from wan2's address" "wait_for 10 \"tunnel_from | grep -q '^10\\.65\\.'\""
+    ok "it carries: the far side answers through it" "ping -c1 -W3 10.77.0.2"
+    eq "the rule is the tunnel's and is the box's own: nothing in prerouting" "nft list chain ip swirlgate_multiwan prerouting | grep -c 'rule WG0'" "0"
+    ok "swirlgate uplinks names it as the tunnel" "$CTL uplinks | grep -q 'tunnel wg7/far .*active'"
+    echo "-- the key names the other line"
+    tunnel_config '"wan"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "the running tunnel moves to wan's address without a restart of anything" "wait_for 20 \"tunnel_from | grep -q '^10\\.64\\.'\""
+    ok "and is alive there" "wait_for 20 tunnel_alive"
+    echo "-- a preference: wan2, then wan"
+    tunnel_config '["wan2", "wan"]'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "back on wan2" "wait_for 20 \"tunnel_from | grep -q '^10\\.65\\.'\""
+    systemctl stop swirlgate-pppoe@wan2.service
+    ok "wan2 gone: the tunnel moves to wan" "wait_for 40 \"tunnel_from | grep -q '^10\\.64\\.'\" && wait_for 20 tunnel_alive"
+    systemctl start swirlgate-pppoe@wan2.service
+    ok "wan2 back: the tunnel returns to it" "wait_for 90 \"tunnel_from | grep -q '^10\\.65\\.'\" && wait_for 20 tunnel_alive"
+    echo "-- one line only, and it goes"
+    tunnel_config '"wan2"'
+    $CTL apply --window 300 $BENCH/tunnel.toml >/dev/null && $CTL confirm >/dev/null
+    ok "the control: alive on wan2" "wait_for 30 tunnel_alive && tunnel_from | grep -q '^10\\.65\\.'"
+    systemctl stop swirlgate-pppoe@wan2.service
+    ok "the rule blocks" "wait_for 40 \"$CTL uplinks | grep -qi 'tunnel wg7/far .*blocking'\""
+    sleep 12
+    no "the tunnel is not alive by the other line" "tunnel_alive"
+    no "and the far side never heard it from wan" "tunnel_from | grep -q '^10\\.64\\.'"
+    ok "while a client's connection still leaves by wan" "dhcp c_home >/dev/null; wait_for 20 'in_ c_home nc -z -w3 198.51.100.1 80'"
+    systemctl start swirlgate-pppoe@wan2.service
+    ok "wan2 back: the tunnel is alive again" "wait_for 90 tunnel_alive"
+    in_ up ip link del wgup 2>/dev/null
+    sed -i '/# swirlgate-bench$/d' /etc/ppp/chap-secrets
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    rm -f /etc/swirlgate/pppoe*.secret /etc/swirlgate/wireguard/wg7.*; ip link del lan7 2>/dev/null; restore_resolver
+    networkctl reconfigure eth0; ok "the VM has its own way out again" "wait_for 20 \"ip route show default | grep -q 'dev eth0'\""
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 ours_left() {   # what [multiwan] has in the kernel: rules of its band, the uplinks' tables, its routes in main, the copies on lo
@@ -4002,6 +4082,58 @@ system_test() {   # [system] timezone and keymap — the box's clock, the hours 
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
 
+module_lock_test() {   # [system] module_lock: the box is left with a locked kernel, which only a reboot opens
+    local state=/proc/sys/kernel/modules_disabled unit=swirlgate-module-lock.service spare="" m
+    echo "== the kernel's module lock"
+    systemctl cat $unit >/dev/null 2>&1 || { echo "install the .deb first ($unit)"; return 1; }
+    [ "$(cat $state)" = 0 ] || { echo "the kernel is locked already: reboot this host first"; return 1; }
+    teardown >/dev/null; setup >/dev/null; install_units
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null || { echo "apply refused"; return 1; }
+    eq "off by default: the kernel is open" "cat $state" "0"
+    no "and doctor has no line about it" "$CTL doctor | grep -q ' module-lock '"
+    # the module of a feature this config does not use, out of the kernel: only the unit's list can bring it back
+    ip link del wg0 2>/dev/null; modprobe -r wireguard 2>/dev/null
+    # networkd remembers the number the kernel gave WireGuard's netlink family and the module gets another one when
+    # it is loaded again: a networkd that met the module before the unload would configure no interface afterwards
+    systemctl restart systemd-networkd
+    no "WireGuard's module is not loaded (the control)" "grep -q '^wireguard ' /proc/modules"
+    # one that exists, is not loaded and is not on the list; it loads now, so that a refusal later is the lock's
+    for m in dummy nlmon vcan team; do
+        grep -q "^$m " /proc/modules && continue
+        modprobe "$m" 2>/dev/null && modprobe -r "$m" 2>/dev/null && ! grep -q "^$m " /proc/modules && { spare=$m; break; }
+    done
+    ok "a module nobody listed could be loaded before (the control: ${spare:-none found})" "[ -n '$spare' ]"
+
+    echo "-- switched on by an apply, no reboot"
+    sed 's/^\[system\]$/[system]\nmodule_lock = true/' $BENCH/bench.toml > $BENCH/lock.toml
+    grep -q '^module_lock = true' $BENCH/lock.toml || { echo "bench.toml has no [system] section to write the setting into"; return 1; }
+    ok "the apply reports no failure" "$CTL apply --window 300 $BENCH/lock.toml > $BENCH/lock.out 2>&1 && $CTL confirm >/dev/null && ! grep -q $unit $BENCH/lock.out"
+    eq "the kernel is locked" "cat $state" "1"
+    ok "the unit is active" "systemctl is-active -q $unit"
+    ok "it loaded WireGuard's module, which this config does not use" "grep -q '^wireguard ' /proc/modules"
+    journalctl -u $unit -o cat --no-pager -n 12 | grep skipped | sed 's/^/      /'
+    [ -n "$spare" ] && no "a module nobody listed is refused now ($spare)" "modprobe $spare"
+    no "the lock cannot be opened, by root either" "echo 0 > $state"
+    ok "doctor: module-lock is ok" "$CTL doctor | grep -q '^OK  *module-lock'"
+
+    echo "-- a feature used for the first time with the lock closed"
+    { cat $BENCH/lock.toml
+      printf '\n[[zone]]\nname = "vpn"\ninput = "accept"\n\n[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "vpn"\nlisten_port = 51822\n'; } > $BENCH/lock-wg.toml
+    ok "a WireGuard interface is applied" "$CTL apply --window 300 $BENCH/lock-wg.toml >/dev/null && $CTL confirm >/dev/null"
+    ok "it comes up with its address" "wait_for 15 'ip -4 addr show wg0 | grep -q 10.13.14.1/24'"
+    ok "and the kernel listens on its port" "wait_for 10 'wg show wg0 listen-port | grep -qx 51822'"
+
+    echo "-- switched off"
+    $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    eq "the kernel stays locked" "cat $state" "1"
+    no "the unit is not active any more" "systemctl is-active -q $unit"
+    ok "doctor says a reboot opens it" "$CTL doctor | grep -q '^WARN  *module-lock .*still locked.*until the next reboot'"
+    rm -f /etc/swirlgate/wireguard/wg0.key
+    teardown >/dev/null
+    echo "NOTE  this host's kernel is locked until it reboots: reboot it before the next suite"
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
 sshkeys_test() {   # [[ssh_key]] → /run/swirlgate/ssh/<user>.keys → a real login, and back out
     echo "== SSH keys from the console"
     [ -f /etc/ssh/sshd_config.d/09-swirlgate-keys.conf ] || { echo "install the .deb first (09-swirlgate-keys.conf)"; return 1; }
@@ -4218,6 +4350,170 @@ feeds_test() {   # [[block_feed]] ip + mac from an http server on the srv segmen
     $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     no "without feeds the sets are gone" "nft list set inet swirlgate block_v4"
     ok "and home reaches the address again" "in_ c_home nc -z -w3 198.51.100.1 80"
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+zeek_intel_test() {   # [[zeek.intel]] from an https server in the up netns, a match for an address and one for a domain
+    echo "== threat-intel feeds for Zeek"
+    local HERE=1 DAT=/var/lib/swirlgate/zeek-intel/bench.dat LOGS=/opt/zeek/logs/current pids
+    [ -x /opt/zeek/bin/zeekctl ] || { HERE=0; env -u PYTHONPATH swirlgate-priv addon-install zeek </dev/null >/dev/null; }
+    teardown >/dev/null; setup >/dev/null; install_units
+    systemctl stop swirlgate-zeek-intel.timer; rm -rf /var/lib/swirlgate/zeek-intel
+    umask 077; mkdir -p $BENCH/tls; umask 022; mkdir -p $BENCH/intel
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=benchintel.invalid" -addext "subjectAltName=DNS:benchintel.invalid" \
+        -keyout $BENCH/tls/ik.pem -out $BENCH/tls/ic.pem >/dev/null 2>&1
+    # an interrupted run must not leave the CA trusted, the hosts entry, the console account or the timer stopped
+    intel_undo() {
+        rm -f /usr/local/share/ca-certificates/swirlgate-bench-intel.crt; sed -i "/benchintel.invalid/d" /etc/hosts
+        update-ca-certificates >/dev/null 2>&1
+        [ ! -e $BENCH/intel-page.py ] || sudo -u swirlgate env PYTHONPATH=/opt/swirlgate python3 $BENCH/intel-page.py drop >/dev/null 2>&1
+        systemctl start swirlgate-zeek-intel.timer
+    }
+    trap intel_undo EXIT
+    cp $BENCH/tls/ic.pem /usr/local/share/ca-certificates/swirlgate-bench-intel.crt; update-ca-certificates >/dev/null
+    grep -q benchintel.invalid /etc/hosts || echo "100.64.0.1 benchintel.invalid" >> /etc/hosts
+    printf '# bench\n198.51.100.1\nintel-one.test\n<b>not an indicator</b>\n192.168.0.0/16\n' > $BENCH/intel/list.txt
+    cat > $BENCH/intel.py <<'PY'
+import functools, http.server, ssl, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("100.64.0.1", 18445), functools.partial(H, directory=sys.argv[3]))
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(sys.argv[1], sys.argv[2])
+s.socket = ctx.wrap_socket(s.socket, server_side=True)
+s.serve_forever()
+PY
+    # the Zeek page as a signed-in viewer gets it: a console account for the run, and no password typed anywhere
+    cat > $BENCH/intel-page.py <<'PY'
+import secrets, ssl, sys, urllib.request
+from swirlgate import db, users
+from swirlgate.web import app
+conn = db.connect()
+for r in users.all_users(conn):
+    if r["username"] == "bench-intel":
+        users.delete(conn, r["id"], actor="bench")
+if sys.argv[1] == "show":
+    users.create(conn, "bench-intel", secrets.token_urlsafe(24), "viewer", actor="bench")
+    row = next(r for r in users.all_users(conn) if r["username"] == "bench-intel")
+    token = users.start_session(conn, users.User(row["id"], row["username"], row["role"]))
+    req = urllib.request.Request("https://127.0.0.1:8443/zeek", headers={"Cookie": f"{app.SESSION_COOKIE}={token}"})
+    print(urllib.request.urlopen(req, context=ssl._create_unverified_context()).read().decode())
+PY
+    page_row() { sudo -u swirlgate env PYTHONPATH=/opt/swirlgate python3 $BENCH/intel-page.py show | tr -d '\n' | grep -oE '<tr><td>bench</td>.*' | sed 's,</tr>.*,,'; }
+    answer() { sudo -u swirlgate swirlgate priv zeek-intel | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+    noticed() { grep '"note":"Intel::Notice"' $LOGS/notice.log | grep -q "\"sub\":\"$1\""; }
+    matched() { grep "\"seen.indicator\":\"$1\"" $LOGS/intel.log | grep -q '"sources":\["bench"\]'; }
+    touch_both() { in_ c_iot nc -z -w2 198.51.100.1 80; in_ c_iot dig +short +time=1 +tries=1 @192.168.30.1 $1 >/dev/null 2>&1; }
+
+    { cat $BENCH/bench.toml; printf '\n[zeek]\nenabled = false\nnetworks = ["iot"]\n\n[[zeek.intel]]\nname = "bench"\nurl = "https://benchintel.invalid:18445/list.txt"\nevery = "1m"\n'; } > $BENCH/zintel-off.toml
+    ok "a feed with Zeek off is refused with both named" "$CTL validate $BENCH/zintel-off.toml 2>&1 | grep 'zeek.intel' | grep -q 'enabled = true'"
+    sed 's/^enabled = false$/enabled = true/' $BENCH/zintel-off.toml > $BENCH/zintel.toml
+    $CTL apply --window 300 $BENCH/zintel.toml >/dev/null && $CTL confirm >/dev/null
+    systemctl restart swirlgate-dnsmasq.service
+    in_ up sh -c "python3 $BENCH/intel.py $BENCH/tls/ic.pem $BENCH/tls/ik.pem $BENCH/intel >/dev/null 2>&1 &"; sleep 1
+    ok "the feed's server answers the box" "curl -sf https://benchintel.invalid:18445/list.txt | grep -q intel-one.test"
+    ok "Zeek runs although no feed has arrived yet" "zeek_up 1"
+    no "and its file is not there" "test -e $DAT"
+    pids=$(zeek_pids | sort | md5sum)
+    dhcp c_iot >/dev/null
+    systemctl start swirlgate-zeek-intel.service
+    eq "the file holds the two indicators, the feed's name and nothing else of its text" "sed 1d $DAT | tr '\t\n' ' |'" \
+       "198.51.100.1 Intel::ADDR bench T F|intel-one.test Intel::DOMAIN bench T F|"
+    ok "Zeek's user can read it" "setpriv --reuid=swirlgate-zeek --regid=swirlgate-zeek --init-groups test -r $DAT"
+    sleep 15; touch_both intel-one.test
+    ok "a notice for the address" "wait_for 60 noticed 198.51.100.1"
+    ok "a notice for the domain" "wait_for 60 noticed intel-one.test"
+    ok "intel.log names the feed as the source of both" "wait_for 30 'matched 198.51.100.1 && matched intel-one.test'"
+    eq "Zeek was not restarted for it" "zeek_pids | sort | md5sum" "$pids"
+    ok "the helper counts the matches and the skipped lines, asked as the console asks" "[ \"\$(answer 'd[\"matches\"][\"bench\"] >= 2, d[\"skipped\"][\"bench\"], d[\"complete\"]')\" = 'True 2 True' ]"
+    ok "the page has the feed's row: its entries and its skipped lines" "page_row | grep '<td>2</td>' | grep -vq 'never fetched'"
+    ok "the doctor is quiet about it" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(\"bench\" in c[\"detail\"])'"
+
+    echo "-- a list that changes"
+    printf '198.51.100.1\nintel-two.test\n' > $BENCH/intel/list.txt
+    sleep 61; systemctl start swirlgate-zeek-intel.service
+    ok "the file takes the old domain out" "grep -qP '^intel-one.test\tIntel::DOMAIN\tbench\tF\tT$' $DAT"
+    sleep 15
+    local before; before=$(grep -c intel-one.test $LOGS/intel.log)
+    touch_both intel-one.test; touch_both intel-two.test
+    ok "the new domain matches" "wait_for 60 matched intel-two.test"
+    eq "the old one does not any more" "grep -c intel-one.test $LOGS/intel.log" "$before"
+    eq "still the same processes" "zeek_pids | sort | md5sum" "$pids"
+    no "Zeek's reader had nothing to say about the file" "grep -h bench.dat $LOGS/reporter.log | grep -qE 'Could not convert|Did not find requested field|Not enough fields'"
+
+    echo "-- the feed is taken away"
+    { cat $BENCH/bench.toml; printf '\n[zeek]\nenabled = true\nnetworks = ["iot"]\n'; } > $BENCH/zplain.toml
+    $CTL apply --window 300 $BENCH/zplain.toml >/dev/null && $CTL confirm >/dev/null
+    ok "Zeek is up again" "zeek_up 1"
+    no "without the intel framework" "grep -qi intel /run/swirlgate/zeek/local.zeek"
+    touch_both intel-two.test
+    ok "the connection is logged" "wait_for 90 \"grep -q '198.51.100.1' $LOGS/conn.log\""
+    no "and nothing matches: the new processes write no intel.log" "test -s $LOGS/intel.log"
+    systemctl start swirlgate-zeek-intel.service
+    eq "the next run removes its files" "ls -A /var/lib/swirlgate/zeek-intel" ""
+    no "and after that the unit has nothing to do" "systemctl start swirlgate-zeek-intel.service; [ \"\$(systemctl show -p ConditionResult --value swirlgate-zeek-intel.service)\" = yes ]"
+    intel_undo; trap - EXIT
+    [ $HERE = 1 ] || env -u PYTHONPATH swirlgate-priv addon-remove zeek </dev/null >/dev/null
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
+feeds_auth_test() {   # [[block_feed]] auth = "basic" against an https server in the up netns
+    echo "== a block feed behind Basic auth"
+    teardown >/dev/null; setup >/dev/null; install_units
+    local SECRET=/etc/swirlgate/sources/block_feed/signed.secret SEEN=$BENCH/feedauth.seen SINCE
+    rm -f $SECRET $SEEN; SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+    umask 077; mkdir -p $BENCH/tls; umask 022
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=benchauth.invalid" -addext "subjectAltName=DNS:benchauth.invalid" \
+        -keyout $BENCH/tls/ak.pem -out $BENCH/tls/ac.pem >/dev/null 2>&1
+    # an interrupted run must not leave the CA trusted, the hosts entry or the credential
+    trap 'rm -f /usr/local/share/ca-certificates/swirlgate-bench-auth.crt /etc/swirlgate/sources/block_feed/signed.secret; sed -i "/benchauth.invalid/d" /etc/hosts; update-ca-certificates >/dev/null 2>&1' EXIT
+    cp $BENCH/tls/ac.pem /usr/local/share/ca-certificates/swirlgate-bench-auth.crt; update-ca-certificates >/dev/null
+    grep -q benchauth.invalid /etc/hosts || echo "100.64.0.1 benchauth.invalid" >> /etc/hosts
+    cat > $BENCH/feedauth.py <<'PY'
+import base64, http.server, ssl, sys
+WANT = "Basic " + base64.b64encode(b"bench:hush-hush").decode()
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == WANT
+        with open(sys.argv[3], "a") as f:
+            f.write(("signed" if ok else "refused") + "\n")
+        self.send_response(200 if ok else 401)
+        self.end_headers()
+        self.wfile.write(b"203.0.113.77\n" if ok else b"")
+    def log_message(self, *a):
+        pass
+s = http.server.HTTPServer(("100.64.0.1", 18444), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(sys.argv[1], sys.argv[2])
+s.socket = ctx.wrap_socket(s.socket, server_side=True)
+s.serve_forever()
+PY
+    { cat $BENCH/bench.toml; printf '\n[[block_feed]]\nname = "signed"\nurl = "https://benchauth.invalid:18444/list.txt"\nauth = "basic"\nevery = "1d"\n'; } > $BENCH/feedauth.toml
+    $CTL apply --window 120 $BENCH/feedauth.toml >/dev/null && $CTL confirm >/dev/null
+    in_ up sh -c "python3 $BENCH/feedauth.py $BENCH/tls/ac.pem $BENCH/tls/ak.pem $SEEN >/dev/null 2>&1 &"; sleep 1
+    eq "the server answers the box, and refuses it without the credential" "curl -s -o /dev/null -w '%{http_code}' https://benchauth.invalid:18444/list.txt" "401"
+    rm -f $SEEN
+    systemctl start swirlgate-blockfeed.service
+    no "without a stored credential the server is not asked" "test -s $SEEN"
+    no "and nothing is loaded" "nft list set inet swirlgate block_v4 | grep -q 203.0.113.77"
+    ok "the doctor names the feed and the command" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(not (c[\"level\"] == \"warn\" and \"signed\" in c[\"detail\"] and \"block-feed-secret signed\" in c[\"fix\"]))'"
+    no "a credential that is not user:password is refused" "echo hush-hush | $CTL block-feed-secret signed"
+    ok "the command stores one from its input" "echo bench:hush-hush | $CTL block-feed-secret signed"
+    eq "the file is root's and the console group's" "stat -c '%U:%G %a' $SECRET" "root:swirlgate 640"
+    systemctl start swirlgate-blockfeed.service
+    ok "with it the list is fetched and loaded at the next run" "nft list set inet swirlgate block_v4 | grep -q 203.0.113.77"
+    eq "the server saw the credential and no request without it" "sort -u $SEEN" "signed"
+    eq "the status row says so" "swirlgate priv sources-status | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)[\"sources\"] if x[\"name\"] == \"signed\"][0]; print(r[\"entries\"], r[\"secret\"], r[\"error\"], r[\"updated\"] is not None)'" "1 True None True"
+    ok "the doctor is quiet" "$CTL doctor --json | python3 -c 'import json,sys; c={x[\"name\"]: x for x in json.load(sys.stdin)}[\"sources\"]; sys.exit(\"signed\" in c[\"detail\"])'"
+    no "the credential is in no state file, config or status answer" "{ cat /var/lib/swirlgate/block-feed/state.json /etc/swirlgate/swirlgate.toml; swirlgate priv sources-status; swirlgate priv blockfeed-status; } | grep -q -e hush-hush -e \"$(printf 'bench:hush-hush' | base64)\""
+    no "nor in the journal" "journalctl --since '$SINCE' --no-pager | grep -v 'feedauth\|bench.sh' | grep -q -e hush-hush -e \"$(printf 'bench:hush-hush' | base64)\""
+    $CTL apply --window 120 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
+    no "the confirm that drops the feed removes its credential" "test -e $SECRET"
+    rm -f /usr/local/share/ca-certificates/swirlgate-bench-auth.crt; sed -i "/benchauth.invalid/d" /etc/hosts; update-ca-certificates >/dev/null 2>&1
+    trap - EXIT
     teardown >/dev/null
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -8720,9 +9016,9 @@ case "${1:-all}" in
     console-names) console_names_test ;;
     dns-flood) dns_flood_test ;;
     backup) backup_test ;;
-    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;;
+    suricata) suricata_test ;; ips) ips_test ;; openvpn) openvpn_test ;; ups) ups_test ;; metrics) metrics_test ;; mac) mac_test ;; uplinkdns) uplinkdns_test ;; blocklist) blocklist_test ;; doh) doh_test ;; unbound) unbound_test ;; records) records_test ;; wg) wg_test ;; sqm) sqm_test ;; pppoe) pppoe_test ;; pppoe-upgrade) pppoe_upgrade_test ;; pppoe-sandbox) pppoe_sandbox_test ;; pppoe-line) pppoe_line_test ;; ntp) ntp_test ;; vlan) vlan_test ;; zeek) zeek_test ;; export) export_test ;; builtins) builtins_test ;; priv) priv_test ;; sshkeys) sshkeys_test ;; hostname) hostname_test ;; system) system_test ;; module-lock) module_lock_test ;; v6) v6_test ;; feeds) feeds_test ;; geoip) geoip_test ;; notify) notify_test ;; policy) policy_test ;; mdns) mdns_test ;; counters) counters_test ;; crowdsec) crowdsec_test ;; updates) updates_test ;; feeds-auth) feeds_auth_test ;; zeek-intel) zeek_intel_test ;;
     snapshots) snapshots_test ;; snapshots-check) snapshots_check ;;
-    multiwan-share) multiwan_share_test ;; multiwan-purge) multiwan_purge_test ;;
+    multiwan-share) multiwan_share_test ;; multiwan-tunnel) multiwan_tunnel_test ;; multiwan-purge) multiwan_purge_test ;;
     pppoe-reboot-arm) pppoe_reboot_arm single ;; multiwan-reboot-arm) pppoe_reboot_arm multi ;; isp-boot) isp_boot ;; pppoe-reboot-clean) pppoe_reboot_clean ;; pppoe-reboot-check) pppoe_reboot_check ;;
     reboot-arm) reboot_arm ;; reboot-check) reboot_check ;; pin-arm) pin_arm ;; pin-check) pin_check ;;
     setup) setup ;; apply) do_apply ;; check) check ;; rollback-test) rollback_test ;; teardown) teardown ;;

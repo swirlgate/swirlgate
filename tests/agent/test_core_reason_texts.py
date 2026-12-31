@@ -400,7 +400,7 @@ def test_whose_evidence_the_line_goes_when_the_device_on_the_address_was_isolate
      "it); nothing is done against it."),
     ("protected", "failed", "defense",
      "Mode: raised to defense, and it could not be put back: the mode is defense. 192.0.2.10 is a protected host (its "
-     "MAC, read once defense allowed it); nothing is done against it. Set the mode on Add-ons → Brain, or defense ends "
+     "MAC, read once defense allowed it); nothing is done against it. Set the mode on Brain → Status, or defense ends "
      "after 20 quiet minutes."),
 ])
 def test_the_put_back_sentence(kind, outcome, mode, line):

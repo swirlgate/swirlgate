@@ -18,28 +18,51 @@
   <tr><td>{% trans %}Keyboard{% endtrans %}</td>
     <td>{% if system.keymap %}<code>{{ system.keymap }}</code>{% else %}<span class="muted">{% trans %}not set — the box keeps its own{% endtrans %}</span>{% endif %}</td>
     <td>{% trans %}The layout at the box's own screen and its login prompt.{% endtrans %}</td></tr>
+  <tr><td>{% trans %}Module lock{% endtrans %}</td>
+    <td>{% if system.module_lock %}{% trans %}on{% endtrans %}{% else %}{% trans %}off{% endtrans %}{% endif %}</td>
+    <td>{% trans %}Once the box is up, the kernel loads no further module until the next reboot.{% endtrans %}
+      {%- if locked is not none %} <strong>{% if locked and system.module_lock %}{% trans %}Now: locked until the next reboot.{% endtrans %}
+      {%- elif locked %}{% trans %}Now: still locked until the next reboot. Switching the lock off does not open it.{% endtrans %}
+      {%- elif system.module_lock %}{% trans %}Now: not locked. The lock closes when the setting is applied; if it was applied already, the health checks on the Health page say why it is open.{% endtrans %}
+      {%- else %}{% trans %}Now: not locked.{% endtrans %}{% endif %}</strong>{% endif %}</td></tr>
   </tbody>
 </table></div>
 
 {% if me.is_admin %}
 <form method="post" action="/general" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Host name{% endtrans %}
     <input name="hostname" value="{{ system.hostname or '' }}" maxlength="63"
            placeholder="{% trans %}leave the box's own name{% endtrans %}"></label>
-  <p class="help">{% trans %}Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has; setting one never takes a name away again.{% endtrans %}</p>
+  {% call help("hostname", _("Host name")) %}
+  <p>{% trans %}Lowercase letters, digits and <code>-</code>, at most 63 characters. Empty keeps the name the box has; setting one never takes a name away again.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <div class="with-help">
   <label>{% trans %}Time zone{% endtrans %}
     <select name="timezone">
       <option value="">{% trans %}leave as installed{% endtrans %}</option>
       {% for z in zones %}<option value="{{ z }}"{% if z == system.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}
     </select></label>
-  <p class="help">{% trans %}The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule "after 22:00" and every log line follow this clock.{% endtrans %}</p>
+  {% call help("timezone", _("Time zone")) %}
+  <p>{% trans %}The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule "after 22:00" and every log line follow this clock.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <div class="with-help">
   <label>{% trans %}Keyboard{% endtrans %}
     <select name="keymap">
       <option value="">{% trans %}leave as installed{% endtrans %}</option>
       {% for k in keymaps %}<option value="{{ k }}"{% if k == system.keymap %} selected{% endif %}>{{ k }}</option>{% endfor %}
     </select></label>
-  <p class="help">{% trans %}Other layouts work too, written in the config file as <code>layout:variant</code>. Changes are staged: nothing moves on the box until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+  {% call help("keymap", _("Keyboard")) %}
+  <p>{% trans %}Other layouts work too, written in the config file as <code>layout:variant</code>.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}Changes are staged: nothing moves on the box until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+  <label class="check"><input type="checkbox" name="module_lock" value="on"{% if system.module_lock %} checked{% endif %}>
+    {% trans %}Lock the kernel's modules once the box is up{% endtrans %}</label>
+  <p class="help">{% trans %}A device of a new kind that you plug in later does not work until the lock is off and the box has rebooted.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% if me.is_admin %}
@@ -47,13 +70,22 @@
    flag (pages_welcome), which brings back the status-page hint too. #}
 <form method="post" action="/welcome/again" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <button>{% trans %}Run the setup wizard again{% endtrans %}</button>
+  {% call help("wizard", _("Run the setup wizard again"), "first-setup/#2-the-setup-wizard") %}
+  <p>{% trans %}The first-login wizard: this box's name, clock and keyboard, an SSH key, the internet link and the first LAN. It stages its answers — nothing moves until you apply them.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 </form>
-<p class="help">{% trans %}The first-login wizard: this box's name, clock and keyboard, an SSH key, the internet link and the first LAN. It stages its answers — nothing moves until you apply them.{% endtrans %}</p>
 
 {# The two power buttons only POST to /updates/reboot and /updates/poweroff, which show their confirmation on the
    Updates page; this page never carries the confirmation itself. #}
+<div class="with-help">
 <h2>{% trans %}Power{% endtrans %}</h2>
+{% call help("power", _("Power")) %}
+<p>{% trans %}Both ask on the Updates page before anything happens.{% endtrans %}</p>
+{% endcall %}
+</div>
 <div class="actions">
 <form method="post" action="/updates/reboot" class="inline">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -64,7 +96,7 @@
   <button>{% trans %}Shut down…{% endtrans %}</button>
 </form>
 </div>
-<p class="help">{% trans %}Both ask on the Updates page before anything happens. A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button.{% endtrans %}</p>
+<p class="help">{% trans %}A reboot puts the network down for about a minute; a shut down keeps it down until someone presses the box's power button.{% endtrans %}</p>
 {% endif %}
 {% endif %}
 {% endblock %}

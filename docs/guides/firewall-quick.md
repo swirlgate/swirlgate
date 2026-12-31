@@ -72,14 +72,14 @@ no setting to keep names inside their own network in this release: see
 | Tool | Acts on | Where |
 |---|---|---|
 | `[[rule]]` | traffic that matches it, checked in the order written | configuration |
-| Quarantine | a device, by MAC, until you release it | **Firewall → Quarantine** |
-| Block feed | addresses fetched from a URL on a schedule, dropped both ways | **Firewall → Block feeds** |
-| Block countries | whole countries | **Firewall → Block countries** ([guide](geoip.md)) |
+| Quarantine | a device, by MAC, until you release it | **Firewall → Blocking → Quarantine** |
+| Block feed | addresses fetched from a URL on a schedule, dropped both ways | **Firewall → Blocking → Block feeds** |
+| Block countries | whole countries | **Firewall → Blocking → Block countries** ([guide](geoip.md)) |
 | [CrowdSec](crowdsec.md) | addresses that attack the box, and the community list | **Add-ons → CrowdSec** |
 | Timed action | an address (block) or a device (isolate), 1 minute to 24 hours | **Firewall → Actions** |
 
 A timed action takes effect at once, with no apply, and survives an apply and a reboot until its time is
-up. Two shortcuts start one: **Isolate 30 min** on a lease in **Network → DHCP**, and **Block 30 min** on an
+up. Two shortcuts start one: **Isolate 30 min** on a lease in **Network → Names → DHCP**, and **Block 30 min** on an
 alert in **Add-ons → Suricata**.
 
 **Never acted on:** the addresses, prefixes and MACs in `[actions] protected`, and the box's own addresses.

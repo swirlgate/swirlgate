@@ -107,7 +107,7 @@ class Box:
         """Every place a secret must not be: the staged copy and its base, the audit page, the pages."""
         text = [p.read_text() for p in (self.stage.staged_path, self.stage.base_path) if p.exists()]
         text.append(self.client.get("/audit").text)
-        for page in ("/notifications", "/ipsec", "/networks", "/certificate", "/brain", "/changes"):
+        for page in ("/notifications", "/ipsec", "/networks", "/certificate", "/brain", "/brain/model", "/changes"):
             text.append(self.client.get(page).text)
         return "\n".join(text)
 
@@ -215,6 +215,8 @@ def test_the_forms_post_only_and_ask_the_browser_to_remember_nothing(box, kind):
     for tag in inputs:
         assert 'autocomplete="new-password"' in tag
     for form in re.findall(r"<form[^>]*>", html):
+        if 'action="/search"' in form:          # the header's search: a question in the address, and no field of this page
+            continue
         assert 'method="post"' in form
     assert box.client.get(CASES[kind]["url"]).status_code == 405
 
@@ -224,7 +226,7 @@ def test_the_page_says_when_the_secret_is_stored_and_when_the_record_applies(box
                                   ("/ipsec", "as soon as you send this form", "waits for Apply"),
                                   ("/networks", "as soon as you send this form", "waits for Apply"),
                                   ("/certificate", "as soon as you press Save", "wait for Apply"),
-                                  ("/brain", "as soon as you press the button", "waits for Apply")):
+                                  ("/brain/model", "as soon as you press the button", "waits for Apply")):
         html = box.client.get(page).text
         assert stored in html and applies in html, page
 

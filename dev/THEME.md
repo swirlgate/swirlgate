@@ -6,7 +6,7 @@ the tests enforce. Nothing here is optional: the tests named below fail the buil
 ## 1. How it works
 
 `swirlgate/web/static/style.css` holds everything, in section order: palette blocks first, then
-`header`, `subnav`, `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
+`header`, `subnav` (the strip of tabs under it included), `layout`, `banners & panels`, `status cards`, `tables`, `code`, `forms`,
 `buttons`, `status bits`. Colour literals live **only** in the palette blocks at the top:
 
 A page has a **theme** and a **mode**, two separate choices. The theme is `swirlgate` (no attribute),
@@ -145,7 +145,7 @@ setting outranks the theme.
 | Space | `--space-0 … --space-8` | 2 4 6 8 12 16 24 32 40 px | every padding, margin, gap; a 1px line is a border, not space |
 | Radius | `--radius-sm`, `--radius`, `--radius-pill` | 6 / 8 / 999 px | fields, buttons, code; panels, cards; nav pills, tags (50% circles stay a keyword) |
 | Border | `--border-w` | 1px | every `solid` line |
-| Shadow | `--shadow-focus`, `--shadow-glow`, `--shadow-tab` | built from `--focus-ring`, `--ok-glow`, `--accent` | field focus; the up-dot; active subnav |
+| Shadow | `--shadow-focus`, `--shadow-glow`, `--shadow-tab` | built from `--focus-ring`, `--ok-glow`, `--accent` | field focus; the up-dot; active subnav entry and tab |
 | Motion | `--duration-fast` | .15s (`0s` under reduced motion) | the transitions |
 | Density | `--density` | 1 | hook for a later compact mode; multiplies nothing yet |
 
@@ -288,6 +288,60 @@ PAIRS = [
 ```
 
 If the ratio fails, darken/lighten the value until every theme passes — do not special-case one.
+
+### Help text
+
+A page keeps one short sentence under its title that says what it is for (`<p class="muted">`), a section at most one
+under its heading. Everything that warns stays on the page too, as part of that paragraph, as `<p class="help">` or
+`class="warn"`: a consequence, a refusal, an error, a secret that leaves the box. Explanation, background, formats,
+examples and the sentence that changes are staged (the header shows *unapplied*) go into the box behind a "?" (`templates/_help.html`; `base.html` imports it, so
+every page has it). It is built on the `popover` attribute and needs no script:
+
+```html
+<div class="with-help">
+<h2>{% trans %}Where it looks{% endtrans %}</h2>
+{% call help("where", _("Where it looks"), "guides/zeek/#which-networks") %}
+<p>{% trans %}…{% endtrans %}</p>
+{% endcall %}
+</div>
+```
+
+- The arguments: an id that is unique on the page (inside a loop, with the row's name in it), the words of the
+  heading or field, and the heading of the guide that covers it, if one does. Link to a heading of plain ASCII: the
+  site and GitHub make different anchors of any other character.
+- **The button stands right after the words it is about**, on their line, everywhere: beside a heading, a button or a
+  ticked option; after a label's words, with the field below them (or, in a form whose fields stand in a row, after the
+  button on the same line); in a `<legend>`, a `<summary>` or a table row's own `<th>`, after its words. The box's title
+  is those words, or a part of them. A paragraph gets no "?": the button goes to the heading, field or option the
+  paragraph explains.
+- `.with-help` goes around a heading, a label or a button. For a label with its field the stylesheet lays the label's
+  words, the button and the field out together (the label's box is dissolved); a click on the words still reaches the
+  field. Words that hold a tag of their own (`<code>`), and the words of a label in a `form.row` or `form.inline`, go
+  into a `<span>`, so that they stay one piece and break before the button does.
+- In a framed group the button is written into the legend with `{{ help_button(id, title) }}` and the box follows the
+  legend with `{% call help(id, title, guide, button=false) %}`. A row's `<th>` is the same, with the box after the
+  table. Fields of one kind that repeat (one per uplink, one per row) each get a `help_button` of the same id, and
+  share one box.
+- A folded section: the button stands inside the `<summary>`, after its words, and the box stands **before the
+  `<details>`**, since a box inside a closed section is not painted. The browser leaves the section as it is when the
+  button is used, with the mouse or a key. A summary's name is made of all it holds, so it is told which words are its
+  name, or a screen reader would read the button's label as part of it:
+
+  ```html
+  {% call help("records", _("Local DNS records"), "guides/dns/#local-records", button=false) %}
+  <p>…</p>
+  {% endcall %}
+  <details>
+  <summary aria-labelledby="fold-records"><span id="fold-records">{% trans %}Local DNS records{% endtrans %}</span>
+    {{ help_button("records", _("Local DNS records")) }}</summary>
+  ```
+- The box never stands inside a `<p>`, a `<label>`, a `<summary>` or a table row, and the button never inside a `<p>` or
+  a `<label>`: a browser moves the box out or swallows the button.
+- A condition around the text goes around the whole call, so that no "?" opens an empty box.
+- One "?" to a heading: a second text for the same heading goes into the box that is there, the page's own first. A
+  Brain page puts its call in the block `heading_help`, since its title is in `_brain.html`.
+
+`tests/test_web_help.py` checks the markup, the ids, that each button stands after the words of its title, and that each guide link leads to a heading that exists.
 
 ## 6. Checklist before committing UI work
 

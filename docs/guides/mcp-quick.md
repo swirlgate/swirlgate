@@ -101,7 +101,7 @@ A paired brain is not a token: it has a credential of its own kind, made by pair
 | Where | What |
 |---|---|
 | **Add-ons → MCP** | your tokens, each with its *Last used* time (accurate to 5 minutes) |
-| **System → Audit** | the calls, as `mcp:<name>` |
+| **Status → Audit** | the calls, as `mcp:<name>` |
 
 ## Two things to keep in mind
 

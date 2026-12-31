@@ -59,7 +59,7 @@ reaches the box until the last page.
    in over the network. This step is how the first SSH login becomes possible: once you have applied and
    confirmed, `ssh swirlgateadmin@192.168.2.1` works from the LAN with that key. SSH answers only on networks
    whose zone accepts input (on a new box: the LAN, not the uplink). You can add a key later on
-   **System → Security** (*SSH keys*).
+   **System → SSH keys**.
 3. **Internet link** — which port faces your provider, and how it gets an address: DHCP, PPPoE (user name
    and password) or a fixed address. See [Internet uplink](guides/uplink.md).
 4. **First LAN** — the ports your own devices go on, the address the box takes there, and whether
@@ -95,16 +95,21 @@ ends.
 
 ## 4. Check the box
 
-- **System → Security** shows what `swirlgate doctor` says. No line should say *Fail*. Lines for features
+- **Status → Health** shows what `swirlgate doctor` says; the top of **Status → Overview** has it in one line. No line should say *Fail*. Lines for features
   you have not set up say *Skipped*, and on a fresh box `snapshots` warns *no snapshots yet* until the first
   apt run takes one (and `timezone` warns *UTC* only if you skipped the wizard or never chose a zone: the
   wizard's first step sets it); a legacy-BIOS machine has a third, `secure-boot`
   (*booted in legacy BIOS mode*). Each warning names its fix.
-- **System → Backup**: point the nightly backup at a disk or a share ([Backup](guides/backup.md)).
+- **System → Maintenance → Backup**: point the nightly backup at a disk or a share ([Backup](guides/backup.md)).
 - **Firewall**: check the zones the wizard made, then add what your network needs
   ([Firewall](guides/firewall.md)).
 
 ## 5. Your own view of the console
+
+A page says in a line what it is for, and what each section is for, and it always shows what warns: what a setting
+switches off, what cannot be undone, what is refused. The rest is behind the **?** beside a heading or a field: how it
+works, formats, examples and that a change waits for Apply, in a box over the page. Esc, the box's **×** or a click outside closes it. **Read in the guide** in the box
+opens the part of this documentation that covers it, in a new tab.
 
 **System → Users** has three settings that belong to your account, not to the box: your password, the
 console's **language** and its **appearance**. Each signed-in user, admin or viewer, sets their own; none
@@ -130,3 +135,20 @@ The theme and Auto are chosen on **System → Users**.
 The sign-in page has no user to ask, so it shows the look the last person who signed in from this browser
 had; the browser keeps that in a cookie that names the theme and the mode and nothing else. A browser
 that has not signed in yet gets Swirlgate in Auto.
+
+## 6. Finding a page
+
+The top row of the console has the menus, the row under it the pages of the menu you are in. Some entries stand for several
+pages that belong together; those show as a strip of tabs under the menu:
+
+| Entry | Its tabs |
+|---|---|
+| **Firewall → Blocking** | Quarantine, Block feeds, Block countries, Canary |
+| **Network → Names** | DNS, Adblock, DHCP, mDNS, Dynamic DNS |
+| **Network → VPN** | WireGuard, and OpenVPN and IPsec once their [add-ons](guides/addons.md) are installed |
+| **System → Maintenance** | Updates, Snapshots, History, Backup, Export |
+
+The **Search** field in the header finds a page by its name, by what it is for, by a label on it or by a key of the
+[configuration file](reference/configuration.md) (`masquerade`, `lease`), in the console's language of your account. A
+page's exact name goes straight to that page; an empty search lists every page. It looks for pages and settings, not in your
+data: a device's name or an address finds nothing.

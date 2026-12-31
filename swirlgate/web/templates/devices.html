@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{# Addresses, MACs, network names and the administrator's own names stay as they are. A name a device announced itself is in
+   quotation marks (<q>) on the device's page; in this list the name stands plain, and the line above the table says whose word it is. #}
+{% block title %}{% trans %}Devices · swirlgate{% endtrans %}{% endblock %}
+{% block main %}
+<div class="with-help">
+<h1>{% trans %}Devices{% endtrans %}</h1>
+{% call help("page", _("Devices"), "guides/devices/#the-list") %}
+<p>{% trans %}Without a static lease, the name is what the device calls itself.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table.{% endtrans %}</p>
+{% if not table_read %}<p class="error">{% trans %}The neighbour table could not be read: devices without a lease are missing.{% endtrans %}</p>{% endif %}
+{% if networks | length > 1 %}
+<nav class="pager" aria-label="{% trans %}Network{% endtrans %}">
+  {% if chosen %}<a href="/devices">{% trans %}All networks{% endtrans %}</a>{% else %}<span class="current" aria-current="page">{% trans %}All networks{% endtrans %}</span>{% endif %}
+  {% for n in networks %}{% if n == chosen %}<span class="current" aria-current="page">{{ n }}</span>{% else %}<a href="/devices?network={{ n | urlencode }}">{{ n }}</a>{% endif %}
+  {% endfor %}
+</nav>
+{% endif %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Name{% endtrans %}</th><th>{% trans %}Address{% endtrans %}</th><th>{% trans %}MAC{% endtrans %}</th><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Last seen{% endtrans %}</th><th>{% trans %}Marks{% endtrans %}</th></tr></thead>
+  <tbody>
+  {% for d in devices %}
+  <tr>
+    <td>{% if d.name %}<a href="/devices/{{ d.key }}">{{ d.name }}</a>{% elif d.said %}<a href="/devices/{{ d.key }}">{{ d.said }}</a>{% else %}—{% endif %}</td>
+    <td><a href="/devices/{{ d.key }}">{{ d.addresses[0] }}</a>{% if d.addresses | length > 1 %} <span class="muted">+{{ d.addresses | length - 1 }}</span>{% endif %}</td>
+    <td><code>{{ d.mac }}</code></td>
+    <td>{{ d.networks | join(", ") or "—" }}</td>
+    <td>{% if d.now %}{% trans %}now{% endtrans %}{% elif d.seen %}{{ d.seen | ts }}{% elif d.state %}{% trans %}earlier{% endtrans %}{% else %}—{% endif %}</td>
+    <td>{% if d.marks.alerts %}<span class="badge">{% trans %}alerts{% endtrans %}</span> {% endif %}{% if d.marks.quarantined %}<span class="badge error">{% trans %}quarantined{% endtrans %}</span> {% endif %}{% if d.marks.held %}<span class="badge error">{% trans %}timed action{% endtrans %}</span> {% endif %}{% if d.marks.protected %}<span class="badge neutral">{% trans %}protected{% endtrans %}</span> {% endif %}{% if d.marks.tester %}<span class="badge neutral">{% trans %}tester{% endtrans %}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">{% trans %}No device is known yet.{% endtrans %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="help">{% trans %}Last seen: “now” is an entry the box has just checked, a time is when the device last asked for its lease, and “earlier” is an old entry without a time.{% endtrans %}
+  {% if alerts_known %}{% trans n=minutes %}Alerts are those of the last {{ n }} minutes.{% endtrans %}{% else %}{% trans %}Alerts are not marked: Suricata is off or its log could not be read.{% endtrans %}{% endif %}</p>
+{% endblock %}

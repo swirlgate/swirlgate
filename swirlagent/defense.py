@@ -1328,7 +1328,7 @@ def put_back_line(rec: PutBack, host: str, how: str = "its MAC, read once defens
     if rec.outcome == "person":             # the mode that runs, which a person set
         return f"Mode: {rec.mode} stays, a person set it: {who}."
     return (f"Mode: raised to defense, and it could not be put back: the mode is defense. {who}. Set the mode on "
-            "Add-ons → Brain, or defense ends after 20 quiet minutes.")
+            "Brain → Status, or defense ends after 20 quiet minutes.")
 
 
 FALLBACK_BREADTH = ("ids.spread", "zeek.scan")      # what, beside a severe alert, shows a host reaching for many others

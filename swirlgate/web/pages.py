@@ -99,6 +99,13 @@ TAKES_A_RECORD_OUT = frozenset({"notify.delete", "ipsec.delete", "networks.delet
                                 "console.tls"})
 
 
+def source_rows(stage) -> list[dict] | None:
+    """The rows of `sources-status` (swirlgate/sources.py), None when the root helper did not give them."""
+    code, out = stage.priv("sources-status")
+    found = out.get("sources") if not code and isinstance(out, dict) else None
+    return found if isinstance(found, list) else None
+
+
 def restore_staged(stage, previous: str | None) -> None:
     """Put the staged copy back as it was before an edit: the earlier text, or no staged copy at all."""
     if previous is None:
@@ -133,7 +140,7 @@ def editor(app: FastAPI):
         from swirlgate.addons import ai
         # Against the running config, as apply judges it
         try:
-            running, bad = config.loads(stage.running_text())
+            running, bad = stage.load_running()
             running = None if bad else running
         except (OSError, ValueError):
             running = None
@@ -166,7 +173,7 @@ def editor(app: FastAPI):
 
 def register(app: FastAPI) -> None:
     from swirlgate.web import (pages_adblock, pages_backup, pages_blockfeed, pages_brain, pages_crowdsec, pages_addons, pages_dhcp, pages_dns, pages_export,
-                           pages_firewall, pages_general, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_metrics, pages_networks, pages_ntp,
+                           pages_devices, pages_firewall, pages_general, pages_health, pages_history, pages_ipv6, pages_logs, pages_mcp, pages_mdns, pages_metrics, pages_networks, pages_ntp,
                            pages_notify, pages_actions, pages_certificate, pages_ddns, pages_canary, pages_multiwan,
                            pages_security, pages_snapshots, pages_suricata, pages_traffic, pages_updates, pages_upnp,
                            pages_openvpn, pages_ipsec, pages_ups, pages_welcome, pages_wireguard, pages_zeek)
@@ -193,6 +200,7 @@ def register(app: FastAPI) -> None:
     pages_adblock.register(app)
     pages_history.register(app)
     pages_export.register(app)
+    pages_health.register(app)
     pages_security.register(app)
     pages_canary.register(app)
     pages_welcome.register(app)
@@ -207,6 +215,7 @@ def register(app: FastAPI) -> None:
     pages_crowdsec.register(app)
     pages_wireguard.register(app)
     pages_traffic.register(app)
+    pages_devices.register(app)
     pages_logs.register(app)
 
 

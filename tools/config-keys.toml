@@ -29,6 +29,9 @@ logs = """Where the logs live: `auto` (the default) keeps them in RAM when the r
 eMMC, USB stick) and on disk otherwise; `disk` or `ram` pins it. On disk the journal is flushed every
 15 minutes and capped; in RAM it is lost at a reboot. Add-on logs (Suricata, Zeek) are capped by the
 box's RAM either way."""
+module_lock = """`true`: once the box is up, the kernel loads no further module until the next reboot. Everything swirlgate
+itself can need is loaded first; a device of a new kind that is plugged in later does not work. `false` opens the lock at the
+next reboot, not before ([Hardening](../explanation/hardening.md#no-new-kernel-module-after-boot))."""
 
 [port]
 _ = """A physical network port, found by its NIC's MAC address, so the name stays with the socket
@@ -150,6 +153,7 @@ url = "Where the list comes from: `https://…`, or `builtin:ai-services` for th
 kind = "`ip` (IPv4/IPv6 addresses and prefixes) or `mac`."
 every = "How often it is fetched, from `1m` to `7d`."
 enabled = "`false` keeps the feed in the config but stops using it."
+auth = "How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate block-feed-secret NAME`; until then the feed is not fetched and the doctor says so. Refused together with a user name in `url`, and with an `http://` `url`."
 
 [notify]
 _ = """A channel the box sends its messages through: Telegram or a webhook. The secret (the bot token, or
@@ -174,6 +178,16 @@ _ = """Timed actions: a block, one closed path or a device isolation that lasts 
 the console (**Firewall → Actions**) or the command line (`swirlgate action`) with no apply."""
 protected = "Addresses, prefixes and MACs (a device's own: not multicast, broadcast or zero) no timed action may ever target (at most 64). An address inside a protected prefix is protected too. An action already running against a target you add is released when you confirm the change. Edited on **Firewall → Actions** (one value per line) or in the file."
 testers = "The hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MACs, or prefixes of at most /24 (IPv6: /120), at most 64. The brain still reports their alerts and never blocks or isolates them; nothing else, a host's name least of all, tells the brain that a test is authorised (the brain guide, *Testers and attacks on protected hosts*). Edited on **Firewall → Actions** beside the protected list."
+expected = "`[[actions.expected]]` tables (their own section below): the flows you expect."
+
+["actions.expected"]
+_ = """A flow you expect (at most 64): the brain does not count its alerts of policy and informational classes toward an incident
+(see [Expected traffic](../guides/brain-permissions.md#expected-traffic)). An entry that another one covers, or whose source
+is in `testers`, is refused with both named. Edited on **Firewall → Actions** or in the file."""
+source = "Who opens the connection: an address, a prefix, a device's MAC, or the name of an inside network or a WireGuard interface."
+destination = "Where it goes: an address or a prefix, no domain name. Left out: every destination."
+port = "The port at the destination, 1-65535. Left out: every port."
+note = "What this flow is, for you (at most 200 characters)."
 
 [dns]
 _ = "The box's DNS resolver (dnsmasq), which every inside network uses."
@@ -254,6 +268,7 @@ public_key = "The peer's public key."
 allowed_ips = "The addresses the peer may use inside the tunnel (and that are routed to it)."
 endpoint = "`host:port` the box dials; unset waits for the peer to connect. An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal."
 keepalive = "Seconds between keepalives, for a peer behind NAT."
+uplink = "Only with `[multiwan]` and an `endpoint`: the uplink the tunnel to this peer leaves by, or a list of uplinks (the first that is up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic. Refused when a `[[multiwan.rule]]` without a source sends the same endpoint by other uplinks."
 preshared_key = "`true` adds a preshared key (made on apply; `sudo swirlgate wg-psk` prints it for the peer)."
 
 [ipsec]
@@ -323,7 +338,7 @@ folder = "The directory on the disk or share for this box's archives; it is made
 
 [ddns]
 _ = """Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
-section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+section nothing is updated. The provider's API token is not here: set it on Network → Names → Dynamic DNS (it is kept in
 `/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
 itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only."""
 name = "The name to keep up to date, such as `home.example.org`: a lower-case fully qualified name inside a zone the provider hosts. Required. The record is created when it is missing; no other record is touched."
@@ -391,7 +406,7 @@ allowed_hosts = "Names the console answers to besides its own: a reverse proxy's
 _ = """The brain: an agent that runs on this box, reads it and acts within the limits set here. Every key has a default, so an
 empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons → Install): without it, a config with
 `[brain]` is refused."""
-may_enter = "The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time."
+may_enter = "The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Brain > Status. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time."
 defense_minutes = "How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set."
 fallback = "`act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the two clearest cases (a severe alert together with a spreading pattern or a scan, and an attack on a protected host) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told."
 poll_management = "Seconds between the brain's polls of this box while the mode is `management` (default 30, 5-3600). A change takes effect at the brain's next heartbeat after the apply: the next poll then comes this long after the last one, not after the interval it was waiting for. In every mode a Suricata alert of the highest severity about an inside address, or a failed console sign-in, brings the next poll forward."
@@ -406,7 +421,7 @@ wake_mac = "The network card of the machine the model runs on, a unicast MAC lik
 incident_reads = "`false` (default) or `true`: while a device is triggered, its logs are shared with the model whatever the mode grants. The brain's `host_view` of that address then holds every section: its alerts, its connections, the DNS names it asked for, its lease and the timed actions on it. No other tool and no other address is opened by it. The firewall decides from its own data what is triggered, for an address on an inside network that is not the box's own: a Suricata alert of severity 1 to or from it in the last 15 minutes, a scan of inside hosts in Zeek's summary of the last 10 minutes, or a run of failed sign-ins to this box in the last 15 minutes (the last two by the numbers of `[brain.thresholds]`). The Brain page has it as a checkbox."
 
 ["brain.model"]
-_ = """The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave."""
+_ = """The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave."""
 api = "`openai` (any OpenAI-compatible `/chat/completions` endpoint: Ollama, llama.cpp, vLLM, Strata and the like) or `anthropic`."
 url = "The endpoint's base URL, e.g. `http://192.0.2.20:8081/v1`: an address, or a full host name such as `api.example.net`. `http://` is for your own network; anything else needs `https://`. Refused: `localhost`, loopback addresses, `0.0.0.0` and this box's own addresses (they are the firewall's own services), and multicast and link-local addresses. The brain's agent can connect to this one address and port and to nothing else; a host name is resolved by the box, every few minutes."
 model = "The model's name as the endpoint knows it: 1-128 printable characters, no spaces."
@@ -417,7 +432,7 @@ request = "Fields of the model server's own that the brain adds to every request
 powers = "What the brain lets the model's answers do. `measured` (default): the level the brain's own measurement gives, on made-up incidents whose right answer is known; a model that was not measured has the level `judges`. `explains`: its answers are only shown, and the rules decide alone, as with no model. `judges`: it may isolate a device or block an address, lengthen a rule's hold, and end a hold it calls a false alarm; a path it wants closed is only written down. `full`: as `judges`, and the path is closed. A level written here wins over the measurement. The firewall's permissions and limits hold at every level."
 
 ["brain.grants"]
-_ = """The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you."""
+_ = """The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Brain > Permissions page fills this in for you."""
 management = "The groups in management mode, the normal day."
 monitoring = "The groups in monitoring mode, for a suspicion."
 defense = "The groups in defense mode, for an attack."
@@ -487,6 +502,15 @@ enabled = { text = "Resolve with Unbound. Refused next to `[dns] upstream` and `
 _ = "Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on the networks you name."
 enabled = { text = "Run Zeek.", type = "boolean", default = "`false`" }
 networks = { text = "The networks it watches.", type = "list of strings", default = "`[]`" }
+
+[zeek.intel]
+_ = """A threat-intel feed: a list of addresses, networks, domains, URLs or file hashes, fetched on a schedule. Zeek
+writes a notice when one of them turns up in the traffic ([the guide](../guides/zeek.md#threat-intel-feeds)). At most
+16, and only with `enabled = true` under `[zeek]`; a feed of more than 20 MiB or 100,000 indicators is not taken."""
+name = "Its name: lowercase letters, digits and dashes, up to 32, a letter or a digit first. Zeek reports it as the source of a match."
+url = "Where the list comes from, `https://` only."
+every = "How often it is fetched, from `1m` to `7d`."
+auth = "How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate zeek-intel-secret NAME`; until then the feed is not fetched and the doctor says so."
 
 [metrics]
 _ = "Prometheus metrics (add-on): two exporters a Prometheus server reads, the node exporter on port 9100 and swirlgate's own on 10099 ([Metrics](../guides/metrics.md)). Neither has a password or TLS: the networks and `allow` decide who can read them."

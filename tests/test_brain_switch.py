@@ -71,7 +71,7 @@ def test_who_asked_is_in_the_rows_and_the_message_and_the_token_nowhere(box_root
     install.remove("brain", box, box_root, actor="bob")
     rows = [tuple(r) for r in conn_of(box_root).execute("SELECT actor, action FROM audit ORDER BY id")]
     assert rows == [("alice", "brain.pair"), ("bob", "brain.unpair")]
-    assert "alice paired the brain" in told[0][1] and "switch it off on Add-ons → Brain" in told[0][1]
+    assert "alice paired the brain" in told[0][1] and "switch it off on Brain → Status" in told[0][1]
     assert token not in json.dumps(out) + str(box.calls) + str(told)
     assert token.encode() not in (box_root / "var/lib/swirlgate/console/swirlgate.db").read_bytes()
 

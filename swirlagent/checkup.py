@@ -168,10 +168,10 @@ def _updates(d: dict) -> list[Finding]:
         age = _num(d.get("security_age_s"))
         if age is None or age >= SECURITY_UPDATES_WARN_S:
             out.append(Finding("warn", "updates.security", f"{int(security)} security update(s) pending", "",
-                               "System → Updates: apply them"))
+                               "System → Maintenance → Updates: apply them"))
     if d.get("reboot_required"):
         out.append(Finding("warn", "updates.reboot", "A reboot is needed", "an update replaced something that "
-                           "is still running old code", "reboot in a quiet moment (System → Updates)"))
+                           "is still running old code", "reboot in a quiet moment (System → Maintenance → Updates)"))
     if pending - security > 0:
         out.append(Finding("info", "updates.pending", f"{int(pending - security)} other update(s) pending"))
     return out
@@ -204,7 +204,7 @@ def _snapshots(d: dict) -> list[Finding]:
     if isinstance(staged, dict):
         return [Finding("urgent", "snapshots.rollback_staged", "An OS rollback is staged and not yet booted",
                         f"snapshot {staged.get('number')} from {staged.get('snapshot_date')}",
-                        "reboot to finish it, or cancel it before the next reboot (System → Snapshots)")]
+                        "reboot to finish it, or cancel it before the next reboot (System → Maintenance → Snapshots)")]
     return []
 
 

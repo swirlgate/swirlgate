@@ -163,6 +163,26 @@ swirlgate suricata-source-secret [-h] name
 
 - `name`: The source, as suricata-update list-sources names it (et/pro, scwx/ti)
 
+## `block-feed-secret`
+
+(root) Store the credential of a [[block_feed]] with `auth`: user:password for basic, the token for bearer (asked for, or read from stdin)
+
+```
+swirlgate block-feed-secret [-h] name
+```
+
+- `name`: The feed, as in [[block_feed]] (its `auth` applied first)
+
+## `zeek-intel-secret`
+
+(root) Store the credential of a [[zeek.intel]] feed with `auth`: user:password for basic, the token for bearer (asked for, or read from stdin)
+
+```
+swirlgate zeek-intel-secret [-h] name
+```
+
+- `name`: The feed, as in [[zeek.intel]] (its `auth` applied first)
+
 ## `suricata-stats`
 
 (root) The newest inline packet counters of Suricata (ips mode) and why packets were dropped, read from its eve.json
@@ -308,7 +328,7 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Add-ons → Brain). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
+`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Brain → Status). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 

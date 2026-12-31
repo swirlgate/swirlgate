@@ -3,10 +3,15 @@
    updater or the provider say (the last error). #}
 {% block title %}{% trans %}Dynamic DNS · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Dynamic DNS{% endtrans %}</h1>
+{% call help("page", _("Dynamic DNS"), "guides/ddns/#set-it-up") %}
+<p>{% trans %}The address is read from the uplink itself, nothing asks an outside service for it.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
-<p class="muted">{% trans %}Keeps a public name pointed at this box's uplink address, for a line whose address changes (a WireGuard endpoint, a service you reach from outside). The address is read from the uplink itself, nothing asks an outside service for it. Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Update now act at once on what is applied.{% endtrans %}</p>
+<p class="muted">{% trans %}Keeps a public name pointed at this box's uplink address, for a line whose address changes (a WireGuard endpoint, a service you reach from outside).{% endtrans %} {% trans %}Settings are staged until you apply them on the <a href="/changes">Changes</a> page; the token and Update now act at once on what is applied.{% endtrans %}</p>
 
 {% if not st %}
 <p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
@@ -45,16 +50,25 @@
     <select name="provider">{% for key, p in providers.items() %}<option value="{{ key }}"{% if ddns and ddns.provider == key %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></label>
   <label>{% trans %}Name{% endtrans %}
     <input name="name" value="{{ ddns.name if ddns else '' }}" placeholder="home.example.org" maxlength="253"></label>
+  <div class="with-help">
   <label>{% trans %}Zone (optional){% endtrans %}
     <input name="zone" value="{{ ddns.zone or '' if ddns else '' }}" placeholder="example.org" maxlength="253"></label>
-  <p class="help">{% trans %}Leave the zone empty and swirlgate finds it by asking the provider; give it when the zone is not the longest suffix of the name that the token can see.{% endtrans %}</p>
+  {% call help("zone", _("Zone (optional)"), "guides/ddns/#set-it-up") %}
+  <p>{% trans %}Leave the zone empty and swirlgate finds it by asking the provider; give it when the zone is not the longest suffix of the name that the token can see.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <label>{% trans %}Uplink{% endtrans %}
     <select name="network"><option value="">{% trans %}the only uplink{% endtrans %}</option>
       {% for n in uplinks %}<option value="{{ n.name }}"{% if ddns and ddns.network == n.name %} selected{% endif %}>{{ n.name }}</option>{% endfor %}</select></label>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 
+<div class="with-help">
 <h2>{% trans %}API token{% endtrans %}</h2>
+{% call help("token", _("API token"), "guides/ddns/#what-you-need") %}
+<p>{% trans %}It is stored on this box right away (/etc/swirlgate/ddns.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/ddns/token" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>{% trans %}Token{% endtrans %}
@@ -67,12 +81,17 @@
   <button class="small">{% trans %}Remove token{% endtrans %}</button>
 </form>
 {% endif %}
-<p class="help">{% trans %}The token needs permission to read the zone and to edit its DNS records, and nothing else; restrict it to the one zone. It is stored on this box right away (/etc/swirlgate/ddns.secret), never in the config, its history, an audit line or a page, and never shown back.{% endtrans %}</p>
+<p class="help">{% trans %}The token needs permission to read the zone and to edit its DNS records, and nothing else; restrict it to the one zone.{% endtrans %}</p>
 
+<div class="with-help">
 <h2>{% trans %}Update now{% endtrans %}</h2>
+{% call help("update", _("Update now"), "guides/ddns/#when-it-runs") %}
+<p>{% trans %}This is done by itself when the address changes and every few hours.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/ddns/update" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <p class="help">{% trans %}Asks the provider what the name points at and changes it if it differs from the uplink's address. This is done by itself when the address changes and every few hours.{% endtrans %}</p>
+  <p class="help">{% trans %}Asks the provider what the name points at and changes it if it differs from the uplink's address.{% endtrans %}</p>
   <button>{% trans %}Update now{% endtrans %}</button>
 </form>
 {% endif %}

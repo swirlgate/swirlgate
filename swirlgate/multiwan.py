@@ -57,8 +57,10 @@ ROUND_DEADLINE = 1.5               # seconds for a whole round of one uplink, ev
 # The mark's rule comes before the source address's: a packet the box sends from one uplink's address that the
 # connection's mark sends out of another (a lookup of a provider's resolver, whose address the table of that uplink
 # owns) must follow the mark, and masquerade then gives it the address of the line it leaves by. Only a packet with
-# no mark is sent by its source address.
-SUPPRESS_PRIO, BLOCK_PRIO, OIF_PRIO, MARK_PRIO, FROM_PRIO, UNREACH_PRIO = 100, 110, 160, 200, 250, 300
+# no mark is sent by its source address. A mark whose uplink has no route just now (its session is gone) is answered
+# unreachable before the source address is looked at: a connection of the box's own that a rule gave to that uplink
+# carries the other uplink's address as its source, and the source's rule would let it out by the other line.
+SUPPRESS_PRIO, BLOCK_PRIO, OIF_PRIO, MARK_PRIO, UNREACH_PRIO, FROM_PRIO = 100, 110, 160, 200, 230, 250
 METRIC_BASE, METRIC_STEP, METRIC_SICK = 100, 100, 900
 METRIC_RESTRICTED = 950          # a restricted uplink's default in main: behind every other, and nothing unmarked may use it
 PREFIX_METRIC = 1000              # a connected prefix this service adds to main: behind the kernel's own, if it has one
@@ -103,6 +105,12 @@ class Rule:
     domains: list[str] = field(default_factory=list)
     proto: str | None = None
     dest_port: str | None = None
+    own: bool = False        # only the box's own connections (a tunnel it dials): nothing it forwards is matched
+    label: str | None = None   # what the rule is called where a person reads it, when `name` is not theirs
+
+    @property
+    def shown(self) -> str:
+        return self.label or self.name
 
     @property
     def has_source(self) -> bool:
@@ -372,7 +380,8 @@ def ruleset(s: Settings, up: set[str], nets: dict[str, str] | None = None,
         else:
             continue
         why = f'comment "rule {r.name}"'
-        rule_pre.append(" ".join([unmarked, *rule_matchers(r), action, why]))
+        if not r.own:
+            rule_pre.append(" ".join([unmarked, *rule_matchers(r), action, why]))
         if not r.has_source:
             # only a connection that has no uplink mark of its own and whose route leaves by an uplink: one a tunnel's
             # AllowedIPs or a static route carries is not this rule's
@@ -1083,7 +1092,7 @@ class Service:
                     self.rule_state[name] = (st, t0)
                     if old is not None:
                         r = next(x for x in s.rules if x.name == name)
-                        self.events.append(f"rule {name}: {old[0]} -> {st} ({' then '.join(r.uplinks)}: {', '.join(n + (' up' if n in up else ' down') for n in r.uplinks)}"
+                        self.events.append(f"rule {r.shown}: {old[0]} -> {st} ({' then '.join(r.uplinks)}: {', '.join(n + (' up' if n in up else ' down') for n in r.uplinks)}"
                                            + (", its connections are refused at once" if st == "blocking" else
                                               ", the next rule or the weights decide" if st == "fallback" else "") + ")")
         only = bool(up) and all(s.uplink(n).restricted for n in up)
@@ -1175,6 +1184,7 @@ class Service:
                 self.ruleset_text = text
                 self.events.append("nft table rewritten: new connections go to " + (", ".join(n for n in sorted(table_up)) or "nobody"))
                 self._claim_existing()
+                self._move_tunnels(table_up)
             else:
                 self.errors.append(f"nft refused the table: {out.strip()[:200]}")
         for name in went_down:
@@ -1248,6 +1258,26 @@ class Service:
             self.run(["ip", "addr", "del", f"{addr}/32", "dev", "lo", "label", LOOPBACK_LABEL])
         for addr in sorted(want - have):
             self.run(["ip", "addr", "add", f"{addr}/32", "dev", "lo", "scope", "host", "label", LOOPBACK_LABEL])
+
+    def _move_tunnels(self, up: set[str]) -> None:
+        """A tunnel the box dials is one connection that never ends (its keepalives hold the entry), so it would stay
+        on the uplink it had when the table changed. Its entries on any other uplink than the one its rule now gives
+        it are deleted: the tunnel's next packet is a new connection, and the rule decides it. A name's addresses are
+        the ones its set holds."""
+        s = self.s
+        own = [r for r in s.rules if r.own and r.proto]
+        if not own:
+            return
+        held = self._kept_sets() if any(r.domains for r in own) else {}
+        for r in own:
+            chosen = next((n for n in r.uplinks if n in up and s.uplink(n) is not None), None)
+            keep = s.uplink(chosen).mark if chosen is not None else None
+            addrs = [x.strip() for x in r.dest.split(",")] if r.dest else [a for a, _ in held.get(r.name, [])]
+            for addr in addrs:
+                for mark in [0, *[u.mark for u in s.uplinks]]:
+                    if mark != keep:
+                        self.run(["conntrack", "-D", "-p", r.proto, "--orig-dst", addr.partition("/")[0],
+                                  *(["--dport", r.dest_port] if r.dest_port else []), "--mark", f"{mark:#x}/{MASK:#x}"])
 
     def _claim_existing(self) -> None:
         """Connections that existed before the table did (a session open across an apply, one from the boot window)
@@ -1380,10 +1410,10 @@ class Service:
         for r in self.s.rules:
             st, since = self.rule_state.get(r.name, ("active", 0.0))
             up_now = {u.name for u in self.s.uplinks if self.health[u.name].up}
-            rules.append({"name": r.name, "uplink": r.uplinks[0], "uplinks": r.uplinks, "fallback": r.fallback, "state": st,
+            rules.append({"name": r.shown, "uplink": r.uplinks[0], "uplinks": r.uplinks, "fallback": r.fallback, "state": st,
                           "using": next((n for n in r.uplinks if n in up_now), None), "since": since,
                           "connections": self.acc_rules.get(r.name, 0) + live_rules.get(r.name, 0),
-                          "addresses": sizes.get(r.name) if r.domains else None})
+                          "addresses": sizes.get(r.name) if r.domains else None, **({"own": True} if r.own else {})})
         return {"mode": self.s.mode, "updated": round(self.now(), 1), "all_down": self.all_down, "rules": rules,
                 "errors": self.errors, "restricted_only": self.restricted_only,
                 "restricted_rules": self.restricted_rule_count(up), "resolver": self.resolver.state if self.resolver else None, "uplinks": rows}

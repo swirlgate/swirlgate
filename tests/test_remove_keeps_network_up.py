@@ -164,7 +164,7 @@ def test_remove_then_install_again_stops_nothing_and_records_the_units_again(box
     assert "systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service" in postinst
 
 
-@pytest.mark.parametrize("args", [("upgrade", "0.0.67"), ("failed-upgrade", "0.0.59"),
+@pytest.mark.parametrize("args", [("upgrade", "0.0.69"), ("failed-upgrade", "0.0.59"),
                                   ("deconfigure", "in-favour", "x", "1")])
 def test_an_upgrade_stops_nothing(box, args):
     calls = box.run("prerm", *args) + box.run("postrm", args[0], *args[1:])
@@ -182,16 +182,18 @@ BOOT_MARK = "systemctl disable --now swirlgate-boot-mark.service"
 MODEL = "systemctl disable --now swirlgate-brain-model.timer"
 DNS_LOOK = "systemctl disable --now swirlgate-uplink-dns-look.timer"
 ALERT_STAMP = "systemctl disable --now swirlgate-alert-stamp.service"
+MODULE_LOCK = "systemctl disable --now swirlgate-module-lock.service"
 
 
-@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]), ("0.0.62", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.63~pre1", [BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]), ("0.0.64", [BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP]), ("0.0.65~pre1", [DNS_LOOK, ALERT_STAMP]), ("0.0.65", [DNS_LOOK, ALERT_STAMP]),
-                                              ("0.0.66~pre1", [ALERT_STAMP]), ("0.0.66", [ALERT_STAMP]),
-                                              ("0.0.67~pre1", []), ("0.0.67", [])])
+@pytest.mark.parametrize("target, disabled", [("0.0.60", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.59", [LOOK, DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.61~pre1", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.61", [DDNS, CANARY, UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.62~pre1", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]), ("0.0.62", [UNBOUND, UPS, METRICS, BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.63~pre1", [BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]), ("0.0.64", [BOOT_MARK, MODEL, DNS_LOOK, ALERT_STAMP, MODULE_LOCK]), ("0.0.65~pre1", [DNS_LOOK, ALERT_STAMP, MODULE_LOCK]), ("0.0.65", [DNS_LOOK, ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.66~pre1", [ALERT_STAMP, MODULE_LOCK]), ("0.0.66", [ALERT_STAMP, MODULE_LOCK]),
+                                              ("0.0.67~pre1", [MODULE_LOCK]), ("0.0.68", [MODULE_LOCK]),
+                                              ("0.0.69~pre1", []), ("0.0.69", [])])
 def test_a_downgrade_disables_the_units_the_older_version_does_not_have(box, target, disabled):
     calls = box.run("prerm", "upgrade", target)
     assert downs(calls) == []

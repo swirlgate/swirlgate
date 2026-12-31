@@ -63,7 +63,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | Feature | What it does | |
 |---|---|---|
 | [Suricata](guides/suricata.md) | Intrusion detection on the networks you name, or prevention inline; rule sources, tuning and a view of the noisiest rules | Add-on |
-| [Zeek](guides/zeek.md) | A log of every connection, DNS query and TLS handshake | Add-on |
+| [Zeek](guides/zeek.md) | A log of every connection, DNS query and TLS handshake, and notices for what your threat-intel feeds list | Add-on |
 | [CrowdSec](guides/crowdsec.md) | Bans addresses that attack the box, and takes the community blocklist | Add-on |
 | [Prometheus metrics](guides/metrics.md) | Two exporters a Prometheus server reads: the machine, and the firewall's own state | Add-on |
 | NetFlow and IPFIX export | Flow records sent to a collector ([`[netflow]`](reference/configuration.md)) | Built in |
@@ -83,8 +83,10 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 | [One config file](explanation/how-it-works.md) | `/etc/swirlgate/swirlgate.toml` describes how the box routes and filters; the console's pages edit a staged copy of that file. Secrets and accounts are kept outside it | Built in |
 | [Apply with a confirm window](explanation/how-it-works.md#why-a-bad-change-cannot-lock-you-out) | A change is staged, applied, and kept only when you confirm; if it cut you off, the box puts the previous config back by itself | Built in |
 | [History](explanation/how-it-works.md#history) | The last 50 confirmed configs and the first of each earlier month are kept, with the difference to the one before; any of them can be staged again | Built in |
+| [Devices](guides/devices.md) | A list of the devices on your networks, and one page per device: who it is, its last 15 minutes, what is set for it | Built in |
 | [Setup wizard](first-setup.md) | The first sign-in walks through the box's basics, one thing a page, and stages the answers until the last page | Built in |
 | [Accounts, languages and appearance](first-setup.md#5-your-own-view-of-the-console) | Administrators and viewers; English and Turkish; three themes (swirlgate, terminal, graphite), each light and dark, every user's own choice | Built in |
+| [Search](first-setup.md#6-finding-a-page) | A field in the header finds a page by its name, by what it is for or by a setting on it, in the language of the account; no script | Built in |
 | [A trusted certificate](guides/certificate.md) | Let's Encrypt through a DNS challenge, or a certificate of your own, in place of the self-signed one; Let's Encrypt needs Debian's `certbot` | Built in |
 | [Command line](reference/cli.md) | `swirlgate` works on the config from a shell: check it, apply it, roll it back, look at the box | Built in |
 

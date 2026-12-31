@@ -1,4 +1,4 @@
-"""The Security page: the doctor table from the root helper, and SSH keys staged like any section. Also
+"""The SSH keys page: keys staged like any section. Also the Health page (the doctor table from the root helper) and
 the canary's hits, which the Canary page (/firewall/canary) lists."""
 from swirlgate.web.pages_security import login_users
 from tests.ssh_test_keys import ED, ED_FP, R2, R3
@@ -10,18 +10,21 @@ def passwd(root, text):
     (root / "etc/passwd").write_text(text)
 
 
-def test_the_page_shows_the_checks_and_sits_in_the_system_menu(env):
+def test_the_health_page_shows_the_checks_and_the_ssh_keys_page_does_not_run_them(env):
     client, csrf, stage, priv, _ = env
-    page = client.get("/security").text
-    assert "34 settings in effect" in page and "turn Secure Boot on" in page
-    assert 'class="warn">Warning' in page and 'href="/security"' in page
+    page = client.get("/health").text
+    assert "<h1>Health</h1>" in page and "34 settings in effect" in page and "turn Secure Boot on" in page
+    assert 'class="warn">Warning' in page and "SSH keys</h" not in page
     assert "doctor" in priv.calls
+    priv.calls.clear()
+    page = client.get("/security").text
+    assert "<h1>SSH keys</h1>" in page and "34 settings in effect" not in page and "doctor" not in priv.calls
 
 
 def test_a_helper_that_fails_is_said_plainly(env):
     client, csrf, stage, priv, _ = env
     priv.doctor_fail = True
-    page = client.get("/security").text
+    page = client.get("/health").text
     assert "The checks could not run: the helper died" in page
 
 
@@ -69,8 +72,9 @@ def test_csrf_is_required(env):
 
 def test_a_viewer_sees_but_cannot_change(viewer):
     client, csrf, stage = viewer
+    assert "34 settings in effect" in client.get("/health").text
     page = client.get("/security").text
-    assert "34 settings in effect" in page and "Add key" not in page
+    assert "<h1>SSH keys</h1>" in page and "Add key" not in page
     r = client.post("/security/keys/add", data={"csrf": csrf, "user": "admin", "key": ED})
     assert r.status_code == 403 and stage.load()[0].ssh_keys == []
 
@@ -94,7 +98,7 @@ def test_the_packages_check_renders_as_a_warning_with_its_hint(env):
     client, csrf, stage, priv, _ = env
     priv.doctor = {"checks": [{"name": "packages", "level": "warn", "fix": "sudo dpkg --configure -a",
                                "detail": "dpkg has not finished: crowdsec 1.8.3 (half-configured); every update run fails until it is finished"}]}
-    page = client.get("/security").text
+    page = client.get("/health").text
     assert "<td>packages</td>" in page and "crowdsec 1.8.3 (half-configured)" in page
     assert "sudo dpkg --configure -a" in page and 'class="warn">Warning' in page
 

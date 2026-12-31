@@ -29,13 +29,24 @@
   </span>
   <p class="muted">{% trans %}With no time and no day ticked the rule always applies. A window needs both a start and a stop time. It may pass midnight (e.g. 22:00-06:00).{% endtrans %}</p>
 {% endmacro %}
+<div class="with-help">
 <h1>{% trans %}Rules{% endtrans %}</h1>
-<p class="muted">{% trans %}A rule is checked before the forward policy of a zone. No destination means traffic to this box itself. Empty fields mean "any". Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("Rules"), "guides/firewall/#rules") %}
+<p>{% trans %}No destination means traffic to this box itself. Empty fields mean "any".{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A rule is checked before the forward policy of a zone.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
 {% if form %}
 <section class="panel wide">
+<div class="with-help">
 <h2>{% trans name=editing %}Edit rule {{ name }}{% endtrans %}</h2>
+{% call help("edit", _("Edit rule %(name)s") % {"name": editing}, "guides/firewall/#rules") %}
+<p>{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/firewall/rules/{{ editing }}/edit" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="was" value="{{ form.was }}">
@@ -43,7 +54,6 @@
   <button>{% trans %}Save{% endtrans %}</button>
   <a href="/firewall/rules">{% trans %}Cancel{% endtrans %}</a>
 </form>
-<p class="help">{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
 </section>
 {% endif %}
 

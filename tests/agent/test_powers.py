@@ -7,10 +7,10 @@ from test_rule_hold import DST, HOST, ISOLATE, MAC, NOW, Box, Run, Watched, atta
 
 from swirlagent import defense, powers, reports, ruleshold
 
-START_WHY = "the model's level is explains, and starting an action needs judges: Add-ons → Brain, [brain.model] powers"
-PAIR_WHY = "the model's level is judges, and closing one path needs full: Add-ons → Brain, [brain.model] powers"
-RELEASE_WHY = "the model's level is explains, and ending an action early needs judges: Add-ons → Brain, [brain.model] powers"
-LENGTHEN_WHY = "the model's level is explains, and lengthening a hold needs judges: Add-ons → Brain, [brain.model] powers"
+START_WHY = "the model's level is explains, and starting an action needs judges: Brain → Model, [brain.model] powers"
+PAIR_WHY = "the model's level is judges, and closing one path needs full: Brain → Model, [brain.model] powers"
+RELEASE_WHY = "the model's level is explains, and ending an action early needs judges: Brain → Model, [brain.model] powers"
+LENGTHEN_WHY = "the model's level is explains, and lengthening a hold needs judges: Brain → Model, [brain.model] powers"
 
 
 @pytest.fixture(autouse=True)

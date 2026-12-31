@@ -28,9 +28,9 @@ with more than one `A` record is refused: swirlgate does not guess which one is 
 ## Set it up
 
 
-![Network → Dynamic DNS: the applied name and the published address](../images/console/ddns.png#gh-light-mode-only)
-![Network → Dynamic DNS: the applied name and the published address](../images/console/ddns-dark.png#gh-dark-mode-only)
-On **Network → Dynamic DNS**, tick *Keep a name pointed at the uplink's address*, type the name, save, and apply the
+![Network → Names → Dynamic DNS: the applied name and the published address](../images/console/ddns.png#gh-light-mode-only)
+![Network → Names → Dynamic DNS: the applied name and the published address](../images/console/ddns-dark.png#gh-dark-mode-only)
+On **Network → Names → Dynamic DNS**, tick *Keep a name pointed at the uplink's address*, type the name, save, and apply the
 change on the **Changes** page like any other. Then type the token under **API token**. Or in the config:
 
 ```toml

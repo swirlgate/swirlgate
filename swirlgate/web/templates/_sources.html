@@ -1,0 +1,29 @@
+{# What the box knows about the sources it downloads, for every page that lists some: rows of swirlgate/sources.py as
+   `listed` makes them for a page. A page with a table of its own puts `source_head` and `source_cells` into it; one
+   without uses `source_table`. Import it `with context`: the words are translated. Stays English: names, addresses,
+   and the errors, which come from Python. #}
+{% macro source_head() %}<th>{% trans %}Last update{% endtrans %}</th><th>{% trans %}Entries{% endtrans %}</th><th>{% trans %}Last error{% endtrans %}</th>{% endmacro %}
+{% macro source_cells(s) %}
+    <td>{% if s.on is none %}<span class="muted">{% if s.staged %}{% trans %}not applied yet{% endtrans %}{% else %}—{% endif %}</span>
+      {%- elif not s.on %}<span class="muted">{% trans %}off{% endtrans %}</span>
+      {%- elif s.interval is none %}{% if s.updated %}{{ s.updated | ts }} {% endif %}<span class="muted">{% trans %}comes with the package{% endtrans %}</span>
+      {%- elif s.updated is none %}<span class="muted">{% trans %}never fetched{% endtrans %}</span>
+      {%- else %}{{ s.updated | ts }}{% if s.late %} <span class="warn">{% trans %}late{% endtrans %}</span>{% endif %}{% endif %}</td>
+    <td>{{ s.entries if s.on and s.entries is not none else "—" }}</td>
+    <td>{% if s.secret is false %}<span class="error">{% trans %}no credential stored{% endtrans %}</span>
+      {%- elif s.on and s.error %}<span class="error">{{ s.error }}</span>{% if s.error_at %} <span class="muted">{{ s.error_at | ts }}</span>{% endif %}
+      {%- else %}—{% endif %}
+      {%- if s.secret %} <span class="muted">{% trans %}credential stored{% endtrans %}</span>{% endif %}</td>
+{% endmacro %}
+{% macro source_unanswered(answered) %}{% if not answered %}<p class="error">{% trans %}The root helper did not answer: the status above may be out of date.{% endtrans %}</p>{% endif %}{% endmacro %}
+{% macro source_table(rows, answered) %}
+<div class="table-wrap"><table>
+  <thead><tr><th>{% trans %}Source{% endtrans %}</th>{{ source_head() }}</tr></thead>
+  <tbody>
+  {% for s in rows %}
+  <tr><td>{{ s.name }}</td>{{ source_cells(s) }}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{{ source_unanswered(answered) }}
+{% endmacro %}

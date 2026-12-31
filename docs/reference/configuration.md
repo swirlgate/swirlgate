@@ -23,6 +23,7 @@ Built-in sections:
 [`[[notify]]`](#notify) ·
 [`[geoip]`](#geoip) ·
 [`[actions]`](#actions) ·
+[`[[actions.expected]]`](#actions-expected) ·
 [`[dns]`](#dns) ·
 [`[[dns.feed]]`](#dns-feed) ·
 [`[[dns.doh]]`](#dns-doh) ·
@@ -57,6 +58,7 @@ Add-on sections (each needs its add-on installed):
 [`[crowdsec]`](#crowdsec) ·
 [`[suricata]`](#suricata) ·
 [`[zeek]`](#zeek) ·
+[`[[zeek.intel]]`](#zeek-intel) ·
 [`[ups]`](#ups) ·
 [`[unbound]`](#unbound) ·
 [`[metrics]`](#metrics)
@@ -71,6 +73,7 @@ The box itself. Every key is optional: unset, swirlgate leaves that part of the 
 | `timezone` | string | — | The box's clock, a zone name such as `Europe/Berlin`: time rules and every log line use it, and the console's and the MCP tools' local times follow an apply at once (no restart). |
 | `keymap` | string | — | The keyboard of the box's own screen, such as `us`, `de` or `tr:f`. |
 | `logs` | string | — | Where the logs live: `auto` (the default) keeps them in RAM when the root disk is flash (SD card, eMMC, USB stick) and on disk otherwise; `disk` or `ram` pins it. On disk the journal is flushed every 15 minutes and capped; in RAM it is lost at a reboot. Add-on logs (Suricata, Zeek) are capped by the box's RAM either way. |
+| `module_lock` | boolean | `false` | `true`: once the box is up, the kernel loads no further module until the next reboot. Everything swirlgate itself can need is loaded first; a device of a new kind that is plugged in later does not work. `false` opens the lock at the next reboot, not before ([Hardening](../explanation/hardening.md#no-new-kernel-module-after-boot)). |
 
 ## `[[port]]`
 
@@ -229,6 +232,7 @@ directions; `mac` feeds join the quarantine.
 | `kind` | string | `"ip"` | `ip` (IPv4/IPv6 addresses and prefixes) or `mac`. |
 | `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
 | `enabled` | boolean | `true` | `false` keeps the feed in the config but stops using it. |
+| `auth` | string | — | How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate block-feed-secret NAME`; until then the feed is not fetched and the doctor says so. Refused together with a user name in `url`, and with an `http://` `url`. |
 
 ## `[[notify]]`
 
@@ -265,6 +269,20 @@ the console (**Firewall → Actions**) or the command line (`swirlgate action`) 
 |---|---|---|---|
 | `protected` | list of strings | `[]` | Addresses, prefixes and MACs (a device's own: not multicast, broadcast or zero) no timed action may ever target (at most 64). An address inside a protected prefix is protected too. An action already running against a target you add is released when you confirm the change. Edited on **Firewall → Actions** (one value per line) or in the file. |
 | `testers` | list of strings | `[]` | The hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MACs, or prefixes of at most /24 (IPv6: /120), at most 64. The brain still reports their alerts and never blocks or isolates them; nothing else, a host's name least of all, tells the brain that a test is authorised (the brain guide, *Testers and attacks on protected hosts*). Edited on **Firewall → Actions** beside the protected list. |
+| `expected` | list[ExpectedFlow] | `[]` | `[[actions.expected]]` tables (their own section below): the flows you expect. |
+
+## <a id="actions-expected"></a>`[[actions.expected]]`
+
+A flow you expect (at most 64): the brain does not count its alerts of policy and informational classes toward an incident
+(see [Expected traffic](../guides/brain-permissions.md#expected-traffic)). An entry that another one covers, or whose source
+is in `testers`, is refused with both named. Edited on **Firewall → Actions** or in the file.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `source` | string | required | Who opens the connection: an address, a prefix, a device's MAC, or the name of an inside network or a WireGuard interface. |
+| `destination` | string | — | Where it goes: an address or a prefix, no domain name. Left out: every destination. |
+| `port` | integer | — | The port at the destination, 1-65535. Left out: every port. |
+| `note` | string | `""` | What this flow is, for you (at most 200 characters). |
 
 ## `[dns]`
 
@@ -387,6 +405,7 @@ A peer of a WireGuard interface: a phone, a laptop, another site.
 | `allowed_ips` | list of strings | required | The addresses the peer may use inside the tunnel (and that are routed to it). |
 | `endpoint` | string | — | `host:port` the box dials; unset waits for the peer to connect. An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal. |
 | `keepalive` | integer | — | Seconds between keepalives, for a peer behind NAT. |
+| `uplink` | str | list[str] | — | Only with `[multiwan]` and an `endpoint`: the uplink the tunnel to this peer leaves by, or a list of uplinks (the first that is up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic. Refused when a `[[multiwan.rule]]` without a source sends the same endpoint by other uplinks. |
 | `preshared_key` | boolean | `false` | `true` adds a preshared key (made on apply; `sudo swirlgate wg-psk` prints it for the peer). |
 
 ## `[[ipsec]]`
@@ -510,7 +529,7 @@ which is about the on-box documentation and not about the certificate, and `allo
 ## `[ddns]`
 
 Dynamic DNS: keeps one public name pointed at the uplink's own IPv4 address, at a DNS provider. Without the
-section nothing is updated. The provider's API token is not here: set it on Network → Dynamic DNS (it is kept in
+section nothing is updated. The provider's API token is not here: set it on Network → Names → Dynamic DNS (it is kept in
 `/etc/swirlgate/ddns.secret`, readable by root only). The address is read from the uplink
 itself; a private or shared (carrier-grade NAT) address is never published. IPv4 only.
 
@@ -570,7 +589,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Add-ons > Brain. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
+| `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Brain > Status. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
 | `defense_minutes` | integer | `60` | How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set. |
 | `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the two clearest cases (a severe alert together with a spreading pattern or a scan, and an attack on a protected host) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told. |
 | `digest_hour` | integer | `7` | The hour of the day, 0-23 in this box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering. |
@@ -586,7 +605,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 
 ## <a id="brain-grants"></a>`[brain.grants]`
 
-The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Add-ons > Brain page fills this in for you.
+The permission groups the brain has in each mode. A mode is nothing but this list: the firewall shows the brain only the tools of the groups ticked for its current mode, and refuses any other. Groups: `health`, `config`, `alerts`, `devices`, `dns`, `traffic` (read), `notify` (say), `propose` (prepares a list of noisy Suricata rules when you ask for one; a person applies it), `maintain`, `block`, `isolate` (act). `devices`, `dns` and `traffic` are activity data. The brain always has its own few tools (heartbeat, mode) whatever is ticked; the Brain > Permissions page fills this in for you.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -596,7 +615,7 @@ The permission groups the brain has in each mode. A mode is nothing but this lis
 
 ## <a id="brain-model"></a>`[brain.model]`
 
-The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Add-ons > Brain, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
+The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -680,6 +699,19 @@ Zeek (add-on): writes logs of every connection, DNS query, TLS handshake … on 
 |---|---|---|---|
 | `enabled` | boolean | `false` | Run Zeek. |
 | `networks` | list of strings | `[]` | The networks it watches. |
+
+## <a id="zeek-intel"></a>`[[zeek.intel]]`
+
+A threat-intel feed: a list of addresses, networks, domains, URLs or file hashes, fetched on a schedule. Zeek
+writes a notice when one of them turns up in the traffic ([the guide](../guides/zeek.md#threat-intel-feeds)). At most
+16, and only with `enabled = true` under `[zeek]`; a feed of more than 20 MiB or 100,000 indicators is not taken.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | Its name: lowercase letters, digits and dashes, up to 32, a letter or a digit first. Zeek reports it as the source of a match. |
+| `url` | string | required | Where the list comes from, `https://` only. |
+| `every` | string | `"1d"` | How often it is fetched, from `1m` to `7d`. |
+| `auth` | string | — | How the box signs in to the server: `basic` (a user and a password) or `bearer` (a token). The credential is not in this file: after the apply, store it with `sudo swirlgate zeek-intel-secret NAME`; until then the feed is not fetched and the doctor says so. |
 
 ## `[ups]`
 

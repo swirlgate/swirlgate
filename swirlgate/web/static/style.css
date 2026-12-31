@@ -452,6 +452,8 @@ header nav a.active { background: var(--accent); color: var(--accent-ink); }
 header nav a.active:hover { color: var(--accent-ink); }
 /* Graphite's accent is the text colour, so a filled pill would be a white block: the group in use
    is underlined instead, like the tab below it. */
+html[data-theme="graphite"] header nav a,
+html[data-theme="graphite"] header nav .nav-button { border-radius: var(--radius-sm); }      /* the corners of the sub-menu's entries */
 html[data-theme="graphite"] header nav a.active,
 html[data-theme="graphite"] header nav a.active:hover {
   background: none;
@@ -459,7 +461,18 @@ html[data-theme="graphite"] header nav a.active:hover {
   border-radius: 0;
   box-shadow: var(--shadow-tab);
 }
-/* Docs is a way out, not a group: a gap sets it apart from the six groups before it */
+/* The search stands with the buttons on the right, between Docs and the light/dark switch, and wraps with them. */
+header .search { flex: 0 1 8.5rem; min-width: 5rem; }
+header .search input {
+  width: 100%;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  font-size: var(--text-md);
+}
+html[data-theme="terminal"] header .search input,
+html[data-theme="graphite"] header .search input { border-radius: var(--radius-sm); }
+/* Docs is a way out, not a group: a gap sets it apart from the seven groups before it */
 header nav .docs-link { margin-left: var(--space-4); }
 
 /* The header's mode button: dark shows the sun (go light), light shows the moon (go dark). The
@@ -483,7 +496,7 @@ html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex
   font-weight: var(--weight-bold);
   vertical-align: 1px;
 }
-/* The brain's state on Add-ons → Brain: online, silent, offline (starting keeps the default) */
+/* The brain's state on Brain → Status: online, silent, offline (starting keeps the default) */
 .badge.ok { background: var(--ok); color: var(--bg); }
 .badge.error { background: var(--danger); color: var(--bg); }
 .badge.neutral { background: var(--panel-2); color: var(--muted); }
@@ -501,12 +514,36 @@ html[data-mode="light"] header nav .theme-toggle .to-dark { display: inline-flex
 
 .subnav a {
   padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);        /* the corners of the groups above it */
   color: var(--muted);
   font-size: var(--text-md);
 }
 .subnav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
 .subnav a.active { background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-tab); }
+/* Swirlgate (no theme attribute): on a pill a line along the bottom is a crescent, so the page in use has a thin ring
+   of the accent all the way round. */
+html:not([data-theme]) .subnav a.active { box-shadow: inset 0 0 0 var(--border-w) var(--accent); }
+/* Graphite: the page in use is marked as the group above it is, by the line under it alone */
+html[data-theme="graphite"] .subnav a { border-radius: var(--radius-sm); }
+html[data-theme="graphite"] .subnav a.active,
+html[data-theme="graphite"] .subnav a.active:hover { background: none; border-radius: 0; }
+
+/* The pages of one sub-menu entry: plain words on the page's own ground, the one in use underlined in every theme, so
+   the strip never looks like a second row of the menu. */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-6) 0;
+  border-bottom: var(--border-w) solid var(--line);
+}
+.tabs a {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a.active { color: var(--text); box-shadow: var(--shadow-tab); }
 
 /* layout */
 
@@ -526,7 +563,8 @@ h1 + h2 { margin-top: 0; }
 html[data-theme="terminal"] h2::before { content: "## " / ""; color: var(--ok); }
 /* Graphite: a page's section headings are quiet labels, and a link in the text is underlined,
    since its colour is the text's own. A link drawn as a button is not. */
-html[data-theme="graphite"] main > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
+html[data-theme="graphite"] main > h2,
+html[data-theme="graphite"] main > .with-help > h2 { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--muted); }
 html[data-theme="graphite"] main a:not(.button),
 html[data-theme="graphite"] footer a { text-decoration: underline; text-decoration-color: var(--hover-line); text-underline-offset: 3px; }
 html[data-theme="graphite"] main a:not(.button):hover,
@@ -573,6 +611,10 @@ html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
 
 .renames { list-style: none; margin: var(--space-3) 0 0; padding: 0; font-family: var(--mono); font-size: var(--text-md); }
 
+/* What the health checks found, under the Overview's verdict */
+.findings { list-style: none; margin: var(--space-2) 0 0; padding: 0; overflow-wrap: anywhere; }
+.findings li + li { margin-top: var(--space-2); }
+
 /* status cards */
 
 .cards { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); }
@@ -589,6 +631,12 @@ html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
   border-radius: var(--radius);
   background: var(--panel);
 }
+
+/* A row that is full uses the whole width: its cards grow, on every line they wrap to. A row counts as full
+   with three cards, or with two where the cards are wide ones (`wide`: the inspection and traffic rows, whose
+   two cards already take more than half the width). One card, or two small ones, keep their own width. */
+.cards.fill:has(> .card:nth-child(3)) > .card,
+.cards.fill.wide:has(> .card:nth-child(2)) > .card { flex: 1 1 auto; }
 
 .card .label {
   color: var(--muted);
@@ -615,7 +663,10 @@ html[data-theme="graphite"] .banner.pending { border-color: var(--warn); }
 
 /* Ten minutes of history under the number, as wide as its card; the number is the accessible value, not this.
    The svg is stretched (preserveAspectRatio="none"), the stroke is not. */
-.spark { display: block; width: 100%; height: 24px; margin-top: var(--space-2); }
+.spark { display: block; box-sizing: content-box; width: 100%; height: 24px; margin-top: auto; padding-top: var(--space-2); }
+/* A card is a column, and its sparkline sits at the bottom: in a row, a card with one line fewer than its neighbour
+   has its graph at the same height as theirs. */
+.card { display: flex; flex-direction: column; }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .spark polyline.down { stroke: var(--accent); }
 .spark polyline.up { stroke: var(--ok); }
@@ -733,7 +784,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; accent-color: var(--accent); }
-label.check { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+/* A short label stays on one line because it fits; a long one wraps inside its form and never runs out of it. */
+label.check { display: flex; align-items: center; gap: var(--space-3); }
 label.check > input { margin-top: 0; flex: none; }
 
 form.row, form.inline { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
@@ -759,8 +811,17 @@ legend { color: var(--muted); font-size: var(--text-sm); text-transform: upperca
 /* A phone's line is short: a frame may be narrower than its widest word, a row's field no wider than the row, and a
    ticked option's text breaks. */
 fieldset { min-width: 0; }
+/* A narrow form that holds a table in a frame is as wide as that table needs, up to the page's width, and everything in
+   it has that one width: the form is one column sized by its tables alone (the other children give the column no width
+   of their own and fill it). The table scrolls sideways only where the page has no room for it. */
+form.narrow:has(fieldset .table-wrap) {
+  display: grid; grid-template-columns: minmax(min(30rem, 100%), max-content);
+  max-width: min(calc(100vw - 2 * var(--space-6)), calc(74rem - 2 * var(--space-6)));
+}
+form.narrow:has(fieldset .table-wrap) > :not(fieldset:has(.table-wrap), button) { width: 0; min-width: 100%; }
+form.narrow:has(fieldset .table-wrap) > button { justify-self: start; }
 form.row label, form.row input, form.row select { max-width: 100%; }
-@media (max-width: 40rem) { label.check { white-space: normal; } }
+
 /* A legend that is itself a choice (a radio and its label): the label's own margin would lift it off the frame's line. */
 legend > label { margin: 0; }
 
@@ -852,6 +913,94 @@ a.button:hover { border-color: var(--hover-line); background: var(--hover-bg); c
 .muted { color: var(--muted); }
 .small { font-size: var(--text-sm); }
 .help { color: var(--muted); font-size: var(--text-sm); }
+.results { list-style: none; margin: 0; padding: 0; }
+.results li { padding: var(--space-3) 0; }
+.results li + li { border-top: var(--border-w) solid var(--row-line); }
+
+/* The "?" beside a heading or a field, and the box it opens (_help.html). The pair is a line of its own: the margins
+   are the line's, so what it holds keeps the distance it has without the button. */
+.with-help { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0; }
+.with-help > * { margin: 0; }
+/* What stands beside the button may shrink and break; it does not push the button off the page. */
+.with-help > :not(.help-button) { min-width: 0; }
+.with-help > label > :is(input, select, textarea) { max-width: 100%; }
+.panel .with-help > * { margin: 0; }
+/* A stacked form may hold wide things (a table of choices), but its fields are as wide as a narrow form's, all of them. */
+form.stack label:not(.check), form.stack .with-help:has(> label:not(.check)) { max-width: 30rem; }
+/* A panel around a narrow form is as wide as that form, not as wide as the page. */
+.panel:has(> form.narrow) { max-width: calc(30rem + 2 * var(--space-5) + 2 * var(--border-w)); }
+.with-help:has(> h1) { margin: 0 0 var(--space-5); }
+.with-help:has(> h2) { margin: var(--space-7) 0 var(--space-4); }
+.with-help:has(> h3) { margin: var(--space-5) 0 var(--space-4); }
+.panel .with-help:has(> h2), .panel .with-help:has(> h3) { margin: 0 0 var(--space-2); }
+.with-help:has(> label) { margin: 0 0 var(--space-4); }
+/* A label with its field: the button stands right after the label's words. The label's box is dissolved
+   (`display: contents`), so that its words, the button and the field are laid out together. A click on the words still
+   reaches the field, and the field is still named by them. */
+.with-help > label:has(> :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) { display: contents; }
+/* A field under its label: words and button, then the field on a line of its own, as wide as the fields around it. The
+   words' column gives way to the button's, so words that break leave the button on their line. */
+form:not(.row):not(.inline) .with-help:has(> label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) {
+  display: grid; grid-template-columns: auto 1fr; justify-items: start; gap: var(--space-1) var(--space-2);
+}
+form:not(.row):not(.inline) .with-help > label > :is(:is(input:not([type="checkbox"]):not([type="radio"]), select, textarea), .error) {
+  order: 2; grid-column: 1 / -1; margin-top: 0;
+}
+form:not(.row):not(.inline) .with-help > label + .help-button { order: 1; }
+/* In a form whose fields stand in a row: words, button and field on one line, and the field on the next where a phone's
+   line is too short. The label's words are a <span> there, so that they break before they push the button off. */
+:is(form.row, form.inline) > .with-help:has(> label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) { flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+:is(form.row, form.inline) > .with-help > label > span { max-width: calc(100% - 24px - var(--space-2)); }
+:is(form.row, form.inline) > .with-help > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { order: 2; margin-top: 0; }
+:is(form.row, form.inline) > .with-help > label + .help-button { order: 1; }
+/* A label whose box to tick follows its words: words, button, box. */
+.with-help > label:not(.check):has(> input[type="checkbox"]) { display: contents; }
+.with-help > label:not(.check) > input[type="checkbox"] { order: 2; }
+.with-help > label:not(.check):has(> input[type="checkbox"]) + .help-button { order: 1; }
+form.row > .with-help, form.inline > .with-help, .actions > .with-help { margin: 0; max-width: 100%; }
+form.inline > .with-help:has(> label) { margin: 0 0 var(--space-4); }   /* a label's own margin */
+
+.help-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+.help-button:hover { color: var(--text); }
+/* A label with its box to tick on the same line: the button is next to the two, on their line. */
+.with-help > label:has(> input[type="checkbox"]) { flex: 0 1 auto; }
+.with-help > label:has(> input[type="checkbox"]) + .help-button { margin-bottom: 0; }
+/* In a frame the button stands in the legend, after its words; a legend that is a choice keeps its radio and words on
+   the button's line. A row's own heading holds its button the same way. */
+:is(legend, th) .help-button { margin-left: var(--space-2); vertical-align: middle; }
+legend > label.check { display: inline-flex; vertical-align: middle; }
+
+.help-box {
+  width: calc(100% - 2 * var(--space-5));
+  max-width: 34rem;
+  max-height: 80vh;
+  margin: auto;
+  padding: var(--space-5);
+  overflow: auto;
+  border: var(--border-w) solid var(--hover-line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.help-box::backdrop { background: var(--bg); opacity: .6; }
+.help-box p { margin: var(--space-3) 0 0; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.help-head p { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
 .tag {
   display: inline-block;
   border: var(--border-w) solid var(--line);
@@ -876,5 +1025,11 @@ nav.pager a, nav.pager span { min-width: 2rem; padding: var(--space-1) var(--spa
   border-radius: var(--radius); font-variant-numeric: tabular-nums; }
 nav.pager a { border: var(--border-w) solid var(--line); text-decoration: none; }
 nav.pager .current { font-weight: var(--weight-semibold); border: var(--border-w) solid currentColor; }
+/* Above a table (Status → Devices, a link per network) it needs the space the other way round. */
+nav.pager + .table-wrap { margin-top: var(--space-4); }
 /* A pager or SID link lands on #recent: keep its title and notice clear of the sticky header. */
 details#recent { scroll-margin-top: 7rem; }
+/* The Overview's findings link to their row on the Health page. */
+tr[id^="check-"] { scroll-margin-top: 12rem; }
+/* An old link to a part of the Brain page: clear of the header also on a phone, where it is three rows high. */
+#brain-pages [id], #thresholds { scroll-margin-top: 12rem; }

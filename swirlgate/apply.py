@@ -60,7 +60,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, private_files, suricata_prep
+from swirlgate import blocklist, brain_egress, brain_model, config, console_cert, fsio, notify_secret, pending_secrets, private_files, source_secret, suricata_prep
 from swirlgate.config import Config, ConfigError
 from swirlgate.modules import Module, all_modules, backup, crowdsec, ipsec, metrics, suricata, unbound, wireguard_keys
 
@@ -711,8 +711,8 @@ Audit = Callable[[str, str], object]
 
 
 def prune_secrets(cfg: Config, paths: Paths, audit: Audit | None = None) -> list[str]:
-    """The secrets of sections the *confirmed* config no longer has (a [[notify]] channel's, the model's
-    API key), with one audit row each. Called by confirm and reactivate only, never for a change on trial: until the
+    """The secrets of sections the *confirmed* config no longer has (a [[notify]] channel's, a
+    [[block_feed]]'s, a [[zeek.intel]] feed's, the model's API key), with one audit row each. Called by confirm and reactivate only, never for a change on trial: until the
     change is confirmed a rollback must find every secret where it was. Returns what went, in words."""
     keep = pending_secrets.protected(paths)      # the one rule: a secret stays while any configuration still names it
     try:
@@ -721,6 +721,12 @@ def prune_secrets(cfg: Config, paths: Paths, audit: Audit | None = None) -> list
             gone = [("notify.secret", f"{name} (removed: the channel left the configuration)")
                     for name in notify_secret.prune(paths.root, cfg, frozenset(
                         n for k, n in keep if k == pending_secrets.NOTIFY))]
+            gone += [("block_feed.secret", f"{name} (removed: the feed, or its auth, left the configuration)")
+                     for name in source_secret.prune_feeds(paths.root, {
+                         n for k, n in keep if k == pending_secrets.BLOCK_FEED})]
+            gone += [("zeek.intel.secret", f"{name} (removed: the feed, or its auth, left the configuration)")
+                     for name in source_secret.prune_feeds(paths.root, {
+                         n for k, n in keep if k == pending_secrets.ZEEK_INTEL}, source_secret.ZEEK_INTEL)]
             if brain_model.prune(paths.root, cfg, (pending_secrets.MODEL_KEY, "") in keep):
                 gone.append(("brain.model.key", "removed: [brain.model] left the configuration"))
     except OSError as e:        # the change is confirmed already: a file that would not go must not undo that

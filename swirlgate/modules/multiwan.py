@@ -40,8 +40,12 @@ def settings(cfg: Config) -> dict | None:
         "pins": [{"network": n.name, "device": n.device, "uplink": n.uplink, "fallback": n.fallback or "any"}
                  for n in cfg.networks if n.uplink is not None],
     }
-    if mw.rule:
-        doc["rules"] = [_rule(cfg, r) for r in mw.rule]
+    # A tunnel's own uplink comes first: it is about one connection of the box's, and no rule of the admin's is meant
+    # to catch that one (validation refuses a rule that would send it elsewhere).
+    rules = [{**_rule(cfg, r), "own": True, "label": config.tunnel_rule_label(cfg, r.name)}
+             for r in config.multiwan_tunnel_rules(cfg)] + [_rule(cfg, r) for r in mw.rule]
+    if rules:
+        doc["rules"] = rules
     return doc
 
 

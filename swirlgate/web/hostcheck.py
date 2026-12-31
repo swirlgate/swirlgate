@@ -35,8 +35,6 @@ import sys
 import threading
 from pathlib import Path
 
-from swirlgate import config
-
 ESCAPE_ENV = "SWIRLGATE_CONSOLE_ANY_HOST"
 _NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\Z")
 _PORT_RE = re.compile(r"^[1-9][0-9]{0,4}\Z")       # 1-65535: no zero, no leading zero (see _port_ok)
@@ -100,7 +98,7 @@ class HostCheck:
         if self._seen.get(path) == key and path in self._names:
             return self._names[path]
         try:
-            cfg, _ = config.loads(path.read_text())
+            cfg, _ = self.stage.loads(path.read_text())
         except Exception:
             return self._names.get(path, (frozenset(), ()))        # unreadable: the last good answer
         exact: set[str] = set()

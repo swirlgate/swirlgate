@@ -134,3 +134,52 @@ def test_viewer_sees_but_cannot_change(viewer):
     r = client.get("/wireguard")
     assert r.status_code == 200 and "Add peer" not in r.text
     assert _add_wg(client, csrf).status_code == 403
+
+
+# ---- the tunnel's uplink (a box with several uplinks) -------------------------------------------------------------------
+
+SECOND_UPLINK = '\n[[network]]\nname = "wan2"\nports = ["lan6"]\nproto = "dhcp"\nzone = "wan"\n\n[multiwan]\n'
+
+
+def test_with_one_uplink_the_peer_form_has_no_uplink_field(env):
+    client, csrf, *_ = env
+    _add_wg(client, csrf)
+    assert 'name="uplink"' not in client.get("/wireguard").text
+
+
+def test_with_several_uplinks_a_dialled_peer_names_its_uplink_and_an_edit_shows_it(env):
+    client, csrf, stage, _, running = env
+    running.write_text(running.read_text() + SECOND_UPLINK)
+    _add_wg(client, csrf)
+    assert 'name="uplink"' in client.get("/wireguard").text
+    r = _add_peer(client, csrf, peer="office", endpoint="203.0.113.9:51820", uplink="wan2, wan")
+    assert r.status_code == 303, r.text
+    assert stage.load()[0].wireguard_peers[0].uplink == ["wan2", "wan"]
+    page = client.get("/wireguard").text
+    assert "(by wan2, wan)" in page
+    form = client.get("/wireguard?edit=wg0&peer=office").text
+    assert 'name="uplink" value="wan2, wan"' in form
+    was = form.split('name="was" value="')[1].split('"')[0]
+    r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": was, "peer": "office", "public_key": K1,
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "wan", "has_uplink": "1"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert stage.load()[0].wireguard_peers[0].uplink == "wan"
+    r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
+                    .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": ""},
+                    follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink == "wan"      # a form without the field keeps it
+    r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
+                    .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
+                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "", "has_uplink": "1"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink is None        # the field emptied takes it away
+
+
+def test_an_uplink_without_an_endpoint_is_refused_in_the_form(env):
+    client, csrf, stage, _, running = env
+    running.write_text(running.read_text() + SECOND_UPLINK)
+    _add_wg(client, csrf)
+    r = _add_peer(client, csrf, uplink="wan2")
+    assert r.status_code == 400 and "needs endpoint" in r.text

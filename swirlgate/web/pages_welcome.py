@@ -34,7 +34,6 @@ from fastapi.responses import HTMLResponse
 from swirlgate import audit, db, sshkeys, users
 from swirlgate.config import Config, Dhcp, Forwarding, Network, Ntp, Rule, SshKey
 from swirlgate.web.pages import FormError, editor, _list
-from swirlgate.web.staging import canonical
 from swirlgate.web.pages_dhcp import dhcp_numbers
 from swirlgate.web.pages_firewall import set_zone, zone_fields
 from swirlgate.web.pages_general import keymap_names, zone_names
@@ -119,10 +118,10 @@ def staged_sections(stage) -> list[dict]:
     The running and staged files are compared as TOML tables, so this says what changed without
     re-reading the diff; a part no step writes (a rule added on the Firewall page) comes with no
     step, and the review page lists it without a link."""
-    # Both sides in the written form (staging.canonical): defaults spelled out on one side only are
+    # Both sides in the written form (Staging.canonical): defaults spelled out on one side only are
     # not a change.
-    running = tomllib.loads(canonical(stage.running_text() or ""))
-    staged = tomllib.loads(canonical(stage.text() or ""))
+    running = tomllib.loads(stage.canonical(stage.running_text() or ""))
+    staged = tomllib.loads(stage.canonical(stage.text() or ""))
     found: dict[str, int | None] = {}
     for key in sorted(set(running) | set(staged)):
         if running.get(key) == staged.get(key):
@@ -204,7 +203,7 @@ def register(app: FastAPI) -> None:
         cfg.system.keymap = keymap.strip() or None
 
     # Step 2: the SSH key for swirlgateadmin. One optional textarea, checked by swirlgate/sshkeys.py as the
-    # Security page checks a key; empty stages nothing.
+    # SSH keys page checks a key; empty stages nothing.
 
     def step2_page(request: Request, session: users.Session, status_code: int = 200,
                    error: str | None = None, keep: dict | None = None):

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import tomli_w
 
-from swirlgate import confignorm, fsio, netparse, sshkeys
+from swirlgate import confignorm, expected, fsio, netparse, sshkeys
 
 DEFAULT_PATH = Path("/etc/swirlgate/swirlgate.toml")
 
@@ -69,6 +69,7 @@ NOTIFY_EVENTS = ("system", "actions", "brain")
 NOTIFY_SEVERITIES = ("info", "warn", "urgent")    # lowest first
 NOTIFY_MAX = 8
 FEED_NAME_RE = re.compile(r"^[a-z0-9-]{1,32}\Z")   # also keys the cache file name: keep it path-safe
+FEED_AUTH = ("basic", "bearer")
 BUILTIN_FEEDS = ("ai-services",)     # lists that ship with the package: a feed's url is `builtin:<name>`
 BUILTIN_PREFIX = "builtin:"
 # An IANA zone name as under /usr/share/zoneinfo: Area/Location, sometimes three levels. The shape is
@@ -144,6 +145,9 @@ class System:
     # Where logs live. None = "auto": in RAM when the root disk is flash (SD, eMMC, USB), on disk
     # otherwise (swirlgate/storage.py). "disk" / "ram" pin it.
     logs: str | None = None
+    # Once the box is up, the kernel loads no further module until the next boot (modules/module_lock.py). Switching it off
+    # opens nothing before that boot.
+    module_lock: bool = False
 
 
 @dataclass
@@ -327,6 +331,9 @@ class WireguardPeer:
     allowed_ips: list[str]
     endpoint: str | None = None         # "host:port" for peers swirlgate dials
     keepalive: int | None = None
+    # Only with [multiwan] and an endpoint: the uplink the tunnel to this peer leaves by, or a list (the first that is
+    # up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic.
+    uplink: str | list[str] | None = None
     # A second secret, and like the private key it is not in this file: the key itself lives in
     # /etc/swirlgate/wireguard/<interface>.<peer>.psk (modules/wireguard_keys.py). This only says the
     # peer has one.
@@ -516,12 +523,27 @@ class DnsRecord:
 class BlockFeed:
     """A named URL returning addresses, loaded into an nft set without an apply.
     kind "ip": IPv4/IPv6 addresses and prefixes, dropped both ways; kind "mac": MAC addresses that join
-    the quarantine (DHCP only). `every`: how often it is fetched, "1m" to "7d"."""
+    the quarantine (DHCP only). `every`: how often it is fetched, "1m" to "7d". `auth`: how the box signs in to the
+    server; the credential is not in this file but in /etc/swirlgate/sources/block_feed/<name>.secret, set with
+    `swirlgate block-feed-secret NAME`."""
     name: str
     url: str
     kind: str = "ip"
     every: str = "1d"
     enabled: bool = True
+    auth: str | None = None                       # basic | bearer
+
+
+@dataclass
+class IntelFeed:
+    """One [[zeek.intel]] table: a named list of indicators (addresses, networks, domains, URLs, file hashes) that Zeek
+    looks for in the traffic. The section belongs to the add-on, so the table lives in `extra["zeek"]`; `zeek_intel`
+    reads it. The credential of a feed with `auth` is /etc/swirlgate/sources/zeek_intel/<name>.secret, set with
+    `swirlgate zeek-intel-secret NAME`."""
+    name: str
+    url: str                                      # https:// only
+    every: str = "1d"
+    auth: str | None = None                       # basic | bearer
 
 
 @dataclass
@@ -551,13 +573,26 @@ class Geoip:
 
 
 @dataclass
+class ExpectedFlow:
+    """A flow its owner expects ([[actions.expected]], swirlgate/expected.py). `source` opens the connection: an address, a
+    prefix, a MAC, or an inside network or WireGuard interface by name. Without `destination` (an address or a prefix) it
+    is every destination, without `port` every port there."""
+    source: str
+    destination: str | None = None
+    port: int | None = None
+    note: str = ""
+
+
+@dataclass
 class Actions:
     """Timed actions (swirlgate/actions.py). `protected`: addresses, prefixes and MACs no timed action may
     ever target (an address inside a protected prefix is protected too). `testers`: the hosts the owner
     declares as authorised testers (addresses, MACs, prefixes no wider than /24, IPv6 /120); the brain
-    reports their alerts and never acts against them (it learns both from brain_config)."""
+    reports their alerts and never acts against them (it learns both from brain_config). `expected`: the flows whose
+    alerts of policy and informational classes open no incident of the brain."""
     protected: list[str] = field(default_factory=list)
     testers: list[str] = field(default_factory=list)
+    expected: list[ExpectedFlow] = field(default_factory=list)
 
 
 @dataclass
@@ -1194,6 +1229,46 @@ def _check_fetch_url(url, path: str, err) -> None:
             err(path, "http:// only to a private address (a box on your own network); otherwise https://")
 
 
+def _check_feed_auth(f, path: str, command: str, err) -> None:
+    """`auth` of a feed (BlockFeed, IntelFeed). `command`: the one that stores its credential."""
+    if f.auth is None:
+        return
+    if f.auth not in FEED_AUTH:
+        err(f"{path}.auth", '"basic" (user and password) or "bearer" (a token)')
+    elif isinstance(f.url, str) and re.match(r"https?://[^/?#]*@", f.url):
+        err(f"{path}.auth", "auth and a user name in url contradict each other: take the user name and password out "
+                            f"of url and store them with `swirlgate {command}`")
+    elif isinstance(f.url, str) and f.url.startswith("http://"):
+        err(f"{path}.auth", "auth and an http:// url contradict each other: the credential would cross the network "
+                            "in the clear; use https://, or take auth out")
+
+
+def zeek_intel(cfg: "Config") -> list[IntelFeed]:
+    """The [[zeek.intel]] feeds."""
+    return list(zeek_intel_at(cfg).values())
+
+
+def zeek_intel_at(cfg: "Config", errors: "list[ConfigError] | None" = None) -> dict[str, IntelFeed]:
+    """The [[zeek.intel]] feeds by their place in the file (`zeek.intel[0]`). One that is no table of the right keys and types, or whose name could not be a file's, is
+    left out; `errors` collects why."""
+    section = cfg.extra.get("zeek")
+    raw = section.get("intel", []) if isinstance(section, dict) else []
+    errors = [] if errors is None else errors
+    if not isinstance(raw, list):
+        errors.append(ConfigError("zeek.intel", "must be an array of tables ([[zeek.intel]])"))
+        return {}
+    out = {}
+    for i, r in enumerate(raw):
+        f = _build(IntelFeed, r, f"zeek.intel[{i}]", errors)
+        # Not a dash first: a lone "-" is how Zeek's reader writes a field that is not set.
+        if f is not None and (not FEED_NAME_RE.match(f.name) or f.name.startswith("-")):
+            errors.append(ConfigError(f"zeek.intel[{i}].name", "lowercase letters, digits and dashes, up to 32, a letter "
+                                                               "or a digit first"))
+        elif f is not None:
+            out[f"zeek.intel[{i}]"] = f
+    return out
+
+
 def names_this_box(url) -> bool:
     """Does the host of `url` name the box itself: an address of the loopback, the unspecified address (a connect
     to 0.0.0.0 or :: reaches the loopback on Linux), either one wrapped as an IPv4-mapped address, or
@@ -1243,7 +1318,8 @@ def fetch_url_errors(cfg: "Config", running: "Config | None" = None) -> list["Co
     def fetched(c):
         return ([(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
                 + [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
-                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)])
+                + [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
+                + [(f"{p}.url", f.url) for p, f in zeek_intel_at(c).items()])
 
     def posted(c):                      # `validate` refuses the box itself here
         return [("journal_export.url", c.journal_export.url)] if c.journal_export is not None else []
@@ -1350,6 +1426,7 @@ def unreachable_errors(cfg: "Config", running: "Config | None" = None) -> list["
         out = [(f"notify[{i}].url", n.url) for i, n in enumerate(c.notify)]
         out += [(f"block_feed[{i}].url", f.url) for i, f in enumerate(c.block_feeds)]
         out += [(f"dns.feed[{i}].url", f.url) for i, f in enumerate(c.dns.feed)]
+        out += [(f"{p}.url", f.url) for p, f in zeek_intel_at(c).items()]
         if c.journal_export is not None:
             out.append(("journal_export.url", c.journal_export.url))
         if c.netflow is not None and isinstance(c.netflow.collector, str):
@@ -1422,6 +1499,10 @@ def new_mac_errors(cfg: "Config", running: "Config | None" = None) -> list["Conf
         for item in items if isinstance(items, list) else []:
             if mac(item) and not unicast_mac(item) and item.lower() not in old:
                 err(f"actions.{key}", f"'{item}': {NOT_UNICAST}")
+    old = {str(x.source).lower() for x in old_a.expected} if old_a is not None else set()
+    for i, x in enumerate(a.expected if a is not None else []):
+        if mac(x.source) and not unicast_mac(x.source) and x.source.lower() not in old:
+            err(f"actions.expected[{i}].source", f"'{x.source}': {NOT_UNICAST}")
     old_hosts = {str(h.mac).lower() for h in had.hosts} if had is not None else set()
     for i, h in enumerate(cfg.hosts):
         if mac(h.mac) and not unicast_mac(h.mac) and h.mac.lower() not in old_hosts:
@@ -1646,7 +1727,15 @@ def _parse(data: dict) -> tuple[Config, list[ConfigError]]:
     if "geoip" in data:
         cfg.geoip = _build(Geoip, data["geoip"], "geoip", errors)
     if "actions" in data:
-        cfg.actions = _build(Actions, data["actions"], "actions", errors)
+        raw_actions = dict(data["actions"]) if isinstance(data["actions"], dict) else data["actions"]
+        flows = raw_actions.pop("expected", []) if isinstance(raw_actions, dict) else []
+        cfg.actions = _build(Actions, raw_actions, "actions", errors)
+        if cfg.actions is not None:
+            if not isinstance(flows, list):
+                errors.append(ConfigError("actions.expected", "must be an array of tables ([[actions.expected]])"))
+                flows = []
+            cfg.actions.expected = [f for f in (_build(ExpectedFlow, raw, f"actions.expected[{i}]", errors)
+                                                for i, raw in enumerate(flows)) if f is not None]
     if "backup" in data:
         cfg.backup = _build(Backup, data["backup"], "backup", errors)
     if "console" in data:
@@ -1720,6 +1809,8 @@ def document(text: str) -> dict:
 
 
 def loads(text: str) -> tuple[Config, list[ConfigError]]:
+    """The answer depends on the text alone, except for one check of the box: whether `[system] timezone` has its tzdata
+    file. The console keeps answers by the text (swirlgate/web/staging.py) and asks that one again."""
     return parse(document(text))
 
 
@@ -1806,6 +1897,63 @@ def _net(value, version_ok=(4,)) -> ipaddress.IPv4Network | None:
 
 BOTH = (4, 6)
 TESTER_PREFIX = {4: 24, 6: 120}         # [actions] testers: hosts, never a network
+
+
+def expected_text(x: ExpectedFlow) -> str:
+    """An entry in a message: `'192.0.2.40' to '192.0.2.10' port 443`."""
+    return (f"'{x.source}' to " + (f"'{x.destination}'" if x.destination is not None else "any address")
+            + (f" port {x.port}" if x.port is not None else ""))
+
+
+def _check_expected(cfg: Config, err) -> None:
+    """[[actions.expected]]. Two settings that contradict each other are refused with both named: a source that is a
+    tester (nothing of a tester is acted on, which is wider already), and an entry another one covers."""
+    listed = cfg.actions.expected
+    if len(listed) > expected.MAX:
+        err("actions.expected", f"at most {expected.MAX} entries")
+        return
+    testers = [(t, t.lower() if MAC_RE.match(t.lower()) else _net(t, BOTH)) for t in cfg.actions.testers if isinstance(t, str)]
+    good: list[tuple[int, expected.Flow]] = []
+    for i, x in enumerate(listed):
+        p, bad = f"actions.expected[{i}]", False
+        if x.destination is not None and _net(x.destination, BOTH) is None:
+            err(f"{p}.destination", f"'{x.destination}' is not an address or a prefix (leave it out for every destination)")
+            bad = True
+        if x.port is not None and not 1 <= x.port <= 65535:
+            err(f"{p}.port", "1-65535")
+            bad = True
+        if len(x.note) > expected.NOTE_MAX:
+            err(f"{p}.note", f"at most {expected.NOTE_MAX} characters")
+        f = expected.flow(ExpectedFlow(x.source), cfg)
+        if f is None:
+            if x.source in {n.name for n in cfg.networks}:
+                err(f"{p}.source", f"'{x.source}' is an uplink: name an inside network or a WireGuard interface")
+            else:
+                err(f"{p}.source", f"'{x.source}' is not an address, a prefix, a MAC (aa:bb:cc:dd:ee:ff) or the name of an "
+                                   "inside network or a WireGuard interface")
+            continue
+        if f.mac is None and not f.nets:
+            err(f"{p}.source", f"the network '{x.source}' has no address of its own here: write its prefix")
+            continue
+        for text, t in testers:
+            if (t == f.mac if isinstance(t, str) else t is not None and f.nets
+                    and all(expected.within(n, t) for n in f.nets)):
+                err(f"{p}.source", f"'{x.source}' is in actions.testers ('{text}'), which covers more already: "
+                                   "remove it from one of the two")
+                break
+        if bad:
+            continue
+        f = expected.flow(x, cfg)
+        if f.to is not None and f.nets and all(n.version != f.to.version for n in f.nets):
+            err(f"{p}.destination", f"'{x.destination}' and the source '{x.source}' are not of one IP version: "
+                                    "no connection goes between them")
+            continue
+        for j, other in good:
+            if other.covers(f) or f.covers(other):
+                err(p, f"{expected_text(x)} and actions.expected[{j}] ({expected_text(listed[j])}) cover the same flows: "
+                       "keep the wider one")
+                break
+        good.append((i, f))
 
 
 def _family(value) -> int | None:
@@ -2021,6 +2169,8 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         err("system.keymap", "an XKB layout such as us or de, with an optional variant (tr:f)")
     if cfg.system.logs is not None and cfg.system.logs not in ("auto", "disk", "ram"):
         err("system.logs", "auto, disk or ram")
+    if not isinstance(cfg.system.module_lock, bool):
+        err("system.module_lock", "true or false")
 
     for name in _dupes(cfg.ports, lambda p: p.name):
         err("port", f"name '{name}' used twice")
@@ -2164,6 +2314,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         if not isinstance(f.enabled, bool):
             err(f"{p}.enabled", "true or false")
         _check_fetch_url(f.url, f"{p}.url", err)
+        _check_feed_auth(f, p, "block-feed-secret", err)
     _validate_notify(cfg, err)
     if cfg.geoip is not None:
         from swirlgate.geoip import COUNTRIES
@@ -2205,6 +2356,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
                                        "names hosts, not a network")
         if _dupes(a.testers, lambda x: str(x).lower()):
             err("actions.testers", "an entry is listed twice")
+        _check_expected(cfg, err)
     if cfg.backup is not None:
         _check_backup_place(cfg.backup, err)
         if cfg.backup.dir is not None and not _backup_dir_ok(cfg.backup.dir):
@@ -2226,6 +2378,7 @@ def validate(cfg: Config, root: Path = Path("/")) -> list[ConfigError]:
         err("network", f"only one network may have a gateway (default route; a PPPoE network has one): "
                        f"{', '.join(gateways)}")
     _validate_multiwan(cfg, err)
+    _validate_tunnel_uplinks(cfg, err)
 
     for i, r in enumerate(cfg.routes):
         target, via = _net(r.target, BOTH), _ip(r.via, BOTH)
@@ -2970,6 +3123,93 @@ def multiwan_rule_shadows(cfg: Config) -> list[tuple[str, str]]:
     return out
 
 
+def tunnel_rule_name(i: int) -> str:
+    """The name of the rule made from wireguard_peer[i]'s `uplink`. Upper case, which a [[multiwan.rule]] name cannot
+    be, so the two never meet as the name of an nft counter or set."""
+    return f"WG{i}"
+
+
+def tunnel_rule_label(cfg: Config, name: str) -> str:
+    """What the rule of a tunnel is called in the journal, `swirlgate uplinks` and the doctor."""
+    peer = cfg.wireguard_peers[int(name[2:])]
+    return f"tunnel {peer.interface}/{peer.name}"
+
+
+def multiwan_tunnel_rules(cfg: Config) -> list[MultiwanRule]:
+    """A rule for each tunnel that names its uplink: the box's own connections to the peer's endpoint (its address, or
+    its name as `domains`, and its UDP port) leave by that uplink, and are refused while it is down. They are tried
+    before the [[multiwan.rule]] tables and match nothing the box forwards."""
+    out = []
+    for i, peer in enumerate(cfg.wireguard_peers):
+        if peer.uplink is None or not isinstance(peer.endpoint, str) or not ENDPOINT_RE.match(peer.endpoint):
+            continue
+        host, _, port = peer.endpoint.rpartition(":")
+        r = MultiwanRule(name=tunnel_rule_name(i), uplink=peer.uplink, fallback="block", proto="udp", dest_port=port)
+        if _net(host) is not None:
+            r.dest = host
+        else:
+            r.domains = [host.lower()]
+        out.append(r)
+    return out
+
+
+def _validate_tunnel_uplinks(cfg: Config, err) -> None:
+    """`uplink` on a tunnel the box dials. What contradicts it is refused with both named: no [multiwan], no endpoint,
+    another peer at the same endpoint by another uplink, a [[multiwan.rule]] without a source that sends the same
+    endpoint elsewhere."""
+    up_names = [n.name for n in uplinks(cfg)]
+    seen: dict[str, tuple[int, list[str]]] = {}
+    for i, peer in enumerate(cfg.wireguard_peers):
+        if peer.uplink is None:
+            continue
+        p = f"wireguard_peer[{i}]"
+        if not multiwan_on(cfg):
+            err(f"{p}.uplink", "only with a [multiwan] section and two uplinks")
+            continue
+        if peer.endpoint is None:
+            err(f"{p}.uplink", "needs endpoint: an uplink is chosen for a tunnel this box dials, and a peer without an "
+                               "endpoint is answered on the uplink it came in by")
+            continue
+        if not isinstance(peer.endpoint, str) or not ENDPOINT_RE.match(peer.endpoint):
+            continue                                              # endpoint is refused where it is checked
+        named = [peer.uplink] if isinstance(peer.uplink, str) else \
+            [u for u in peer.uplink if isinstance(u, str)] if isinstance(peer.uplink, list) else []
+        if not named or (isinstance(peer.uplink, list) and len(named) != len(peer.uplink)) or any(u not in up_names for u in named):
+            err(f"{p}.uplink", "the name of an uplink, or a list of them (the first that is up): " + ", ".join(up_names))
+            continue
+        if len(set(named)) != len(named):
+            err(f"{p}.uplink", "an uplink is listed twice")
+            continue
+        host, _, port = peer.endpoint.rpartition(":")
+        host = host.lower()
+        if _net(host) is None and not any(n.name in cfg.dhcp for n in cfg.networks):
+            err(f"{p}.uplink", f"the endpoint is a name ({host}): names are learnt from the box's resolver, which runs only "
+                               "with a DHCP network ([dhcp.<name>]); there is none. Write the endpoint as an address")
+        key = f"{host}:{int(port)}"
+        if key in seen and seen[key][1] != named:
+            err(f"{p}.uplink", f"wireguard_peer[{seen[key][0]}] has the same endpoint ({peer.endpoint}) and names "
+                               f"'{', '.join(seen[key][1])}': one endpoint leaves by one uplink")
+        seen.setdefault(key, (i, named))
+        addr = _net(host)
+        for j, r in enumerate(cfg.multiwan.rule):
+            if _rule_sources(r) or not isinstance(r.domains, list):
+                continue
+            dests = multiwan_dests(r.dest) if r.dest is not None else None
+            names = [d for d in r.domains if isinstance(d, str)]
+            if addr is not None:
+                at_peer = bool(dests) and any(addr.subnet_of(_net(d)) for d in dests)
+            else:
+                at_peer = any(host == d or host.endswith("." + d) for d in names)
+            if not at_peer or r.proto == "tcp":
+                continue
+            if r.dest_port is not None and not any(lo <= int(port) <= hi for lo, hi in _port_spans(r.dest_port)):
+                continue
+            if multiwan_rule_uplinks(r) != named:
+                err(f"{p}.uplink", f"multiwan.rule[{j}] ('{r.name}') sends the box's connections to {host} by "
+                                   f"'{', '.join(multiwan_rule_uplinks(r))}' and this peer names '{', '.join(named)}': "
+                                   "name the same uplinks in both, or take one of the two away")
+
+
 def _rule_sources(r: MultiwanRule) -> list[str]:
     return [k for k in ("network", "host", "src_mac", "src_ip") if getattr(r, k) is not None]
 
@@ -3300,6 +3540,8 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
     """The config as swirlgate writes it. A retired key is not written, so a config that is saved loses it;
     `keep_retired` writes it as the file had it, to compare two files or to rewrite one nobody asked to change."""
     data: dict = {"system": _clean(cfg.system)}
+    if data["system"].get("module_lock") is False:
+        del data["system"]["module_lock"]     # the default stays out of the file
     if cfg.ipv6 is not None:
         data["ipv6"] = _clean(cfg.ipv6)
     for key, attr in _LISTS.items():
@@ -3365,6 +3607,7 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
         data["geoip"] = _clean(cfg.geoip)
     if cfg.actions is not None:
         data["actions"] = {k: v for k, v in _clean(cfg.actions).items() if k != "testers" or v}
+        data["actions"].pop("expected", None)      # written as [[actions.expected]] tables below
     if cfg.backup is not None:
         data["backup"] = _clean(cfg.backup)
         if data["backup"].get("time") == BACKUP_TIME:
@@ -3411,6 +3654,8 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
     for key, table in cfg.extra.items():
         data[key] = table
     text = tomli_w.dumps(data)
+    for x in (cfg.actions.expected if cfg.actions is not None else []):
+        text += "\n[[actions.expected]]\n" + tomli_w.dumps({k: v for k, v in _clean(x).items() if k != "note" or v})
     for r in (cfg.multiwan.rule if cfg.multiwan is not None else []):
         rd = _clean(r)
         if not rd.get("domains"):

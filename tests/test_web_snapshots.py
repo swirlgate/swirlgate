@@ -1,4 +1,4 @@
-"""The System → Snapshots page.
+"""The System → Maintenance → Snapshots page.
 
 The fake helper answers with the shapes swirlgate/snapshots.py produces (tests/test_snapshots.py owns
 them); here the page's job is to render them, gate the actions on admin, and ask the helper — with
@@ -37,7 +37,7 @@ def test_a_box_without_the_layout_shows_only_the_reason_and_the_doctor_link(env)
     r = client.get("/snapshots")
     assert r.status_code == 200
     assert "No OS rollback on this box: root is ext4." in r.text
-    assert 'href="/security"' in r.text
+    assert 'href="/health"' in r.text
     assert "Roll back to here" not in r.text            # nothing to offer, not even a dead button
     assert "Snapshot list" not in r.text
 

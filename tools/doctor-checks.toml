@@ -18,6 +18,11 @@ what = "None of the kernel modules swirlgate refuses is loaded: network protocol
 why = "The kernel loads such a module when any user asks for the protocol, and these have a history of bugs that turn a user into root."
 fix = "`sudo rmmod <module>` or a reboot: one that was loaded before the package came stays until then. If you need one, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there."
 
+[module-lock]
+what = "Whether the kernel does what `[system] module_lock` says. OK: the setting is on and the kernel loads no further module until the next reboot. A warning when it is on and the kernel still loads modules (with the state of `swirlgate-module-lock.service`, which closes the lock), and when it is off and the kernel is still locked. There is no line while the setting is off and the kernel is open."
+why = "The kernel lets the lock be closed and never opened again. After switching the setting off, or rolling back a change that switched it on, a device of a new kind works only after a reboot."
+fix = "On and not locked: `journalctl -u swirlgate-module-lock.service` says why, and `sudo systemctl restart swirlgate-module-lock.service` tries again. During the first minutes after a boot the unit still waits for the network and the add-ons. Off and still locked: reboot."
+
 [ssh]
 what = "The SSH server's effective settings (`sshd -T`): keys only, no root login, no forwarding, no package version in the banner."
 why = "Password logins on a router are a standing invitation; forwarding turns the box into a tunnel endpoint for whoever logs in; the banner (`DebianBanner`) tells anyone who connects which package version of the server runs."
@@ -31,7 +36,7 @@ fix = "`apt install unattended-upgrades` and keep `APT::Periodic::Unattended-Upg
 [reboot]
 what = "Whether an update asked for a reboot (a new kernel or C library), and which packages did."
 why = "The fix is installed but not running until the box restarts."
-fix = "Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment."
+fix = "Reboot from the console (System → General → Reboot…, or System → Maintenance → Updates) at a quiet moment."
 
 [watchdog]
 what = "The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it."
@@ -151,7 +156,7 @@ fix = "Create an admin with another name, sign in as it, and remove the old user
 [brain-model]
 what = "With `[brain.model]` configured: where the model is, and whether what holds the brain's agent to it is in place on the running box. OK: the model is at an address on your network, and the agent's unit and the ruleset both let the agent connect to that address and port and nowhere else. A warning for a model at an address outside your network or one given by name: it says that what the brain is shown goes there, names the activity groups (`devices`, `dns`, `traffic`) a mode grants, says with `[brain] incident_reads` on that the logs of a triggered device go there too, whatever the mode grants, and says what the box holds: for an address, the address and not your account at that provider; for a name, the addresses the name answers with now, looked up by this box, so that whoever answers for the name decides where the agent may connect. A warning too when a name has no address yet. It fails when the URL names this box (the agent then has no way out at all), when an `anthropic` endpoint has no API key, when `/run/systemd/system/swirlagent.service.d/10-model.conf` is missing or differs from what the running configuration renders, and when the live ruleset's `output` chain lacks the agent's rules or accepts the loopback ahead of them."
 why = "The agent reads text an attacker chooses and acts on a model's answer, so the box treats it as taken over: the one place it may connect is the model. If either layer is missing the other still holds, but a single mistake then opens the firewall's own loopback services or the internet to it. A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run on its rules alone."
-fix = "For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`)."
+fix = "For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Brain > Model > Set key (or `swirlgate-priv brain-model-key`)."
 
 [brain-limits]
 what = "With `[brain]` configured: the brain's limits. OK says how many actions an hour it may start and how long each may last. A warning when `max_action_minutes` is below the 30 minutes the brain's rules and the model ask for by default while `block` or `isolate` is granted to a mode."
@@ -164,7 +169,7 @@ why = "Nothing in swirlgate uses it any more. An upgrade does not remove a packa
 fix = "`sudo apt purge squid squid-common`, then `sudo systemctl unmask squid.service`. To keep squid for a use of your own, unmask it only."
 
 [brain-agent]
-what = "With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then."
+what = "With the brain switched on (Brain → Status): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then."
 why = "An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it."
 fix = "`sudo swirlgate priv addon-install brain` installs the agent again, makes a new pairing and starts it; it does what *Switch the brain on* does in the console. After a restored backup this is always needed once, because a backup does not hold the pairing. A service that does not stay up: `journalctl -u swirlagent`."
 
@@ -258,6 +263,11 @@ what = "The box's DNS forwarder has somewhere to ask: `[dns] upstream`, DoH serv
 why = "With none, every name outside the box's own fails for every device — and nothing else says why. A DoH proxy that is running but reaches no server (a network upstream that blocks DoH) does the same under `doh_fallback = \"none\"`."
 fix = "Set `[dns] upstream` or DoH on the DNS page, or bring the uplink up. For DoH that reaches nothing, try another server or set `doh_fallback = \"plain\"` with `[dns] upstream`."
 
+[sources]
+what = "Every source the box downloads on a schedule (DNS feeds, block feeds, the GeoIP file, Suricata's rule sources, Zeek's intel feeds) that is on has updated within twice its interval (never judged under 15 minutes), and every block feed and Zeek intel feed with `auth` has its credential stored. One that never updated is named once a fetch failed, or once the configuration has stood for twice the interval. Not judged in the first 15 minutes after a boot. A GeoIP file that never arrived is the `geoip` check's, a paid rule source without its code the `suricata-sources` check's."
+why = "A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating: the list only grows old."
+fix = "The line names the source, its last error and the page where it is edited: correct the address there, or turn the source off. For a missing credential: `sudo swirlgate block-feed-secret NAME`, or `zeek-intel-secret NAME` for a Zeek intel feed. `sudo swirlgate priv sources-status` prints every source's state."
+
 [dns-feeds]
 what = "No `[[dns.feed]]` sits on an address that moved upstream (a feed the blocklist job knows has been replaced by a preset)."
 why = "A moved address 404s: the feed keeps serving from its cache and quietly stops updating, and the console shows only \"HTTP 404\"."
@@ -276,7 +286,7 @@ fix = "For an address that is not named, `sudo swirlgate-priv cert-renew` makes 
 [ddns]
 what = "With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address to publish, the last update succeeded, and the address the provider was last given is the one on the uplink now (a difference older than a quarter of an hour). Quiet when `[ddns]` is off. The check reads the updater's own record of what it sent; it does not ask the provider or a public resolver."
 why = "A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it."
-fix = "Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one."
+fix = "Network → Names → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one."
 
 [console-name]
 what = "With `[console] name` set: the name resolves, from this box, to one of this box's own addresses."

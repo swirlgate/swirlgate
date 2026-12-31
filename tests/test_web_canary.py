@@ -41,7 +41,7 @@ def test_the_page_lists_inside_networks_with_their_pool_and_leases(box):
     assert "192.0.2.100–192.0.2.249" in page
     assert 'name="networks" value="wan"' not in page            # an uplink has no devices behind it
     assert 'class="docs-link" href="/docs/guides/canary/"' in page
-    assert '<a href="/firewall/canary"' in client.get("/firewall").text         # a tab of the Firewall menu
+    assert '<a href="/firewall/canary"' in client.get("/firewall/quarantine").text         # a tab of Firewall → Blocking
     assert "Canary" not in client.get("/security").text
     r = client.get("/security/canary", follow_redirects=False)                  # an old bookmark still leads here
     assert r.status_code == 303 and r.headers["location"] == "/firewall/canary"

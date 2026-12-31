@@ -38,12 +38,24 @@
   </fieldset>
 {% endmacro %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Multi-WAN{% endtrans %}</h1>
+{% call help("page", _("Multi-WAN"), "guides/multiwan/#what-it-does-and-what-it-does-not") %}
+<p>{% trans %}Each new connection leaves by one uplink, chosen by weight, and stays on it, so a download that opens several connections adds the lines up; one connection never uses two. If an uplink stops answering, new connections use the others. IPv6 is not balanced.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-<p class="muted">{% trans %}Use two or more uplinks together. Each new connection leaves by one uplink, chosen by weight, and stays on it, so a download that opens several connections adds the lines up; one connection never uses two. If an uplink stops answering, new connections use the others. IPv6 is not balanced.{% endtrans %}</p>
-<p class="muted">{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Use two or more uplinks together.{% endtrans %}</p>
 
+<div class="with-help">
 <h2>{% trans %}Now{% endtrans %}</h2>
+{% if live and live.enabled %}
+{% call help("now", _("Now"), "guides/multiwan/#in-the-console") %}
+<p>{% trans %}Connections and traffic are counted since the service started.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 {% if not live %}
 <p class="error">{% trans %}The root helper did not answer: what is shown below may be out of date.{% endtrans %}</p>
 {% elif not live.enabled %}
@@ -73,14 +85,20 @@
   {% endfor %}
   </tbody>
 </table></div>
-<p class="help">{% trans %}Connections and traffic are counted since the service started. This is what runs now, not what is staged below.{% endtrans %}</p>
+<p class="help">{% trans %}This is what runs now, not what is staged below.{% endtrans %}</p>
 {% for e in live.errors %}<p class="error">{{ e }}</p>{% endfor %}
 {% endif %}
 
 
 {% if mw %}
+<div class="with-help">
 <h2>{% trans %}Rules{% endtrans %}</h2>
-<p class="muted">{% trans %}A rule chooses the uplink for new connections by who starts them, where they go and what they are. The first rule that matches decides; everything else is shared by weight. A connection keeps its uplink, and its replies come back on it.{% endtrans %}</p>
+{% call help("rules", _("Rules"), "guides/multiwan/#which-line-a-connection-takes") %}
+<p>{% trans %}The first rule that matches decides; everything else is shared by weight. A connection keeps its uplink, and its replies come back on it.{% endtrans %}</p>
+{% if me.is_admin %}<p>{% trans %}A destination that accepts one address: name it and the rule refuses its connections while that uplink is down. A device that must stay on one line, such as a game: pick it as the device. A service: name its domains or its ports. Names are learnt as the box's resolver answers, so a device with its own encrypted DNS is not seen.{% endtrans %}</p>{% endif %}
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A rule chooses the uplink for new connections by who starts them, where they go and what they are.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}Matches{% endtrans %}</th><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}If it is down{% endtrans %}</th>
     <th>{% trans %}State{% endtrans %}</th><th>{% trans %}Connections{% endtrans %}</th><th>{% trans %}Addresses{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
@@ -110,14 +128,18 @@
 </table></div>
 {% if me.is_admin %}
 {% if editing %}
+<div class="with-help">
 <h3>{% trans name=editing.name %}Edit rule {{ name }}{% endtrans %}</h3>
+{% call help("edit", _("Edit rule %(name)s") % {"name": editing.name}) %}
+<p>{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
+{% endcall %}
+</div>
 <form method="post" action="/multiwan/rules/{{ editing.name }}/edit" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {{ rule_fields(form or editing) }}
   <button>{% trans %}Save{% endtrans %}</button>
   <a href="/multiwan">{% trans %}Cancel{% endtrans %}</a>
 </form>
-<p class="help">{% trans %}The rule keeps its place in the list. The change is staged like any other.{% endtrans %}</p>
 {% else %}
 <details{% if form %} open{% endif %}>
 <summary>{% trans %}Add a rule{% endtrans %}</summary>
@@ -128,7 +150,6 @@
 </form>
 </details>
 {% endif %}
-<p class="help">{% trans %}A destination that accepts one address: name it and the rule refuses its connections while that uplink is down. A device that must stay on one line, such as a game: pick it as the device. A service: name its domains or its ports. Names are learnt as the box's resolver answers, so a device with its own encrypted DNS is not seen.{% endtrans %}</p>
 {% endif %}
 {% endif %}
 {% if me.is_admin %}
@@ -145,12 +166,21 @@
       <option value="balance"{% if not mw or mw.mode == "balance" %} selected{% endif %}>{% trans %}Balance: share the new connections by weight{% endtrans %}</option>
       <option value="failover"{% if mw and mw.mode == "failover" %} selected{% endif %}>{% trans %}Failover: use the first uplink that is up{% endtrans %}</option>
     </select></label>
+  <div class="with-help">
   <label class="check"><input type="checkbox" name="sticky" value="on"{% if mw and mw.sticky %} checked{% endif %}>
     {% trans %}Keep a device's connections to one site on one uplink{% endtrans %}</label>
-  <p class="help">{% trans %}For sites that tie a session to one address, such as a bank. It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only.{% endtrans %}</p>
+  {% call help("sticky", _("Keep a device's connections to one site on one uplink"), "guides/multiwan/#which-line-a-connection-takes") %}
+  <p>{% trans %}For sites that tie a session to one address, such as a bank.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}It also keeps a transfer from one device to one server on one line, so a speed test no longer adds the uplinks up. Balance only.{% endtrans %}</p>
 
   <fieldset>
-    <legend>{% trans %}Uplinks{% endtrans %}</legend>
+    <legend>{% trans %}Uplinks{% endtrans %} {{ help_button("uplinks", _("Uplinks")) }}</legend>
+    {% call help("uplinks", _("Uplinks"), "guides/multiwan/#the-keys", button=false) %}
+    <p>{% trans %}Restricted: a metered line, such as a mobile one, that carries only what a rule names, when the ordinary uplinks are down. It has no weight and no priority, and the box's own traffic does not use it.{% endtrans %}</p>
+    <p>{% trans %}Weight: the share of new connections an uplink takes in balance mode; 0 keeps it as a standby that carries only when no other uplink is up. Priority: the order in failover mode (lower first), and which line the box's own traffic uses.{% endtrans %}</p>
+    {% endcall %}
     <div class="table-wrap"><table>
       <thead><tr><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}Weight{% endtrans %}</th><th>{% trans %}Priority{% endtrans %}</th><th>{% trans %}Restricted{% endtrans %}</th></tr></thead>
       <tbody>
@@ -162,14 +192,17 @@
       {% endfor %}
       </tbody>
     </table></div>
-    <p class="help">{% trans %}Restricted: a metered line, such as a mobile one, that carries only what a rule names, when the ordinary uplinks are down. It has no weight and no priority, and the box's own traffic does not use it.{% endtrans %}</p>
-    <p class="help">{% trans %}Weight: the share of new connections an uplink takes in balance mode; 0 keeps it as a standby that carries only when no other uplink is up. Priority: the order in failover mode (lower first), and which line the box's own traffic uses.{% endtrans %}</p>
   </fieldset>
 
   <fieldset>
     <legend>{% trans %}Probe{% endtrans %}</legend>
+    <div class="with-help">
     <label>{% trans %}Targets, asked through each uplink{% endtrans %}
       <input name="probe_targets" value="{{ targets }}" size="40"></label>
+    {% call help("targets", _("Targets, asked through each uplink"), "guides/multiwan/#the-keys") %}
+    <p>{% trans %}Two to eight public addresses. One that answers keeps the uplink up; the probe never relies on a single target.{% endtrans %}</p>
+    {% endcall %}
+    </div>
     <label>{% trans %}Seconds between probes{% endtrans %}
       <input name="probe_interval" value="{{ mw.probe_interval if mw else defaults.probe_interval }}" inputmode="numeric" size="4"></label>
     <label>{% trans %}Failed rounds before an uplink is down{% endtrans %}
@@ -178,12 +211,14 @@
       <input name="up_after" value="{{ mw.up_after if mw else defaults.up_after }}" inputmode="numeric" size="4"></label>
     <label>{% trans %}Seconds between probes of a restricted uplink that is not carrying{% endtrans %}
       <input name="restricted_probe_interval" value="{{ mw.restricted_probe_interval if mw else defaults.restricted_probe_interval }}" inputmode="numeric" size="5"></label>
-    <p class="help">{% trans %}Two to eight public addresses. One that answers keeps the uplink up; the probe never relies on a single target.{% endtrans %}</p>
   </fieldset>
 
   {% if inside %}
   <fieldset>
-    <legend>{% trans %}Pin a network to an uplink{% endtrans %}</legend>
+    <legend>{% trans %}Pin a network to an uplink{% endtrans %} {{ help_button("pin", _("Pin a network to an uplink")) }}</legend>
+    {% call help("pin", _("Pin a network to an uplink"), "guides/multiwan/#which-line-a-connection-takes", button=false) %}
+    <p>{% trans %}Its connections that are already open stay where they are.{% endtrans %}</p>
+    {% endcall %}
     <div class="table-wrap"><table>
       <thead><tr><th>{% trans %}Network{% endtrans %}</th><th>{% trans %}Uplink{% endtrans %}</th><th>{% trans %}If it is down{% endtrans %}</th></tr></thead>
       <tbody>
@@ -197,7 +232,7 @@
       {% endfor %}
       </tbody>
     </table></div>
-    <p class="help">{% trans %}A pinned network's new connections leave by that uplink. Its connections that are already open stay where they are.{% endtrans %}</p>
+    <p class="help">{% trans %}A pinned network's new connections leave by that uplink.{% endtrans %}</p>
   </fieldset>
   {% endif %}
   <button>{% trans %}Save{% endtrans %}</button>

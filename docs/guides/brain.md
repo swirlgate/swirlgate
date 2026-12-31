@@ -1,7 +1,7 @@
 # The brain
 
 **Install the AI add-on first.** The brain needs the **AI** add-on, which is off on a new box.
-Install it on **Add-ons** (see [Add-ons](addons.md#ai)); until then there is no Brain page,
+Install it on **Add-ons** (see [Add-ons](addons.md#ai)); until then the **Brain** pages only say that it is missing,
 the `swirlgate brain` commands refuse and a configuration with `[brain]` is refused.
 
 The **brain** is an agent that runs on this box. It looks the firewall over, watches it
@@ -14,8 +14,8 @@ This is the entry page of the brain guide: what the brain is and is not, and a m
 ## What the brain is, and is not
 
 - **The firewall is complete without it.** Nothing in the packet path, the console, doctor or the
-  [notifications](notifications.md) needs a brain. With the AI add-on off nothing mentions one; with it on and the brain
-  switched off, only **Add-ons** and its Brain page do.
+  [notifications](notifications.md) needs a brain. While it is switched off, only **Add-ons** and the
+  **Brain** menu speak of one.
 - **The agent is an untrusted client.** Every limit is enforced by the firewall: which tools
   exist for it, what arguments they take, which addresses it may never touch. Nothing depends on
   what the agent is told to do.

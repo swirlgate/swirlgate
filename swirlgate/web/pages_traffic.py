@@ -17,7 +17,7 @@ from __future__ import annotations
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import config, status, users
+from swirlgate import status, users
 
 
 def register(app: FastAPI) -> None:
@@ -37,7 +37,7 @@ def register(app: FastAPI) -> None:
     @app.get("/traffic", response_class=HTMLResponse)
     def traffic_view(request: Request, session: users.Session = Depends(current)):
         # the running config, like the counters: both describe the applied system, not the staged one
-        cfg, _ = config.loads(stage.running_text())
+        cfg, _ = stage.load_running()
         c = counters()
         names: dict[str, str] = {}
         for host in cfg.hosts:                        # a static host's name wins over a lease's

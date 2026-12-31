@@ -218,13 +218,12 @@ def test_viewer_sees_the_list_without_forms_and_is_refused_every_post(viewer):
 
 def test_the_nav_and_the_group(env):
     """The three lines a page needs to appear, checked without a running console (as in
-    test_web_mdns): the group after Backup, the System sub-menu's link, the module registered."""
+    test_web_mdns): the group, the System sub-menu's link, the module registered."""
     from swirlgate.web import app as webapp
     assert webapp.group_of("/notifications") == "system"
     assert webapp.group_of("/notifications/phone/secret") == "system"
     base = (Path(webapp.__file__).parent / "templates" / "base.html").read_text()
     assert '("/notifications", "Notifications")' in base
-    assert base.index('("/backup", "Backup")') < base.index('("/notifications", "Notifications")')
     pages = (Path(webapp.__file__).parent / "pages.py").read_text()
     assert "pages_notify.register(app)" in pages
     template = (Path(webapp.__file__).parent / "templates" / "notify.html").read_text()

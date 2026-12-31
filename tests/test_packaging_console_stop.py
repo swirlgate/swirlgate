@@ -76,8 +76,17 @@ def _timer_command(tmp_path: Path) -> str:
 
 
 def _fire_timer(tmp_path: Path, command: str, dpkg_running: bool) -> list[str]:
-    """Run the timer's command with systemctl and sleep stubbed; a process named dpkg runs until the second sleep."""
+    """Run the timer's command with systemctl and sleep stubbed; a process named dpkg runs until the second sleep.
+
+    The command looks at every process of the machine, and a dpkg there need not be this test's: another worker may be
+    running the test below, or the machine may be installing something. It gets a process list of its own instead, with
+    links to the kernel's entries of the processes this test knows: this one, and the dpkg when there is one."""
+    import os
     import shutil
+    assert command.count("/proc/") == 1 and "in /proc/[0-9]*/comm;" in command
+    processes = tmp_path / "proc"
+    processes.mkdir()
+    command = command.replace("/proc/", f"{processes}/")
     bin_dir, log = tmp_path / "fire-bin", tmp_path / "fire-log"
     bin_dir.mkdir()
     fake = bin_dir / "dpkg"
@@ -86,6 +95,8 @@ def _fire_timer(tmp_path: Path, command: str, dpkg_running: bool) -> list[str]:
     proc = subprocess.Popen([str(fake), "60"]) if dpkg_running else None
     if proc:
         threading.Thread(target=proc.wait, daemon=True).start()     # reaped as soon as it dies, as dpkg's parent would
+    for pid in [os.getpid(), *([proc.pid] if proc else [])]:
+        (processes / str(pid)).symlink_to(f"/proc/{pid}")
     # A killed process stays in the process list, still named dpkg, until its parent has reaped it, and under load that can
     # take longer than the script's next look: the stub waits until the entry is gone, as a finished dpkg would be.
     kill = (f"kill {proc.pid}; i=0; while [ -e /proc/{proc.pid} ] && [ $i -lt 1000 ]; do /usr/bin/sleep 0.01; i=$((i + 1)); done"

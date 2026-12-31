@@ -1,4 +1,4 @@
-"""The System → Updates page.
+"""The System → Maintenance → Updates page.
 
 The fake helper answers with the same fixed fields swirlgate/updates.py produces (tests/test_updates.py
 owns their parsing); here the page's job is to render them, to gate the three actions on admin, to
@@ -338,10 +338,11 @@ def test_missing_csrf_is_refused(env):
     assert client.post("/updates/refresh", data={}).status_code == 403
 
 
-def test_nav_lists_updates_in_the_system_group(env):
+def test_updates_is_the_first_tab_of_maintenance_in_the_system_group(env):
     client, csrf, stage, priv, running = env
     t = client.get("/updates").text
-    assert '<a href="/updates" class="active">Updates</a>' in t
+    assert '<a href="/updates" class="active">Maintenance</a>' in t
+    assert '<a href="/updates" class="active" aria-current="page">Updates</a>' in t
 
 
 def test_reboot_is_offered_with_no_reboot_pending(env):

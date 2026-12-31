@@ -33,7 +33,7 @@ def test_both_feeds_start_off(env):
     client, csrf, stage, *_ = env
     page = client.get("/export").text
     assert "no [netflow] section" in page and "no [journal_export] section" in page
-    assert 'href="/export"' in page                       # in the System menu, next to History
+    assert 'href="/export"' in page                       # a tab of System → Maintenance
 
 
 def test_the_netflow_form_stages_a_section(env):

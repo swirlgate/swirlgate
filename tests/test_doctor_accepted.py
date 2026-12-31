@@ -3,7 +3,7 @@
 What is proved: which warning is "the same" (check name plus finding key), that only a warning can be accepted
 (never a failure, an ok or a skipped check), that the level is never changed (so every reader that knows levels still
 sees a warning) and the exit code is the warning's, that a changed finding is a warning again, that the list is
-changed only through the root helper and the shell with an audit row each, that the Security page and `swirlgate
+changed only through the root helper and the shell with an audit row each, that the Health page and `swirlgate
 doctor` show the acceptance and who made it, and that what the brain reads still carries the warning."""
 import json
 import re
@@ -341,7 +341,7 @@ def test_the_brain_still_reads_an_accepted_warning_as_a_warning(root):
     assert [(f.severity, f.code) for f in found] == [("warn", "doctor.sudo"), ("urgent", "doctor.sshd")]
 
 
-# --- the Security page -----------------------------------------------------------------------------------------
+# --- the Health page -------------------------------------------------------------------------------------------
 
 from tests.web_util import env, viewer  # noqa: E402,F401
 
@@ -371,7 +371,7 @@ def page(env, tmp_path, monkeypatch):
 
 def test_a_warning_offers_accept_and_nothing_else_does(page):
     client, csrf, rows, _ = page
-    html = client.get("/security").text
+    html = client.get("/health").text
     forms = re.findall(r'<form method="post" action="/security/accept".*?</form>', html, re.S)
     assert {re.search(r'name="check" value="([^"]+)"', f).group(1) for f in forms} == {"sudo", "listen", "timezone"}
     assert f'name="key" value="{SUDO.key}"' in html and "withdraw" not in html.replace("swirlgate doctor withdraw", "")
@@ -381,13 +381,13 @@ def test_accepting_marks_the_row_with_who_and_why_and_leaves_a_row(page):
     client, csrf, rows, _ = page
     r = client.post("/security/accept", data={"csrf": csrf, "check": "sudo", "key": SUDO.key, "reason": "dev box"},
                     follow_redirects=False)
-    assert r.status_code == 303
-    html = client.get("/security").text
+    assert r.status_code == 303 and r.headers["location"] == "/health"
+    html = client.get("/health").text
     assert "Accepted by admin on" in html and "dev box" in html and "It is a warning again if what the check finds changes." in html
-    row = re.search(r"<tr><td>sudo</td>(.*?)</tr>", html, re.S).group(1)
+    row = re.search(r'<tr id="check-sudo"><td>sudo</td>(.*?)</tr>', html, re.S).group(1)
     assert "Accepted</span>" in row and "Warning</span>" not in row and "prefer sudo with a password" not in row
     assert 'action="/security/withdraw"' in row and 'action="/security/accept"' not in row
-    assert re.search(r"<tr><td>listen</td>.*?Warning</span>", html, re.S)
+    assert re.search(r'<tr id="check-listen"><td>listen</td>.*?Warning</span>', html, re.S)
     assert rows == [("admin", "doctor.accept", "sudo: dev box")]
 
 
@@ -395,7 +395,7 @@ def test_withdrawing_lists_it_as_a_warning_again(page):
     client, csrf, rows, _ = page
     client.post("/security/accept", data={"csrf": csrf, "check": "sudo", "key": SUDO.key})
     assert client.post("/security/withdraw", data={"csrf": csrf, "check": "sudo"}, follow_redirects=False).status_code == 303
-    html = client.get("/security").text
+    html = client.get("/health").text
     assert "Accepted by" not in html and rows[-1] == ("admin", "doctor.withdraw", "sudo")
 
 
@@ -405,12 +405,13 @@ def test_a_refusal_is_shown_and_nothing_is_written(page, check, key, says):
     client, csrf, rows, tmp = page
     r = client.post("/security/accept", data={"csrf": csrf, "check": check, "key": key})
     assert r.status_code == 400 and says in r.text
+    assert '<a href="/health" class="active">' in r.text and 'name="back_to" value="/health"' in r.text
     assert rows == [] and not accepted.path(tmp).exists()
 
 
 def test_a_viewer_cannot_accept_and_sees_the_state_without_buttons(viewer, page):
     client, csrf, stage = viewer
-    assert "/security/accept" not in client.get("/security").text
+    assert "/security/accept" not in client.get("/health").text
     assert client.post("/security/accept", data={"csrf": csrf, "check": "sudo", "key": SUDO.key}).status_code in (302, 303, 401, 403)
     assert not accepted.path(page[3]).exists()
 
@@ -434,7 +435,7 @@ def test_the_page_reads_in_turkish(page, tmp_path, monkeypatch):
     client, csrf, rows, _ = page
     client.post("/security/accept", data={"csrf": csrf, "check": "sudo", "key": SUDO.key, "reason": "dev"})
     client.post("/account/language", data={"csrf": csrf, "language": "tr"})
-    html = client.get("/security").text
+    html = client.get("/health").text
     assert ">Kabul edildi<" in html and "tarafından" in html and ">Geri çek<" in html and ">Kabul et<" in html
 
 

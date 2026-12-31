@@ -326,6 +326,13 @@ WARN  suricata-sources  et/pro needs a secret code that is not stored: those rul
                         → swirlgate suricata-source-secret et/pro (root), then swirlgate apply
 ```
 
+### A source that stopped updating
+
+`suricata-update` goes on with the last copy when a download fails, and the job ends as a success. `swirlgate doctor`
+looks at each source by itself: one that has not arrived, or been found unchanged, for more than two days is named in
+the `sources` line with the reason from the job's log. `sudo swirlgate priv sources-status` prints the same for every
+source the box downloads.
+
 ## Turning off noisy rules
 
 Most alerts on a typical network come from a few rules that are not about attacks: Suricata's own
@@ -366,7 +373,7 @@ ones you agree with, press **Stage the picked rules**, look at the difference on
 edit. The brain changes nothing on this path, in any mode.
 
 It needs the permission group `propose` for the brain's current mode, which is off until you tick it on
-**Add-ons → Brain → Permissions**, and a model.
+**Brain → Permissions**, and a model.
 
 **How long it takes.** The brain picks the request up with its next heartbeat (every 15 seconds) and asks its model once:
 usually a minute or two. The page says what it waits for and reloads itself. After 8 minutes the request ends, and the
@@ -486,7 +493,8 @@ can still save its page, and a box whose memory cannot be read is not refused.
 Two refusals keep the lists consistent: a rule that is turned off cannot be marked Drop (turn it back
 on first), and a rule marked Drop cannot be turned off (set it back to alert only first) — the config
 would name the same rule in `drop` and `disable`, which it refuses anyway. While the mode is IPS and
-nothing is marked Drop, the page says *nothing is blocked yet* and *No rule drops anything yet*: that is not a
+nothing is marked Drop, the page says *nothing is blocked yet* and, behind the **?** beside it, *No rule drops
+anything yet*: that is not a
 fault, only a reminder that the Drop list is empty. In ips mode the page also has *Packets in the path*
 ([What ips mode drops](#what-ips-mode-drops)).
 Going back is the same radio: IDS takes the queue chain away on the next apply and keeps the lists.

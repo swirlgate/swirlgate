@@ -6,8 +6,8 @@ forwardings and rules as any other segment (Firewall page). A peer's tunnel addr
 `allowed_ips`; the networks it should reach through the tunnel go there too, and the firewall still
 decides.
 
-![Network → WireGuard](../images/console/wireguard.png#gh-light-mode-only)
-![Network → WireGuard](../images/console/wireguard-dark.png#gh-dark-mode-only)
+![Network → VPN → WireGuard](../images/console/wireguard.png#gh-light-mode-only)
+![Network → VPN → WireGuard](../images/console/wireguard-dark.png#gh-dark-mode-only)
 
 ```toml
 [[wireguard]]
@@ -29,12 +29,14 @@ A peer reaches this box at the uplink's address; on a line whose address changes
 that address a name the peer can use as its endpoint. With [several uplinks](multiwan.md) the peer can use either address:
 the box answers on the uplink the peer's packets came in on, so a peer that dials the second line's address gets its replies
 from that line. A tunnel the box dials out to an outside endpoint leaves by the box's best healthy uplink and moves with it
-when that one fails; the peer may need its next handshake to pick the new path.
+when that one fails; the peer may need its next handshake to pick the new path. A peer with an `endpoint` can name the
+line its tunnel leaves by (`uplink`, [A tunnel on one line](multiwan.md#a-tunnel-on-one-line)).
 
 ## Editing in the console
 
 On the WireGuard page the interface's name opens a form for its address, zone and listen port, and a peer's
-name opens a form for its name, public key, allowed addresses, endpoint and keepalive; **Save** changes the
+name opens a form for its name, public key, allowed addresses, endpoint and keepalive (and, on a box with several
+uplinks, the uplink its tunnel leaves by); **Save** changes the
 record where it is and stages it like any other change. What stays as it is, on purpose:
 
 - **An interface keeps its name.** Its private key is stored under the name and the peers' configuration holds

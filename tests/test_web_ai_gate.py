@@ -1,5 +1,5 @@
-"""The console's gate. With the AI add-on off, every /mcp-tokens and /brain page goes back to
-Add-ons like a missing add-on's page, and POST /mcp answers 404 before any token is
+"""The console's gate. With the AI add-on off, every /mcp-tokens page and every form of the Brain pages goes back to
+Add-ons like a missing add-on's page, the Brain pages say what is missing, and POST /mcp answers 404 before any token is
 looked at (no brain.refused row). With it on, they are what they were (tests/test_web_mcp.py and the
 brain tests run with it on)."""
 import pytest
@@ -9,19 +9,29 @@ from tests.test_brain import LINK
 from tests.test_web_brain import agent_client
 from tests.web_util import env, viewer  # noqa: F401
 
-PAGES = ("/mcp-tokens", "/brain")
+BRAIN = ("/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports")
 POSTS = ("/mcp-tokens/add", "/mcp-tokens/1/revoke", "/brain/mode", "/brain/grants",
          "/brain/model", "/brain/model/remove", "/brain/model/key", "/brain/on", "/brain/off",
-         "/brain/online", "/brain/schedule")                     # the switch and Schedule form too
+         "/brain/online", "/brain/schedule", "/brain/model/measure")                     # the switch and Schedule form too
 RPC = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 
 
-@pytest.mark.parametrize("path", PAGES)
-def test_pages_go_back_to_addons_when_off(env, ai_addon, path):
+@pytest.mark.parametrize("path", BRAIN)
+def test_the_brain_pages_say_what_is_missing_when_off(env, ai_addon, path):
     client, *_ = env
-    assert client.get(path).status_code == 200
+    assert 'id="brain-absent"' not in client.get(path).text
     ai_addon.on = False
     r = client.get(path, follow_redirects=False)
+    body = r.text.split("<main>")[1].split("</main>")[0]
+    assert r.status_code == 200 and 'id="brain-absent"' in body and "<form" not in body
+    assert ('href="/addons"' if path == "/brain" else 'href="/brain"') in body
+
+
+def test_the_mcp_page_goes_back_to_addons_when_off(env, ai_addon):
+    client, *_ = env
+    assert client.get("/mcp-tokens").status_code == 200
+    ai_addon.on = False
+    r = client.get("/mcp-tokens", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/addons"
 
 
@@ -35,10 +45,13 @@ def test_every_page_post_goes_back_to_addons_when_off(env, ai_addon):
     assert stage.load()[0] == before                              # nothing was staged
 
 
-def test_the_gate_answers_a_viewer_and_a_signed_out_visitor_the_same(viewer, ai_addon):
+def test_when_off_a_viewer_reads_the_brain_page_and_a_signed_out_visitor_signs_in_first(viewer, ai_addon):
     client, csrf, stage = viewer
     ai_addon.on = False
-    assert client.get("/brain", follow_redirects=False).headers["location"] == "/addons"
+    assert client.get("/mcp-tokens", follow_redirects=False).headers["location"] == "/addons"
+    assert 'id="brain-absent"' in client.get("/brain").text
+    client.cookies.clear()
+    assert client.get("/brain", follow_redirects=False).headers["location"] == "/login"
 
 
 def test_mcp_is_404_before_any_token_check_when_off(env, ai_addon):
@@ -98,10 +111,10 @@ def test_the_gate_answers_from_the_marker_when_the_helper_fails(real_marker):
     client, m = real_marker
     r = client.post("/mcp", json=RPC, headers={"Authorization": "Bearer swirlgate_mcp_nothing"})
     assert r.status_code == 401                          # through the gate to the token check, not a 404
-    assert client.get("/brain", follow_redirects=False).status_code == 200
+    assert 'id="brain-absent"' not in client.get("/brain").text
     m.unlink()                                           # and without the marker it is off, whatever else
     assert client.post("/mcp", json=RPC).status_code == 404
-    assert client.get("/brain", follow_redirects=False).headers["location"] == "/addons"
+    assert 'id="brain-absent"' in client.get("/brain").text
 
 
 def test_mcp_never_calls_the_helper(env):

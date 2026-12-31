@@ -35,7 +35,7 @@ def nested_forms(html: str) -> int:
 
 
 PAGES = ["/", "/welcome", *(f"/welcome/{n}" for n in range(1, 7)), "/general", "/account", "/networks",
-         "/firewall", "/dhcp", "/dns", "/crowdsec", "/suricata", "/changes", "/users", "/security"]
+         "/firewall", "/dhcp", "/dns", "/crowdsec", "/suricata", "/changes", "/users", "/security", "/search", "/health"]
 # "/account" stays in the list on purpose: it redirects to "/users", and a viewer's /users is a
 # different page — test_a_viewer_users_page_nests_no_form below.
 

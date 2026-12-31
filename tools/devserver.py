@@ -24,6 +24,7 @@ import json
 import os
 import random
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -53,7 +54,8 @@ DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "
               "feeds": "/firewall/feeds", "brain": "/brain", "mcp-tokens": "/mcp-tokens",
               "notifications": "/notifications", "actions": "/firewall/actions", "crowdsec": "/crowdsec",
               "certificate": "/certificate", "logs": "/logs",
-              "suricata": "/suricata", "zeek": "/zeek"}
+              "suricata": "/suricata", "zeek": "/zeek", "health": "/health", "devices": "/devices",
+              "brain-model": "/brain/model", "brain-permissions": "/brain/permissions"}
 # Pictures of a part further down a page: NAME -> the heading scrolled to the top (tools/screenshots.py keeps the same list).
 DOCS_SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 BRAIN = "local"                # the brain's name in the console (swirlgate/brain_local.py); its actions and reports are `brain:local`
@@ -197,6 +199,50 @@ DEMO_DEVICE_SENT = {
     "plug-kitchen": (3_412_876, 41_907),
 }
 
+# The neighbour table: these leases answer now, the others left an old entry, and one device with an address of its own
+# has no lease.
+DEMO_ANSWERING = ("tv-hall", "camera-door", "laptop", "phone", "web", "nas", "game-console")
+DEMO_NO_LEASE = ("02:00:00:00:30:40", "192.168.3.20")
+
+
+def demo_neighbours(cfg: config.Config) -> list[dict]:
+    bridge = {n.name: n.device for n in cfg.networks}
+    of = {"192.168.3": bridge.get("iot"), "192.168.4": bridge.get("home"), "192.168.5": bridge.get("guestv"),
+          "192.168.6": bridge.get("srv")}
+    rows = [(mac, ip, "reachable" if name in DEMO_ANSWERING else "stale") for mac, ip, name in LEASES if name != "plug-kitchen"]
+    return [{"dev": of[ip.rsplit(".", 1)[0]], "address": ip, "mac": mac, "state": state}
+            for mac, ip, state in [*rows, (*DEMO_NO_LEASE, "stale")]]
+
+
+def demo_host_alerts(alerts: list[dict], host: str, now: int) -> dict:
+    """`suricata-host`: one device's part of the demo's alerts."""
+    mine = [a for a in alerts if host in (a["src_ip"], a["dest_ip"])]
+    severity = [sum(a["severity"] == n for a in mine) for n in (1, 2, 3)]
+    return {"available": True, "count": len(mine), "severity": dict(zip(("high", "medium", "low"), severity)),
+            "sids": len(mine), "rows_truncated": False, "complete": True, "covered_s": 900, "severe_complete": True,
+            "by_sid": [{"sid": a["signature_id"], "count": 1, "severity": a["severity"], "signature": a["signature"],
+                        "category": a["category"]} for a in mine],
+            "rows": [{"at": now - 40 * i, "sid": a["signature_id"], "severity": a["severity"], "proto": a["proto"],
+                      "direction": "from" if a["src_ip"] == host else "to",
+                      "peer": a["dest_ip"] if a["src_ip"] == host else a["src_ip"],
+                      "peer_port": a["dest_port"] if a["src_ip"] == host else a["src_port"],
+                      **({"app_proto": "tls", "tls_server_name": "tunnel.example.net"} if a["dest_port"] == 443 else {})}
+                     for i, a in enumerate(mine)]}
+
+
+def demo_connections(host: str, now: int) -> dict:
+    """`zeek-conns`: what a device sent to the outside, a little different for each."""
+    n = int(host.rsplit(".", 1)[1])
+    peers = [{"address": a, "port": port, "proto": proto, "connections": c + n % 7, "bytes_out": out * n, "bytes_in": into * n,
+              "first_at": now - 840, "last_at": now - 20 * (i + 1), "longest_s": 12.5, "gap_seconds": 60.0, "regular": 0.2}
+             for i, (a, port, proto, c, out, into) in enumerate((
+                 ("203.0.113.80", 443, "tcp", 18, 2_100, 88_000), ("198.51.100.200", 80, "tcp", 4, 310, 5_400),
+                 ("192.0.2.123", 123, "udp", 2, 2, 2)))]
+    return {"available": True, "connections": sum(p["connections"] for p in peers), "failed": n % 3,
+            "bytes_out": sum(p["bytes_out"] for p in peers), "bytes_in": sum(p["bytes_in"] for p in peers),
+            "peers": peers, "peers_total": len(peers), "skipped": 0, "complete": True, "covered_s": 900, "read_bytes": 1}
+
+
 def seed_leases() -> None:
     now = int(time.time())
     lines = [f"{now + 3600 * (4 + 3 * i % 7)} {mac} {ip} {host} * "
@@ -296,11 +342,11 @@ def cert_status(cfg: config.Config, now: int) -> dict:
             "missing": []}
 
 
-# What `swirlgate doctor` would say on the demo box (System → Security): mostly ok, two things to see.
+# What `swirlgate doctor` would say on the demo box (Status → Health): mostly ok, two things to see.
 DOCTOR = [
     ("sysctl", "ok", "34 settings in effect", ""),
     ("ssh", "ok", "keys only, no root login", ""),
-    ("updates", "warn", "2 security updates pending", "System → Updates"),
+    ("updates", "warn", "2 security updates pending", "System → Maintenance → Updates"),
     ("reboot", "ok", "no reboot pending", ""),
     ("packages", "ok", "dpkg has finished every package", ""),
     ("secure-boot", "ok", "on", ""),
@@ -424,6 +470,19 @@ class DemoPriv:
             return 0, {"name": args[0], "installed": False}
         if verb == "crowdsec-status":
             return 0, crowdsec_status(now)
+        if verb == "sources-status":
+            from swirlgate import geoip, sources
+            rows = [sources.row("block_feed", f.name, url=f.url, on=f.enabled, updated=now - 1_800 - 600 * i,
+                                interval=config.every_seconds(f.every), entries=1_412 if f.kind == "ip" else 2)
+                    for i, f in enumerate(self.cfg.block_feeds)]
+            rows += [r for r in sources.rows(self.cfg, SYSROOT, lambda argv: subprocess.CompletedProcess(argv, 1, "", ""))
+                     if r["kind"] == "dns_feed"]
+            rows += [sources.row("zeek_intel", f.name, url=f.url, updated=now - 2_400, entries=8_214,
+                                 interval=config.every_seconds(f.every)) for f in config.zeek_intel(self.cfg)]
+            if self.cfg.geoip:
+                rows.append(sources.row("geoip", sources.GEOIP_NAME, url=geoip.BASE, updated=now - 3 * 86_400,
+                                        interval=config.every_seconds(self.cfg.geoip.every), entries=24_316))
+            return 0, {"sources": rows}
         if verb == "blockfeed-status":
             return 0, {"feeds": {f.name: {"ok": now - 1_800 - 600 * i, "tried": now - 1_800 - 600 * i,
                                           "entries": 1_412 if f.kind == "ip" else 2, "error": None}
@@ -530,6 +589,26 @@ class DemoPriv:
                 conn.close()
         if verb == "blocklist-update":
             return 0, self._blocklist_state(int(time.time()))
+        if verb == "neighbours":
+            return 0, {"error": None, "neighbours": demo_neighbours(self.cfg)}
+        if verb in ("suricata-window", "suricata-host"):
+            alerts = self("suricata-alerts")[1]["alerts"]
+            if verb == "suricata-host":
+                return 0, demo_host_alerts(alerts, args[1], now)
+            return 0, {"available": True, "rows": [a | {"count": 1} for a in alerts], "complete": True, "covered_s": 900}
+        if verb == "zeek-conns":
+            return 0, demo_connections(args[0], now)
+        if verb == "zeek-scans":
+            return 0, {"available": True, "updated": now - 20, "window_s": 600, "truncated": False, "origins": [
+                {"origin": "192.168.3.142", "responders": 2, "ports": 2, "conns": 9, "failed": 6, "last_at": now - 60,
+                 "top_responders": ["192.168.4.111", "192.168.6.3"]},
+                {"origin": "192.168.4.111", "responders": 1, "ports": 1, "conns": 14, "failed": 0, "last_at": now - 30,
+                 "top_responders": ["192.168.6.6"]}]}
+        if verb == "dns-queries":
+            return 0, {"minutes": int(args[0]), "queries": 74, "unread": 0, "truncated": False, "clients": [
+                {"client": ip, "queries": 31 + i, "top": [{"name": "www.example.org", "type": "A", "count": 17 + i},
+                                                          {"name": "updates.example.net", "type": "AAAA", "count": 9}]}
+                for i, (_, ip, _) in enumerate(LEASES)]}
         if verb == "suricata-alerts":
             ts = time.strftime("%Y-%m-%dT%H:%M:%S.123456Z", time.gmtime(now))
             return 0, {"alerts": [
@@ -547,6 +626,10 @@ class DemoPriv:
                  "severity": 2, "category": "A Network Trojan was detected"}]}
         if verb == "ups-status":
             return 0, {"configured": False, "secret_set": False}
+        if verb == "zeek-intel":
+            names = [f.name for f in config.zeek_intel(self.cfg)]
+            return 0, {"hours": 24, "available": True, "complete": True, "matches": {n: 2 for n in names},
+                       "skipped": {n: 17 for n in names}}
         if verb == "zeek-status":
             return 0, {"nodes": [
                 {"name": "logger", "type": "logger", "status": "running", "pid": 41102},

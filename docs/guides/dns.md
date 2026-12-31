@@ -7,8 +7,8 @@ asks the servers the uplink learnt by DHCP or PPPoE, and follows them when they 
 doctor` warns when there are none (a fixed-address uplink, or an uplink that is down). Three things are
 answered without asking anyone: the local records, the blocklists, and the names below.
 
-![Network → DNS](../images/console/dns.png#gh-light-mode-only)
-![Network → DNS](../images/console/dns-dark.png#gh-dark-mode-only)
+![Network → Names → DNS](../images/console/dns.png#gh-light-mode-only)
+![Network → Names → DNS](../images/console/dns-dark.png#gh-dark-mode-only)
 
 The page is in three parts. **Where the answers come from** names the one in use and opens it: upstream servers,
 DNS over HTTPS or Unbound. **Names this box answers itself** holds the local records and the NXDOMAIN names.
@@ -101,8 +101,8 @@ This is not a blocklist. The blocklists (`[dns] feed`, the Adblock page) are dow
 last-good cache and an allow list, and they can hold tens of thousands of names. `nxdomain` is the
 short list you write yourself, and it is part of the config's history like the rest of it.
 
-![Network → Adblock: the feeds and the per-network policies](../images/console/adblock.png#gh-light-mode-only)
-![Network → Adblock: the feeds and the per-network policies](../images/console/adblock-dark.png#gh-dark-mode-only)
+![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock.png#gh-light-mode-only)
+![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock-dark.png#gh-dark-mode-only)
 
 The answer comes from the config every dnsmasq instance shares, so a `[[dns.policy]]` instance
 answers these names the same way its networks would expect. A name in `nxdomain` cannot also be a
@@ -132,7 +132,7 @@ networks = ["kids"]
 feeds = ["ai-services"]
 ```
 
-On the console: Network → Adblock → **Feeds**, pick *Block AI services (best effort)* in the preset list and **Add**;
+On the console: Network → Names → Adblock → **Feeds**, pick *Block AI services (best effort)* in the preset list and **Add**;
 then under **Policies** add a policy with the networks to cover and tick `ai-services`. The policy blocks
 that list and nothing else for those networks. A feed that is on blocks its names on every network that is in no
 policy. The Build status table shows the names it holds and says the list comes with the package; its
@@ -142,6 +142,10 @@ On the Adblock page a feed's name in the table opens its form, filled in, for th
 changes the feed where it stands, staged like any other change. A feed that a policy uses cannot be renamed until
 it is unticked there, and a save from a form that is out of date is refused. After the URL changed, the names of
 the old list stay blocked until the new one has been fetched: at the next daily run, or at once with **Update now**.
+
+**Build status** shows each feed's last update, its number of names and its last error. A feed that is on, or that a
+policy uses, and has not updated for more than two days is marked *late*, and `swirlgate doctor` names it in its
+`sources` line. Its last good copy stays in use.
 
 This is best effort. A device with its own DNS-over-HTTPS, or a VPN, never asks swirlgate and goes around it;
 `block_doh` on the zone ([DNS over HTTPS](#dns-over-https-that-reaches-no-server)) narrows the first. An assistant
@@ -162,15 +166,15 @@ feeds = ["ai-services"]
 block = ["chat.example.org", "assistant.example.net"]
 ```
 
-On the console: Network → Adblock → **Policies**, the policy's name in the table, **Own names**, one name per line, then
+On the console: Network → Names → Adblock → **Policies**, the policy's name in the table, **Own names**, one name per line, then
 Save and apply; the policies table shows how many a policy has. `feeds = []` with only `block` blocks just those
 names. A name is a lower-case name with a top-level domain, like the names in a list; `localhost` and the like are
 refused. A name that `[dns] allow` covers (the name itself or one above it) is refused: the two settings say opposite
 things, and the error names both. For networks that are in no policy,
 `[dns] nxdomain` is the way to answer a name "does not exist"; it holds for every network, policy networks included.
 
-![Network → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit.png#gh-light-mode-only)
-![Network → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit-dark.png#gh-dark-mode-only)
+![Network → Names → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit.png#gh-light-mode-only)
+![Network → Names → Adblock: the Policies table and the form under it](../images/console/adblock-policy-edit-dark.png#gh-dark-mode-only)
 
 ## DNS over HTTPS that reaches no server
 

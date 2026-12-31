@@ -1,4 +1,4 @@
-"""Network → Dynamic DNS: keep a public name pointed at the uplink's address.
+"""Network → Names → Dynamic DNS: keep a public name pointed at the uplink's address.
 
 The settings (`[ddns]`) are ordinary config, staged like every other edit (Changes → Apply → Confirm) and checked by
 `config.validate` inside `edit`. The live half (what was last sent, the address on the uplink now, whether a token

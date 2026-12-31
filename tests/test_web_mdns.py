@@ -82,7 +82,7 @@ def test_the_page_is_wired_into_the_network_group():
 
 def test_nav(env):
     client, csrf, stage, *_ = env
-    assert 'href="/mdns"' in client.get("/networks").text      # the Network group's sub-nav
+    assert 'href="/mdns"' in client.get("/dns").text      # a tab of Network → Names
     assert 'href="/mdns"' in client.get("/mdns").text
 
 

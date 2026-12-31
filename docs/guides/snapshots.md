@@ -2,8 +2,8 @@
 
 ## What is snapshotted, and when
 
-![System → Snapshots & OS rollback](../images/console/snapshots.png#gh-light-mode-only)
-![System → Snapshots & OS rollback](../images/console/snapshots-dark.png#gh-dark-mode-only)
+![System → Maintenance → Snapshots & OS rollback](../images/console/snapshots.png#gh-light-mode-only)
+![System → Maintenance → Snapshots & OS rollback](../images/console/snapshots-dark.png#gh-dark-mode-only)
 
 An install from swirlgate's ISO puts `/` on btrfs in a subvolume (`@rootfs`) and keeps snapper's
 snapshots in a subvolume of their own (`@snapshots`, mounted at `/.snapshots`); `/var/log` and
@@ -14,11 +14,11 @@ a snapshot younger than half an hour is never pruned, so there can be more for a
 timer is off (swirlgate's install sets `TIMELINE_CREATE=no`). Nothing in swirlgate creates a snapshot:
 the pairs are already there when you need one.
 
-System → Snapshots says how many pairs the box keeps. The setting is snapper's `NUMBER_LIMIT`, which counts snapshots, two
+System → Maintenance → Snapshots says how many pairs the box keeps. The setting is snapper's `NUMBER_LIMIT`, which counts snapshots, two
 to a pair. A box installed with `NUMBER_LIMIT=10` keeps five pairs; for ten:
 `sudo snapper -c root set-config NUMBER_LIMIT=20`.
 
-`swirlgate snapshots` (or System → Snapshots) shows the layout, the list, and the space.
+`swirlgate snapshots` (or System → Maintenance → Snapshots) shows the layout, the list, and the space.
 
 ## What goes back, and what does not
 
@@ -28,7 +28,7 @@ to a pair. A box installed with `NUMBER_LIMIT=10` keeps five pairs; for ten:
 | `/etc`, **including `/etc/swirlgate/swirlgate.toml`**: the box boots the config it had then | `/var/lib/swirlgate` — the config history, the console's accounts and audit, the leases |
 
 After the reboot the box runs the config it had at that moment; the newer confirmed configs are
-still in System → History, so bringing one back is an Apply away.
+still in System → Maintenance → History, so bringing one back is an Apply away.
 
 The rollback is a **rename**, not `snapper rollback`: a writable copy of the snapshot is made, the
 current `@rootfs` is moved aside as `@rootfs.before-<n>-<time>`, the copy takes its name, and the
@@ -53,12 +53,12 @@ confirm`): a confirmed change stays, and going back means applying the earlier c
 `n` instead of the current system, or undo a staged one before the reboot. Same word, different
 reach — one file in seconds, versus renaming subvolumes and waiting for a reboot.
 
-## The console page (System → Snapshots)
+## The console page (System → Maintenance → Snapshots)
 
 The list with each `post` folded into the `pre` it closes; "Roll back to here" on every `pre` and
 `single`, behind a confirmation that says what goes back and what does not. While a rollback is
 staged, every page of the console carries the banner; the page offers the reboot (the console's
-one reboot confirmation, the same as System → Updates) and Cancel. After the reboot it says
+one reboot confirmation, the same as System → Maintenance → Updates) and Cancel. After the reboot it says
 "rolled back to snapshot N", lists the old root the rollback left behind, and offers **Delete old
 root** to free its space. A viewer reads; an admin acts.
 

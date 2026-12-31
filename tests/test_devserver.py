@@ -85,7 +85,7 @@ def test_no_page_lacks_a_verb(demo):
                 seen.add(href)
                 queue.append(href)
     assert missing == []
-    assert {"/brain", "/mcp-tokens", "/crowdsec", "/logs", "/firewall/actions"} <= seen
+    assert {"/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports", "/mcp-tokens", "/crowdsec", "/logs", "/firewall/actions"} <= seen
 
 
 def test_seeded_box_is_full(demo):
@@ -96,7 +96,8 @@ def test_seeded_box_is_full(demo):
     assert 'href="/brain"' in st
     brain = demo.get("/brain", follow_redirects=False)
     assert brain.status_code == 200 and "Online" in brain.text and "monitoring" in brain.text
-    assert "Done: isolate_device 02:00:00:00:30:12" in brain.text and "Checkup:" in brain.text
+    reports = demo.get("/brain/reports").text
+    assert "Done: isolate_device 02:00:00:00:30:12" in reports and "Checkup:" in reports
     mcp = demo.get("/mcp-tokens", follow_redirects=False)
     assert mcp.status_code == 200 and "laptop-agent" in mcp.text and "status-board" in mcp.text
     cs = demo.get("/crowdsec", follow_redirects=False)

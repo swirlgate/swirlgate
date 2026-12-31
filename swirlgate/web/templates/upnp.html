@@ -3,8 +3,14 @@
    the device names, ports and descriptions the table shows. #}
 {% block title %}{% trans %}UPnP · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}UPnP and port mapping{% endtrans %}</h1>
-<p class="muted">{% trans %}Game consoles and some programs ask the router to open a port for them. With this on, any device on the listed networks can open a port to itself from the internet, and nobody confirms it here. A device can map only its own address, only the ports allowed below, and never a port the box itself uses. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% call help("page", _("UPnP and port mapping"), "guides/upnp/#in-the-console") %}
+<p>{% trans %}A device can map only its own address, only the ports allowed below, and never a port the box itself uses.{% endtrans %}</p>
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}Game consoles and some programs ask the router to open a port for them. With this on, any device on the listed networks can open a port to itself from the internet, and nobody confirms it here.{% endtrans %}</p>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 <p>{% if upnp %}{% trans networks=upnp.networks | join(", ") %}On for <strong>{{ networks }}</strong>.{% endtrans %}
   {% else %}<span class="muted">{% trans %}Off: no device can open a port.{% endtrans %}</span>{% endif %}</p>
@@ -24,18 +30,31 @@
     <label class="check"><input type="checkbox" name="protocols" value="natpmp"{% if "natpmp" in protocols %} checked{% endif %}> NAT-PMP, PCP</label>
   </fieldset>
   {% if uplinks %}
+  <div class="with-help">
   <label>{% trans %}Uplink the ports are opened on{% endtrans %}
     <select name="network">
       {% for u in uplinks %}<option value="{{ u.name }}"{% if upnp and upnp.network == u.name %} selected{% endif %}>{{ u.name }}</option>{% endfor %}
     </select></label>
-  <p class="help">{% trans %}With several uplinks a mapping exists on one of them only: devices are reached from the internet through that line.{% endtrans %}</p>
+  {% call help("uplink", _("Uplink the ports are opened on"), "guides/upnp/#in-the-console") %}
+  <p>{% trans %}With several uplinks a mapping exists on one of them only: devices are reached from the internet through that line.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   {% endif %}
+  <div class="with-help">
   <label>{% trans %}External ports a device may ask for{% endtrans %}
     <input name="ports" value="{{ ports }}" size="28"></label>
-  <p class="help">{% trans %}Single ports separated by commas, ranges with a hyphen, or both together: <code>1050,1051,2000-65000</code>. A device asks for TCP or UDP with each mapping; the same ports are allowed for both.{% endtrans %}</p>
+  {% call help("ports", _("External ports a device may ask for"), "guides/upnp/#in-the-console") %}
+  <p>{% trans %}Single ports separated by commas, ranges with a hyphen, or both together: <code>1050,1051,2000-65000</code>. A device asks for TCP or UDP with each mapping; the same ports are allowed for both.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <div class="with-help">
   <label>{% trans %}Longest PCP mapping, in seconds{% endtrans %}
     <input name="max_lifetime" value="{{ lifetime }}" inputmode="numeric" size="8"></label>
-  <p class="help">{% trans %}No ports below 1024 and none the box serves itself (the console, DNS, VPNs, the port forwards and rules on the uplink). The engine caps a UPnP mapping at seven days and applies the time limit above to PCP only; a NAT-PMP mapping has no cap of its own, which is why the list below shows the time left. Leaving every network unticked turns it off.{% endtrans %}</p>
+  {% call help("lifetime", _("Longest PCP mapping, in seconds"), "guides/upnp/#limits") %}
+  <p>{% trans %}The engine caps a UPnP mapping at seven days and applies the time limit above to PCP only; a NAT-PMP mapping has no cap of its own, which is why the list below shows the time left.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <p class="help">{% trans %}No ports below 1024 and none the box serves itself (the console, DNS, VPNs, the port forwards and rules on the uplink).{% endtrans %} {% trans %}Leaving every network unticked turns it off.{% endtrans %}</p>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
 {% else %}
@@ -45,7 +64,7 @@
 <h2>{% trans %}Open mappings{% endtrans %}</h2>
 {% if state.error %}<p class="error">{% trans %}The list could not be read from the root helper.{% endtrans %}</p>
 {% else %}
-{% if not state.running %}<p class="muted">{% trans %}The engine is not running: apply the change, then check Security.{% endtrans %}</p>{% endif %}
+{% if not state.running %}<p class="muted">{% trans %}The engine is not running: apply the change, then check Health.{% endtrans %}</p>{% endif %}
 {% if state.rows %}
 <div class="table-wrap"><table>
   <thead><tr><th>{% trans %}Device{% endtrans %}</th><th>{% trans %}Inside{% endtrans %}</th><th>{% trans %}Outside{% endtrans %}</th>

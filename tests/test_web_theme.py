@@ -5,6 +5,8 @@ and the auto mode write nothing (the page's own look, the browser's choice).
 POST /account/theme: csrf + origin, any signed-in role, own account only; an unknown value gets 400
 and the page says so. Not staged, not audited.
 """
+import pytest
+
 from swirlgate import db
 from fastapi.testclient import TestClient
 
@@ -123,7 +125,7 @@ def test_the_sign_in_page_has_the_look_this_browser_last_had(env):
     signing out keeps it."""
     client, csrf, *_ = env
     set_both(client, csrf, "graphite", "light")
-    assert client.cookies.get("swirlgate_look") == "graphite.light"
+    assert client.cookies.get("swirlgate_look") == "graphite.light.en"
     client.post("/logout", data={"csrf": csrf})
     assert '<html lang="en" data-theme="graphite" data-mode="light">' in client.get("/login").text
     wrong = client.post("/login", data={"username": "admin", "password": "not the password"})
@@ -143,10 +145,10 @@ def test_signing_in_brings_the_users_own_look_to_the_browser(env):
     set_both(client, csrf, "terminal", "dark")
     other = TestClient(client.app, base_url="https://swirlgate.test")
     other.post("/login", data={"username": "admin", "password": PASSWORD})
-    assert other.cookies.get("swirlgate_look") == "terminal.dark"
+    assert other.cookies.get("swirlgate_look") == "terminal.dark.en"
     r = client.post("/account/theme", data={"csrf": csrf, "mode": "light"}, follow_redirects=False)
     cookie = r.headers["set-cookie"]
-    assert "swirlgate_look=terminal.light" in cookie and "HttpOnly" in cookie and "Secure" in cookie
+    assert "swirlgate_look=terminal.light.en" in cookie and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
 
 
@@ -181,3 +183,25 @@ def test_back_to_never_leaves_the_console(env):
         r = client.post("/account/theme", data={"csrf": csrf, "mode": "dark", "back_to": target},
                         follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/users?saved=theme", target
+
+
+@pytest.mark.parametrize("field,sent", [("theme", "graphite\r\nSet-Cookie: x=1"), ("mode", "dark; Path=/x"), ("theme", "nope")])
+def test_a_word_that_is_in_neither_list_never_reaches_the_look_cookie(env, field, sent):
+    client, csrf, *_ = env
+    r = client.post("/account/theme", data={"csrf": csrf, field: sent}, follow_redirects=False)
+    assert r.status_code == 400
+    assert "swirlgate_look" not in r.headers.get("set-cookie", "") and "x=1" not in r.headers.get("set-cookie", "")
+
+
+def test_the_pages_before_the_sign_in_are_in_the_language_this_browser_last_had(env):
+    client, csrf, *_ = env
+    assert client.post("/account/language", data={"csrf": csrf, "language": "tr"}, follow_redirects=False).status_code == 303
+    assert client.cookies.get("swirlgate_look").endswith(".tr")
+    client.post("/logout", data={"csrf": csrf_of(client)})
+    page = client.get("/login").text
+    assert '<html lang="tr"' in page             # the words need the compiled catalogue: tests/test_web_i18n.py
+    stranger = TestClient(client.app, base_url="https://swirlgate.test")
+    assert '<html lang="en"' in stranger.get("/login").text                     # another browser: no cookie, English
+    stranger.cookies.set("swirlgate_look", "graphite.dark")                     # a cookie of the earlier shape still gives its look
+    old = stranger.get("/login").text
+    assert 'data-theme="graphite"' in old and '<html lang="en"' in old

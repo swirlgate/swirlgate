@@ -1,5 +1,5 @@
 """`swirlgate brain reports` and `swirlgate brain report ID`: what the brain's `report` tool stored, read from
-a shell. Read only, and the same rows the Reports tab of Add-ons → Brain shows."""
+a shell. Read only, and the same rows the page Brain → Reports shows."""
 import time
 
 import pytest

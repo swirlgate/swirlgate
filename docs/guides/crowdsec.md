@@ -465,7 +465,7 @@ cscli explain --type syslog --line "…"  # why a log line was (or was not) matc
   apt and dpkg printed and, when they show the hub's refusal, says so: *CrowdSec's hub refused this line
   (HTTP 403)*, with what to do. This is a known limit: the refusal comes from CrowdSec's side and swirlgate
   cannot get round it. Wait (it has taken more than an hour to clear), then install again or run
-  `sudo dpkg --configure -a`; what that command prints is the detail of the failure. System → Security
+  `sudo dpkg --configure -a`; what that command prints is the detail of the failure. Status → Health
   and `swirlgate doctor` (checks `packages` and `crowdsec`) show the warning until it has finished.
   If another apt run finishes the package for you, nothing is lost: swirlgate's own step after the install
   did not run, but the next Apply with `[crowdsec]` on registers the bouncer and writes its key (see *The bouncer

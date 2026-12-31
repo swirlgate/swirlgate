@@ -2,15 +2,22 @@
 {% block title %}{% trans %}Suricata · swirlgate{% endtrans %}{% endblock %}
 {% block head %}{% if reload %}<meta http-equiv="refresh" content="10; url=/suricata?proposals={{ reload }}#proposals">{% endif %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Suricata{% endtrans %}</h1>
+{% if installed %}
+{% call help("page", _("Suricata"), "guides/suricata-quick/#the-two-modes") %}
+<p>{% trans %}Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>{% trans %}Suricata is an add-on, and it is not on this box yet. <a href="/addons">Install the Suricata add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
 {% if suricata_mode == "ips" %}
-<p class="muted">{% trans %}Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Suricata is in the path of the forwarded traffic on the networks you pick below: the rules marked Drop block it.{% endtrans %}</p>
 {% else %}
-<p class="muted">{% trans %}Suricata only watches a copy of the traffic on the networks you pick below. Changes are staged until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}Suricata only watches a copy of the traffic on the networks you pick below.{% endtrans %}</p>
 {% endif %}
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 {% if enabled and ids_days is not none %}
@@ -20,13 +27,19 @@
 {% endif %}
 {% if enabled and suricata_mode == "ips" and not dropping %}
 <p class="warn">{% trans %}IPS is on, but no rule is marked Drop: nothing is blocked yet.{% endtrans %}</p>
-<p class="help">{% trans %}No rule drops anything yet. Mark a rule Drop in the table below, or list it under drop in [suricata]. Packets that Suricata's stream engine drops by itself are counted separately.{% endtrans %}</p>
+<p class="help">{% trans %}Mark a rule Drop in the table below, or list it under drop in [suricata].{% endtrans %} <a href="/docs/guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules" target="_blank" rel="noopener">{% trans %}Read in the guide{% endtrans %}</a></p>
 {% elif suricata_mode == "ids" and dropping %}
 <p class="help">{% trans %}The rules marked Drop only alert while the mode is IDS; they block once it is IPS.{% endtrans %}</p>
 {% endif %}
 
 {% if inline %}
+<div class="with-help">
 <h2>{% trans %}Packets in the path{% endtrans %}</h2>
+{% call help("path", _("Packets in the path"), "guides/suricata/#what-ips-mode-drops") %}
+<p>{% trans %}Packets dropped for a reason that is not one of your rules are ones Suricata's stream engine decided on (a segment that breaks the TCP rules, a flow it could not follow, a memory limit).{% endtrans %}</p>
+{% if not inline.breakdown and inline.interval is not none %}<p>{% trans %}This Suricata does not say why it drops packets, so the share dropped without a rule is an estimate: it also counts the rest of a flow that a rule dropped.{% endtrans %}</p>{% endif %}
+{% endcall %}
+</div>
 <p>{% trans passed=inline.accepted, dropped=inline.blocked, pct=inline.since_pct, rule=inline.rule_blocked %}Since Suricata started: {{ passed }} packets passed, {{ dropped }} dropped ({{ pct }}%); {{ rule }} alerts were blocked by a rule.{% endtrans %}
   {% if inline.interval is not none %}{% trans secs=inline.interval_s, dropped=inline.interval.blocked, per_min=inline.interval_per_min, rule=inline.interval_rule_blocked %}In the last {{ secs }} seconds: {{ dropped }} dropped ({{ per_min }} a minute); {{ rule }} alerts were blocked by a rule.{% endtrans %}{% endif %}
   {% if inline.restarted %}<span class="muted">{% trans %}Suricata restarted since the last reading: the counts start again.{% endtrans %}</span>{% endif %}</p>
@@ -40,9 +53,8 @@
   </tbody>
 </table></div>
 {% elif inline.interval is not none %}
-<p class="help">{% trans %}This Suricata does not say why it drops packets, so the share dropped without a rule is an estimate: it also counts the rest of a flow that a rule dropped.{% endtrans %}</p>
 {% endif %}
-<p class="help">{% trans %}Packets dropped for a reason that is not one of your rules are ones Suricata's stream engine decided on (a segment that breaks the TCP rules, a flow it could not follow, a memory limit). If an application breaks after switching to IPS and these numbers climb, switch that network back to IDS and read <a href="/docs/guides/suricata/#what-ips-mode-drops">What ips mode drops</a>.{% endtrans %}</p>
+<p class="help">{% trans %}If an application breaks after switching to IPS and these numbers climb, switch that network back to IDS and read <a href="/docs/guides/suricata/#what-ips-mode-drops">What ips mode drops</a>.{% endtrans %}</p>
 {% endif %}
 
 {% if me.is_admin %}
@@ -62,15 +74,18 @@
     {% endfor %}
   </fieldset>
   <fieldset>
-    <legend>{% trans %}Mode{% endtrans %}</legend>
+    <legend>{% trans %}Mode{% endtrans %} {{ help_button("mode", _("Mode")) }}</legend>
+    {% call help("mode", _("Mode"), "guides/suricata/#from-ids-to-ips-on-the-console", button=false) %}
+    <p>{% trans %}Traffic between the watched networks goes through Suricata; the rules marked Drop block it.{% endtrans %}</p>
+    <p>{% trans %}Start in IDS: for a week or two look at the rules, turn off the noisy ones and mark those you want blocked with Drop. Switch to IPS once you are sure of the list.{% endtrans %}</p>
+    {% endcall %}
     <label class="check"><input type="radio" name="mode" value="ids"{% if suricata_mode == "ids" %} checked{% endif %}>
       {% trans %}IDS: watch a copy, alert only{% endtrans %}</label>
     <p class="help">{% trans %}Never in the way: if Suricata stops, you lose alerts, not the internet.{% endtrans %}</p>
     <label class="check"><input type="radio" name="mode" value="ips"{% if suricata_mode == "ips" %} checked{% elif ram_short %} disabled{% endif %}>
       {% trans %}IPS: in the path, can block{% endtrans %}</label>
     {% if ram_short and suricata_mode != "ips" %}<p class="warn">{% trans %}IPS needs at least 4 GB of memory, and this box has less: inline Suricata and its nightly rules update would not both fit.{% endtrans %}</p>{% endif %}
-    <p class="help">{% trans %}Traffic between the watched networks goes through Suricata; the rules marked Drop block it. If Suricata stops, traffic passes uninspected. It costs more CPU than IDS.{% endtrans %}</p>
-    <p class="help">{% trans %}Start in IDS: for a week or two look at the rules, turn off the noisy ones and mark those you want blocked with Drop. Switch to IPS once you are sure of the list.{% endtrans %}</p>
+    <p class="help">{% trans %}If Suricata stops, traffic passes uninspected. It costs more CPU than IDS.{% endtrans %}</p>
   </fieldset>
   <button>{% trans %}Save{% endtrans %}</button>
 </form>
@@ -80,15 +95,25 @@
 <p>{% if suricata_mode == "ips" %}{% trans %}Mode: IPS, in the path.{% endtrans %}{% else %}{% trans %}Mode: IDS, alert only.{% endtrans %}{% endif %}</p>
 {% endif %}
 
+<div class="with-help">
 <h2>{% trans %}Where it looks{% endtrans %}</h2>
-<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole. In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% call help("where", _("Where it looks"), "guides/suricata/#ids-a-copy-of-the-traffic") %}
+<p>{% trans %}In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole.{% endtrans %}</p>
 
+<div class="with-help">
 <h2>{% trans %}Alerts by rule, last 24 hours{% endtrans %}</h2>
+{% call help("alerts", _("Alerts by rule, last 24 hours"), "guides/suricata/#turning-off-noisy-rules") %}
+<p>{% trans %}Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does.{% endtrans %} {% trans %}Once applied on the <a href="/changes">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if capture and capture.enough %}
 <p{% if capture.warn %} class="warn"{% endif %}>{% trans pct=capture.pct, mins=capture.minutes %}Suricata missed {{ pct }}% of packets in the last {{ mins }} minutes.{% endtrans %}
   {% if capture.warn %}{% trans %}Alerts may be missing. Watch fewer networks, use fewer rule sources, or run IDS on a faster box.{% endtrans %}{% endif %}</p>
 {% endif %}
-<p class="help">{% trans %}Most alerts come from a few rules that are not about attacks: protocol checks and the INFO and HUNTING rules, which only say what a device does. Turn off the ones you have looked at and do not need. Once applied on the <a href="/changes">Changes</a> page the rules are reloaded without restarting Suricata. Turned-off rules can be turned back on below.{% endtrans %}</p>
+<p class="help">{% trans %}Turn off the ones you have looked at and do not need.{% endtrans %}</p>
 {% macro rule_table(rows, turn_on) %}
 <div class="table-wrap"><table class="rules">
   <colgroup><col class="sid"><col><col class="kind"><col class="sev"><col class="count"><col class="last">{% if me.is_admin %}<col class="act">{% endif %}</colgroup>
@@ -117,8 +142,13 @@
 {% endmacro %}
 {{ rule_table(rules, false) }}
 {% if proposals %}{% set p = proposals %}
+<div class="with-help">
 <h3 id="proposals">{% trans %}Rules the brain would silence{% endtrans %}</h3>
-<p class="help">{% trans %}The brain's model reads the table above and proposes rules that look like noise. You pick, review and apply; the brain changes nothing. Whatever the model answers, a rule is on the list only when its class, its name and its severity all say information, policy or protocol noise; a rule for an attack, an attempt on a device or malware never is. <a href="/docs/guides/suricata/#ask-the-brain-for-rules-to-silence">How it works</a>.{% endtrans %}</p>
+{% call help("proposals", _("Rules the brain would silence"), "guides/suricata/#ask-the-brain-for-rules-to-silence") %}
+<p>{% trans %}You pick, review and apply; the brain changes nothing. Whatever the model answers, a rule is on the list only when its class, its name and its severity all say information, policy or protocol noise; a rule for an attack, an attempt on a device or malware never is. <a href="/docs/guides/suricata/#ask-the-brain-for-rules-to-silence">How it works</a>.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}The brain's model reads the table above and proposes rules that look like noise.{% endtrans %}</p>
 {% macro rule_cells(r) %}<td><a href="/suricata?sid={{ r.sid }}#recent">{{ r.sid }}</a></td><td>{{ r.name or "—" }}</td>
   <td>{{ r.count }} <span class="muted">({{ r.share }}%)</span></td>
   <td>{% if r.devices is none %}{% trans %}not known{% endtrans %}{% elif r.devices == 0 and not r.at_least %}{% trans %}none of yours{% endtrans %}{% else %}{% if r.at_least %}{% trans n=r.devices %}at least {{ n }}{% endtrans %}{% else %}{{ r.devices }}{% endif %}{% if r.who %}: {% for d in r.who %}{{ d.address }}{% if d.name %} ({{ d.name }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if r.more %} {% trans n=r.more %}and {{ n }} more{% endtrans %}{% endif %}{% endif %}{% endif %}</td>
@@ -152,8 +182,13 @@
 {% else %}<p>{% trans %}The brain found no rule it would silence.{% endtrans %}</p>{% endif %}
 {% if p.dropped %}<p class="muted">{% trans n=p.dropped %}Dropped from the model's answer: {{ n }} (severe rules, rules that were not in the table, or items without a proper reason). The audit trail has the details.{% endtrans %}</p>{% endif %}
 {% if p.judge %}
+<div class="with-help">
 <h4>{% trans %}For a person to judge{% endtrans %}</h4>
-<p class="help">{% trans %}These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud. Look at them before you turn one off in the table above.{% endtrans %}</p>
+{% call help("judge", _("For a person to judge"), "guides/suricata/#ask-the-brain-for-rules-to-silence") %}
+<p>{% trans %}These rules alerted too, but they are written for attacks, or nothing says they are not. The brain may not propose them: an attacker could otherwise get its own alert silenced by being loud.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="help">{% trans %}Look at them before you turn one off in the table above.{% endtrans %}</p>
 <div class="table-wrap"><table>
   <thead><tr><th>SID</th><th>{% trans %}Rule{% endtrans %}</th><th>{% trans %}Alerts{% endtrans %}</th><th>{% trans %}Devices{% endtrans %}</th><th>{% trans %}What the firewall knows{% endtrans %}</th></tr></thead>
   <tbody>{% for r in p.judge %}<tr>{{ rule_cells(r) }}</tr>{% endfor %}</tbody>
@@ -181,9 +216,12 @@
 {% endif %}
 
 {% if dropping %}
+{% call help("marked", _("Rules marked Drop"), "guides/suricata/#what-ips-actually-blocks-nothing-until-you-add-drop-rules", button=false) %}
+<p>{% trans %}Back to alert only takes a rule off this list.{% endtrans %}</p>
+{% endcall %}
 <details open>
-  <summary>{% trans %}Rules marked Drop{% endtrans %} <span class="muted">{{ dropping | length }}</span></summary>
-  <p class="help">{% trans %}In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert. Back to alert only takes a rule off this list.{% endtrans %}</p>
+  <summary aria-labelledby="fold-marked fold-marked-count"><span id="fold-marked">{% trans %}Rules marked Drop{% endtrans %}</span> {{ help_button("marked", _("Rules marked Drop")) }} <span id="fold-marked-count" class="muted">{{ dropping | length }}</span></summary>
+  <p class="help">{% trans %}In IPS mode a packet that matches one of these is dropped; in IDS mode it is only an alert.{% endtrans %}</p>
   <ul>
     {% for m in dropping %}
     <li>{{ names.get(m, m) }}{% if names.get(m) %} <span class="muted">({{ m }})</span>{% endif %}

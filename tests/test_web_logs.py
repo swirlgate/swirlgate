@@ -90,12 +90,12 @@ def test_nav_entry_group_docs_and_links_for_an_admin(env):
     assert '<a class="docs-link" href="/docs/guides/logs/"' in head
     assert 'href="/logs"' in subnav(client.get("/").text)
     assert 'href="/logs?source=swirlgate"' in client.get("/").text         # the Status page's Logs link
-    assert 'href="/logs?source=swirlgate"' in client.get("/security").text  # beside the doctor checks
+    assert 'href="/logs?source=swirlgate"' in client.get("/health").text  # beside the doctor checks
 
 
 def test_a_viewer_has_no_nav_entry_and_no_link(viewer):
     client, *_ = viewer
-    for path in ("/", "/traffic", "/security"):
+    for path in ("/", "/traffic", "/security", "/health"):
         page = client.get(path).text
         assert 'href="/logs' not in page, path
 
@@ -113,7 +113,7 @@ def test_every_string_the_page_asks_for_is_in_the_catalog():
         if "{{" in s:
             s = s.replace("%", "%%")
         asked.add(re.sub(r"\{\{\s*(\w+)\s*\}\}", r"%(\1)s", s))
-    asked.add("Logs")                        # the menu label and the Status/Security links
+    asked.add("Logs")                        # the menu label and the Status/Health links
     catalog = set(parse_po((root / "swirlgate/web/locale/tr/LC_MESSAGES/swirlgate.po")
                            .read_text(encoding="utf-8"))) - {""}
     assert asked - catalog == set()

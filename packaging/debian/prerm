@@ -78,4 +78,8 @@ fi
 if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.67~~; then
     systemctl disable --now swirlgate-alert-stamp.service >/dev/null 2>&1 || true
 fi
+# The module lock's unit, which an older version does not have. The kernel stays locked until the next boot.
+if [ "$1" = upgrade ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.0.69~~; then
+    systemctl disable --now swirlgate-module-lock.service >/dev/null 2>&1 || true
+fi
 exit 0

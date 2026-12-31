@@ -1,0 +1,16 @@
+[Unit]
+Description=swirlgate: fetch the [[zeek.intel]] feeds that are due and write them for Zeek
+After=network-online.target
+Wants=network-online.target
+# With feeds in the configuration, or with files left by feeds that are gone (that run removes them).
+ConditionPathExists=|/run/swirlgate/zeek/intel
+ConditionDirectoryNotEmpty=|/var/lib/swirlgate/zeek-intel
+# Started once a minute and by hand; a few starts in ten seconds are no fault.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m swirlgate.zeek_intel
+# longer than one run takes at worst (BUDGET_S in swirlgate/blockfeed.py, then the last download)
+TimeoutStartSec=900
+Nice=10

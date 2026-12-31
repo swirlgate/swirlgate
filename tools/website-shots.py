@@ -52,7 +52,7 @@ DOCS_PAGES = dev.DOCS_PAGES
 # pictures the demo can take and a real console cannot (tools/screenshots.py leaves them out)
 DEMO_ONLY = {"countries": "/firewall/countries"}
 # pictures of a part further down a page: name -> (path, the heading scrolled to the top)
-SCROLLED = {"brain-reports": ("/brain", "h2:text-is('Reports')")}
+SCROLLED = {"brain-reports": ("/brain/reports", "h1:text-is('Reports')")}
 PORT = 8765
 INTERVAL = 5.0
 KEEP = 120
@@ -166,13 +166,13 @@ def page_id(path: str) -> str:
     return "status" if path == "/" else path.strip("/").replace("/", "-")
 
 
-NAV_JS = """() => [...document.querySelectorAll('header nav a, nav.subnav a')]
+NAV_JS = """() => [...document.querySelectorAll('header nav a, nav.subnav a, nav.tabs a')]
   .map((a, i) => (a.dataset.shotIndex = i, a))
   .filter(a => a.getAttribute('href') && a.getAttribute('href').startsWith('/')
                && !a.getAttribute('href').startsWith('/docs'))
   .map(a => { const r = a.getBoundingClientRect();
               return {href: a.getAttribute('href'), x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height,
-                      label: a.textContent.trim(), sub: !!a.closest('nav.subnav'),
+                      label: a.textContent.trim(), sub: !!a.closest('nav.subnav'), tab: !!a.closest('nav.tabs'),
                       active: a.classList.contains('active'), i: +a.dataset.shotIndex}; })"""
 
 
@@ -180,7 +180,7 @@ TOUR_SCALE = 2
 
 
 def hover_key(link: dict) -> str:
-    return ("sub-" if link["sub"] else "top-") + (page_id(link["href"].split("#")[0]))
+    return ("tab-" if link["tab"] else "sub-" if link["sub"] else "top-") + (page_id(link["href"].split("#")[0]))
 
 
 def login(pg, base: str) -> None:
@@ -232,7 +232,7 @@ def shoot(docs: bool, ui: bool) -> None:
                                     timezone_id="UTC", device_scale_factor=TOUR_SCALE)
                 pg = ctx.new_page()
                 login(pg, base)
-                # Breadth-first over the top bar and every sub-bar it reaches.
+                # Breadth-first over the top bar and every sub-bar and tab strip it reaches.
                 queue, seen = ["/"], {"/"}
                 while queue:
                     path = queue.pop(0)
@@ -257,7 +257,7 @@ def shoot(docs: bool, ui: bool) -> None:
                         key = hover_key(link)
                         if key in hovered[scheme]:
                             continue
-                        el = pg.locator("header nav a, nav.subnav a").nth(link["i"])
+                        el = pg.locator("header nav a, nav.subnav a, nav.tabs a").nth(link["i"])
                         el.hover()
                         pg.wait_for_timeout(150)
                         crop = Image.open(io.BytesIO(el.screenshot()))

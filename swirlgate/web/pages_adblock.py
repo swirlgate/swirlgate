@@ -6,14 +6,15 @@ this page only edits the config and can start the job through `priv("blocklist-u
 from __future__ import annotations
 
 import sqlite3
+import time
 
 from fastapi import Depends, FastAPI, Form, Query, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import audit, blocklist, users
+from swirlgate import audit, blocklist, sources, users
 from swirlgate.config import Config, DnsPolicy, Feed
 from swirlgate.web.pages import (RECORD_GONE, STALE, FormError, apply_fields, check_unchanged, edit_form,
-                                 editor, _list)
+                                 editor, source_rows, _list)
 
 
 def feed_fields(name: str, url: str) -> dict:
@@ -46,8 +47,10 @@ def register(app: FastAPI) -> None:
             form = edit_form(next((f for f in cfg.dns.feed if f.name == editing_feed), None), feed_draft, feed_form)
             if form is None and error is None:
                 error, status_code = RECORD_GONE, 404
+        rows = source_rows(stage) if cfg.dns.feed else []
         return page(request, "adblock.html", session, status_code, dns=cfg.dns, networks=cfg.networks, dhcp=cfg.dhcp,
                     bl=blocklist.read_state(app.state.sys_root), presets=blocklist.PRESETS, error=error, editing=held,
+                    sources=sources.listed(rows, "dns_feed", [f.name for f in cfg.dns.feed], time.time()), answered=rows is not None,
                     editing_feed=editing_feed if form else None, feed=form)
 
     def fail(request, session):

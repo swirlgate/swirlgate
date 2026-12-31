@@ -55,8 +55,8 @@ _TS = re.compile(rb'"ts":\s*' + _NUMBER)
 _DURATION = re.compile(rb'"duration":\s*' + _NUMBER)
 _ORIGIN = re.compile(rb'"id\.orig_h":\s*"([0-9a-fA-F:.]{2,45})"')
 _DAY = re.compile(r"\d{4}-\d\d-\d\d\Z")
-_BESIDE = re.compile(r"conn\.(\d{4}-\d\d-\d\d-\d\d-\d\d-\d\d)\.log(\.gz)?\Z")
-_ARCHIVED = re.compile(r"conn\.(\d\d):(\d\d):(\d\d)-\d\d:\d\d:\d\d\.log(\.gz)?\Z")
+_BESIDE = re.compile(r"([a-z_]+)\.(\d{4}-\d\d-\d\d-\d\d-\d\d-\d\d)\.log(\.gz)?\Z")
+_ARCHIVED = re.compile(r"([a-z_]+)\.(\d\d):(\d\d):(\d\d)-\d\d:\d\d:\d\d\.log(\.gz)?\Z")
 _host = lru_cache(maxsize=4096)(lambda raw: _norm(raw.decode()))
 
 
@@ -66,10 +66,10 @@ class _Rotated(NamedTuple):
     packed: bool
 
 
-def _rotated_names(logs: Path, current: int) -> list[tuple[str, bool, tuple[str, ...], str]]:
-    """The rotated files as (begun, plain, the directory below `logs`, name), the newest first. Of the same hour the
+def _rotated_names(logs: Path, current: int, log: str = "conn") -> list[tuple[str, bool, tuple[str, ...], str]]:
+    """The rotated files of a log that were begun on the newest two days there are, as (begun, plain, the directory below `logs`, name), the newest first. Of the same hour the
     plain one comes first: its archive is still being written while both are there."""
-    out = [(m[1], m[2] is None, (), n) for n in os.listdir(current) if (m := _BESIDE.match(n))]
+    out = [(m[2], m[3] is None, (), n) for n in os.listdir(current) if (m := _BESIDE.match(n)) and m[1] == log]
     with suppress(OSError):
         top = safefs.descend(logs)
         try:
@@ -80,8 +80,8 @@ def _rotated_names(logs: Path, current: int) -> list[tuple[str, bool, tuple[str,
             with suppress(OSError):
                 fd = safefs.descend(logs, (day,))
                 try:
-                    out += [("-".join((day, *m.groups()[:3])), m[4] is None, (day,), n)
-                            for n in os.listdir(fd) if (m := _ARCHIVED.match(n))]
+                    out += [("-".join((day, *m.groups()[1:4])), m[5] is None, (day,), n)
+                            for n in os.listdir(fd) if (m := _ARCHIVED.match(n)) and m[1] == log]
                 finally:
                     os.close(fd)
     return sorted(out, reverse=True)

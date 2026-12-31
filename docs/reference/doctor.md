@@ -3,9 +3,14 @@
 
 # Health checks (doctor)
 
-`sudo swirlgate doctor` (and System → Security in the console) runs these checks and prints one line each: **OK**, **WARN** (works, but look at it), **FAIL** (something is wrong) or **SKIP** (does not apply to this box, or needs root to look). Each line that is not OK carries the fix for that case. Run without `sudo`, the checks that need root say so and skip.
+`sudo swirlgate doctor` (and Status → Health in the console) runs these checks and prints one line each: **OK**, **WARN** (works, but look at it), **FAIL** (something is wrong) or **SKIP** (does not apply to this box, or needs root to look). Each line that is not OK carries the fix for that case. Run without `sudo`, the checks that need root say so and skip.
 
-A warning you have read and decided to live with can be **accepted** (`sudo swirlgate doctor accept CHECK --reason TEXT`, or **Accept** on System → Security): it is listed as **ACCEPT** with who accepted it and when, and is a warning again when what the check finds changes. A failing check cannot be accepted. `sudo swirlgate doctor withdraw CHECK` takes it back. The exit code is 1 when a check fails and 0 otherwise, an accepted warning included; `--json` keeps the level `warn` and adds `key` and `accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).
+![Status → Health](../images/console/health.png#gh-light-mode-only)
+![Status → Health](../images/console/health-dark.png#gh-dark-mode-only)
+
+A warning you have read and decided to live with can be **accepted** (`sudo swirlgate doctor accept CHECK --reason TEXT`, or **Accept** on Status → Health): it is listed as **ACCEPT** with who accepted it and when, and is a warning again when what the check finds changes. A failing check cannot be accepted. `sudo swirlgate doctor withdraw CHECK` takes it back. The exit code is 1 when a check fails and 0 otherwise, an accepted warning included; `--json` keeps the level `warn` and adds `key` and `accepted`. [Accepted warnings](../explanation/hardening.md#in-place-accepted-warnings).
+
+**Status → Overview** has the result in one line at the top: how many checks looked (a skipped one is not counted), and below it each failure and each warning that is not accepted, with its fix. The Overview does not run the checks each time it reloads: it asks for new ones when its answer is a minute old, and says how old the answer is until they are done. Opening **Status → Health** always runs them. *The checks could not run* is no result: the reason is behind it.
 
 ## `sysctl`
 
@@ -31,6 +36,14 @@ None of the kernel modules swirlgate refuses is loaded: network protocols and fi
 
 **Usual fix:** `sudo rmmod <module>` or a reboot: one that was loaded before the package came stays until then. If you need one, copy the file to `/etc/modprobe.d/swirlgate.conf` and take its line out there.
 
+## `module-lock`
+
+Whether the kernel does what `[system] module_lock` says. OK: the setting is on and the kernel loads no further module until the next reboot. A warning when it is on and the kernel still loads modules (with the state of `swirlgate-module-lock.service`, which closes the lock), and when it is off and the kernel is still locked. There is no line while the setting is off and the kernel is open.
+
+**Why it matters:** The kernel lets the lock be closed and never opened again. After switching the setting off, or rolling back a change that switched it on, a device of a new kind works only after a reboot.
+
+**Usual fix:** On and not locked: `journalctl -u swirlgate-module-lock.service` says why, and `sudo systemctl restart swirlgate-module-lock.service` tries again. During the first minutes after a boot the unit still waits for the network and the add-ons. Off and still locked: reboot.
+
 ## `ssh`
 
 The SSH server's effective settings (`sshd -T`): keys only, no root login, no forwarding, no package version in the banner.
@@ -53,7 +66,7 @@ Whether an update asked for a reboot (a new kernel or C library), and which pack
 
 **Why it matters:** The fix is installed but not running until the box restarts.
 
-**Usual fix:** Reboot from the console (System → General → Reboot…, or System → Updates) at a quiet moment.
+**Usual fix:** Reboot from the console (System → General → Reboot…, or System → Maintenance → Updates) at a quiet moment.
 
 ## `watchdog`
 
@@ -255,6 +268,14 @@ With country blocking configured, the country list has been downloaded and the s
 
 **Usual fix:** Check the box can reach the list's host, then wait for the daily update or apply again.
 
+## `sources`
+
+Every source the box downloads on a schedule (DNS feeds, block feeds, the GeoIP file, Suricata's rule sources, Zeek's intel feeds) that is on has updated within twice its interval (never judged under 15 minutes), and every block feed and Zeek intel feed with `auth` has its credential stored. One that never updated is named once a fetch failed, or once the configuration has stood for twice the interval. Not judged in the first 15 minutes after a boot. A GeoIP file that never arrived is the `geoip` check's, a paid rule source without its code the `suricata-sources` check's.
+
+**Why it matters:** A source that fails keeps its last good copy, so nothing on the box changes on the day it stops updating: the list only grows old.
+
+**Usual fix:** The line names the source, its last error and the page where it is edited: correct the address there, or turn the source off. For a missing credential: `sudo swirlgate block-feed-secret NAME`, or `zeek-intel-secret NAME` for a Zeek intel feed. `sudo swirlgate priv sources-status` prints every source's state.
+
 ## `dns-feeds`
 
 No `[[dns.feed]]` sits on an address that moved upstream (a feed the blocklist job knows has been replaced by a preset).
@@ -381,7 +402,7 @@ With `[brain.model]` configured: where the model is, and whether what holds the 
 
 **Why it matters:** The agent reads text an attacker chooses and acts on a model's answer, so the box treats it as taken over: the one place it may connect is the model. If either layer is missing the other still holds, but a single mistake then opens the firewall's own loopback services or the internet to it. A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run on its rules alone.
 
-**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Add-ons > Brain > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Brain > Model > Set key (or `swirlgate-priv brain-model-key`).
 
 ## `brain-limits`
 
@@ -393,7 +414,7 @@ With `[brain]` configured: the brain's limits. OK says how many actions an hour 
 
 ## `brain-agent`
 
-With the brain switched on (Add-ons → Brain): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
+With the brain switched on (Brain → Status): `swirlagent.service` is enabled and running, its pairing with the console is whole (the token in `/etc/swirlgate/brain-agent/`, which is the one the console knows), `[brain]` is in the running configuration, and the agent's heartbeats arrive. The line names the version of `swirlagent` beside the version of `swirlgate`; the two are updated separately, and a difference is no fault. When the service does not run, the line says what systemd knows of it. Run without root it says that the pairing was not looked at. Skipped while the brain is switched off, also when the package is installed and was never switched on: nothing of it runs then.
 
 **Why it matters:** An agent that is stopped, not heard, or whose pairing is broken watches nothing. The firewall itself works without it.
 
@@ -429,7 +450,7 @@ With `[ddns]` applied: a token is stored, the uplink has a public IPv4 address t
 
 **Why it matters:** A name that still points at an old address sends whoever dials it (a WireGuard peer, a visitor) to a line that is not yours any more, and nothing else says so. An uplink behind carrier-grade NAT or a private address has no public address of its own, so no name can lead to it.
 
-**Usual fix:** Network → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one.
+**Usual fix:** Network → Names → Dynamic DNS: set the token and press Update now; `journalctl -u swirlgate-ddns` says what the provider answered. Behind carrier-grade NAT ask the ISP for a public address, or publish the name from a box that has one.
 
 ## `backup`
 

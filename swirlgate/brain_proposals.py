@@ -42,9 +42,9 @@ CANNOT = ("incident", "busy", "no_model", "model_failed")
 ASK = "suricata.proposal.ask"
 
 NO_BRAIN = "no brain is paired and online"
-NOT_GRANTED = "the brain may not prepare proposals in its current mode: tick propose for it on Add-ons → Brain"
+NOT_GRANTED = "the brain may not prepare proposals in its current mode: tick propose for it on Brain → Permissions"
 IN_DEFENSE = "the brain is in defense mode: the incident goes first, ask again when it is over"
-NO_MODEL = "the brain has no model: set one on Add-ons → Brain"
+NO_MODEL = "the brain has no model: set one on Brain → Model"
 OPEN = "the brain is already working on a request"
 TOO_MANY = "the brain was asked too often in the last hour: try again later"
 NOTHING_TO_SEND = "no rule in the table is one the brain may propose to silence"

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{# The frame of the Brain pages: the heading, the message of the last form, and the two questions a form can answer with
+   (calls that may be paid, a model outside the network), so a question shows on the page whose form asked it.
+   `heading_help`: the "?" beside the heading. `absent`:
+   the AI add-on is off, and the page has nothing to show or edit. #}
+{% block main %}
+{% macro leak(g) %}{% if g == "devices" %}{% trans %}device names and addresses{% endtrans %}{% elif g == "dns" %}{% trans %}the names your devices look up{% endtrans %}{% elif g == "traffic" %}{% trans %}traffic totals{% endtrans %}{% elif g == "health" %}{% trans %}the box's health and settings checks{% endtrans %}{% elif g == "config" %}{% trans %}your firewall configuration{% endtrans %}{% elif g == "alerts" %}{% trans %}detections and the audit trail{% endtrans %}{% elif g == "propose" %}{% trans %}the names and counts of Suricata rules that alerted, when you ask for rules to silence{% endtrans %}{% endif %}{% endmacro %}
+<div class="with-help">
+<h1>{% block heading %}{% endblock %}</h1>
+{% block heading_help %}{% endblock %}
+</div>
+{% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
+{% if notice %}<p class="ok">{{ gettext(notice) }}</p>{% endif %}
+{% if confirm and confirm.kind == "measure" %}
+<div class="banner pending" role="alert" id="confirm-measure">
+  <h2>{% trans %}These calls may be paid{% endtrans %}</h2>
+  <p>{% trans host=confirm.host, calls=confirm.calls %}The model is outside your network, at <code>{{ host }}</code>. One measurement makes about {{ calls }} calls to it, and your provider may charge for each. The questions are made up: nothing from your network is in them.{% endtrans %}</p>
+  <form method="post" action="/brain/model/measure" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="confirm" value="on">
+    <button class="small danger">{% trans %}I understand: measure this model{% endtrans %}</button>
+    <a href="{{ page_path }}">{% trans %}Cancel{% endtrans %}</a>
+  </form>
+</div>
+{% elif confirm %}
+<div class="banner pending" role="alert" id="confirm-external">
+  <h2>{% trans %}This model is outside your network{% endtrans %}</h2>
+  <p>{% trans host=confirm.host %}<code>{{ host }}</code> is not on your network: what the brain asks the model goes to that provider. In each mode the provider would receive:{% endtrans %}</p>
+  {% if confirm.leaks or confirm.incident %}
+  <ul class="leaks">
+    {% for l in confirm.leaks %}<li><strong>{{ l.mode }}</strong>:
+      {% for g in l.activity %}<span class="activity" data-group="{{ g }}">{{ leak(g) }}</span>{% if not loop.last or l.other %}, {% endif %}{% endfor %}{% for g in l.other %}<span data-group="{{ g }}">{{ leak(g) }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</li>{% endfor %}
+    {% if confirm.incident %}<li id="confirm-incident">{% include "_brain_incident.html" %}</li>{% endif %}
+  </ul>
+  {% else %}
+  <p>{% trans %}No group that reads anything is granted in any mode: the model would be shown only what the brain itself asks for.{% endtrans %}</p>
+  {% endif %}
+  <p>{% trans %}Device names, the names your devices look up and traffic totals say what the people on your network do. Prefer a model on your own network for them.{% endtrans %}</p>
+  <form method="post" action="{{ confirm.action }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for name, value in confirm.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% if confirm.ask_key %}<label>{% trans %}API key (type it again: it is never kept in this page){% endtrans %} <input type="password" name="key" size="40" maxlength="512" autocomplete="new-password"></label>{% endif %}
+    <button class="small danger">{% if confirm.kind == "model" %}{% trans %}I understand: allow this endpoint and stage it{% endtrans %}{% else %}{% trans %}I understand: stage these permissions{% endtrans %}{% endif %}</button>
+    <a href="{{ page_path }}">{% trans %}Cancel{% endtrans %}</a>
+  </form>
+</div>
+{% endif %}
+{% if absent %}
+{% block absent %}<p class="muted" id="brain-absent">{% trans %}The brain is not installed: the <a href="/brain">Status</a> page says how to switch it on.{% endtrans %}</p>{% endblock %}
+{% else %}
+{% block brain %}{% endblock %}
+{% endif %}
+{% endblock %}

@@ -87,7 +87,7 @@ def box(brain_env):  # noqa: F811
             return self.admin.post("/brain/model/measure", data={"csrf": csrf_of(self.admin), **data}, follow_redirects=False)
 
         def page(self):
-            return self.admin.get("/brain").text
+            return self.admin.get("/brain/model").text
     b = Box()
     b.model(LOCAL)
     return b
@@ -169,7 +169,7 @@ def test_the_button_needs_the_form_token_and_an_admin(box, viewer):  # noqa: F81
     assert box.admin.post("/brain/model/measure", data={"csrf": "x"}, follow_redirects=False).status_code == 403
     client, *_ = viewer
     assert client.post("/brain/model/measure", data={"csrf": csrf_of(client)}, follow_redirects=False).status_code == 403
-    page = client.get("/brain").text
+    page = client.get("/brain/model").text
     assert 'id="model-level"' in page and "Measure this model" not in page
 
 

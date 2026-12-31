@@ -39,7 +39,7 @@ from swirlgate import (__version__, actions, addon_summary, alert_stamp, audit, 
                        status, storage, sysinfo, users)
 from swirlgate.modules import ups
 from swirlgate.web.bodyguard import BodyGuard
-from swirlgate.web import login_rows, signin_wait
+from swirlgate.web import login_rows, pages_health, search, signin_wait
 from swirlgate.web.hostcheck import HostCheck
 from swirlgate.web.staging import MOVED_UNDER_STAGED, NO_PORT_MATCHES, NOTHING_TO_ROLL_BACK, REBASE_REFUSED, SWEEP_FAILED, SWEEP_REMOVED, Staging, apply_audit_detail, apply_failed
 
@@ -63,7 +63,9 @@ def catalog(language: str) -> gettext.NullTranslations:
     compiled by tools/msgfmt.py at package build time (the .mo is not in the repo). A box whose
     catalog is missing or unreadable serves English instead of failing.
     """
-    if language not in users.LANGUAGES or language == "en":
+    # the folder's name is taken from the list of languages, never from what was asked for: a cookie can ask
+    language = next((code for code in users.LANGUAGES if code == language), "en")
+    if language == "en":
         return gettext.NullTranslations()
     if language not in _catalogs:
         mo = LOCALE_DIR / language / "LC_MESSAGES" / "swirlgate.mo"
@@ -195,12 +197,14 @@ LOOK_COOKIE = "swirlgate_look"
 LOOK_COOKIE_AGE = 365 * 24 * 3600
 
 
-def look_of(value: str | None) -> tuple[str, str]:
-    """The theme and the mode a look cookie names; the defaults for anything that is not two words of the two lists."""
-    theme, _, mode = (value or "").partition(".")
-    if theme in users.THEMES and mode in users.MODES:
-        return theme, mode
-    return users.THEMES[0], users.MODES[0]
+def look_of(value: str | None) -> tuple[str, str, str]:
+    """The theme, the mode and the language a look cookie names; the defaults for anything that is not words of the
+    three lists. A cookie of two words, as an earlier version wrote it, names no language: the first of the list."""
+    words = (value or "").split(".")
+    if len(words) in (2, 3) and words[0] in users.THEMES and words[1] in users.MODES \
+            and (len(words) == 2 or words[2] in users.LANGUAGES):
+        return words[0], words[1], words[2] if len(words) == 3 else users.LANGUAGES[0]
+    return users.THEMES[0], users.MODES[0], users.LANGUAGES[0]
 FAIL_LIMIT = 5
 FAIL_WINDOW = 60
 # Sources whose tries are kept in memory, the one longest without a try forgotten first. Each new source costs a
@@ -219,29 +223,34 @@ def log_login(outcome: str, ip: str, username: str = "") -> None:
     line = f"login {outcome} src={ip}" + (f" user={user}" if user else "")
     print(line, file=sys.stderr, flush=True)
 
-# The nav's six groups; the first matching prefix decides which group a page belongs to.
+# The nav's seven groups; the first matching prefix decides which group a page belongs to.
 # The sub-nav for each group lives in base.html. URLs stay flat: grouping is a menu concern only.
 GROUP_OF = (("/ports", "network"), ("/networks", "network"), ("/dns", "network"), ("/dhcp", "network"),
             ("/ntp", "network"), ("/ddns", "network"), ("/mdns", "network"), ("/upnp", "network"), ("/multiwan", "network"), ("/adblock", "network"), ("/wireguard", "network"),
             ("/firewall", "firewall"), ("/addons", "addons"),
-            ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "addons"),
-            ("/ipsec", "addons"), ("/ups", "addons"),
-            ("/mcp-tokens", "addons"), ("/brain", "addons"),
+            ("/suricata", "addons"), ("/zeek", "addons"), ("/crowdsec", "addons"), ("/openvpn", "network"),
+            ("/ipsec", "network"), ("/ups", "addons"),
+            ("/mcp-tokens", "addons"), ("/brain", "brain"),
             ("/changes", "changes"),
             ("/general", "system"),
             ("/history", "system"), ("/export", "system"), ("/metrics", "system"), ("/security", "system"), ("/updates", "system"),
             ("/snapshots", "system"),
-            ("/users", "system"), ("/audit", "system"), ("/backup", "system"),
+            ("/users", "system"), ("/audit", "status"), ("/backup", "system"),
             ("/notifications", "system"),
             ("/certificate", "system"),
+            ("/health", "status"),
+            ("/devices", "status"),
             ("/traffic", "status"),
-            ("/logs", "status"))             # Status → Logs (admin only)
+            ("/logs", "status"),             # Status → Logs (admin only)
+            ("/search", ""))                 # in no group: the header marks none and there is no sub-menu
 
 
 # MCP and the brain belong to the AI add-on. With it off their pages go back to Add-ons, like the page of
 # any add-on that is not installed, and the two routes a client calls without a session answer 404 before
-# a token is looked at (no brain.refused row either).
+# a token is looked at (no brain.refused row either). The Brain menu is there without the add-on, so its pages
+# answer and say what is missing; their forms do not.
 AI_PAGES = ("/mcp-tokens", "/brain")
+BRAIN_PAGES = ("/brain", "/brain/model", "/brain/permissions", "/brain/schedule", "/brain/reports")
 AI_ENDPOINTS = ("/mcp",)
 
 
@@ -267,9 +276,12 @@ DOCS_OF = (("/networks/ipv6", "guides/ipv6/"), ("/networks", "guides/networks/")
            ("/firewall/countries", "guides/geoip/"), ("/firewall/canary", "guides/canary/"), ("/firewall", "guides/firewall/"), ("/addons", "guides/addons/"), ("/suricata", "guides/suricata/"), ("/zeek", "guides/zeek/"),
            ("/crowdsec", "guides/crowdsec/"), ("/openvpn", "guides/openvpn/"), ("/ipsec", "guides/ipsec/"), ("/ups", "guides/ups/"),
            ("/changes", "explanation/how-it-works/"),
-           ("/security", "explanation/hardening/"),
+           ("/health", "reference/doctor/"), ("/security", "explanation/hardening/"),
            ("/updates", "guides/updates/"), ("/snapshots", "guides/snapshots/"), ("/backup", "guides/backup/"), ("/notifications", "guides/notifications/"), ("/certificate", "guides/certificate/"),
-           ("/mcp-tokens", "guides/mcp/"), ("/brain", "guides/brain/"),
+           ("/mcp-tokens", "guides/mcp/"),
+           ("/brain/model", "guides/brain-model/"), ("/brain/permissions", "guides/brain-permissions/"), ("/brain/schedule", "guides/brain-running/"),
+           ("/brain/reports", "guides/brain-messages/"), ("/brain", "guides/brain/"),
+           ("/devices", "guides/devices/"),
            ("/logs", "guides/logs/"), ("/metrics", "guides/metrics/"))
 
 
@@ -365,6 +377,7 @@ def preload_templates() -> None:
         env.get_template(name)
     for language in users.LANGUAGES:      # the words too: a catalogue read late would be the new version's
         catalog(language)
+    search.index(env)
     _preloaded = True
 
 
@@ -398,7 +411,14 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         # a lifespan, not add_event_handler("startup"): Starlette 1.x removed the event handlers
         if sampler is None:
             own_sampler.start()
+        # One connection stays open for as long as the console runs. The database is in WAL mode, and a reader that may
+        # not write (the read-only root helper, in its sandbox) can open it only while some connection holds it open:
+        # between two requests there was none, and whatever the helper read then failed with "unable to open
+        # database file". It holds no transaction, so it keeps no checkpoint back.
+        keeper = db.connect(state)
+        _app.state.db_keeper = keeper
         yield
+        keeper.close()
         flush = getattr(_app.state, "mcp_flush", None)      # the brain's counted read calls, written when the process stops
         if flush is not None:
             flush()
@@ -420,6 +440,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                                 status_code=404)
     docs_policy = docs_csp(docs)
     app.state.staging = stage
+    app.state.checks = pages_health.Checks(stage)
     app.state.sys_root = sys_root
     app.state.sampler = own_sampler
     app.state.state_dir = state
@@ -533,7 +554,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         key = (st.st_mtime_ns, st.st_size)
         if docs_open_cache["key"] != key:
             try:
-                cfg, _ = config.loads(stage.running_text())
+                cfg, _ = stage.load_running()
                 docs_open_cache.update(key=key, value=bool(cfg.console and cfg.console.docs_public is True))
             except Exception:
                 return False
@@ -543,8 +564,9 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                **context) -> HTMLResponse:
         # The templates keep their gettext callables on the environment, so installing the catalog and
         # rendering are one critical section.
-        if "theme" not in context:      # nobody is signed in: the look this browser last had
-            context["theme"], context["mode"] = look_of(request.cookies.get(LOOK_COOKIE))
+        if "theme" not in context:      # nobody is signed in: the look and the language this browser last had
+            context["theme"], context["mode"], language = look_of(request.cookies.get(LOOK_COOKIE))
+            context["page_language"] = language
         with RENDER_LOCK:
             translate_as(language)
             return TEMPLATES.TemplateResponse(request, template,
@@ -599,11 +621,13 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         return apply.not_confirmable(apply.Paths(sys_root), st) or (apply.NO_ROLLBACK_TIMER if st.get("no_timer") else None)
 
     def page(request: Request, template: str, session: users.Session, status_code: int = 200,
-             **context) -> HTMLResponse:
+             page_path: str | None = None, **context) -> HTMLResponse:
+        """`page_path`: the page this is, for a POST that answers with one instead of leading back to it."""
+        page_path = page_path or request.url.path
         cfg, _ = stage.load()
         # The running config, not the staged one: a staged rename has not been applied yet, and a
         # rename of the applied one still waits for the next boot to take effect.
-        renames = status.pending_renames(sys_root, config.loads(stage.running_text())[0])
+        renames = status.pending_renames(sys_root, stage.load_running()[0])
         # While an OS rollback is staged every page says so (base.html); the record decides it without
         # asking root, see snapshots.rollback_page_state.
         rollback = snapshots.rollback_page_state(sys_root, uptime=sysinfo.uptime(sys_root))
@@ -612,7 +636,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                       theme=session.user.theme, mode=session.user.mode,
                       csrf=session.csrf,
                       device_name=cfg.system.hostname or socket.gethostname(), unapplied=stage.has_changes(),
-                      group=group_of(request.url.path), docs_url=docs_of(request.url.path),
+                      page_path=page_path, group=group_of(page_path), docs_url=docs_of(page_path),
                       pending_state=(pending := priv_state()), pending_blocked=trial_blocked(pending),
                       pending_applying=pending.get("state") == "pending" and apply_running(),
                       pending_rolling_back=pending.get("state") == "pending" and rollback_running(),
@@ -628,10 +652,15 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         response.set_cookie(SESSION_COOKIE, users.start_session(conn, user), httponly=True,
                             samesite="lax", secure=request.url.scheme == "https",
                             max_age=users.SESSION_IDLE)
-        return remember_look(request, response, user.theme, user.mode)
+        return remember_look(request, response, user.theme, user.mode, user.language)
 
-    def remember_look(request: Request, response, theme: str, mode: str):
-        response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}", httponly=True, samesite="lax",
+    def remember_look(request: Request, response, theme: str, mode: str, language: str):
+        # The cookie's value is put together from the two lists' own words, never from what was sent: a word that is in
+        # neither list becomes the first of its list, so nothing a request carries can reach the header.
+        theme = next((t for t in users.THEMES if t == theme), users.THEMES[0])
+        mode = next((m for m in users.MODES if m == mode), users.MODES[0])
+        language = next((code for code in users.LANGUAGES if code == language), users.LANGUAGES[0])
+        response.set_cookie(LOOK_COOKIE, f"{theme}.{mode}.{language}", httponly=True, samesite="lax",
                             secure=request.url.scheme == "https", max_age=LOOK_COOKIE_AGE)
         return response
 
@@ -679,7 +708,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     async def _ai_gate(request: Request, call_next) -> Response:
         from swirlgate.addons import ai
         path = request.url.path
-        if ai_route(path) and not ai.installed(sys_root):
+        shown = path in BRAIN_PAGES and request.method in ("GET", "HEAD")
+        if ai_route(path) and not shown and not ai.installed(sys_root):
             if path in AI_ENDPOINTS:
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             return back("/addons")
@@ -872,7 +902,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     @app.get("/", response_class=HTMLResponse)
     def overview(request: Request, session: users.Session = Depends(current),
                  conn: sqlite3.Connection = Depends(get_conn), refresh: str | None = None):
-        running, errors = config.loads(stage.running_text())
+        running, errors = stage.load_running()
         # The strip's figures are read here, once per request; the rates come from the sampler, which
         # is the only thing that ever reads the counters twice.
         sampler = app.state.sampler
@@ -922,7 +952,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
                     # Until the wizard is finished or skipped an admin's status page asks for it; viewers never see it.
                     welcome_hint=session.user.is_admin and db.get_setting(conn, db.WELCOME_DONE) is None,
                     networks=running.networks, leases=status.leases(sys_root, running),
-                    running_errors=errors,
+                    running_errors=errors, verdict=pages_health.verdict(app.state.checks.latest()),
                     actions_running=len(actions.live(conn, time.time())),
                     cpu=sampler.cpu_now(), load=sysinfo.loadavg(sys_root), mem=mem,
                     disk=disk, disk_pct=disk_pct, tracked=tracked, tracked_pct=tracked_pct,
@@ -1189,7 +1219,7 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
         # the header's toggle comes back to the page it was clicked on; only a path on this console
         to = back_to if back_to.startswith("/") and not back_to.startswith("//") and "\\" not in back_to else None
         return remember_look(request, back(to or "/users?saved=theme"),
-                             theme or session.user.theme, mode or session.user.mode)
+                             theme or session.user.theme, mode or session.user.mode, session.user.language)
 
     @app.post("/account/language", dependencies=[Depends(check_origin)])
     def account_language(request: Request, csrf: str = Form(""), language: str = Form(""),
@@ -1201,7 +1231,8 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
             users.set_language(conn, session.user.id, language)
         except users.UserError as e:
             return users_page_resp(request, session, conn, 400, language_error=str(e))
-        return back("/users?saved=language")
+        # the pages before the sign-in (and after the sign-out) are in the language this browser last had
+        return remember_look(request, back("/users?saved=language"), session.user.theme, session.user.mode, language)
 
 
     def users_page_resp(request, session, conn, status_code=200, error=None, pw_error=None,
@@ -1262,6 +1293,18 @@ def create_app(state_dir: Path | None = None, staging: Staging | None = None,
     def audit_page(request: Request, session: users.Session = Depends(admin),
                    conn: sqlite3.Connection = Depends(get_conn)):
         return page(request, "audit.html", session, rows=audit.recent(conn))
+
+    @app.get("/search", response_class=HTMLResponse)
+    def search_page(request: Request, q: str = "", session: users.Session = Depends(current)):
+        """The header's search: a page's own name leads to it, anything else to a list. An empty field lists every page."""
+        index, words = search.index(TEMPLATES.env), catalog(session.user.language).gettext
+        query = " ".join(q[:search.QUERY_MAX].split())
+        entries = index.offered(session.user.is_admin, installed_addons())
+        if (url := index.exact(query, entries, words)) is not None:
+            return back(url)
+        found = index.find(query, entries, words)
+        return page(request, "search.html", session, query=query, found=bool(found),
+                    results=found or index.everything(entries))
 
     @app.get("/healthz")
     def healthz():

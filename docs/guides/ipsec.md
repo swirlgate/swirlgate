@@ -5,7 +5,7 @@ XFRM interface (`xfrm-<name>`) that sits in a zone exactly like a WireGuard inte
 forwardings, the traffic rules, DNS forcing and the block feeds all work with it unchanged. The only
 IPsec-specific thing in the firewall is letting IKE and ESP in on the uplink.
 
-Add-ons → IPsec shows the tunnels, their state and their traffic, and writes their keys.
+Network → VPN → IPsec shows the tunnels, their state and their traffic, and writes their keys.
 
 ## Install the add-on
 
@@ -71,7 +71,7 @@ backup. `/etc/swanctl/conf.d/swirlgate.conf` — the connections — carries no 
 
 ## The console page
 
-Add-ons → IPsec (shown once the add-on is installed):
+Network → VPN → IPsec (shown once the add-on is installed):
 
 - **The tunnels**: each one's zone, peer, the two sides of the tunnel, its proposals, who dials,
   whether its key is set, and live state — up / connecting / down, since when, rx/tx — read as root

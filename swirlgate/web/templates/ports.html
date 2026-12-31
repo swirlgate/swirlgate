@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}Ports{% endtrans %} · swirlgate{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}Ports{% endtrans %}</h1>
-<p class="muted">{% trans %}A port is a physical NIC, pinned by its MAC address. Assigning two ports to one network bridges them. Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page. A renamed or re-pinned port takes effect after a reboot.{% endtrans %}</p>
+{% call help("page", _("Ports"), "guides/networks/#ports") %}
+<p>{% trans %}Assigning two ports to one network bridges them.{% endtrans %}</p>
+<p>{% trans %}Changes are staged; nothing happens until you apply them on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A port is a physical NIC, pinned by its MAC address.{% endtrans %} {% trans %}A renamed or re-pinned port takes effect after a reboot.{% endtrans %}</p>
 {% if error %}<p class="error">{{ error | reason }}</p>{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th></th><th>{% trans %}Port{% endtrans %}</th><th>MAC</th><th>{% trans %}Link{% endtrans %}</th><th>{% trans %}Network{% endtrans %}</th>{% if me.is_admin %}<th></th>{% endif %}</tr></thead>
@@ -51,8 +57,13 @@
   {% endfor %}
   </tbody>
 </table></div>
+<div class="with-help">
 <h2>{% trans %}VLANs{% endtrans %}</h2>
-<p class="muted">{% trans %}A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it cannot be bridged with other ports — bridge its VLAN instead. The switch or access point on the other end must send the same VLAN id tagged.{% endtrans %}</p>
+{% call help("vlans", _("VLANs"), "guides/networks/#vlans") %}
+<p>{% trans %}The switch or access point on the other end must send the same VLAN id tagged.{% endtrans %}</p>
+{% endcall %}
+</div>
+<p class="muted">{% trans %}A VLAN is a tagged virtual port on a physical one (802.1Q): put it in a network like any other port. The physical port becomes a trunk; it may keep one untagged network of its own, but it cannot be bridged with other ports — bridge its VLAN instead.{% endtrans %}</p>
 {% if form %}
 <form method="post" action="/ports/vlans/{{ editing }}/edit" class="row">
   <input type="hidden" name="csrf" value="{{ csrf }}">

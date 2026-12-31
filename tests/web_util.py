@@ -1,5 +1,6 @@
 """Shared console fixture: a signed-in admin, a fake root helper, a temp running config."""
 import base64
+import contextlib
 import gzip
 import json
 import os
@@ -11,6 +12,7 @@ if os.environ.get("SWIRLGATE_REQUIRE_WEB"):
 else:
     pytest.importorskip("fastapi")
 
+from anyio.from_thread import start_blocking_portal  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from swirlgate import privsock, setup_code, verbs  # noqa: E402
@@ -31,6 +33,7 @@ class FakePriv:
         # `env` fixture sets them. A fake without them (a test that builds its own) checks no record.
         self.running_path = None
         self.staged_path = None
+        self.sys_root = None                    # where the sources' state files of a test are
         self.actors: list[tuple[str, str]] = []  # (verb, who the call says asked), for the verbs that take an actor
         self.refusals_ok = False                # a call the socket would refuse answers as the socket does, not fails
         self.state = {"state": "idle"}
@@ -46,7 +49,9 @@ class FakePriv:
         self.data_audit_fail = False             # the helper's answer when its audit line could not be written
         self.alerts: list[dict] = []
         self.neigh: list[dict] = []               # what `neighbours` answers (the pairing reads it)
+        self.reads: dict[str, dict] = {}          # what the readers of one device's logs answer, by verb (the device page)
         self.zeek: dict = {"nodes": [], "logs": []}
+        self.zeek_intel: dict = {"hours": 24, "available": False, "skipped": {}}
         self.metrics: dict | None = {"configured": False, "units": {}, "missing": [], "elsewhere": [],
                                      "snapshot_age": None, "last_scrape": None}
         self.wg: dict = {"interfaces": []}
@@ -221,6 +226,28 @@ class FakePriv:
                 return cfg
         return None
 
+    def _sources(self):
+        """The rows of what is staged, as if it were applied: the DNS feeds from the state file a test wrote, a block
+        feed called `drop` fetched long ago, the country file as `geo` says."""
+        import subprocess
+        from pathlib import Path
+
+        from swirlgate import pending_secrets, sources
+        path = next((p for p in (self.staged_path, self.running_path) if p is not None and p.exists()), None)
+        cfg = pending_secrets.load(path) if path is not None else None
+        if cfg is None:
+            return []
+        rows = sources.rows(cfg, self.sys_root or Path("/nonexistent"),
+                            lambda argv: subprocess.CompletedProcess(argv, 1, "", ""))
+        for r in rows:
+            if (r["kind"], r["name"]) == ("block_feed", "drop"):
+                r.update(updated=1700000000, entries=812)
+            elif r["kind"] == "geoip":
+                rec = self.geo.get("geoip") or {}
+                r.update(updated=rec.get("ok"), entries=rec.get("entries"), error=rec.get("error"),
+                         error_at=rec.get("tried") if rec.get("error") else None)
+        return rows
+
     def _answer(self, verb, *args, input=None):
         self.calls.append(verb if not args else (verb, *args))
         if input is not None:
@@ -251,6 +278,8 @@ class FakePriv:
             return 0, {"set": True, "restarted": False}
         if verb == "pppoe-status":
             return 0, self.pppoe
+        if verb in self.reads:
+            return 0, json.loads(json.dumps(self.reads[verb]))
         if verb == "neighbours":
             return 0, {"error": None, "neighbours": self.neigh}
         if verb == "metrics-status":
@@ -349,6 +378,8 @@ class FakePriv:
             return 0, self.doh
         if verb == "wg-status":
             return 0, self.wg
+        if verb == "zeek-intel":
+            return 0, self.zeek_intel
         if verb == "zeek-status":
             return 0, self.zeek
         if verb == "openvpn-status":
@@ -436,6 +467,8 @@ class FakePriv:
             if src == "uplink":
                 doc["includes"] = ["swirlgate-pppoe"]
             return 0, doc
+        if verb == "sources-status":
+            return 0, {"sources": self._sources()}
         if verb == "blockfeed-status":
             return 0, {"feeds": {"drop": {"ok": 1700000000, "tried": 1700000000, "entries": 812, "error": None}},
                        "geoip": self.geo}
@@ -653,6 +686,19 @@ def csrf_of(client) -> str:
     return client.get("/").text.split('name="csrf" value="')[1].split('"')[0]
 
 
+@contextlib.contextmanager
+def one_loop(client):
+    """All requests of `client` run on one event loop, as they do in the console's process. Left alone, a TestClient
+    starts a loop in a thread of its own for every request and closes it after, which costs more than most pages. The
+    app's startup and shutdown are not run, as without this (`with client:` runs them)."""
+    with start_blocking_portal(**client.async_backend) as portal:
+        client.portal = portal
+        try:
+            yield client
+        finally:
+            client.portal = None
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     running = tmp_path / "etc/swirlgate.toml"
@@ -665,12 +711,13 @@ def env(tmp_path, monkeypatch):
     stage = Staging(tmp_path / "console", running=running, priv=priv)
     app = create_app(tmp_path / "console", stage, sys_root=tmp_path)
     client = TestClient(app, base_url="https://swirlgate.test")
-    code = setup_code.ensure(tmp_path / "console")
-    r = client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
-                                    "password2": PASSWORD}, follow_redirects=False)
-    assert r.status_code == 303
-    priv.running_path, priv.staged_path = running, stage.staged_path
-    return client, csrf_of(client), stage, priv, running
+    with one_loop(client):
+        code = setup_code.ensure(tmp_path / "console")
+        r = client.post("/setup", data={"code": code, "username": "admin", "password": PASSWORD,
+                                        "password2": PASSWORD}, follow_redirects=False)
+        assert r.status_code == 303
+        priv.running_path, priv.staged_path, priv.sys_root = running, stage.staged_path, tmp_path
+        yield client, csrf_of(client), stage, priv, running
 
 
 @pytest.fixture

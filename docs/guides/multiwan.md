@@ -111,10 +111,11 @@ uplink, two DHCP uplinks, a static address with a gateway.
 | `[multiwan]` | `probe_interval`, `down_after`, `up_after` | seconds between rounds (3), failed rounds before an uplink is down (3), good rounds before it is up again (5) |
 | an uplink `[[network]]` | `weight` | its share in balance mode, unset is 1; `0` makes it a standby that carries only when no uplink with a weight is up: new connections and the box's own traffic (name lookups, updates, a tunnel it dials) leave by the uplinks with a weight first |
 | an uplink `[[network]]` | `priority` | its place in failover, lower first, and which line the box's own traffic uses |
+| a `[[wireguard_peer]]` with an `endpoint` | `uplink` | the uplink the tunnel to that peer leaves by, or a list (the first that is up); see [A tunnel on one line](#a-tunnel-on-one-line) |
 | an inside `[[network]]` | `uplink`, `fallback` | pin the network's new connections to one uplink; `fallback` is `any` (the others take them while it is down) or `block` (they are refused at once) |
 
 Weights 2 and 1 give the first line two connections for every one on the second. Settings that contradict each other are
-refused with both named: a weight in failover mode, `sticky` in failover mode, a pin to a network that is itself an uplink,
+refused with both named: a tunnel's `uplink` and a rule that sends its endpoint by another line, a weight in failover mode, `sticky` in failover mode, a pin to a network that is itself an uplink,
 uplinks in two zones, IPv6 on two uplinks, every weight 0, `[upnp]` or `[ddns]` with several uplinks and no uplink named.
 
 ## Which line a connection takes
@@ -312,7 +313,40 @@ all rebuild it from the settings and the probes, so there is nothing to confirm 
   publishes the address of the uplink it names (`network`), which it reads from that uplink itself.
 - **`[upnp]`** opens ports on the one uplink `network` names; a mapping is on that line only.
 - **A WireGuard, OpenVPN or IPsec server** is reached on either uplink and answers on the one the peer used; a tunnel the box
-  dials out follows the box's own route.
+  dials out follows the box's own route, unless a WireGuard peer names its `uplink`
+  ([A tunnel on one line](#a-tunnel-on-one-line)).
+
+## A tunnel on one line
+
+A WireGuard tunnel the box dials (a peer with an `endpoint`) follows the box's own traffic: the best healthy uplink, and
+the next one when that fails. `uplink` on the peer ties the tunnel to a line instead: the far side allows one address
+only, or the tunnel should stay off a line that is slow or metered.
+
+```toml
+[[wireguard_peer]]
+interface = "wg0"
+name = "office"
+public_key = "…"
+allowed_ips = ["10.20.0.0/24"]
+endpoint = "203.0.113.9:51820"
+keepalive = 25
+uplink = "wan1"
+```
+
+- The tunnel's packets to that endpoint leave by `wan1`. While `wan1` is down the tunnel is down: its packets are
+  refused at once and leave by no other line.
+- `uplink = ["wan1", "wan2"]` is a preference: `wan1` while it is up, `wan2` while it is not, and `wan1` again when it
+  is back. The tunnel moves within a keepalive or the next packet; the far side sees the box's other address, which a
+  WireGuard peer follows by itself.
+- The key is about the tunnel only: a device behind the box that talks to the same address is not affected.
+- An endpoint written as a name works where the box runs its own resolver (a DHCP network): the addresses the name
+  resolves to are followed.
+- A `[[multiwan.rule]]` without a source that would send the same endpoint by other uplinks is refused, with both named.
+  A tunnel that may use any line needs no key.
+- `swirlgate uplinks` lists the tunnel among the rules as `tunnel <interface>/<peer>`, with its state, and
+  `swirlgate doctor` says when it has been refused for more than five minutes.
+
+In the console the field is on **VPN → WireGuard**, in the peer's form, on a box with several uplinks.
 
 ## Testing it
 
@@ -374,7 +408,7 @@ doctor` warns when only some lines are shaped, because a speed test over both is
 
 ## Limits of this version
 
-IPv4 only (a pin, a rule or a restricted uplink does not cover IPv6). At most eight uplinks. Pinned networks stay on their uplink only for new connections. A WireGuard or IPsec tunnel
-the box dials out moves with the box's own route; after a failover it may need its next handshake. The first-login wizard
+IPv4 only (a pin, a rule or a restricted uplink does not cover IPv6). At most eight uplinks. Pinned networks stay on their uplink only for new connections. An IPsec tunnel
+the box dials out, and a WireGuard tunnel whose peer names no `uplink`, moves with the box's own route; after a failover it may need its next handshake. The first-login wizard
 sets up one uplink: add the second one on the Networks page, with **Use it together with …** ticked. A 4G or 5G modem as an uplink, a time-limited stickiness and
-per-tunnel uplinks are not built.
+an uplink for an IPsec tunnel are not built.

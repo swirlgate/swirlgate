@@ -1,4 +1,4 @@
-"""The Model section of Add-ons → Brain — the endpoint form, the confirmation step for an endpoint outside
+"""Brain → Model — the endpoint form, the confirmation step for an endpoint outside
 the network, the same list on the permissions form, and the key form. Fixtures come from test_web_brain.py."""
 import re
 
@@ -30,7 +30,7 @@ def spans(html):
 
 def test_the_model_section_with_no_model_offers_the_form(brain_env):
     admin, bc, conn, sent = brain_env
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "No model is set" in page and "Stage the model" in page and 'placeholder="http://192.0.2.20:8081/v1"' in page
     assert '<option value="openai"' in page and '<option value="anthropic"' in page
     assert "Set key" not in page and "Remove the model" not in page
@@ -44,7 +44,7 @@ def test_a_local_model_is_staged_at_once_and_says_where_it_is(brain_env):
     assert (m.api, m.url, m.model, m.context_tokens, m.allow_external) == ("openai", LOCAL["url"], "local-one", 16384, False)
     assert ("admin", "staged.brain.model") in audit_actions(conn)
     assert not any(a == "brain.model.external" for _, a in audit_actions(conn))
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "on your network" in page and "What the brain sees stays on your network" in page
     assert "staged, not applied yet" in page and 'value="local-one"' in page and 'value="16384"' in page
 
@@ -52,7 +52,7 @@ def test_a_local_model_is_staged_at_once_and_says_where_it_is(brain_env):
 def test_a_model_on_your_network_is_staged_at_once(brain_env):
     admin, bc, conn, sent = brain_env
     assert post_model(admin, **{**LOCAL, "url": "http://192.168.50.20:8080/v1"}).status_code == 303
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "on your network" in page and "What the brain sees stays on your network" in page
     assert '<strong class="warn">' not in page
 
@@ -64,7 +64,7 @@ def test_a_model_on_this_box_is_not_staged_and_an_applied_one_is_shown_as_not_al
     assert staged_model(admin.app.state.staging) is None
     admin.app.state.staging.running.write_text(admin.app.state.staging.running_text() + (
         '\n[brain.model]\napi = "openai"\nurl = "http://127.0.0.1:8081/v1"\nmodel = "m"\n'))
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "on this box, which is not allowed" in page and "stays on your network" not in page
 
 
@@ -75,7 +75,7 @@ def test_an_applied_model_the_box_opens_no_way_to_is_shown_so(brain_env, url, sa
     admin, bc, conn, sent = brain_env
     stage = admin.app.state.staging
     stage.running.write_text(stage.running_text() + f'\n[brain.model]\napi = "openai"\nurl = "{url}"\nmodel = "m"\n')
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert says in page and "The firewall lets the brain reach no model at this address." in page
     assert "stays on your network" not in page and "goes to that provider" not in page
 
@@ -83,7 +83,7 @@ def test_an_applied_model_the_box_opens_no_way_to_is_shown_so(brain_env, url, sa
 def test_the_reach_row_says_what_the_firewall_holds_the_brain_to(brain_env):
     admin, bc, conn, sent = brain_env
     post_model(admin, **{**LOCAL, "url": "http://192.168.50.20:8080/v1"})
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "The firewall lets the brain reach this address and port and nothing else." in page
     assert "not to your account there" not in page and "Whoever answers for the name" not in page
 
@@ -97,7 +97,7 @@ def test_an_external_model_without_the_confirmation_is_not_staged(brain_env):
     assert staged_model(stage) is None and "allow_external" not in stage.text()
     assert not any(a in ("staged.brain.model", "brain.model.external") for _, a in audit_actions(conn))
     # nothing staged means the page afterwards has no confirmation either
-    assert 'id="confirm-external"' not in admin.get("/brain").text
+    assert 'id="confirm-external"' not in admin.get("/brain/model").text
 
 
 def test_the_confirmation_lists_exactly_the_granted_activity_groups_per_mode(brain_env):
@@ -143,7 +143,7 @@ def test_only_the_confirm_button_stages_allow_external_and_audits_the_host(brain
     rows = [(r["actor"], r["action"], r["detail"]) for r in conn.execute("SELECT actor, action, detail FROM audit")]
     assert ("admin", "brain.model.external", "api.example.net") in rows
     assert config.validate(stage.load()[0]) == []
-    after = admin.get("/brain").text
+    after = admin.get("/brain/model").text
     assert "outside your network" in after and "goes to that provider" in after
 
 
@@ -194,7 +194,7 @@ def test_a_viewer_sees_the_state_and_no_forms(brain_env, viewer):
     cfg = stage.load()[0]
     cfg.brain.model = config.BrainModel(api="openai", url=LOCAL["url"], model="local-one", context_tokens=16384)
     stage.save(cfg)
-    page = client.get("/brain").text
+    page = client.get("/brain/model").text
     assert "on your network" in page and "Stage the model" not in page and "Set key" not in page
     client.post("/brain/model", data={"csrf": csrf, **HOSTED, "confirm": "on"})
     client.post("/brain/model/key", data={"csrf": csrf, "key": KEY})
@@ -216,7 +216,7 @@ def apply_model(admin, fields):
 def test_the_key_form_takes_a_key_for_a_model_that_is_only_staged(brain_env):
     admin, bc, conn, sent = brain_env
     post_model(admin, **LOCAL)
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "Set key" in page and "Apply the model first" not in page
     priv = admin.app.state.staging.priv
     r = admin.post("/brain/model/key", data={"csrf": csrf_of(admin), "key": KEY})
@@ -236,7 +236,7 @@ def test_the_key_goes_to_the_helpers_stdin_and_nowhere_else(brain_env):
     admin, bc, conn, sent = brain_env
     apply_model(admin, HOSTED)
     priv = admin.app.state.staging.priv
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert "Set key" in page and 'type="password" name="key"' in page and "not set (required for anthropic)" in page
     r = admin.post("/brain/model/key", data={"csrf": csrf_of(admin), "key": f"  {KEY}  "})
     assert r.status_code == 200 and "the key is stored on this box" in r.text and KEY not in r.text
@@ -252,7 +252,7 @@ def test_a_key_that_is_set_is_said_so_and_never_shown(brain_env):
     admin, bc, conn, sent = brain_env
     apply_model(admin, HOSTED)
     brain_model.write(admin.app.state.sys_root, KEY, chown=lambda p: None)
-    page = admin.get("/brain").text
+    page = admin.get("/brain/model").text
     assert '<span class="ok">set</span>' in page and "Remove the key" in page and KEY not in page
     assert KEY not in admin.get("/audit").text
 
@@ -324,3 +324,34 @@ def test_the_page_hides_no_key_anywhere_even_with_one_on_disk(brain_env):
     brain_model.write(admin.app.state.sys_root, KEY, chown=lambda p: None)
     for path in ("/brain", "/audit", "/changes", "/backup", "/general", "/"):
         assert KEY not in admin.get(path).text, path
+
+
+# ---- fields of the model server's own (`request`) ------------------------------------------------------------------
+
+def test_the_request_fields_are_staged_from_the_form_shown_back_and_taken_away_by_an_empty_field(brain_env):
+    admin, bc, conn, sent = brain_env
+    stage = admin.app.state.staging
+    r = post_model(admin, **LOCAL, has_request="1", request_fields='{"reasoning_budget_tokens": 1024}')
+    assert r.status_code == 303, r.text
+    assert staged_model(stage).request == {"reasoning_budget_tokens": 1024}
+    page = admin.get("/brain/model").text
+    assert "<details open>" in page and "name='request_fields'" not in page
+    assert 'name="request_fields"' in page and "reasoning_budget_tokens" in page
+    assert post_model(admin, **LOCAL).status_code == 303                       # a form without the field keeps the table
+    assert staged_model(stage).request == {"reasoning_budget_tokens": 1024}
+    assert post_model(admin, **LOCAL, has_request="1", request_fields="").status_code == 303
+    assert staged_model(stage).request == {}
+
+
+@pytest.mark.parametrize("text,says", [
+    ("reasoning_budget_tokens = 1024", "request fields: a JSON object"),
+    ("[1024]", "request fields: a JSON object"),
+    ('{"temperature": 0.9}', "the brain sets this field of a request itself"),
+    ('{"messages": []}', "the brain sets this field of a request itself"),
+])
+def test_request_fields_that_cannot_be_used_are_refused_and_nothing_is_staged(brain_env, text, says):
+    admin, bc, conn, sent = brain_env
+    r = post_model(admin, **LOCAL, has_request="1", request_fields=text)
+    assert r.status_code == 400 and says in r.text
+    brain = admin.app.state.staging.load()[0].brain
+    assert brain is None or brain.model is None

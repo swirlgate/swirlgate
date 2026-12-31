@@ -91,6 +91,7 @@ These are real, and they are the price of letting a model act at all.
 | `[brain] may_enter = "monitoring"` | The brain can never enter defense by itself. It tells you, and a person decides. This is the setting to start with. |
 | `[actions] protected` | List what must never be cut off, by address **and** by MAC: your admin machine, a NAS, a gateway the box learns by DHCP. |
 | `[actions] testers` | Your own scanners are reported and never acted on. |
+| `[[actions.expected]]` | Policy and informational alerts of flows you listed open no incident; data sent out through such a flow is only noticed by alerts of another class. |
 | `[brain] fallback = "notify"` | Nothing is isolated before a verdict; without one you are only told. A steered model can then prevent an isolation altogether. |
 | `actions_per_hour`, `max_action_minutes` | Lower the rate and the longest lifetime. |
 | A model on your own network | What the brain reads goes to the model. With a hosted model it goes to that provider. |

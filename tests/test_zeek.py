@@ -166,3 +166,24 @@ def test_the_setup_script_writes_the_text_the_render_writes_while_off():
     m = re.search(r"<<'TXT'\n(.*?)TXT\n", script, re.S)
     assert m and m.group(1) == zeek.PLACEHOLDER
     assert "[ -e /run/swirlgate/zeek/$f ] ||" in script
+
+
+INTEL = '\n[[zeek.intel]]\nname = "vendor"\nurl = "https://feeds.example/i"\n\n[[zeek.intel]]\nname = "b-2"\nurl = "https://feeds.example/j"\n'
+
+
+def test_the_intel_framework_is_loaded_with_the_first_feed_only():
+    files = zeek.MODULE.render(load(ON)[0])
+    assert "intel" not in files[zeek.LOCAL].lower() and zeek.INTEL_ON not in files
+    files = zeek.MODULE.render(load(ON + INTEL)[0])
+    local = files[zeek.LOCAL]
+    assert local.startswith(zeek.LOCAL_ZEEK) and zeek.INTEL_ON in files
+    for script in ("frameworks/intel/seen", "frameworks/intel/do_notice", "frameworks/intel/removal", "frameworks/files/hash-all-files"):
+        assert f"\n@load policy/{script}\n" in local
+    assert local.endswith('redef Intel::read_files += {\n    "/var/lib/swirlgate/zeek-intel/vendor.dat",\n'
+                          '    "/var/lib/swirlgate/zeek-intel/b-2.dat"\n};\n')
+    assert "feeds.example" not in "".join(files.values())
+
+
+def test_a_changed_address_of_a_feed_does_not_restart_zeek():
+    first = zeek.MODULE.render(load(ON + INTEL)[0])
+    assert zeek.MODULE.render(load(ON + INTEL.replace("example/i", "example/k"))[0]) == first

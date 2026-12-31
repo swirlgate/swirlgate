@@ -1,7 +1,8 @@
+{% from "_help.html" import help, help_button with context -%}
 <!doctype html>
-{# <html lang> follows the signed-in user's choice; the pages reached before signing in (/setup, /login) are
-   English, the language the templates are written in. #}
-<html lang="{{ me.language if me else 'en' }}"{% if theme and theme != "swirlgate" %} data-theme="{{ theme }}"{% endif %}{% if mode and mode != "auto" %} data-mode="{{ mode }}"{% endif %}>
+{# <html lang> follows the signed-in user's choice; the pages reached before signing in (/setup, /login) are in the
+   language this browser last had (the look cookie), and English, the language the templates are written in, without one. #}
+<html lang="{{ me.language if me else (page_language or 'en') }}"{% if theme and theme != "swirlgate" %} data-theme="{{ theme }}"{% endif %}{% if mode and mode != "auto" %} data-mode="{{ mode }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,36 +15,53 @@
 {# The menu labels are words, not sentences: they stay in the dicts below and go through gettext() where printed.
    The catalog holds each as a plain msgid; a label with no msgid shows in English. #}
 {% set SUBNAV = {
-  "status": [("/", "Overview"), ("/traffic", "Traffic"), ("/logs", "Logs")],
-  "network": [("/networks", "Networks"), ("/ports", "Ports"), ("/dns", "DNS"), ("/dhcp", "DHCP"),
-              ("/ntp", "NTP"), ("/ddns", "Dynamic DNS"), ("/mdns", "mDNS"), ("/upnp", "UPnP"), ("/multiwan", "Multi-WAN"), ("/adblock", "Adblock"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"),
-              ("/wireguard", "WireGuard")],
+  "status": [("/", "Overview"), ("/health", "Health"), ("/devices", "Devices"), ("/traffic", "Traffic"), ("/logs", "Logs"), ("/audit", "Audit")],
+  "network": [("/networks", "Networks"), ("/ports", "Ports"), ("/dns", "Names"), ("/ntp", "NTP"), ("/upnp", "UPnP"),
+              ("/multiwan", "Multi-WAN"), ("/networks/sqm", "SQM"), ("/networks/ipv6", "IPv6"), ("/wireguard", "VPN")],
   "firewall": [("/firewall", "Zones & forwarding"), ("/firewall/rules", "Rules"),
-               ("/firewall/redirects", "Port forwards"), ("/firewall/quarantine", "Quarantine"), ("/firewall/canary", "Canary"), ("/firewall/feeds", "Block feeds"),
-               ("/firewall/countries", "Block countries"), ("/firewall/actions", "Actions")],
-  "addons": [("/addons", "Install"), ("/suricata", "Suricata"), ("/zeek", "Zeek"), ("/crowdsec", "CrowdSec"), ("/openvpn", "OpenVPN"), ("/ipsec", "IPsec"), ("/ups", "UPS"),
-             ("/mcp-tokens", "MCP"), ("/brain", "Brain")],
+               ("/firewall/redirects", "Port forwards"), ("/firewall/quarantine", "Blocking"), ("/firewall/actions", "Actions")],
+  "addons": [("/addons", "Install"), ("/suricata", "Suricata"), ("/zeek", "Zeek"), ("/crowdsec", "CrowdSec"), ("/ups", "UPS"),
+             ("/mcp-tokens", "MCP")],
+  "brain": [("/brain", "Status"), ("/brain/model", "Model"), ("/brain/permissions", "Permissions"), ("/brain/schedule", "Schedule"),
+            ("/brain/reports", "Reports")],
   "changes": [("/changes", "Review"), ("/changes/pending", "Pending")],
-  "system": [("/general", "General"), ("/users", "Users"), ("/security", "Security"), ("/updates", "Updates"),
-             ("/snapshots", "Snapshots"), ("/history", "History"), ("/export", "Export"), ("/metrics", "Metrics"), ("/backup", "Backup"),
-             ("/notifications", "Notifications"), ("/certificate", "Certificate"),
-             ("/audit", "Audit")],
+  "system": [("/general", "General"), ("/users", "Users"), ("/security", "SSH keys"), ("/updates", "Maintenance"),
+             ("/metrics", "Metrics"),
+             ("/notifications", "Notifications"), ("/certificate", "Certificate")],
+} %}
+{# A sub-menu entry that stands for several pages: its address is the first of them, and they show as a strip of tabs
+   (_tabs.html). swirlgate/web/search.py reads these tables too, so a page is named in one place. #}
+{% set TABS = {
+  "/dns": [("/dns", "DNS"), ("/adblock", "Adblock"), ("/dhcp", "DHCP"), ("/mdns", "mDNS"), ("/ddns", "Dynamic DNS")],
+  "/wireguard": [("/wireguard", "WireGuard"), ("/openvpn", "OpenVPN"), ("/ipsec", "IPsec")],
+  "/firewall/quarantine": [("/firewall/quarantine", "Quarantine"), ("/firewall/feeds", "Block feeds"),
+                           ("/firewall/countries", "Block countries"), ("/firewall/canary", "Canary")],
+  "/updates": [("/updates", "Updates"), ("/snapshots", "Snapshots"), ("/history", "History"), ("/backup", "Backup"),
+               ("/export", "Export")],
 } %}
 {% set ADDON_OF = {"/suricata": "suricata", "/zeek": "zeek", "/crowdsec": "crowdsec", "/openvpn": "openvpn",
-                   "/ipsec": "ipsec", "/ups": "ups", "/metrics": "metrics", "/mcp-tokens": "ai", "/brain": "ai"} %}
-{% set path = request.url.path %}
+                   "/ipsec": "ipsec", "/ups": "ups", "/metrics": "metrics", "/mcp-tokens": "ai"} %}
+{% set ADMIN_ONLY = ("/audit", "/logs", "/mcp-tokens") %}
+{# A form's POST that answers with a page says which page that is: its own address is no page and marks no tab. #}
+{% set path = page_path | default(request.url.path) %}
 {% set NAV = [("status", "Status"), ("system", "System"), ("firewall", "Firewall"),
-              ("network", "Network"), ("addons", "Add-ons"), ("changes", "Changes")] %}
+              ("network", "Network"), ("addons", "Add-ons"), ("brain", "Brain"), ("changes", "Changes")] %}
 {% set items = [] %}
 {% set roots = {} %}
 {% if me %}
 {% for gkey, urls in SUBNAV.items() %}
 {% for url, label in urls %}
-{# /audit and /logs are for admins only; the pages of add-ons that are not installed are not offered (MCP and Brain are the AI
-   add-on's). #}
-{% if (url not in ("/audit", "/logs") or me.is_admin) and (url not in ADDON_OF or ADDON_OF[url] in installed_addons) %}
+{# What an admin alone may open is not offered to a viewer, nor the page of an add-on that is not installed (MCP is the
+   AI add-on's). The Brain menu is always there: its Status page says how to switch the brain on. #}
+{% if (url not in ADMIN_ONLY or me.is_admin) and (url not in ADDON_OF or ADDON_OF[url] in installed_addons) %}
 {% if gkey not in roots %}{% set _ = roots.update({gkey: url}) %}{% endif %}
-{% if gkey == group %}{% set _ = items.append((url, label)) %}{% endif %}
+{% if gkey == group %}
+{% set tabs = [] %}
+{% for turl, tlabel in TABS.get(url, [(url, label)]) %}
+{% if turl not in ADDON_OF or ADDON_OF[turl] in installed_addons %}{% set _ = tabs.append((turl, tlabel)) %}{% endif %}
+{% endfor %}
+{% set _ = items.append((url, label, tabs)) %}
+{% endif %}
 {% endif %}
 {% endfor %}
 {% endfor %}
@@ -57,6 +75,10 @@
     {% endfor %}
     {# Docs is not a group: it sits with the buttons on the right and opens the guide for this page in its own tab. #}
     <a class="docs-link" href="{{ docs_url }}" target="_blank" rel="noopener">{% trans %}Docs{% endtrans %}</a>
+    {# One field and no button: Enter sends it, and a phone's keyboard has a key for it. #}
+    <form method="get" action="/search" class="search" role="search">
+      <input type="search" name="q" maxlength="100" value="{{ query | default('') }}" placeholder="{% trans %}Search{% endtrans %}" aria-label="{% trans %}Search the console{% endtrans %}">
+    </form>
     {# One click between light and dark, in the user's own theme: the form posts the mode the page is not showing, and
        CSS picks which of the two buttons is visible (no JavaScript). Auto and the theme stay under System → Users. #}
     <form method="post" action="/account/theme" class="inline theme-toggle">
@@ -73,14 +95,16 @@
   {% endif %}
 </header>
 {% if items %}
+{# A page below another's address (/history/NAME under /history) keeps that one marked: the longest address the path lies
+   under, among every page of the menu. The entry it belongs to is marked with it. #}
+{% set here = namespace(url="", entry="", label="", tabs=[]) %}
+{% for url, label, tabs in items %}{% for turl, _ in tabs %}{% if (path == turl or path.startswith(turl ~ "/")) and turl | length > here.url | length %}{% set here.url = turl %}{% set here.entry = url %}{% set here.label = label %}{% set here.tabs = tabs %}{% endif %}{% endfor %}{% endfor %}
 <nav class="subnav">
-  {# A page below a tab's own (/history/NAME under /history) keeps that tab marked: the longest tab the path lies under. #}
-  {% set here = namespace(url="") %}
-  {% for url, label in items %}{% if (path == url or path.startswith(url ~ "/")) and url | length > here.url | length %}{% set here.url = url %}{% endif %}{% endfor %}
-  {% for url, label in items %}
-  <a href="{{ url }}"{% if url == here.url %} class="active"{% endif %}>{{ gettext(label) }}</a>
+  {% for url, label, _ in items %}
+  <a href="{{ url }}"{% if url == here.entry %} class="active"{% endif %}>{{ gettext(label) }}</a>
   {% endfor %}
 </nav>
+{% include "_tabs.html" %}
 {% endif %}
 <main>
 {% if me and pending_state and pending_state.state == "pending" %}

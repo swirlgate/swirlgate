@@ -43,7 +43,7 @@ Tab) and press Enter to go on. Then:
 
     Add the public
    half of your SSH key for `swirlgateadmin` in the setup wizard's *SSH key* step, or later under
-   **System → Security** (*SSH keys*); it takes effect when you apply and confirm it.
+   **System → SSH keys**; it takes effect when you apply and confirm it.
 
 6. **The setup wizard:** the first sign-in goes straight to it, one page per question: this box's
    name, time zone and keyboard; an SSH key for `swirlgateadmin`; which port faces your provider and
@@ -75,7 +75,7 @@ disk question again.
 Add the project's apt repository and install from it — the key, its fingerprint check and the source file
 are in [OS updates](guides/updates.md#where-swirlgate-itself-comes-from) (the key's fingerprint is
 `EF0F BDF7 392B 7850 12A0  8736 61FF EF38 2A0E E97D`) — then `sudo DEBIAN_FRONTEND=noninteractive apt install swirlgate`;
-new versions then appear on System → Updates. `DEBIAN_FRONTEND=noninteractive` keeps the packages swirlgate depends on
+new versions then appear on System → Maintenance → Updates. `DEBIAN_FRONTEND=noninteractive` keeps the packages swirlgate depends on
 from stopping the install with questions of their own (the port-mapping engine asks three, and swirlgate configures it
 itself); without it, the default answer to each is fine.
 
@@ -169,14 +169,14 @@ port 5355) and `timezone` (UTC until you set a zone). Each names its fix, and no
 
 ## After the install
 
-- `sudo swirlgate doctor` (or **System → Security**) — no check should say FAIL. On a fresh box, checks for
+- `sudo swirlgate doctor` (or **Status → Health**) — no check should say FAIL. On a fresh box, checks for
   features you have not set up say SKIP, and two warnings are expected before the wizard has run (three on a legacy-BIOS machine, see below): `timezone` (*UTC*, until the wizard or
   System → General sets the zone; the wizard's first step requires one) and `snapshots` (*no snapshots yet*, until the first apt run takes one).
 
     On a legacy-BIOS machine the third is `secure-boot` (*booted in legacy BIOS mode*), and `boot-entries` says SKIP. Every
   other warning names its fix ([Health checks](reference/doctor.md), [Hardening](explanation/hardening.md)).
 
-- System → Backup — point the nightly backup at a disk or share ([Backup](guides/backup.md)).
+- System → Maintenance → Backup — point the nightly backup at a disk or share ([Backup](guides/backup.md)).
 - `sudo swirlgate rollback` puts the running **config** back to the last confirmed one: it undoes an apply that is
   still waiting for its confirmation (exit code 0), and with nothing waiting it puts the confirmed text over
   `/etc/swirlgate/swirlgate.toml` if you edited that file and did not apply it: it asks first (`--yes` answers for a
@@ -280,7 +280,7 @@ account).
 
 `sudo swirlgate doctor` then says FAIL for `ssh` (*hardening not installed*) until SSH is hardened again:
 the purge deleted the marker that tells the package this box came from the installer, so the drop-in that turns
-passwords off is placed only once every account that can become root has an SSH key. Add the key (the setup wizard, or System → Security) and run
+passwords off is placed only once every account that can become root has an SSH key. Add the key (the setup wizard, or System → SSH keys) and run
 `sudo apt install --reinstall swirlgate`.
 
 On a box that was not installed from the ISO, write the config as in

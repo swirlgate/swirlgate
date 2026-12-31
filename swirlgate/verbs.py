@@ -90,6 +90,7 @@ _ALL = (
     Verb("ai-upgrade", "(postinst) once per box: the AI add-on stays on if MCP or the brain is in use"),
     _ro("suricata-alerts", "the newest Suricata alerts (fixed fields only)"),
     _ro("zeek-status", "Zeek node states and current log sizes"),
+    _ro("zeek-intel", "each [[zeek.intel]] feed: its matches in Zeek's intel.log in the last day, the lines of it that were skipped (counts only)"),
     # the brain's `alerts`: MINUTES (1-1440) and HOST (`any`)
     _ro("suricata-window", "the window's Suricata alerts as counted rows (HOST: any)", "MINUTES", "HOST"),
     # `host_view`'s alerts: MINUTES (1-1440) and HOST, one address
@@ -161,6 +162,7 @@ _ALL = (
     _ro("journal", "the journal for Status → Logs (BOOT this|previous, PRIORITY warning|info|all, SOURCE swirlgate|uplink|kernel|all)", "BOOT", "PRIORITY", "SOURCE"),
     # must outlast the unit's TimeoutStartSec (360 s)
     _admin("blocklist-update", "run the blocklist job now (the daily unit) and print its state", timeout=400),
+    _ro("sources-status", "every source the box downloads on a schedule: last update, entries, last error, is its credential stored"),
     _ro("blockfeed-status", "each [[block_feed]], and [geoip]: entries, last success, last error"),
     _admin("blockfeed-update", "fetch every feed (and the GeoIP file) now and refill the sets"),
     _ro("ipv6-status", "global IPv6 addresses per interface and the IPv6 default route"),
@@ -175,8 +177,8 @@ _ALL = (
     _admin("upnp-remove", "remove one port mapping (PROTO:PORT, the external port): the engine restarts without it", "MAPPING"),
     _ro("journal-status", "the journal uploader: state, restarts, its last lines"),
     # the system
-    # the Security page
-    _ro("doctor", "swirlgate doctor's checks as one JSON line (the Security page)"),
+    # the Health page
+    _ro("doctor", "swirlgate doctor's checks as one JSON line (the Health page)"),
     # root writes /var/lib/swirlgate/accepted-warnings.json; the actor on stdin is the audit row's
     _admin("doctor-accept", "accept the warning a doctor check has now (one JSON object on STDIN: check, key, reason, actor; never a failing check)",
            stdin=STDIN_REQUEST),

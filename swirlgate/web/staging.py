@@ -6,11 +6,13 @@ read. Applying hands the staged file to `swirlgate-priv apply` through the root 
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from swirlgate import baseline, config, fsio, privsock
@@ -58,9 +60,6 @@ def merge3(base: list[str], mine: list[str], theirs: list[str]) -> list[str] | N
         out += base[pos:i1] + lines
         pos = i2
     return out + base[pos:]
-
-
-canonical = baseline.canonical
 
 
 def _keyed(lines: list[str]) -> list[str]:
@@ -118,11 +117,38 @@ def apply_audit_detail(code: int, out: dict) -> str:
     return "pending"
 
 
+# How many texts the console keeps the parsed form of: the running config, the staged copy and its start, each as the
+# file has it and as it was a moment ago.
+KEPT = 8
+
+
 @dataclass
 class Staging:
     state: Path                              # console state dir (staged.toml lives here)
     running: Path = config.DEFAULT_PATH
     priv: Priv = root_priv
+
+    def __post_init__(self):
+        # A page asks for the same two texts several times. What is worked out from a text is kept by the text itself,
+        # never by a path or a time, so it cannot be another file's or an earlier one's answer. The files are read
+        # anew every time. A text that raises is not kept.
+        self._parsed = lru_cache(KEPT)(lambda text: config.loads(text))
+        self._written = lru_cache(KEPT)(lambda text: baseline.canonical(text, self.loads))
+        self._without_retired = lru_cache(KEPT)(config.without_retired_keys)
+
+    def loads(self, text: str) -> tuple[config.Config, list[config.ConfigError]]:
+        """`config.loads`, with the work done once per text. Every call hands out a copy of its own: an edit changes the
+        object it gets."""
+        cfg, errors = self._parsed(text)
+        zone = cfg.system.timezone
+        # The one thing that is not in the text: whether the box has that time zone.
+        if zone is not None and config.zone_ok(zone) == any(e.path == "system.timezone" for e in errors):
+            self._parsed.cache_clear()
+            cfg, errors = self._parsed(text)
+        return copy.deepcopy((cfg, errors))
+
+    def canonical(self, text: str) -> str:
+        return self._written(text)
 
     @property
     def staged_path(self) -> Path:
@@ -148,18 +174,22 @@ class Staging:
 
     def staged_text(self) -> str:
         """The staged copy without the keys swirlgate has retired: a copy staged under an earlier version may hold them."""
-        return config.without_retired_keys(self.staged_path.read_text())
+        return self._without_retired(self.staged_path.read_text())
 
     def load(self) -> tuple[config.Config, list[config.ConfigError]]:
         """The config to edit. A retired key of the running config is not carried into it: the next change that is
         staged takes the key out, and the diff shows that."""
-        return config.loads(config.without_retired_keys(self.text()))
+        return self.loads(self._without_retired(self.text()))
+
+    def load_running(self) -> tuple[config.Config, list[config.ConfigError]]:
+        """The config that runs. Raises what reading and parsing the file raise."""
+        return self.loads(self.running_text())
 
     def has_changes(self) -> bool:
         """A staged copy that means something else than the running config (not just a different
         layout of the same thing)."""
         return (self.staged_path.exists()
-                and canonical(self.staged_text()) != canonical(self.running_text()))
+                and self.canonical(self.staged_text()) != self.canonical(self.running_text()))
 
     def base_text(self) -> str | None:
         try:
@@ -173,7 +203,7 @@ class Staging:
         made from the command line, or by another admin). A staged copy without a record of its start (one
         made before the record was kept) is not known to have moved."""
         base = self.base_text()
-        return base is not None and self.has_changes() and canonical(base) != canonical(self.running_text())
+        return base is not None and self.has_changes() and self.canonical(base) != self.canonical(self.running_text())
 
     def base_digest(self) -> str:
         """What the root helper compares against the running config under its own lock (empty: a copy with no
@@ -191,7 +221,7 @@ class Staging:
 
     def moved_diff(self) -> list[str]:
         """What changed in the running config since the staged copy was started, in swirlgate's written form."""
-        return aligned_diff(canonical(self.base_text() or ""), canonical(self.running_text()),
+        return aligned_diff(self.canonical(self.base_text() or ""), self.canonical(self.running_text()),
                             "when you staged", "running now")
 
     def rebase(self) -> bool:
@@ -202,8 +232,8 @@ class Staging:
         if base is None:
             return False
         running = self.running_text()         # read once: the text merged against is the text recorded as the new base
-        merged = merge3(canonical(base).splitlines(), canonical(running).splitlines(),
-                        canonical(self.text()).splitlines())
+        merged = merge3(self.canonical(base).splitlines(), self.canonical(running).splitlines(),
+                        self.canonical(self.text()).splitlines())
         if merged is None:
             return False
         text = "\n".join(merged) + "\n"
@@ -243,4 +273,4 @@ class Staging:
         means something different shows. The running file is often not in that form (the installer's
         factory config writes `[[port]]` tables and comments; a hand-edited file leaves defaults out),
         and a plain text diff would mark untouched sections as changed."""
-        return aligned_diff(canonical(self.running_text()), canonical(self.text()), "running", "staged")
+        return aligned_diff(self.canonical(self.running_text()), self.canonical(self.text()), "running", "staged")

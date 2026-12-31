@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{% trans %}CrowdSec · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>CrowdSec</h1>
+{% if installed %}
+{% call help("page", "CrowdSec", "guides/crowdsec/#what-it-does-with-nothing-else-in-your-network") %}
+<p>{% trans %}Bans are kept across every Apply.{% endtrans %}</p>
+<p>{% trans %}Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+{% endcall %}
+{% endif %}
+</div>
 
 {% if not installed %}
 <p>CrowdSec is an add-on, and it is not on this box yet.
 <a href="/addons">Install the CrowdSec add-on first</a>; its settings appear here once it is installed.</p>
 {% else %}
-<p class="muted">{% trans %}CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards. Bans are kept across every Apply. Active once applied on the <a href="/changes">Changes</a> page.{% endtrans %}</p>
+<p class="muted">{% trans %}CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards.{% endtrans %}</p>
 
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
 
@@ -27,24 +35,37 @@
     {% endfor %}
     {% if fe.community %}<p class="error">{{ gettext(fe.community) }}</p>{% endif %}
     {% if community != "off" %}
+    <div class="with-help">
     <label class="check"><input type="checkbox" name="blocklists" value="on"{% if blocklists %} checked{% endif %}>
       {% trans %}Console blocklists{% endtrans %}</label>
-    <p class="help">{% trans %}Pull the blocklists this box is subscribed to in the CrowdSec Console.{% endtrans %}</p>
+    {% call help("blocklists", _("Console blocklists"), "guides/crowdsec/#blocklists") %}
+    <p>{% trans %}Pull the blocklists this box is subscribed to in the CrowdSec Console.{% endtrans %}</p>
+    {% endcall %}
+    </div>
     {% endif %}
     {% if fe.blocklists %}<p class="error">{{ gettext(fe.blocklists) }}</p>{% endif %}
   </fieldset>
 
   <fieldset>
     <legend>{% trans %}CrowdSec Console management{% endtrans %}</legend>
+    <div class="with-help">
     <label class="check"><input type="checkbox" name="console_management" value="on"{% if console_management %} checked{% endif %}>
       {% trans %}Apply the bans the CrowdSec Console sends{% endtrans %}</label>
-    <p class="help">{% trans %}The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). When on, they take effect here at once, without Apply, and are not rolled back. The box's own networks are never banned.{% endtrans %}</p>
+    {% call help("console-management", _("Apply the bans the CrowdSec Console sends"), "guides/crowdsec/#console_management") %}
+    <p>{% trans %}The box's own networks are never banned.{% endtrans %}</p>
+    {% endcall %}
+    </div>
+    <p class="help">{% trans %}The Console sends bans only on a paid CrowdSec plan (SecOps or Enterprise). When on, they take effect here at once, without Apply, and are not rolled back.{% endtrans %}</p>
     {% if fe.console_management %}<p class="error">{{ gettext(fe.console_management) }}</p>{% endif %}
   </fieldset>
 
+  <div class="with-help">
   <label>{% trans %}Ban duration{% endtrans %} <input name="ban" value="{{ ban }}" placeholder="4h">
-    <span class="help">{% trans %}How long a ban this box decides on lasts — <code>30m</code>, <code>4h</code>, <code>24h</code>; at least a minute.{% endtrans %}</span>
     {% if fe.ban %}<span class="error">{{ gettext(fe.ban) }}</span>{% endif %}</label>
+  {% call help("ban", _("Ban duration"), "guides/crowdsec/#ban") %}
+  <p>{% trans %}How long a ban this box decides on lasts — <code>30m</code>, <code>4h</code>, <code>24h</code>; at least a minute.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 
   <fieldset>
     <legend>{% trans %}What it reads{% endtrans %}</legend>
@@ -72,10 +93,14 @@
     {% if fe.portscan %}<p class="error">{{ gettext(fe.portscan) }}</p>{% endif %}
   </fieldset>
 
+  <div class="with-help">
   <label>{% trans %}Never ban (one address or network per line){% endtrans %}
     <textarea name="allow" rows="3" placeholder="198.51.100.7&#10;203.0.113.0/28">{{ allow }}</textarea>
-    <span class="help">{% trans %}This box's own networks are never banned on their own; these are yours on top of them.{% endtrans %}</span>
     {% if fe.allow %}<span class="error">{{ gettext(fe.allow) }}</span>{% endif %}</label>
+  {% call help("allow", _("Never ban (one address or network per line)"), "guides/crowdsec/#allow") %}
+  <p>{% trans %}This box's own networks are never banned on their own; these are yours on top of them.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 
   <label class="check"><input type="checkbox" name="outbound" value="on"{% if outbound %} checked{% endif %}>
     {% trans %}Also drop connections from inside to a banned address{% endtrans %}</label>
@@ -83,14 +108,17 @@
   {% if fe.outbound %}<p class="error">{{ gettext(fe.outbound) }}</p>{% endif %}
 
   <fieldset>
-    <legend>{% trans %}Other machines that may ask the local API{% endtrans %}</legend>
+    <legend>{% trans %}Other machines that may ask the local API{% endtrans %} {{ help_button("remote", _("Other machines that may ask the local API")) }}</legend>
+    {% call help("remote", _("Other machines that may ask the local API"), "guides/crowdsec/#remote", button=false) %}
+    <p>{% trans %}The other machine is registered on this box with <code>cscli bouncers add</code>.{% endtrans %}</p>
+    {% endcall %}
     {% for r in networks %}
     <label class="check"><input type="checkbox" name="remote" value="{{ r.net.name }}"{% if r.ticked %} checked{% endif %}>
       {{ r.net.name }} <span class="muted">({{ r.net.device }})</span></label>
     {% else %}
     <p class="muted">{% trans %}No networks in the config yet.{% endtrans %}</p>
     {% endfor %}
-    <p class="help">{% trans %}For a CrowdSec agent or bouncer on another machine. Ticking a network opens port 8080 to it; with none ticked only this box talks to the local API. The other machine is registered on this box with <code>cscli bouncers add</code>.{% endtrans %}</p>
+    <p class="help">{% trans %}For a CrowdSec agent or bouncer on another machine. Ticking a network opens port 8080 to it; with none ticked only this box talks to the local API.{% endtrans %}</p>
     {% if fe.remote %}<p class="error">{{ gettext(fe.remote) }}</p>{% endif %}
   </fieldset>
 
@@ -122,8 +150,12 @@
 {% if community != "off" and me.is_admin %}
 <form method="post" action="/crowdsec/capi-check" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <button>{% trans %}Check now{% endtrans %}</button>
-  <span class="help">{% trans %}Each check is a login to CrowdSec's Central API. The answer is kept for 5 minutes (10 after an error); this button asks again, at most once a minute.{% endtrans %}</span>
+  {% call help("capi", _("Check now"), "guides/crowdsec/#central-api-errors") %}
+  <p>{% trans %}Each check is a login to CrowdSec's Central API. The answer is kept for 5 minutes (10 after an error); this button asks again, at most once a minute.{% endtrans %}</p>
+  {% endcall %}
+  </div>
 </form>
 {% endif %}
 {% if status.lists %}
@@ -158,16 +190,25 @@
 {% if me.is_admin %}
 <form method="post" action="/crowdsec/enroll" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <label>{% trans %}Enrollment key{% endtrans %}
-    <input type="password" name="key" autocomplete="off">
-    <span class="help">{% trans %}Machines → <em>Enroll a machine</em> at app.crowdsec.net prints a one-line key of letters and digits; it is stored on this box and never shown again.{% endtrans %}</span></label>
+    <input type="password" name="key" autocomplete="off"></label>
+  {% call help("enroll", _("Enrollment key"), "guides/crowdsec/#console-and-blocklists") %}
+  <p>{% trans %}Machines → <em>Enroll a machine</em> at app.crowdsec.net prints a one-line key of letters and digits; it is stored on this box and never shown again.{% endtrans %}</p>
+  {% endcall %}
+  </div>
   <button>{% trans %}Enroll{% endtrans %}</button>
 </form>
 <p class="muted">{% trans %}A box you deleted in the Console enrolls again with the same key.{% endtrans %}</p>
 <form method="post" action="/crowdsec/reload" class="narrow">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="with-help">
   <button>{% trans %}Reload after accepting{% endtrans %}</button>
-  <span class="help">{% trans %}Accept this box at app.crowdsec.net first. Reload pulls every subscribed blocklist at once. A list you subscribe to later arrives with the next pull: every 2 hours on the free plan, every hour on a paid one.{% endtrans %}</span>
+  {% call help("reload", _("Reload after accepting"), "guides/crowdsec/#console-and-blocklists") %}
+  <p>{% trans %}Reload pulls every subscribed blocklist at once. A list you subscribe to later arrives with the next pull: every 2 hours on the free plan, every hour on a paid one.{% endtrans %}</p>
+  {% endcall %}
+  </div>
+  <span class="help">{% trans %}Accept this box at app.crowdsec.net first.{% endtrans %}</span>
 </form>
 {% endif %}
 {% endif %}

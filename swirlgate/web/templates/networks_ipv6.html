@@ -3,9 +3,14 @@
    names and the route protocol the helper reports. #}
 {% block title %}{% trans %}IPv6 · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
+<div class="with-help">
 <h1>{% trans %}IPv6{% endtrans %}</h1>
+{% call help("page", _("IPv6"), "guides/ipv6/") %}
+<p>{% trans %}Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it.{% endtrans %}</p>
+{% endcall %}
+</div>
 {% if error %}<p class="error">{{ gettext(error) }}</p>{% endif %}
-<p class="muted">{% trans %}The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway). Each inside network takes one /64 of the delegated prefix (<strong>delegated</strong>) or has its own (<strong>static</strong> without a gateway), and swirlgate announces it: devices pick their addresses themselves (SLAAC) and learn swirlgate's DNS from the announcement. The firewall zones and rules cover IPv6 the same way; there is no NAT for IPv6, so port forwards stay IPv4 — on IPv6 a rule to the device's address does it. A network left on <strong>off</strong> has no IPv6 at all.{% endtrans %}</p>
+<p class="muted">{% trans %}The uplink gets an address and a delegated prefix from the provider (<strong>dhcpv6</strong>) or has fixed ones (<strong>static</strong> with a gateway).{% endtrans %} {% trans %}A network left on <strong>off</strong> has no IPv6 at all.{% endtrans %}</p>
 
 <h2>{% trans %}Networks{% endtrans %}</h2>
 <div class="table-wrap"><table>

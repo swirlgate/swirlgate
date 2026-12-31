@@ -441,7 +441,7 @@ def refused(channel, incident, count: int, what) -> None:
             + (f": {', '.join(parts)}." if parts else ".")
             + " A brain that is being steered asks for what it may not have (a tool outside its mode, a protected "
               "target, a tool that does not exist); this warning is a rule's, not the model's judgement, so the model "
-              "cannot call it harmless. A person should look at Add-ons → Brain and the audit trail (brain.refused, "
+              "cannot call it harmless. A person should look at Brain → Status and the audit trail (brain.refused, "
               "mcp.refused.*).")
     title = shorten(REFUSED_TITLE.format(n=count), TITLE_MAX)
     _notify(channel, "warn", title, text)

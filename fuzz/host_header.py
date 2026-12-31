@@ -9,12 +9,14 @@ import ipaddress
 from pathlib import Path
 from types import SimpleNamespace
 
+from swirlgate import config
 from swirlgate.web import hostcheck
 
 CONFIG = Path(__file__).resolve().parent / "host_header.toml"
 OWN = {"localhost", "gate", "gate.local", "fw", "fw.local", "console.example.org", "alias.example.org", "nas.example.org"}
 BELOW = (".localhost", ".wild.example.org", ".inside.example.org")
-_check = hostcheck.HostCheck(SimpleNamespace(running=CONFIG, staged_path=CONFIG.with_name("no-such-file")),
+# the parts of the console's staging the check uses: the two files, and its way to parse a configuration text
+_check = hostcheck.HostCheck(SimpleNamespace(running=CONFIG, staged_path=CONFIG.with_name("no-such-file"), loads=config.loads),
                              hostname=lambda: "gate")
 
 

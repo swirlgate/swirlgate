@@ -5,7 +5,7 @@ feeds' "Update now"), so nothing is staged and no apply is needed. The helper va
 (the box's own addresses, the protected list, the lifetime), writes the audit line and the notification,
 and the page shows its refusal as its own error. The actor is the signed-in user. A page cannot pass
 `force`: an admin who wants a protected target uses the CLI's `--force`. The `protected` and `testers`
-lists (the hosts whose alerts the brain reports and never acts on) are config and are staged. The page does
+lists (the hosts whose alerts the brain reports and never acts on) and the `expected` flows are config and are staged. The page does
 not refresh itself; the time left is the helper's, as of the render."""
 from __future__ import annotations
 
@@ -16,10 +16,11 @@ from swirlgate.web.rowid import RowId
 from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import config, status, users
+from swirlgate import config, expected, status, users
 from swirlgate.actions import ISOLATE, KINDS, PAIR, pair_text
-from swirlgate.config import Actions, Config
+from swirlgate.config import Actions, Config, ExpectedFlow
 from swirlgate.web.pages import FormError, editor
+from swirlgate.web.pages_devices import path_of
 
 MINUTES = (10, 30, 60, 240, 1440)
 BACK = ("/dhcp", "/suricata")           # the pages that carry a shortcut; anything else comes back here
@@ -54,7 +55,17 @@ def register(app: FastAPI) -> None:
             who = (by_mac if a.get("kind") == ISOLATE else by_ip).get(inside or str(a.get("target")))
             left = int(a.get("seconds_left") or 0)
             out.append(a | {"device": who[0] if who else None, "device_chosen": bool(who and who[1]),
+                            "page": path_of(cfg, inside or a.get("target")),
                             "inside": inside, "outside": outside, "hours": left // 3600, "mins": left % 3600 // 60})
+        return out
+
+    def flows(cfg) -> list[dict]:
+        """The expected flows; `broad`: more than one device to anywhere, which the page warns of."""
+        out = []
+        for x in cfg.actions.expected if cfg.actions is not None else []:
+            f = expected.flow(x, cfg)
+            out.append({"source": x.source, "destination": x.destination, "port": x.port, "note": x.note,
+                        "broad": f is not None and f.broad})
         return out
 
     def actions_page(request: Request, session: users.Session, status_code: int = 200,
@@ -66,6 +77,7 @@ def register(app: FastAPI) -> None:
         return page(request, "actions.html", session, status_code, live=rows(out.get("live"), cfg),
                     protected=cfg.actions.protected if cfg.actions is not None else [],
                     testers=cfg.actions.testers if cfg.actions is not None else [],
+                    expected=flows(cfg), networks=sorted(expected.names(cfg)),
                     recent=rows(out.get("recent"), cfg), known=known, minutes=MINUTES, error=error)
 
     def refused(request: Request, session: users.Session, out):
@@ -129,19 +141,19 @@ def register(app: FastAPI) -> None:
         return items
 
     def set_list(cfg: Config, key: str, items: list[str]) -> None:
-        """`[actions] <key>` = items, the other list kept; the section goes when both are empty."""
+        """`[actions] <key>` = items, the other lists kept; the section goes when all are empty."""
         if len(items) > 64:
             raise FormError("at most 64 entries")
         a = cfg.actions if cfg.actions is not None else Actions()
         setattr(a, key, items)
-        cfg.actions = a if (a.protected or a.testers) else None
+        cfg.actions = a if (a.protected or a.testers or a.expected) else None
 
     @app.post("/firewall/actions/protected", dependencies=[Depends(check_origin)])
     def actions_protected(request: Request, csrf: str = Form(""), protected: str = Form(""),
                           session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
         """`[actions] protected`, staged like every config edit: one address, prefix or MAC per line
         (blank lines ignored). `edit` runs the config's validation, so a line that is none of those, or
-        one listed twice, is refused with the config's own words. An empty box (and no testers) removes the section."""
+        one listed twice, is refused with the config's own words. An empty box (and nothing in the other lists) removes the section."""
         items = lines(protected)
         return edit(request, session, conn, csrf, "actions.protected", lambda cfg: set_list(cfg, "protected", items),
                     "/firewall/actions", lambda e: actions_page(request, session, 400, e))
@@ -153,4 +165,38 @@ def register(app: FastAPI) -> None:
         per line; the config's validation refuses a wider prefix with its own words."""
         items = lines(testers)
         return edit(request, session, conn, csrf, "actions.testers", lambda cfg: set_list(cfg, "testers", items),
+                    "/firewall/actions", lambda e: actions_page(request, session, 400, e))
+
+    @app.post("/firewall/actions/expected", dependencies=[Depends(check_origin)])
+    def actions_expected(request: Request, csrf: str = Form(""), source: str = Form(""), destination: str = Form(""),
+                         port: str = Form(""), note: str = Form(""),
+                         session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        """One more `[[actions.expected]]`, staged the same way; the config's validation says what is wrong with it."""
+        def fn(cfg: Config) -> None:
+            if not source.strip():
+                raise FormError("give a source: an address, a prefix, a MAC or the name of a network")
+            if port.strip() and not (port.strip().isascii() and port.strip().isdecimal() and len(port.strip()) <= 5):
+                raise FormError("port: a number from 1 to 65535, or nothing for every port")
+            one = lines(source)
+            if len(one) != 1:
+                raise FormError("one source for each entry")
+            a = cfg.actions if cfg.actions is not None else Actions()
+            a.expected.append(ExpectedFlow(one[0], destination.strip() or None, int(port) if port.strip() else None,
+                                           note.strip()))
+            cfg.actions = a
+        return edit(request, session, conn, csrf, "actions.expected", fn,
+                    "/firewall/actions", lambda e: actions_page(request, session, 400, e))
+
+    @app.post("/firewall/actions/expected/remove", dependencies=[Depends(check_origin)])
+    def actions_expected_remove(request: Request, csrf: str = Form(""), source: str = Form(""), destination: str = Form(""),
+                                port: str = Form(""),
+                                session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        """Take one out, named by what it covers and not by its place: the list may have changed under an open page."""
+        def fn(cfg: Config) -> None:
+            a = cfg.actions if cfg.actions is not None else Actions()
+            kept = [x for x in a.expected if (x.source, x.destination or "", str(x.port or "")) != (source, destination, port)]
+            if len(kept) == len(a.expected):
+                raise FormError("there is no such entry any more")
+            set_list(cfg, "expected", kept)
+        return edit(request, session, conn, csrf, "actions.expected.remove", fn,
                     "/firewall/actions", lambda e: actions_page(request, session, 400, e))

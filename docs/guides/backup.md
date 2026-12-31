@@ -9,8 +9,8 @@ One `tar.gz` with owners and modes kept:
 
 | Path | What |
 |---|---|
-| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
-| `var/lib/swirlgate/history/` | every confirmed config (System → History) |
+| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the block feeds' credentials (`sources/block_feed/`), the Zeek intel feeds' (`sources/zeek_intel/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
+| `var/lib/swirlgate/history/` | every confirmed config (System → Maintenance → History) |
 | `var/lib/swirlgate/confirmed.toml` | the last confirmed config, the copy a rollback goes back to |
 | `var/lib/swirlgate/console/swirlgate.db` | console accounts, MCP tokens, the audit log (copied with SQLite's backup API) |
 | `var/lib/swirlgate/console/tls.crt`, `tls.key`, `var/lib/swirlgate/console-keys/selfsigned.crt`, `selfsigned.key` | the console's certificate and its private key (and the first, self-signed pair, when another has replaced it) |
@@ -23,12 +23,12 @@ where it goes.
 ## Making one
 
 - Now: `sudo swirlgate backup` (into the current directory) or `sudo swirlgate backup --out FILE`.
-- Now, from the console: System → Backup → **Download a backup** (admins only). Type your own password again and
+- Now, from the console: System → Maintenance → Backup → **Download a backup** (admins only). Type your own password again and
   your browser receives the archive: the same content and the same file name as `sudo swirlgate backup`, so the
   [restore](#restore) below works on it unchanged. It is made at that moment and nothing of it stays on the box.
 
     Every download, and every refused attempt from a signed-in user (wrong password, no admin, a bad token), is
-  written to the audit log (System → Audit), never the file or the password. A request without a session is sent
+  written to the audit log (Status → Audit), never the file or the password. A request without a session is sent
   to the sign-in and leaves no row. A wrong password has its own counter, per address: five tries, then a wait that
   grows (1, 2, 5, 15, 30 minutes; [details](../explanation/hardening.md#in-place-the-sign-ins-growing-wait)). The archive has to fit in 5 MiB; with a large archive the console says so, and
   `sudo swirlgate backup` still works.
@@ -47,12 +47,12 @@ watch run as it and can ask the root helper for the archive.
 
 </div>
 
-- Every night: see below. **Back up now** on System → Backup runs the nightly backup at once, with the settings that are
+- Every night: see below. **Back up now** on System → Maintenance → Backup runs the nightly backup at once, with the settings that are
   applied (`sudo systemctl start swirlgate-backup.service` does the same).
 
 ## Every night
 
-System → Backup, or `[backup]` in `swirlgate.toml`. The archives go to one of three places:
+System → Maintenance → Backup, or `[backup]` in `swirlgate.toml`. The archives go to one of three places:
 
 | Place | You | Swirlgate |
 |---|---|---|
@@ -110,7 +110,7 @@ usb_uuid = "0b2c6a52-6c1e-4d1f-9a57-3f0e6c1d2b3a"
 folder = "gw"      # optional: the directory on the disk, the host name when left out
 ```
 
-Plug the disk in and open System → Backup: the page lists the removable disks that are there. It has to be formatted as **ext4,
+Plug the disk in and open System → Maintenance → Backup: the page lists the removable disks that are there. It has to be formatted as **ext4,
 exFAT or FAT32**; other filesystems are listed with the reason they cannot be chosen. The disk is remembered by the UUID of its
 filesystem, not by the socket it is in, so formatting it again means choosing it again.
 
@@ -141,7 +141,7 @@ network you trust, or reach the server through a VPN.
 ### When a backup fails
 
 A disk or share that cannot be reached fails the run, and nothing is written anywhere else: always for a disk or share that
-swirlgate mounts, and for `dir` from the first good run on ([above](#a-directory-you-mounted)). The archives already there stay. The reason is one line on System → Backup, with the
+swirlgate mounts, and for `dir` from the first good run on ([above](#a-directory-you-mounted)). The archives already there stay. The reason is one line on System → Maintenance → Backup, with the
 last good backup under it, and in `journalctl -u swirlgate-backup`. A [notification](notifications.md) (`system`) goes out
 for the first failed night, not for the failed nights that follow it, and another when a backup works again.
 
@@ -189,7 +189,7 @@ the console, as in the commands above, before you look: it reads the pair when i
 the certificate's old names; the key is unaffected.
 
 **The brain's pairing is not in a backup.** Its token is a credential for one box's console, so the archive leaves
-`/etc/swirlgate/brain-agent/` out. When the brain was on, switch it off and on once after the restore (Add-ons → Brain, or
+`/etc/swirlgate/brain-agent/` out. When the brain was on, switch it off and on once after the restore (Brain → Status, or
 `sudo swirlgate addon-remove brain`, then `sudo swirlgate priv addon-install brain`): that installs the agent and makes
 a new pairing. Until then the console calls the brain silent and `swirlgate doctor` says why. The model's API key is in
 the backup, and the agent's own notes, its incident book, are not.
