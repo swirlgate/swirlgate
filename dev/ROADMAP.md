@@ -40,8 +40,10 @@ reason: the brain's agent runs on the firewall box as an add-on, and the second 
 program off root and started fuzzing ([release note](../docs/releases/0.0.66.md)). 0.0.67 shortens the brain's time from the
 first evidence to an action, and measures it ([release note](../docs/releases/0.0.67.md)). 0.0.68 rewrites what the brain
 asks of its model: it answers in half the time and decides three kinds of incident better
-([release note](../docs/releases/0.0.68.md)). 0.0.69 and 0.0.70 take up
-the feature list again; the rows marked "later" wait, and have no release yet.
+([release note](../docs/releases/0.0.68.md)). 0.0.69 takes up the feature list again: an uplink per tunnel, the module
+lock, one frame for everything the box downloads, Zeek's intel feeds, expected traffic, and a simpler console
+([release note](../docs/releases/0.0.69.md)). 0.0.70 goes on with it; the rows marked "later" wait, and have no release
+yet.
 
 | Release | Item | Kind | Narrowest form |
 |---|---|---|---|
@@ -50,7 +52,7 @@ the feature list again; the rows marked "later" wait, and have no release yet.
 | 0.0.69 | **A shared frame for sources** | built in | One status row and one doctor warning for everything the box downloads on a schedule, and a credential for a block feed (under [Add-ons](#add-ons)) |
 | 0.0.69 | **Zeek Intel Framework** | add-on | Threat-intel feeds raise Zeek notices; built on the frame above (under [Add-ons](#add-ons)) |
 | 0.0.69 | **Expected traffic** | built in | `[[actions.expected]]`: a flow its owner expects (a source, and a destination if it can be written) no longer counts policy and informational alerts toward an incident; alerts of malware, exploit and scan classes are never silenced |
-| 0.0.69 | **ACME bench suite** | testing | The `acme` suite run against a real zone at the staging CA (under [Testing](#testing)) |
+| 0.0.70 | **ACME bench suite** | testing | The `acme` suite run against a real zone at the staging CA (under [Testing](#testing)) |
 | 0.0.70 | **Sizing** | built in, testing | More measurements, the calculator on the site, the check on the box (under [Sizing](#sizing)) |
 | 0.0.70 | **Console** | built in | More languages, an accent colour and a logo (under [Console](#console)) |
 | 0.0.70 | **AI, in this order** | built in | Packet trace, the page assistant, proposals with a semantic diff, the Ask page; an on-box model last, after it is measured against forwarding (under [AI](#ai)) |
