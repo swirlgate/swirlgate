@@ -4093,6 +4093,9 @@ module_lock_test() {   # [system] module_lock: the box is left with a locked ker
     no "and doctor has no line about it" "$CTL doctor | grep -q ' module-lock '"
     # the module of a feature this config does not use, out of the kernel: only the unit's list can bring it back
     ip link del wg0 2>/dev/null; modprobe -r wireguard 2>/dev/null
+    # networkd remembers the number the kernel gave WireGuard's netlink family and the module gets another one when
+    # it is loaded again: a networkd that met the module before the unload would configure no interface afterwards
+    systemctl restart systemd-networkd
     no "WireGuard's module is not loaded (the control)" "grep -q '^wireguard ' /proc/modules"
     # one that exists, is not loaded and is not on the list; it loads now, so that a refusal later is the lock's
     for m in dummy nlmon vcan team; do
