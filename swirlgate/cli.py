@@ -875,11 +875,11 @@ def _main(argv: list[str] | None = None) -> int:
             else:
                 code = sys.stdin.readline().rstrip("\n")
             try:
-                out = suricata_sources.set_secret(Path("/"), args.name, code)
+                suricata_sources.set_secret(Path("/"), args.name, code)
             except suricata_sources.SecretError as e:
                 print(e, file=sys.stderr)
                 return 2
-            print(f"stored for {out['source']} (0600); swirlgate apply enables it")
+            print(f"stored for {args.name} (0600); swirlgate apply enables it")
             return 0
         if args.cmd in ("block-feed-secret", "zeek-intel-secret"):
             if not _need_root(args.cmd):

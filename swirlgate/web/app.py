@@ -63,7 +63,9 @@ def catalog(language: str) -> gettext.NullTranslations:
     compiled by tools/msgfmt.py at package build time (the .mo is not in the repo). A box whose
     catalog is missing or unreadable serves English instead of failing.
     """
-    if language not in users.LANGUAGES or language == "en":
+    # the folder's name is taken from the list of languages, never from what was asked for: a cookie can ask
+    language = next((code for code in users.LANGUAGES if code == language), "en")
+    if language == "en":
         return gettext.NullTranslations()
     if language not in _catalogs:
         mo = LOCALE_DIR / language / "LC_MESSAGES" / "swirlgate.mo"
