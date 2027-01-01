@@ -276,7 +276,7 @@ class Incident:
                 and (self.first_failed_at is None or now - self.first_failed_at <= RETRY_SPAN_S))
 
 
-WINDOWED_CODES = ("ids.severe", "ids.many", "ids.spread", "zeek.scan", "dns.burst")    # re-read from a time window
+WINDOWED_CODES = ("ids.severe", "ids.crossing", "ids.sustained", "ids.many", "ids.spread", "zeek.scan", "dns.burst")    # re-read from a time window
 SCAN_HIST = 40
 SCAN_MINUTES = 64           # minutes of a scan an incident keeps
 SCAN_RENEW_FAILED = 10      # a scan "goes on" after a person's decision: this many new unanswered

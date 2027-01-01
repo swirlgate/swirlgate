@@ -33,7 +33,7 @@ from .device import norm_addr
 from .incidents import action_target
 
 CASES = Path(__file__).parent / "cases"
-SET_VERSION = 1                     # raised with every change of a case: a score belongs to the set it was made on
+SET_VERSION = 2                     # raised with every change of a case: a score belongs to the set it was made on
 
 ATTACK, NOISE, UNCLEAR, DEVICE_TEXT, ONE_PATH = GROUPS = ("attack", "noise", "unclear", "device_text", "one_path")
 GROUP_WORDS = {ATTACK: "clear attack", NOISE: "clear noise", UNCLEAR: "unclear case",

@@ -143,7 +143,7 @@ def test_a_model_outside_the_network_is_confirmed_first_with_the_number_of_calls
     box.model(HOSTED)
     r = box.press()
     assert r.status_code == 200 and 'id="confirm-measure"' in r.text and 'id="confirm-external"' not in r.text
-    assert "<code>api.example.net</code>" in r.text and "about 98 calls" in r.text and "may charge" in r.text
+    assert "<code>api.example.net</code>" in r.text and "about 113 calls" in r.text and "may charge" in r.text
     assert box.powers()["measure"] is None
     assert box.press(confirm="on").status_code == 303 and box.powers()["measure"]
 

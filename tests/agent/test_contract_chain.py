@@ -1260,7 +1260,11 @@ def test_a_5_minute_verdict_isolate_expires_while_the_attack_goes_on(tmp_path):
     first = next(r for r in a.incident().acted if r.get("id"))
     second = [r for r in a.incident().acted if r.get("id")][1]
     assert second["at"] - (first["at"] + 300) <= 30 + 1          # within a round (the heartbeat's jitter: +1 s)
-    assert len([x for c, x in a.ch.calls if c == "notify" and x.get("severity") == "urgent"]) == 1
+    # The verdict's urgent, and one more for the look when the alerts had gone on for half a minute (`ids.sustained` joined:
+    # this firewall lists no neighbour table, so the brain cannot read that its isolation holds the device); none for
+    # the re-arm
+    urgent = [x["title"] for c, x in a.ch.calls if c == "notify" and x.get("severity") == "urgent"]
+    assert len(urgent) == 2 and urgent[1].endswith("ids.severe, ids.sustained")
 
 
 # --- a tester declared (with may_enter raised by the same apply) --------------------

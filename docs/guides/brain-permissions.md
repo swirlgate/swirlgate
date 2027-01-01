@@ -451,7 +451,7 @@ reason, they stand in its evidence marked `expected: true`, and the model is tol
 new entry works fully about 10 minutes after you apply it, when the alerts read before have left the window.
 
 **What it never changes.** Alerts about malware, exploits, scans and command servers, and of any class the firewall does not
-know, count as always, in the expected flow too. So do `ids.severe`, `ids.spread` and `zeek.scan`, and the rules that hold
+know, count as always, in the expected flow too. So do `ids.severe`, `ids.crossing`, `ids.sustained`, `ids.spread` and `zeek.scan`, and the rules that hold
 a device in an attack.
 
 An entry can still hide something: data sent out through a flow you called expected sets off only the alerts you asked not

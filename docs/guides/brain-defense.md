@@ -67,8 +67,9 @@ The sections below give every detail. This is the whole picture in a few lines.
   it run out, or, for a false alarm, ends it at once unless a protected host was the target. See [The five-minute hold](#the-five-minute-hold).
     - **The rule for attacks on protected hosts:** an inside host sends severe IDS alerts at, or scans, a host in
       `[actions] protected`.
-    - **The fallback rule:** an inside host has both a severe alert and a spreading pattern (`ids.severe` +
-      `ids.spread`, or `ids.severe` + `zeek.scan`).
+    - **The fallback rule:** an inside host has a severe alert and reaches for many others, keeps attacking one
+      host, or aimed it at another device of your networks (`ids.severe` + `ids.spread`, `ids.severe` + `zeek.scan`,
+      `ids.severe` + `ids.sustained`, or `ids.severe` + `ids.crossing`).
 
     With `[brain] fallback = "notify"` nothing is isolated before a verdict.
 - **What a verdict may do depends on the model's [level](brain-model.md#what-the-model-may-decide).** At `explains` it
@@ -93,8 +94,8 @@ The sections below give every detail. This is the whole picture in a few lines.
   isolation began (plus 5 seconds). You are told once: *NOT isolated &lt;address&gt;: its evidence is from before
   &lt;MAC&gt; was isolated by action N; another device (&lt;MAC&gt;) holds the address now and was not isolated — a person
   should look at it*. Evidence of an attack that the new device sends after that is its own, and it is acted on as
-  any device is. The rule that acts without a verdict needs a severe alert and breadth (a spread of alerts or a scan),
-  so it acts on the new device only when both are newer than that isolation: a severe alert from before it, or
+  any device is. The rule that acts without a verdict needs a severe alert and breadth (a spread of alerts or a scan)
+  or a run of severe alerts, so it acts on the new device only when both are newer than that isolation: a severe alert from before it, or
   breadth from before it, is the isolated device's, and nothing is isolated.
   The brain tells its model whose the evidence is (`evidence_of` in the first look's packet, a look again, the
   incident report and the digest): when all of it is the isolated device's, that the device on the address now sent
@@ -393,10 +394,13 @@ of the call, or when the verdict did nothing about the attack, for 30 minutes (o
 
 There are two cases in which a rule acts without a model:
 
-- **the fallback rule**, for an incident that has `ids.severe` **and** either `ids.spread` or `zeek.scan` for the
-  same inside host — a severe alert and a host spreading towards others, or scanning them (below). A scan alone
-  never makes it act. Its name in the messages and records says what it acted on: *ids.severe+ids.spread*,
-  *ids.severe+zeek.scan*, or *ids.severe+ids.spread+zeek.scan* when the incident holds both;
+- **the fallback rule**, for an incident that has `ids.severe` **and** one of `ids.spread`, `zeek.scan`,
+  `ids.sustained` or `ids.crossing` for the same inside host — a severe alert and a host spreading towards others,
+  scanning them (below), still sending severe alerts at another host half a minute after the first, or aiming one at
+  another device of your networks ([an attack on one host](#an-attack-on-one-host)). A scan alone, or one severe
+  alert at an outside address or at the firewall itself, never makes it act. Its name in the messages and records
+  says what it acted on: *ids.severe+ids.spread*, *ids.severe+zeek.scan*, *ids.severe+ids.sustained*,
+  *ids.severe+ids.crossing*, or all the signals the incident holds (*ids.severe+ids.spread+zeek.scan*);
 - **the rule for attacks on protected hosts**, for an inside host that sent severe alerts at, or scanned, a
   host in `[actions] protected` (see [Testers and attacks on protected hosts](#testers-and-attacks-on-protected-hosts)).
   One incident takes one of the two, never both: the fallback when it has both signals, else this rule; and once one has
@@ -441,7 +445,8 @@ model gave no usable answer*. A declared tester, or a protected host as the sour
 
 Both settings name the signals the rule acted on, in the same words: the message ends *A severe alert and a scan
 came from it (ids.severe, zeek.scan)*, or *a spreading pattern* for `ids.spread`, or *a severe alert, a spreading
-pattern and a scan* when the incident holds all three. A message never claims a spread that did not happen.
+pattern and a scan* when the incident holds all three, or *a severe alert and more of them that kept coming* for
+`ids.sustained`, or *a severe alert and an attack on a device in another of your networks* for `ids.crossing`. A message never claims a spread that did not happen.
 
 **A protected host as the source** (an address or MAC in `[actions] protected` that itself sends the attack): nothing
 is ever done against it — no rule acts, a verdict's isolate or block of it is refused — and **defense is not raised on
@@ -466,6 +471,52 @@ minutes all the same. An `unclear` one lets the hold run out, unless a protected
 releases it, with the same exception. Testers, protected hosts and the limits hold as everywhere.
 
 That holds at the levels `judges` and `full`; at `explains` the [hold](#the-five-minute-hold) is the rule's alone.
+
+#### An attack on one host
+
+One inside device that fires exploit attempts at one other host reaches no second host and trips no scan threshold,
+so neither a spread nor a scan ever shows it, and the target need not be one you protect. Whether such an attacker is
+stopped must not depend on how a model weighs "the target does not look vulnerable" on that day, so the fallback rule
+takes it in two cases. In both it holds the device for five minutes like a spread or a scan, whatever the mode and
+before any verdict, and the verdict decides the end as above: `real`, at any severity, makes it 30 minutes.
+
+- **The target is in another of your networks** (`ids.crossing`). One severe alert is enough: the request that
+  works can be the first one. The device is held at the read that shows the alert. This is traffic the firewall
+  carried from one network into the next, so it is seen whatever is cabled behind a port, and the rule acts the
+  same on every box.
+- **The attack goes on** (`ids.sustained`), at a host outside or at a device of the attacker's own network. Here
+  time decides: the device's severe alerts at other hosts were new in at least two of the brain's reads, the
+  newest at least 30 seconds after the first (the seconds are
+  [yours to set](brain-monitoring.md#the-thresholds-are-yours-to-set), `alert_repeat_seconds`). One severe alert
+  at an outside address is an everyday sight (a rule that reads a download wrong), and one at a device of the
+  same network reaches the firewall only when the two sit on two of its bridged ports: neither is a rule's to
+  act on alone. A run into another network makes the same signal, beside `ids.crossing`.
+
+What follows from that:
+
+- **One severe alert at an outside address stays the model's to judge**, and so does one at a device of the
+  attacker's own network, at the firewall itself (a lookup of a listed name at its resolver) or at an address that
+  is everyone's (broadcast, multicast). None of them is `ids.crossing`, and the last two never make a run either.
+- **The rule is as good as your networks are split.** An attack between two devices of one network mostly never
+  reaches the firewall at all ([what it cannot see](firewall.md#what-isolation-can-and-cannot-cut)). Devices that
+  must be guarded from each other belong in
+  [networks of their own](networks.md#one-network-per-group-of-devices).
+- **A rule of an informational or policy class is neither**, whatever its severity
+  ([why](brain-monitoring.md#a-rules-class-weighs-too)).
+- **Each time is judged anew.** A false alarm releases the device, and when the same alerts come back later the
+  device is held again until the next verdict. List what is meant to do this in `[actions] testers`;
+  [expected traffic](brain-permissions.md#expected-traffic) does not help here, as an attack signal counts in an
+  expected flow too.
+- **It joins an incident that already has a verdict.** When the model saw alerts at an outside host and only warned,
+  the run raises the incident's score, the device is held at that round, and the model is asked again.
+- **What it costs when it is wrong.** A device of yours that trips an exploit rule against a device in another of your
+  networks, once, is cut off until the verdict (under a minute with a local model): a false alarm releases it at
+  once. A scanner or monitoring station you run yourself belongs in `[actions] testers`; the rule never touches a
+  tester or a protected host. A rule that misfires on your own traffic is better switched off in
+  `[suricata] disable`.
+- **It needs a firewall that says where the alerts went.** The agent is told by the firewall which severe alerts went
+  into another network, which at a neighbour and which at a host outside; with an older firewall there is no `ids.crossing`, and a run is
+  counted from the alerts with inside targets only.
 
 Where [there is no hold](#the-five-minute-hold), the fallback rule acts after a `real` or `unclear` verdict without an action
 the brain would carry out, as it would without a model and under the same `[brain] fallback`, reason *rule

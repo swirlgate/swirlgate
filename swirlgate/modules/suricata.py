@@ -7,7 +7,8 @@ list swirlgate sets is complete here. `mode = "ids"` (default): AF_PACKET reads 
 in modules/firewall.py).
 
 Capture points are networks, not ports: the device of each listed network (a bridge for a bridged segment).
-Traffic inside one bridge is not seen (it never leaves layer 2); a flow between two listed networks is seen
+Traffic between two devices behind one port never reaches the box; traffic between two ports of one bridge does
+cross the bridge device (seen in ids mode, not queued in ips mode); a flow between two listed networks is seen
 on both. The usual choice is every internal network and not the upstream one, so each internet-bound flow is
 seen once, with the client's real address.
 

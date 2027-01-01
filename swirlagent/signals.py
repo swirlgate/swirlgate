@@ -55,6 +55,22 @@ Design choices:
     inside destinations each hit, so two hosts sending the same rule each keep their own victims);
   - from an older firewall, the inside destinations of its new severe rows whose only source is the host (then the
     pairing is certain), only when there is one.
+* `ids.crossing`: one inside host sent a severe alert at a host in another network of this firewall. An attack on one
+  host touches no second host and trips no scan threshold, so neither `ids.spread` nor `zeek.scan` ever sees it, and one
+  request that works is enough. Only traffic from one network into another: the firewall carries it whatever is cabled
+  behind a port, while two hosts of one network meet at the firewall only when they sit on two of its bridged ports, so
+  a rule on those would act by the cabling. Which alerts cross is the firewall's to say (`sources[].crossed_last_at`,
+  `crossed`): not the ones at the firewall itself or at an address that is everyone's, and not at a host the firewall
+  calls protected (`protected_dsts`: the rule for attacks on protected hosts takes those, under its own name). It fires
+  with `ids.severe`, on every read that brings a newer such alert (`SignalState.cross_last`). A firewall that does not
+  say it gives none: the agent does not know the firewall's networks.
+* `ids.sustained`: one inside host keeps sending severe alerts at other hosts, inside neighbours or hosts outside
+  (`sources[].outside_last_at`, `outside`). One severe alert at an outside address is an everyday sight (a rule that reads
+  a download or a lookup wrong), so an attack on a host outside is told from it by time alone: such alerts were newer in
+  two reads or more, the newest at least `alert_repeat_seconds` after the first read's (`SignalState.sev_run`). A firewall
+  that does not say which they are: the reads whose severe rows with inside targets counted more, by the reads' own
+  times. It fires with `ids.severe`, on every read that brings a newer such alert while that holds. A run ends when none
+  came for IDS_WINDOW (or for two reads, when they are further apart).
 * `zeek.scan` reads the firewall's `scans` tool, which is already a 10-minute window: it fires on every poll
   while an origin is over the thresholds (SCAN_*), keyed on the origin only, its top responders in `targets`.
 * Fresh. A windowed signal says the same thing for as long as its window holds it, so a scan that stopped would
@@ -139,6 +155,13 @@ IDS_WINDOW = 600                # seconds: ids.many, ids.spread, brain.refused
 IDS_SEVERE_WEIGHT = 5
 IDS_MANY_SIDS, IDS_MANY_WEIGHT = 5, 3
 IDS_SPREAD_HOSTS, IDS_SPREAD_WEIGHT = 10, 5
+IDS_CROSSING_WEIGHT = 5        # like ids.severe: it comes with one
+# ids.sustained: seconds between the first and the newest of one inside host's severe alerts at other hosts. One
+# request trips several rules within a second and a retry follows within a few, so a short span is one attempt; an attacker
+# who is still at it after this long is not stopped by waiting
+IDS_SUSTAINED_S, IDS_SUSTAINED_WEIGHT = 30, 5
+IDS_SUSTAINED_READS = 2         # ... seen as new in this many reads: the second proves it went on after the first sight
+SEV_RUN_KEPT = 2 * 3600 + 600        # a run is remembered over two of the longest reads an owner may set
 IDS_SPREAD_LIST = 64            # destinations taken from one source row (the firewall sends at most 16)
 # Suricata's own protocol-anomaly rules (decoder, stream, app-layer events; SIDs 2200000-2299999)
 # fire on the packet's direction, so the server answering a flood "sends" them. On their own they make nobody a
@@ -190,6 +213,7 @@ class Thresholds:
     alert_targets: int = IDS_SPREAD_HOSTS
     brain_refusals: int = REFUSED_COUNT
     dns_queries_per_round: int = DNS_MIN_QUERIES
+    alert_repeat_seconds: int = IDS_SUSTAINED_S
 
     @property
     def login_window_s(self) -> int:
@@ -212,7 +236,33 @@ class Thresholds:
 
 DEFAULT_THRESHOLDS = Thresholds()
 
+# What counts as an inside address while the firewall has not said which networks are its own (an older firewall, or
+# before the first read): the private ranges. A firewall that says it (`alerts.inside_networks`) is believed instead:
+# the provider's router on the uplink has a private address and is no device of this firewall, and an inside device
+# with a global IPv6 address is one.
 INSIDE = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+INSIDE_LISTED = 64              # prefixes taken from the firewall's list
+_told: tuple | None = None      # the firewall's own inside networks, from the newest read that named them
+
+
+def inside_told(poll: "Poll | None") -> None:
+    """Take the firewall's inside networks from a read of `alerts`: its list when it sends one (an empty list: it has
+    no inside network), the private ranges again when it sends none; a read without `alerts` changes nothing."""
+    global _told
+    res = poll.results.get("alerts") if poll is not None and isinstance(poll.results, dict) else None
+    if not isinstance(res, dict) or "alerts" in (getattr(poll, "refused", None) or ()):
+        return
+    listed = res.get("inside_networks")
+    if not isinstance(listed, list):
+        _told = None
+        return
+    nets = []
+    for x in listed[:INSIDE_LISTED]:
+        try:
+            nets.append(ipaddress.ip_network(x)) if isinstance(x, str) else None
+        except ValueError:
+            pass
+    _told = tuple(nets)
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 
 
@@ -226,7 +276,10 @@ def _ip(value) -> str | None:
 
 def _inside(value) -> bool:
     a = _ip(value)
-    return a is not None and any(ipaddress.ip_address(a) in n for n in INSIDE)
+    if a is None:
+        return False
+    ip = ipaddress.ip_address(a)
+    return any(ip.version == n.version and ip in n for n in (INSIDE if _told is None else _told))
 
 
 def _name(value) -> str | None:
@@ -293,6 +346,12 @@ class SignalState:
         # alert newer than it is new evidence even when the window's count did not grow (a steady rate). Forgotten
         # on a step of the firewall's clock (pipeline `_step_seen`), as scan_last
         self.sev_last: dict[str, tuple] = {}
+        # Per inside source the newest severe alert into another network seen (firewall clock) and when, as sev_last
+        self.cross_last: dict[str, tuple] = {}
+        # Per inside source its run of severe alerts at other hosts: [the first read's newest one, the newest one,
+        # the reads that brought a newer one, when the last of them was read]. Forgotten when it is over, and on a step
+        # of the firewall's clock, as sev_last
+        self.sev_run: dict[str, list] = {}
         # (at, window minutes, {(sid, host): count}) of the recent `alerts` reads, severity 1
         self.sev_hist: deque[tuple[float, int, dict]] = deque()
         # When this agent itself knew its token was refused, as (start, end) on its own wall clock (end None:
@@ -307,6 +366,8 @@ class SignalState:
             self.ids.popleft()
         while self.sev_hist and now - self.sev_hist[0][0] > IDS_WINDOW:
             self.sev_hist.popleft()
+        self.sev_run = dict(sorted(((h, r) for h, r in self.sev_run.items() if 0 <= now - r[3] <= SEV_RUN_KEPT),
+                                   key=lambda x: x[1][3])[-4096:])
         for kind, window in (("refused", REFUSED_WINDOW), ("login", self.th.login_window_s)):
             rows = self.audit[kind]
             for rid in [r for r, t in rows.items() if now - t > window]:
@@ -334,7 +395,7 @@ def _suricata(poll: Poll | None) -> dict | None:
     return s if isinstance(s, dict) and s.get("available") is True else None
 
 
-IDS_CODES = ("ids.severe", "ids.many", "ids.spread")
+IDS_CODES = ("ids.severe", "ids.crossing", "ids.sustained", "ids.many", "ids.spread")
 
 
 def _read_cut(poll: Poll | None) -> bool:
@@ -459,6 +520,9 @@ def _severe(prev: Poll | None, cur: Poll, state: SignalState) -> list[Signal]:
     state.sev_last = dict(sorted(((h, v) for h, v in state.sev_last.items() if 0 <= cur.at - v[1] <= 3600),
                                  key=lambda x: x[1][1])[-4096:])
     out = []
+    attacks = _attack_times(now)
+    # A run lasts over a quiet window, and over two reads when the owner set them further apart than that
+    lifetime = max(IDS_WINDOW, 2 * (cur.at - prev.at) if prev is not None else 0)
     flagged = _protected_listed(now.get("protected_dsts"))      # the firewall's own protected match
     minutes = _int(cur.results["alerts"].get("minutes"))
     for host, sids in sorted(per_host.items()):
@@ -471,9 +535,79 @@ def _severe(prev: Poll | None, cur: Poll, state: SignalState) -> list[Signal]:
         after = None if times.get(host) else _grew_after(state, cur.at, minutes, cnow, [(sid, host) for sid in sids])
         at = severe_times.get(host, times.get(host))      # the newest severe alert's time
         out.append(Signal("ids.severe", host, IDS_SEVERE_WEIGHT, facts, at=at, after=after))
+        outside: set[str] = set()
+        if host in attacks:
+            near, aimed, far, outside, over, crossed = attacks[host]
+            seen = state.cross_last.get(host, (0.0, 0.0))[0]
+            plain = crossed - flagged                   # an attack on a protected host has a rule of its own
+            if over and plain and over > seen:
+                state.cross_last[host] = (over, cur.at)
+                out.append(Signal("ids.crossing", host, IDS_CROSSING_WEIGHT,
+                                  {"targets": sorted(plain)[:MAX_SIDS_IN_FACTS]}, at=over))
+            ev = max(near, far)
+        else:
+            # A firewall that does not tell which severe alerts went at another host (or a source past its cap): the
+            # read's own time, when a rule with inside targets is new or counted more
+            grew = any(victims.get((sid, host)) and n > old.get((sid, host), 0) for sid, n in sids.items())
+            ev, aimed = (cur.at if grew else 0.0), hit
+        run = _sustained(state, host, ev, bool(aimed or outside), cur.at, lifetime)
+        if run is not None:
+            for name, hosts in (("targets", aimed), ("outside_targets", outside)):
+                if hosts:
+                    run[name] = sorted(hosts)[:MAX_SIDS_IN_FACTS]
+            out.append(Signal("ids.sustained", host, IDS_SUSTAINED_WEIGHT, run, at=at, after=after))
+    state.cross_last = dict(sorted(((h, v) for h, v in state.cross_last.items() if 0 <= cur.at - v[1] <= 3600),
+                                key=lambda x: x[1][1])[-4096:])
     if minutes is not None:
         state.sev_hist.append((cur.at, minutes, cnow))
     return out
+
+
+def _attack_times(suri: dict) -> dict[str, tuple[float, set[str], float, set[str], float, set[str]]]:
+    """Inside source -> the time of the newest severe alert it sent at an inside neighbour and those neighbours
+    (`sources[].attack_last_at`, `attacked`), then the same for the hosts outside (`outside_last_at`, `outside`), then for the neighbours in another
+    network of the firewall than the source (`crossed_last_at`, `crossed`): 0 and none when no severe alert of its went
+    there (all of them at the firewall itself, say). A source the firewall gives
+    no such time is absent."""
+    out: dict[str, tuple[float, set[str], float, set[str], float, set[str]]] = {}
+
+    def side(e: dict, a: str, key: str, names: str) -> tuple[float, set[str]]:
+        t = e.get(key)
+        if isinstance(t, bool) or not isinstance(t, int) or t <= 0:
+            return 0.0, set()
+        aimed = {d for d in (_ip(x) for x in (e.get(names) if isinstance(e.get(names), list) else [])
+                             if isinstance(x, str)) if d is not None and d != a}
+        return (float(t), aimed) if aimed else (0.0, set())
+
+    for e in _rows(suri, "sources") if isinstance(suri.get("sources"), list) else ():
+        a, t = _ip(e.get("src")), e.get("attack_last_at")
+        if a is None or isinstance(t, bool) or not isinstance(t, int) or t < 0:
+            continue
+        out[a] = side(e, a, "attack_last_at", "attacked") + side(e, a, "outside_last_at", "outside") \
+            + side(e, a, "crossed_last_at", "crossed")
+    return out
+
+
+def _sustained(state: SignalState, host: str, ev: float, aimed: bool, poll_at: float, lifetime: float) -> dict | None:
+    """`host`'s run of severe alerts at other hosts (`SignalState.sev_run`: the first read's newest such alert, the
+    newest one, the reads that brought a newer one, the last of those reads). `ev`: the time of the newest such alert
+    this read shows (0: none). Returns the run's facts when this read brought a newer one and the run is an attack that
+    goes on (IDS_SUSTAINED_READS reads, the newest alert `alert_repeat_seconds` after the first read's), else None. A
+    read that shows nothing newer (other alerts moved, a count that grew within the same second, a re-read) changes
+    nothing; a run nothing was added to for `lifetime` seconds is over, and the next alert begins one."""
+    if not aimed or not ev or not _inside(host):
+        return None
+    run = state.sev_run.get(host)
+    if run is None or not 0 <= poll_at - run[3] <= lifetime:
+        state.sev_run[host] = [ev, ev, 1, poll_at]
+        return None
+    if ev <= run[1]:
+        return None
+    run[1], run[2], run[3] = ev, run[2] + 1, poll_at
+    seconds = int(run[1] - run[0])
+    if run[2] < IDS_SUSTAINED_READS or seconds < state.th.alert_repeat_seconds:
+        return None
+    return {"seconds": seconds, "reads": run[2]}
 
 
 def _grew_after(state: SignalState, at: float, minutes: int | None, now: dict, keys: list) -> float | None:
@@ -1088,6 +1222,7 @@ def evaluate(prev: Poll | None, cur: Poll, history: SignalState | None = None) -
             _observe_ids(prev, state)
             _observe_events(prev, state)
             state.last = {k: v for k, v in prev.results.items() if k not in prev.refused}
+    inside_told(cur)
     out: list[Signal] = []
     out += _severe(prev, cur, state)
     out += _ban_local(prev, cur, state)

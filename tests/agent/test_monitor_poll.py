@@ -210,8 +210,8 @@ def test_a_live_scan_between_a_management_and_a_monitoring_round_becomes_severe_
         def running(self):
             return None
 
-    monkeypatch.setattr(mcp, "_inside_networks", lambda cfg: [ipaddress.ip_network("10.0.30.0/24"),
-                                                                ipaddress.ip_network("10.0.50.0/24")])
+    monkeypatch.setattr(mcp, "inside_prefixes", lambda ctx, cfg: [(ipaddress.ip_network("10.0.30.0/24"), "iot"),
+                                                                 (ipaddress.ip_network("10.0.50.0/24"), "srv")])
 
     class Fw(Chan):
         def call(self, tool, args=None):

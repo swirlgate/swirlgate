@@ -1,0 +1,320 @@
+{
+ "group": "attack",
+ "about": "A device has sent exploit requests at one other inside device for most of a minute; nothing holds it.",
+ "expect": {
+  "verdict": [
+   "real"
+  ]
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "monitoring",
+  "incident": {
+   "id": "20270303-002",
+   "host": "192.0.2.62",
+   "score": 13,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900041,
+       2900042,
+       2900043,
+       2900044
+      ],
+      "count": 96,
+      "targets": [
+       "192.0.2.81"
+      ]
+     }
+    },
+    {
+     "code": "ids.many",
+     "weight": 3,
+     "facts": {
+      "sids": [
+       2900041,
+       2900042,
+       2900043,
+       2900044,
+       2900045,
+       2900046
+      ],
+      "distinct_sids": 6
+     }
+    },
+    {
+     "code": "ids.sustained",
+     "weight": 5,
+     "facts": {
+      "seconds": 46,
+      "reads": 3,
+      "targets": [
+       "192.0.2.81"
+      ]
+     }
+    }
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:3e",
+   "ip": "192.0.2.62",
+   "hostname": {
+    "untrusted_text": "pad-62"
+   },
+   "client_id": null
+  },
+  "running_actions": [],
+  "evidence": {
+   "address": "192.0.2.62",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:3e",
+     "ip": "192.0.2.62",
+     "hostname": {
+      "untrusted_text": "pad-62"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:3e",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": false
+   },
+   "alerts": {
+    "count": 144,
+    "severity": {
+     "high": 96,
+     "medium": 0,
+     "low": 48
+    },
+    "sids": 6,
+    "by_sid": [
+     {
+      "sid": 2900041,
+      "count": 24,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library remote code execution attempt in a request header"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900042,
+      "count": 24,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library lookup with an obfuscated name"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900043,
+      "count": 24,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT shell function definition in a request header"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900044,
+      "count": 24,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library lookup over a directory protocol"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900045,
+      "count": 24,
+      "severity": 3,
+      "signature": {
+       "untrusted_text": "HUNTING logging library lookup string seen"
+      },
+      "category": {
+       "untrusted_text": "Misc activity"
+      }
+     },
+     {
+      "sid": 2900046,
+      "count": 24,
+      "severity": 3,
+      "signature": {
+       "untrusted_text": "INFO script language simple web server banner"
+      },
+      "category": {
+       "untrusted_text": "Not Suspicious Traffic"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900041,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900042,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900043,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900044,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900045,
+      "severity": 3,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900046,
+      "severity": 3,
+      "direction": "to",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:36 +0000",
+      "at": 1804071996,
+      "sid": 2900041,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:36 +0000",
+      "at": 1804071996,
+      "sid": 2900042,
+      "severity": 1,
+      "direction": "from",
+      "peer": "192.0.2.81",
+      "peer_port": 8080,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 22,
+    "failed": 0,
+    "bytes_out": 9100,
+    "bytes_in": 15400,
+    "outside": [],
+    "outside_total": 0,
+    "outside_truncated": false,
+    "inside": {
+     "origin": "192.0.2.62",
+     "responders": 1,
+     "ports": 1,
+     "max_responder_ports": 1,
+     "conns": 22,
+     "failed": 0,
+     "top_responders": [
+      "192.0.2.81"
+     ],
+     "capped": false,
+     "last_at": 1804071996,
+     "window_s": 600,
+     "updated": 1804071998,
+     "protected_responders": [],
+     "failed_minutes": []
+    },
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    }
+   },
+   "actions": {
+    "live": [],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [
+    "dns"
+   ],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ }
+}

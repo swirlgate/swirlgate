@@ -529,6 +529,61 @@ def _inside_networks(cfg) -> list:
     return suricata_alerts.inside_networks(cfg)
 
 
+INSIDE_PREFIXES = 64         # prefixes named to the brain as this firewall's inside (`inside_networks`)
+
+
+def inside_prefixes(ctx: "Context", cfg) -> list[tuple]:
+    """The prefixes with this firewall's devices behind them, each with the name of the network it belongs to, the
+    longest first (so an address is matched to its own network before a wider prefix that spans several):
+
+    * the configured networks that are not uplinks, by their addresses;
+    * the IPv6 prefixes their devices hold now (a prefix the provider delegated is in no config), read from the kernel;
+    * what a static route reaches through one of them (a subnet behind an inside router);
+    * the ULA prefix, which spans the networks that take a /64 of it (no one network's: its name is None).
+
+    An address in none of them is not this firewall's to call inside, whatever range it is in: the provider's router on
+    the uplink has a private address too. Never raises."""
+    found: dict = {}
+    if cfg is None:
+        return []
+    inner = [n for n in cfg.networks if n.proto not in ("dhcp", "pppoe") and not n.gateway]
+    for n in inner:
+        for addr in (n.address, n.address6):
+            try:
+                found.setdefault(ipaddress.ip_interface(addr).network, n.name) if addr else None
+            except ValueError:
+                pass
+    by_device = {n.device: n.name for n in inner if not n.v6_uplink}
+    try:
+        lines = (ctx.sys_root / "proc/net/if_inet6").read_text().splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        f = line.split()
+        if len(f) != 6 or f[5] not in by_device or f[3] != "00":            # global scope only
+            continue
+        try:
+            found.setdefault(ipaddress.ip_interface(f"{ipaddress.IPv6Address(int(f[0], 16))}/{int(f[2], 16)}").network,
+                             by_device[f[5]])
+        except ValueError:
+            pass
+    direct = list(found.items())
+    for r in getattr(cfg, "routes", None) or []:
+        try:
+            target, via = ipaddress.ip_network(r.target, strict=False), ipaddress.ip_address(r.via)
+        except ValueError:
+            continue
+        name = next((name for net, name in direct if net.version == via.version and via in net), None)
+        if name is not None and target.prefixlen:
+            found.setdefault(target, name)
+    ula = getattr(getattr(cfg, "ipv6", None), "ula_prefix", None)
+    try:
+        found.setdefault(ipaddress.ip_network(ula), None) if ula else None
+    except ValueError:
+        pass
+    return sorted(found.items(), key=lambda kv: (kv[0].version, -kv[0].prefixlen, kv[0]))[:INSIDE_PREFIXES]
+
+
 SCANS_LIST = 11264           # every responder of one origin (addon_summary.SCAN_LIST)
 PROTECTED_LISTED = 64         # protected destinations named in one answer (`protected_dsts_more`: the rest)
 
@@ -591,12 +646,25 @@ def _suricata(ctx: Context, minutes: int, host: str | None) -> dict:
     by_sid: dict[int, dict] = {}
     from swirlgate.addons import suricata_alerts
     cfg = ctx.running()
-    inside_nets = _inside_networks(cfg)
+    inside_named = inside_prefixes(ctx, cfg)
+    inside_nets = [net for net, _ in inside_named]
     protected_nets = suricata_alerts.protected_networks(cfg)
     by_mac = protected_by_mac(ctx, cfg) if alerts else set()       # a host protected by its MAC
     is_inside = lambda a: any(ipaddress.ip_address(a) in n for n in inside_nets if n.version == ipaddress.ip_address(a).version)   # noqa: E731
     is_protected = lambda a: a in by_mac or any(ipaddress.ip_address(a) in n for n in protected_nets  # noqa: E731
                                                 if n.version == ipaddress.ip_address(a).version)
+    own = {str(a) for a, _, _ in config._own_static_addresses(cfg)} if cfg is not None else set()
+    everyone = {str(n.broadcast_address) for n in inside_nets if n.version == 4 and n.prefixlen < 31}
+
+    def network_of(a: str):
+        """The name of this firewall's network an inside address is in (None: in none that has one)."""
+        ip = ipaddress.ip_address(a)
+        return next((name for n, name in inside_named if n.version == ip.version and ip in n), None)
+
+    def is_host(a: str) -> bool:
+        ip = ipaddress.ip_address(a)
+        return not (ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local
+                    or a == "255.255.255.255" or a in everyone)
     by_src: dict[str, dict] = {}
     is_tester = tester_check(ctx, cfg)
     protected_seen: set[str] = set()                    # protected destinations of this window
@@ -649,6 +717,20 @@ def _suricata(ctx: Context, minutes: int, host: str | None) -> dict:
                 v["count"] += n
                 if peer and peer != actor:
                     v["dsts"].add(peer)
+                    # At one other host, not at this box (a lookup of a listed name at its resolver attacks nobody) and
+                    # not at everyone at once (a broadcast or multicast address names no victim): an inside neighbour,
+                    # or a host outside.
+                    if peer not in own and is_host(peer):
+                        side = ("attack_last", "attacked") if is_inside(peer) else ("outside_last", "outside")
+                        e[side[0]] = max(e.get(side[0], 0.0), t)
+                        e.setdefault(side[1], set()).add(peer)
+                        # From one network of this firewall into another: the firewall routed it, so it is seen
+                        # whatever the cabling behind a port is. Two hosts of one network meet here only when
+                        # they sit on two of its bridged ports.
+                        ends = (network_of(actor), network_of(peer))
+                        if is_inside(actor) and None not in ends and ends[0] != ends[1]:
+                            e["crossed_last"] = max(e.get("crossed_last", 0.0), t)
+                            e.setdefault("crossed", set()).add(peer)
     # The inside sources whose severity-1 rows the helper's row cap cut, counted per source before that cap.
     for v in out.get("severe_sources") or []:
         src = _norm(v.get("src")) if isinstance(v, dict) else None
@@ -702,6 +784,21 @@ def _suricata(ctx: Context, minutes: int, host: str | None) -> dict:
             # The time of its newest SEVERITY-1 alert in the window: what makes severe evidence new
             # (`last_at` counts its ordinary alerts too).
             row["severe_last_at"] = int(e["severe_last"])
+            if is_inside(a):
+                # Of those, the newest it sent at an inside neighbour, and which neighbours (0 and none: all of them went
+                # elsewhere): what tells an attack on a neighbour that goes on from severe alerts of any other kind.
+                row["attack_last_at"] = int(e.get("attack_last", 0))
+                row["attacked"] = sorted(e.get("attacked", ()), key=lambda d: (ipaddress.ip_address(d).version,
+                                                                              ipaddress.ip_address(d)))[:ALERT_SOURCE_DSTS]
+                # Of those neighbours, the ones in another network of this firewall than the source: traffic the
+                # firewall itself carried from one network into the next.
+                row["crossed_last_at"] = int(e.get("crossed_last", 0))
+                row["crossed"] = sorted(e.get("crossed", ()), key=lambda d: (ipaddress.ip_address(d).version,
+                                                                            ipaddress.ip_address(d)))[:ALERT_SOURCE_DSTS]
+                # The same for the hosts outside it sent them at: an attack from here on someone else's host.
+                row["outside_last_at"] = int(e.get("outside_last", 0))
+                row["outside"] = sorted(e.get("outside", ()), key=lambda d: (ipaddress.ip_address(d).version,
+                                                                            ipaddress.ip_address(d)))[:ALERT_SOURCE_DSTS]
         if row["inside"] and is_tester(a):  # a declared tester never changes the brain's mode
             row["tester"] = True
         if row["inside"] and is_protected(a):   # a protected host as the source (by MAC too): never acted on
@@ -854,6 +951,8 @@ def _alerts(ctx: Context, args: dict) -> dict:
            "crowdsec": _crowdsec(ctx, host), "zeek": _zeek(ctx)}
     if not any(out[k].get("available") for k in ("suricata", "crowdsec", "zeek")):
         raise ToolError("the root helper did not answer")
+    # Which addresses are this firewall's own devices': the brain takes it from here and not from the address ranges
+    out["inside_networks"] = [str(net) for net, _ in inside_prefixes(ctx, ctx.running())]
     inline = _inline(ctx)
     if inline is not None:
         out["suricata"]["inline"] = inline
@@ -1526,7 +1625,7 @@ def _host_view(ctx: Context, args: dict) -> dict:
         raise ToolError(f"minutes: 1-{HOST_MINUTES_MAX}")
     cfg = ctx.running()
     ip = ipaddress.ip_address(address)
-    if not any(ip.version == n.version and ip in n for n in _inside_networks(cfg)):
+    if not any(ip.version == n.version and ip in n for n, _ in inside_prefixes(ctx, cfg)):
         raise ToolError("address: not on a network behind this firewall")
     _host_rate(ctx.client)
     host = _Host(ctx, cfg, address)

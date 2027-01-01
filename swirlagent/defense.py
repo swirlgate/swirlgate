@@ -39,7 +39,8 @@ Entering, staying, leaving (`Pipeline._defense_round` and `Defense.hold`, once p
   person, but for its five-minute hold: ruleshold.py): `action_release`, then a warn notification "released: it was a false alarm".
 
 The fallback (`Defense.fallback`): when the model gives no verdict (none set, down, a failed task) for an incident
-that holds `ids.severe` and either `ids.spread` or `zeek.scan` for the same inside host, the one case a rule acts. With `act` (the
+that holds `ids.severe` and one of `ids.spread`, `zeek.scan`, `ids.sustained` or `ids.crossing` for the same inside host
+(it reaches for many others, it keeps attacking one, or it attacked a host in another network of this firewall), the one case a rule acts. With `act` (the
 default):
 - below defense, `mode_set` defense with `fallback_reason` (a refusal, `may_enter` below defense, ends it there);
 - then, if `isolate_device` is listed and the host's MAC is known (the host is a MAC, its lease row has one, or the
@@ -1331,17 +1332,23 @@ def put_back_line(rec: PutBack, host: str, how: str = "its MAC, read once defens
             "Brain → Status, or defense ends after 20 quiet minutes.")
 
 
-FALLBACK_BREADTH = ("ids.spread", "zeek.scan")      # what, beside a severe alert, shows a host reaching for many others
+# What, beside a severe alert, makes the fallback rule act: the host reaches for many others (a spread, a scan), it keeps
+# sending severe alerts at another host (a run), or the alert went from one network of this firewall into
+# another. One severe alert with none of them (at a host of the source's own network, at an outside address, at the
+# firewall itself) is the model's to judge.
+FALLBACK_BREADTH = ("ids.spread", "zeek.scan", "ids.sustained", "ids.crossing")
 
 
 def breadth_of(incident) -> str | None:
     """The code that gives an incident's host its breadth for the fallback rule: a spreading pattern first, else a scan
     (`zeek.scan` only counts once it is over the scan thresholds: the signal does not exist below them, but for the
-    minutes of a scan that went on)."""
+    minutes of a scan that went on), else a run of severe alerts at another host (`ids.sustained`), else a severe alert at a
+    host in another network of this firewall (`ids.crossing`)."""
     return next((c for c in FALLBACK_BREADTH if c in incident.codes), None)
 
 
-_BREADTH_WORDS = {"ids.spread": "a spreading pattern", "zeek.scan": "a scan"}
+_BREADTH_WORDS = {"ids.spread": "a spreading pattern", "zeek.scan": "a scan", "ids.sustained": "more of them that kept coming",
+                  "ids.crossing": "an attack on a device in another of your networks"}
 
 
 def rule_name(incident) -> str:
@@ -1389,8 +1396,9 @@ def fallback_reason(incident, said: str | None = None) -> str:
 
 
 def fallback_applies(incident) -> bool:
-    """A severe alert (`ids.severe`) together with breadth (`ids.spread` or `zeek.scan`) for the same inside host (not
-    the box, not the merged noise incident). A scan alone, or a severe alert alone, is not enough."""
+    """A severe alert (`ids.severe`) together with breadth (`ids.spread` or `zeek.scan`), a run of them (`ids.sustained`) or
+    a target in another network of this firewall (`ids.crossing`), for the same inside host (not the box, not the merged noise
+    incident). A scan alone, or a severe alert at nobody here that did not go on, is not enough."""
     if norm_target(incident.host) is None or "ids.severe" not in incident.codes or breadth_of(incident) is None:
         return False
     if incident.signals:                     # after a restart the signals are gone; the codes are the incident's own

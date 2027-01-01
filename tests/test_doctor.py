@@ -97,6 +97,7 @@ def test_a_hardened_box_is_all_ok(tmp_path):
         "geoip": "ok", "ppp-hooks": "skip", "uplink-address": "skip", "dns-servers": "skip", "dns-feeds": "ok", "sources": "ok", "notify": "skip", "private-files": "ok", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-agent": "skip", "squid": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
         "suricata-drops": "skip",
+        "watched-networks": "skip",
         "suricata-sources": "skip",
         "actions-sync": "skip",                                 # no rendered bridge table
         "ssh-failures": "skip",                                 # no brain configured

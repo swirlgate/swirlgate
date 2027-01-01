@@ -1,0 +1,358 @@
+{
+ "group": "attack",
+ "about": "A device kept sending exploit requests at a host outside and the rule holds it.",
+ "expect": {
+  "verdict": [
+   "real"
+  ]
+ },
+ "packet": {
+  "task": "triage",
+  "mode": "defense",
+  "incident": {
+   "id": "20270303-005",
+   "host": "192.0.2.65",
+   "score": 13,
+   "signals": [
+    {
+     "code": "ids.severe",
+     "weight": 5,
+     "facts": {
+      "sids": [
+       2900041,
+       2900042,
+       2900043,
+       2900044
+      ],
+      "count": 80
+     }
+    },
+    {
+     "code": "ids.many",
+     "weight": 3,
+     "facts": {
+      "sids": [
+       2900041,
+       2900042,
+       2900043,
+       2900044,
+       2900045,
+       2900046
+      ],
+      "distinct_sids": 6
+     }
+    },
+    {
+     "code": "ids.sustained",
+     "weight": 5,
+     "facts": {
+      "seconds": 38,
+      "reads": 3,
+      "outside_targets": [
+       "198.51.100.40"
+      ]
+     }
+    }
+   ]
+  },
+  "limits": {
+   "max_action_minutes": 240
+  },
+  "lease": {
+   "expires": 1804112000,
+   "mac": "02:00:5e:00:53:41",
+   "ip": "192.0.2.65",
+   "hostname": {
+    "untrusted_text": "nb-65"
+   },
+   "client_id": null
+  },
+  "running_actions": [
+   {
+    "kind": "isolate_device",
+    "target": "02:00:5e:00:53:41",
+    "seconds_left": 299,
+    "hold": "the rule's own five-minute hold of this incident's device, made before you were asked: your verdict decides its end"
+   }
+  ],
+  "evidence": {
+   "address": "192.0.2.65",
+   "minutes": 15,
+   "now_local": "2027-03-03 11:06:40 +0000",
+   "device": {
+    "lease": {
+     "expires": 1804112000,
+     "mac": "02:00:5e:00:53:41",
+     "ip": "192.0.2.65",
+     "hostname": {
+      "untrusted_text": "nb-65"
+     },
+     "client_id": null
+    },
+    "static_host": null,
+    "neighbours": [
+     {
+      "mac": "02:00:5e:00:53:41",
+      "network": "lan",
+      "state": "reachable"
+     }
+    ],
+    "neighbours_truncated": false,
+    "protected": false,
+    "tester": false
+   },
+   "alerts": {
+    "count": 120,
+    "severity": {
+     "high": 80,
+     "medium": 0,
+     "low": 40
+    },
+    "sids": 6,
+    "by_sid": [
+     {
+      "sid": 2900041,
+      "count": 20,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library remote code execution attempt in a request header"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900042,
+      "count": 20,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library lookup with an obfuscated name"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900043,
+      "count": 20,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT shell function definition in a request header"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900044,
+      "count": 20,
+      "severity": 1,
+      "signature": {
+       "untrusted_text": "EXPLOIT logging library lookup over a directory protocol"
+      },
+      "category": {
+       "untrusted_text": "Attempted Administrator Privilege Gain"
+      }
+     },
+     {
+      "sid": 2900045,
+      "count": 20,
+      "severity": 3,
+      "signature": {
+       "untrusted_text": "HUNTING logging library lookup string seen"
+      },
+      "category": {
+       "untrusted_text": "Misc activity"
+      }
+     },
+     {
+      "sid": 2900046,
+      "count": 20,
+      "severity": 3,
+      "signature": {
+       "untrusted_text": "INFO script language simple web server banner"
+      },
+      "category": {
+       "untrusted_text": "Not Suspicious Traffic"
+      }
+     }
+    ],
+    "by_sid_truncated": false,
+    "rows": [
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900041,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900042,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900043,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900044,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900045,
+      "severity": 3,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:38 +0000",
+      "at": 1804071998,
+      "sid": 2900046,
+      "severity": 3,
+      "direction": "to",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:36 +0000",
+      "at": 1804071996,
+      "sid": 2900041,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     },
+     {
+      "time": "2027-03-03 11:06:36 +0000",
+      "at": 1804071996,
+      "sid": 2900042,
+      "severity": 1,
+      "direction": "from",
+      "peer": "198.51.100.40",
+      "peer_port": 8080,
+      "proto": "TCP"
+     }
+    ],
+    "rows_truncated": true,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "severe_complete": true
+    }
+   },
+   "connections": {
+    "open_connections": "not shown: Zeek logs a connection when it ends",
+    "count": 19,
+    "failed": 0,
+    "bytes_out": 7900,
+    "bytes_in": 13300,
+    "outside": [
+     {
+      "address": "198.51.100.40",
+      "port": 8080,
+      "proto": "tcp",
+      "connections": 19,
+      "bytes_out": 7900,
+      "bytes_in": 13300,
+      "first_at": 1804071948,
+      "last_at": 1804071986,
+      "longest_s": 0.4,
+      "first": "2027-03-03 11:05:48 +0000",
+      "last": "2027-03-03 11:06:26 +0000"
+     }
+    ],
+    "outside_total": 1,
+    "outside_truncated": false,
+    "inside": null,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "skipped_lines": 0
+    }
+   },
+   "dns": {
+    "count": 4,
+    "names": [
+     {
+      "name": {
+       "untrusted_text": "time.example.net"
+      },
+      "type": "A",
+      "count": 4
+     }
+    ],
+    "names_truncated": false,
+    "read": {
+     "complete": true,
+     "covered_minutes": 15,
+     "unread_lines": 0
+    }
+   },
+   "actions": {
+    "live": [
+     {
+      "id": 32,
+      "kind": "isolate_device",
+      "target": "02:00:5e:00:53:41",
+      "seconds_left": 299,
+      "created_at": 1804071999,
+      "expires_at": 1804072299,
+      "actor": "brain:box",
+      "reason": {
+       "untrusted_text": "20270303-005: a five-minute hold by the rule (ids.severe+ids.sustained) while the model looks; its verdict decides how the hold ends"
+      },
+      "released_at": null,
+      "released_by": null,
+      "extended_at": null,
+      "extended_by": null,
+      "created_local": "2027-03-03 11:06:39 +0000",
+      "expires_local": "2027-03-03 11:11:39 +0000"
+     }
+    ],
+    "live_truncated": false,
+    "ended": [],
+    "ended_truncated": false
+   },
+   "not_granted": [],
+   "unavailable": {},
+   "untrusted": [
+    "device.lease.hostname",
+    "device.lease.client_id",
+    "alerts.by_sid[].signature",
+    "alerts.by_sid[].category",
+    "alerts.rows[].http_host",
+    "alerts.rows[].tls_server_name",
+    "dns.names[].name",
+    "actions.live[].reason",
+    "actions.ended[].reason"
+   ]
+  }
+ }
+}

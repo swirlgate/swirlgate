@@ -874,6 +874,10 @@ BRAIN_THRESHOLDS = {
     "alert_targets": (10, 5, 250, "different inside hosts one inside host was the source of alerts toward within "
                                   "10 minutes. Below 5 a server that answers a handful of clients would be a "
                                   "spread; above 250 it would take more hosts than a /24 network holds"),
+    "alert_repeat_seconds": (30, 15, 600, "seconds one inside host's severe alerts at other hosts must go on, "
+                                          "from the first to the newest, to count as an attack that goes on. Below 15 "
+                                          "one request and its retry would count as one; above 600 an attack "
+                                          "would go on for more than 10 minutes before the rule saw it"),
     "brain_refusals": (3, 3, 50, "calls of the brain the firewall refused within 10 minutes. Below 3 one call "
                                  "refused because a person changed the mode a moment before would be an incident; "
                                  "above 50 it would need a refusal every 12 seconds for 10 minutes, a flood the "
@@ -897,6 +901,7 @@ class BrainThresholds:
     login_probes: int = 8
     alert_rules: int = 5
     alert_targets: int = 10
+    alert_repeat_seconds: int = 30
     brain_refusals: int = 3
     dns_queries_per_round: int = 500
 
