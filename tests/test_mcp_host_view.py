@@ -272,3 +272,13 @@ def test_an_isolated_device_whose_entry_is_gone_is_tied_by_its_lease(tmp_path):
     assert out["device"]["neighbours"] == [] and 9 in [a["id"] for a in out["actions"]["live"]]
     out = view(tmp_path, priv=helper(neighbours=(2, {})))
     assert out["device"]["neighbours"] is None and out["device"]["lease"]["mac"] == MAC
+
+
+def test_a_client_of_the_firewalls_own_vpn_has_a_view_and_another_tunnel_address_has_none(tmp_path):
+    vpn = ON + ('\n[[zone]]\nname = "vpn"\ninput = "reject"\nforward = "reject"\n'
+                '\n[[wireguard]]\nname = "wg0"\naddress = "10.77.0.1/24"\nzone = "vpn"\nlisten_port = 51820\n'
+                '\n[[wireguard_peer]]\ninterface = "wg0"\nname = "phone"\n'
+                'public_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="\nallowed_ips = ["10.77.0.2/32"]\n')
+    out = view(tmp_path, extra=vpn, address="10.77.0.2")
+    assert out["address"] == "10.77.0.2" and SECTIONS <= set(out)
+    assert "not on a network behind this firewall" in view(tmp_path, extra=vpn, address="10.78.0.2")

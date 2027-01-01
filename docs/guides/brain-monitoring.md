@@ -87,9 +87,17 @@ An **inside host** is an address in one of the firewall's own networks: the netw
 IPv6 prefixes their devices hold now (also one your provider delegated), a subnet a static route reaches through
 one of them, and the ULA prefix. The firewall names them to the brain with every read of the alerts, and the
 brain goes by that list, not by the address range: your provider's router on the uplink has a private address
-and is no device of yours, and a device of yours with a global IPv6 address is one. A VPN client is not in the
-list: the brain treats it as an outside address. With a firewall older than the brain, which sends no list, the
-private ranges count as inside.
+and is no device of yours, and a device of yours with a global IPv6 address is one. With a firewall older than
+the brain, which sends no list, the private ranges count as inside.
+
+A **VPN client** is a device of yours too, and a class of its own: an address in the own network of a
+[WireGuard](wireguard.md) interface that has a peer which dials in, or in the [OpenVPN](openvpn.md) server's
+client network. The firewall names those networks in a second list. The brain judges a client as it judges an
+inside host: a severe alert it sends is its own doing, what it sends into one of your networks crosses into it
+(`ids.crossing`), and an attack that goes on is a run (`ids.sustained`). What differs is how it is stopped: a
+client has no MAC on this firewall, so [its address is blocked](brain-defense.md#a-vpn-client). What a tunnel
+only leads to stays an outside address: the network behind a site-to-site peer, a provider's network the box
+dials into, the far side of an IPsec tunnel.
 
 | Signal | It fires when | Weight |
 |---|---|---|

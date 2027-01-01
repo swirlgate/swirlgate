@@ -17,6 +17,9 @@ model is asked (`Pipeline._hold_first`; the conditions, the exceptions and the r
 A model at the level `explains` (powers.py) decides none of this: after `real` or `unclear` the rule lengthens the hold
 before it ends, as without a verdict, and a `false_alarm` does not release it: it runs out.
 
+The held device is isolated; a client of the firewall's own VPN, which has no MAC here, is held by a block of its address
+(`defense.contain_kind`), and everything below is the same for it.
+
 The hold is an entry of `Incident.acted` like any action, `by` "rule", with `hold`: one of STATES, and with `score`, the
 score its verdict was given at; `untold` while a release's one message is still owed (a link that drops in between). The
 lengthening is the same action: the entry's `minutes` become its whole length. The firewall announces the start, every
@@ -29,7 +32,7 @@ import math
 
 from . import backstop, calibration, defense, incidents, log, powers, triage, verdicts
 from .channel import ToolRefused
-from .device import listed_to_act, norm_addr, norm_mac, norm_target
+from .device import listed_to_act, norm_addr, norm_target
 from .loop import shorten
 
 HOLD_MINUTES = defense.HOLD_MINUTES
@@ -41,12 +44,12 @@ SLACK_S = 10                    # what the firewall's count of an action may be 
 STATES = incidents.HOLD_STATES
 
 
-def possible(listed, ceiling: int | None, mode: str, said: bool) -> bool:
+def possible(listed, ceiling: int | None, mode: str, said: bool, kind: str = "isolate_device") -> bool:
     """May a rule hold first? Only when the firewall can lengthen an action, and its ceiling for an action's whole length
     leaves room for a lengthening at the hold's end. The tool list shows the tool only in a mode that grants it, so below
     defense, where the rule raises the mode first, the firewall's own statement (`said`: brain_config's
     `limits.extend_actions`) counts as well; in defense the list is the answer. An older firewall gives neither."""
-    return ({"isolate_device", TOOL} <= set(listed) or (said and mode != "defense")) \
+    return ({kind, TOOL} <= set(listed) or (said and mode != "defense")) \
         and (ceiling is None or ceiling >= 2 * HOLD_MINUTES)
 
 
@@ -83,13 +86,17 @@ def start(dfn, channel, incident, mode: str, now: float, owner: calibration.Owne
 
 
 def about(incident, a: dict, target) -> bool:
-    """Is an isolation's `target` the held device: its MAC, or the incident's own address?"""
+    """Is an action's `target` the held device: its MAC, its blocked address, or the incident's own address?"""
     t = norm_target(target)
-    return t is not None and t in (norm_mac(a["target"]), norm_addr(incident.host))
+    return t is not None and t in (norm_target(a["target"]), norm_addr(incident.host))
 
 
 def _left(a: dict, now: float) -> int:
     return max(1, math.ceil((a["at"] + a["minutes"] * 60 - now) / 60))
+
+
+def _verb(a: dict) -> str:
+    return defense.VERB[a["kind"]]
 
 
 def _name(a: dict) -> str:
@@ -133,7 +140,7 @@ def lengthen(dfn, channel, incident, a: dict, minutes: int, now: float, reason: 
     ask, left = _fits(channel, a, minutes, dfn.ceiling, now)
     if ask * 60 <= left:
         a["hold"] = "lengthened"            # it runs that long already
-        return f"Done: isolated {_name(a)} by the rule's hold, which runs for {_left(a, now)} min more."
+        return f"Done: {_verb(a)} {_name(a)} by the rule's hold, which runs for {_left(a, now)} min more."
     try:
         if TOOL not in listed_to_act(channel):
             raise ToolRefused(defense.not_granted_why(TOOL))
@@ -153,7 +160,7 @@ def lengthen(dfn, channel, incident, a: dict, minutes: int, now: float, reason: 
     a["minutes"], a["hold"] = max(1, math.ceil((at - a["at"]) / 60 + ask)), "lengthened"
     incident.note(at, f"the hold of {_name(a)} was lengthened: {ask} min from now")
     log.event("hold_lengthened", incident=incident.id, action=a.get("id"), minutes=ask)
-    return f"Done: isolated {_name(a)} by the rule's hold, lengthened to {ask} min from now."
+    return f"Done: {_verb(a)} {_name(a)} by the rule's hold, lengthened to {ask} min from now."
 
 
 def _refused(dfn, channel, incident, a: dict, minutes: int, now: float, text: str) -> str:
@@ -166,7 +173,7 @@ def _refused(dfn, channel, incident, a: dict, minutes: int, now: float, text: st
         defense.REFUSED_BY.format(defense.refusal_kind(text))
     incident.not_doing({"kind": a["kind"], "target": a["target"], "minutes": minutes, "why": why})
     incident.note(now, f"the hold of {_name(a)} was not lengthened: {why}")
-    head = f"{a['target']} NOT isolated for longer \u2014 {defense.NOT_DONE_TAIL}"
+    head = f"{a['target']} NOT {_verb(a)} for longer \u2014 {defense.NOT_DONE_TAIL}"
     said = f"the firewall refused it ({defense.refusal_kind(text)})" if why.startswith(defense.REFUSED_PREFIX) else why
     if defense.notify(channel, "urgent", f"Incident {incident.id}: {head}",
                       f"{head}. Lengthening the rule's hold: {said}: {shorten(text, 200).rstrip('.')}. The hold of "
@@ -182,7 +189,7 @@ def _model_minutes(dfn, incident, a: dict, answer: dict, mode: str) -> int | Non
     if defense.gate(incident, answer, mode) is not None:
         return None
     p = next((p for p in defense.proposals(answer, defense.rule_minutes(dfn.ceiling))
-              if p.kind == "isolate_device" and about(incident, a, p.target)), None)
+              if p.kind in ("isolate_device", a["kind"]) and about(incident, a, p.target)), None)
     return p.minutes if p is not None and defense.MIN_MINUTES <= p.minutes <= defense.MAX_MINUTES else None
 
 
@@ -196,14 +203,14 @@ def settle(dfn, channel, incident, answer: dict, mode: str, now: float, owner: c
         a = _untold(incident) if answer.get("verdict") == "false_alarm" else None
         return answer, [] if a is None else [_tell_released(channel, incident, a, now)]
     rest = {**answer, "actions": [x for x in answer.get("actions") or [] if not (
-        isinstance(x, dict) and x.get("kind") == "isolate_device" and about(incident, a, x.get("target")))]}
+        isinstance(x, dict) and x.get("kind") in ("isolate_device", a["kind"]) and about(incident, a, x.get("target")))]}
     if undecided(incident, now) is None:
         said = {"lengthened": "lengthened before this verdict", "refused": "which ends by itself"}[a["hold"]]
-        return rest, [f"Done: isolated {_name(a)} by the rule's hold, {said} ({_left(a, now)} min left)."]
+        return rest, [f"Done: {_verb(a)} {_name(a)} by the rule's hold, {said} ({_left(a, now)} min left)."]
     verdict = answer.get("verdict")
     if verdict in ("real", "unclear") and (barred := powers.why_not(dfn.level(), powers.LENGTHEN)) is not None:
         a["hold"] = "open"
-        return rest, [f"Done: isolated {_name(a)} by the rule's hold ({_left(a, now)} min left). The rule decides how it ends, as "
+        return rest, [f"Done: {_verb(a)} {_name(a)} by the rule's hold ({_left(a, now)} min left). The rule decides how it ends, as "
                       f"without a verdict: {barred}."]
     if verdict == "real":
         minutes = _model_minutes(dfn, incident, a, answer, mode) or defense.rule_minutes(dfn.ceiling)
@@ -226,7 +233,7 @@ def settle(dfn, channel, incident, answer: dict, mode: str, now: float, owner: c
             if line is not None:
                 return rest, [line]
     left = _left(a, now)
-    line = f"Done: isolated {_name(a)} by the rule's hold. " + (
+    line = f"Done: {_verb(a)} {_name(a)} by the rule's hold. " + (
         f"It is not released ({why}): it ends by itself in {left} min." if why else
         f"This verdict does not lengthen it: it ends by itself in {left} min.")
     if news:
@@ -262,7 +269,7 @@ def _release(channel, incident, a: dict, now: float) -> tuple[str | None, str]:
     if isinstance(by, str) and defense.by_person(by):
         a["hold"], a["score"] = "false_alarm", _judged_score(incident)
         incident.note(now, f"the hold of {_name(a)} was not released: a person lengthened it")
-        return f"Done: isolated {_name(a)} by the rule's hold. It is not released: a person lengthened it.", ""
+        return f"Done: {_verb(a)} {_name(a)} by the rule's hold. It is not released: a person lengthened it.", ""
     # Before the call: when its answer is lost, the entry says what the release was for and that nobody was told.
     a["hold"], a["score"], a["untold"] = "false_alarm", _judged_score(incident), True
     try:
@@ -293,7 +300,7 @@ def _tell_released(channel, incident, a: dict, now: float) -> str:
                    f"{defense.cut_note(incident)}", device=a["target"])
     a.pop("untold", None)                   # last: a link that drops at the message leaves it owed
     incident.note(now, f"released the hold of {_name(a)}: the model called it a false alarm")
-    return f"Released: {_name(a)}, isolated by the rule's hold — the model called it a false alarm."
+    return f"Released: {_name(a)}, {_verb(a)} by the rule's hold — the model called it a false alarm."
 
 
 def _tell_running_out(channel, incident, a: dict, verdict: str, left: int, why: str = "") -> None:

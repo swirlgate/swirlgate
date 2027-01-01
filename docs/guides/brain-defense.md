@@ -492,6 +492,23 @@ before any verdict, and the verdict decides the end as above: `real`, at any sev
   same network reaches the firewall only when the two sit on two of its bridged ports: neither is a rule's to
   act on alone. A run into another network makes the same signal, beside `ids.crossing`.
 
+#### A VPN client
+
+A client of the firewall's own VPN ([what counts as one](brain-monitoring.md#the-signals)) is held by the same
+rules, at the same moments: one severe alert into one of your networks, or an attack that goes on. It has no MAC
+here and no lease, so nothing can be isolated; the rule **blocks its address** instead, for five minutes, and the
+verdict decides the end as for an isolation. While the block runs, nothing from that address passes the firewall
+and the firewall itself does not answer it; the tunnel stays up and every other client works. A model that asks
+for the isolation of a VPN client gets the block of its address.
+
+A block is tied to the address. A WireGuard peer can use only the addresses its `allowed_ips` give it, so a peer
+with one address cannot step aside; an OpenVPN client that connects again may be given another one. To keep a
+peer out for good, delete it from the configuration.
+
+The alert has to be seen: a client's traffic into a network is read where it enters that network, so the
+network has to be one Suricata watches (`swirlgate doctor`, check `watched-networks`). What a client sends out
+to the internet through the tunnel leaves with the firewall's own address and is not the client's in any alert.
+
 What follows from that:
 
 - **One severe alert at an outside address stays the model's to judge**, and so does one at a device of the
