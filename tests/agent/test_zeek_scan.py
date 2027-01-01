@@ -129,11 +129,14 @@ def test_a_tester_scanning_a_protected_host_is_never_acted_on():
     assert ch.told("isolate_device") == [] and ch.told("mode_set") == [] and not i.acted
 
 
-def test_a_scan_that_does_not_reach_a_protected_host_is_left_to_the_model():
+def test_a_scan_that_does_not_reach_a_protected_host_is_the_fallback_rules():
     ch, i, _ = run(verdict("real"), top=["192.0.2.10", "192.0.2.11"])
-    assert ch.told("isolate_device") == [] and not i.acted
-    ch, i, _ = run(verdict("false_alarm"))                          # the model's call
-    assert ch.told("isolate_device") == []
+    assert ch.told("isolate_device") == [{"mac": MAC, "minutes": 30,
+                                          "reason": f"{i.id}: rule zeek.scan; the verdict took no action"}]
+    assert i.fallback and not i.protected_rule
+    for top in (["192.0.2.10", "192.0.2.11"], None):                # a false alarm is the model's call
+        ch, i, _ = run(verdict("false_alarm"), **({"top": top} if top else {}))
+        assert ch.told("isolate_device") == [] and not i.acted
 
 
 def test_protected_targets_count_a_scan_like_a_severe_alert():

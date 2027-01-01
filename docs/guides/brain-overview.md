@@ -149,8 +149,8 @@ no other device can reach that machine, and what the brain is shown never crosse
 - **An attacker that never stops is isolated again every 30 minutes**, not for longer.
 - **Below defense, one step up can come before the brain sees** that the evidence belongs to an isolated
   device. Only 4 entries into defense an hour are told; later ones are in the audit trail only.
-- **Without a model, the fallback rule acts only on a severe alert together with a spreading pattern or a scan,** not on
-  a later scan alone.
+- **Without a model, the fallback rule acts on a scan, or on a severe alert together with a spreading pattern, a run or
+  a target in another of your networks,** not on one severe alert alone.
 - **The brain orders events by the box's clock:** keep NTP on.
 - **The model's machine is a device like any other.** The brain can isolate it, and then goes on by its rules without a model.
 

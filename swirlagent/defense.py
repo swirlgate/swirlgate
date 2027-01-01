@@ -40,7 +40,8 @@ Entering, staying, leaving (`Pipeline._defense_round` and `Defense.hold`, once p
 
 The fallback (`Defense.fallback`): when the model gives no verdict (none set, down, a failed task) for an incident
 that holds `ids.severe` and one of `ids.spread`, `zeek.scan`, `ids.sustained` or `ids.crossing` for the same inside host
-(it reaches for many others, it keeps attacking one, or it attacked a host in another network of this firewall), the one case a rule acts. With `act` (the
+(it reaches for many others, it keeps attacking one, or it attacked a host in another network of this firewall), or
+that holds `zeek.scan` alone for it, the one case a rule acts. With `act` (the
 default):
 - below defense, `mode_set` defense with `fallback_reason` (a refusal, `may_enter` below defense, ends it there);
 - then, if `isolate_device` is listed and the host's MAC is known (the host is a MAC, its lease row has one, or the
@@ -759,7 +760,7 @@ def rearm_after_release(incidents_, now: float, person: tuple | None = None) -> 
     firewall's release time against its evidence times, by the second: `incidents.at_or_after`), is a case to look at
     again: the model triages it again, and a rule that already acted for it may act again when the new evidence is
     its own kind (the protected-host rule: `ids.severe` / `zeek.scan` newer than the release; the fallback:
-    `ids.severe` or `ids.spread`). The released action no longer counts as "a person released it" for the device.
+    the codes it fired on, `fallback_codes_of`). The released action no longer counts as "a person released it" for the device.
     Evidence from before the release changes nothing and each release re-arms at most once (marked `rearmed`), so
     repeated releases never loop on the same evidence. Returns the incidents re-armed (the round adds them to its
     due list)."""
@@ -1366,6 +1367,17 @@ def put_back_line(rec: PutBack, host: str, how: str = "its MAC, read once defens
 # another. One severe alert with none of them (at a host of the source's own network, at an outside address, at the
 # firewall itself) is the model's to judge.
 FALLBACK_BREADTH = ("ids.spread", "zeek.scan", "ids.sustained", "ids.crossing")
+# A scan needs no severe alert beside it: mapping the other networks is what a taken-over device does before any
+# exploit an IDS rule knows, and the thresholds that make the signal (many hosts or ports, mostly unanswered) are the
+# bar. The firewall counts only what passes through it, so it is a scan across networks or of the firewall itself.
+SCAN = "zeek.scan"
+
+
+def scan_alone(incident) -> bool:
+    """Does the fallback rule apply to the incident for its scan only (no severe alert of its host)?"""
+    if incident.signals:
+        return "ids.severe" not in {s.code for s in incident.signals if s.host == incident.host}
+    return "ids.severe" not in incident.codes
 
 
 def breadth_of(incident) -> str | None:
@@ -1383,12 +1395,14 @@ _BREADTH_WORDS = {"ids.spread": "a spreading pattern", "zeek.scan": "a scan", "i
 def rule_name(incident) -> str:
     """The fallback rule's name in a message and a record: the severe alert and the breadth signals the incident
     holds, so that a message never claims a spread that did not happen (`ids.severe+zeek.scan` for a scan)."""
-    return "+".join(["ids.severe"] + [c for c in FALLBACK_BREADTH if c in incident.codes])
+    return "+".join(fallback_codes_of(incident))
 
 
 def fallback_codes_of(incident) -> tuple[str, ...]:
-    """The codes the fallback rule fired on for this incident: the severe alert and every breadth code it has. The one
-    list `rule_signals` words and whose evidence the rule judges."""
+    """The codes the fallback rule fired on for this incident: the severe alert and every breadth code it has, or the
+    scan alone. The one list `rule_signals` words and whose evidence the rule judges."""
+    if SCAN in incident.codes and scan_alone(incident):
+        return (SCAN,)
     return ("ids.severe",) + tuple(c for c in FALLBACK_BREADTH if c in incident.codes)
 
 
@@ -1396,13 +1410,14 @@ def fallback_other_device(channel, incident, mac: str | None, unknown_ok: bool =
     """The claim of another device (`evidence.other_device`) on the evidence the fallback rule fired on. The rule needs a
     severe alert AND breadth, so the device on the address now is acted on only when its own evidence has both: a
     severe alert newer than the other device's isolation and at least one breadth code (a spread, a scan) newer too. A
-    mix with the other device's evidence in it is not one device's attack, and nothing is isolated."""
+    mix with the other device's evidence in it is not one device's attack, and nothing is isolated. A scan alone is
+    judged by the scan."""
     seen: dict = {}
-    claim = other_device(channel, incident, mac, unknown_ok=unknown_ok, codes=("ids.severe",), seen=seen)
+    lead, *breadth = fallback_codes_of(incident)
+    claim = other_device(channel, incident, mac, unknown_ok=unknown_ok, codes=(lead,), seen=seen)
     if claim is not None:
-        return claim                                    # the severe alert is the other device's
+        return claim                                    # the severe alert (the scan) is the other device's
     claim = seen.get("claim")
-    breadth = [c for c in fallback_codes_of(incident) if c != "ids.severe"]
     if claim is None or not breadth:
         return None
     since = claim["since"] + EVIDENCE_MARGIN_S + 1
@@ -1411,7 +1426,9 @@ def fallback_other_device(channel, incident, mac: str | None, unknown_ok: bool =
 
 def rule_signals(incident) -> str:
     """What made the fallback rule act, in words: "A severe alert and a scan came from it (ids.severe, zeek.scan)"."""
-    seen = [c for c in fallback_codes_of(incident)[1:]]
+    lead, *seen = fallback_codes_of(incident)
+    if lead == SCAN:
+        return f"A scan came from it ({SCAN})"
     words = [_BREADTH_WORDS[c] for c in seen]
     what = "a severe alert and " + words[0] if len(words) == 1 else \
         "a severe alert, " + " and ".join(words) if words else "a severe alert"
@@ -1427,13 +1444,13 @@ def fallback_reason(incident, said: str | None = None) -> str:
 def fallback_applies(incident) -> bool:
     """A severe alert (`ids.severe`) together with breadth (`ids.spread` or `zeek.scan`), a run of them (`ids.sustained`) or
     a target in another network of this firewall (`ids.crossing`), for the same inside host (not the box, not the merged noise
-    incident). A scan alone, or a severe alert at nobody here that did not go on, is not enough."""
-    if norm_target(incident.host) is None or "ids.severe" not in incident.codes or breadth_of(incident) is None:
+    incident); or a scan (`zeek.scan`) of that host alone. A severe alert at nobody here that did not go on is not enough."""
+    if norm_target(incident.host) is None or breadth_of(incident) is None:
         return False
     if incident.signals:                     # after a restart the signals are gone; the codes are the incident's own
         mine = {s.code for s in incident.signals if s.host == incident.host}
-        return "ids.severe" in mine and any(c in mine for c in FALLBACK_BREADTH)
-    return True
+        return SCAN in mine or "ids.severe" in mine and any(c in mine for c in FALLBACK_BREADTH)
+    return SCAN in incident.codes or "ids.severe" in incident.codes
 
 
 def keep_rule(incident, answer: dict, mode: str) -> dict:
@@ -1744,6 +1761,9 @@ class Defense:
             incident.note(now, "a declared tester, a protected host or a person's mode change: the rule did not act")
             return mode                     # known from the firewall's mark, without the leases
         owner = owner or calibration.NOBODY
+        if SCAN in incident.codes and scan_alone(incident) and calibration.protected_targets(
+                incident, owner, triage.lease_macs(channel) if owner.protected and owner.protected.macs else {}):
+            return mode                     # a scan of a protected host is the other rule's, with its own words and hold
         why = "before the model looked" if hold else "no model verdict" if said is None else f"the model said {said}"
         if owner.testers or owner.protected:         # a protected source is spared like a tester
             spared = owner.spared(incident.host, host_tie(channel, incident.host) if owner.needs_leases() else None)
@@ -1802,9 +1822,16 @@ class Defense:
                     # address now; told once with the ruling's words.
                     incident.rule_cause = "other_device"
                     entry = other_entry(incident, claim, tie, rule_minutes(self.ceiling))
+                own = said is not None and any(not e.get("rule") and (person_should(e) or mode_gated(e))
+                                               for e in self.undone)
                 self.not_doing(incident, entry, rule=True)
                 if not settle_rule(incident, "fallback", now, self.fw(now)):
                     return mode                 # this cause was told already
+                if own:
+                    # The verdict has its own not-done actions: its message names them and this entry together, in the
+                    # same round; a message of the rule's own would be a second urgent about one device.
+                    log.event("not_isolated_not_repeated", incident=incident.id, by="fallback", with_verdict=True)
+                    return mode
                 if not_isolated_repeat(incident, [entry]):
                     log.event("not_isolated_not_repeated", incident=incident.id, by="fallback")
                     return mode                 # this incident's "NOT isolated" went out, nothing new since
