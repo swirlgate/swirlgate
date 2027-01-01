@@ -143,3 +143,32 @@ def test_an_upgrade_takes_away_what_an_earlier_version_wrote_for_apt():
     """Apt pointed at the update proxy of an earlier version would find no update any more."""
     text = (PKG / "postinst").read_text()
     assert "rm -f /etc/apt/apt.conf.d/80swirlagent-proxy /etc/apt/apt.conf.d/52swirlagent-unattended-upgrades" in text
+
+
+def _unit_lines(name):
+    return [line.strip() for line in (PKG / name).read_text().splitlines() if line.strip() and not line.startswith("#")]
+
+
+def test_the_state_mount_is_not_ordered_before_the_box_s_own_file_systems():
+    """A mount unit is by default Before=local-fs.target; the service that makes its file starts after basic.target,
+    which is after local-fs.target. That circle cost a boot one job, a different one each time: the agent's mount
+    (no agent), AppArmor, the sockets."""
+    mount = _unit_lines("var-lib-swirlagent.mount")
+    assert "DefaultDependencies=no" in mount
+    assert "After=swirlagent-state.service" in mount and "Requires=swirlagent-state.service" in mount
+    assert not any(line.startswith("Before=") and "local-fs" in line for line in mount)
+    # what the default gave for shutdown, by hand
+    assert "Conflicts=umount.target" in mount and "Before=umount.target" in mount
+
+
+def test_no_early_boot_unit_waits_for_the_state_image_service():
+    """swirlagent-state.service keeps the default dependencies (after basic.target): nothing of the package may be
+    ordered after it and before a target basic.target waits for."""
+    early = ("local-fs", "sysinit.target", "basic.target", "sockets.target", "paths.target", "timers.target")
+    state = _unit_lines("swirlagent-state.service")
+    assert "DefaultDependencies=no" not in state
+    for name in ("var-lib-swirlagent.mount", "swirlagent.service", "swirlagent-state.service"):
+        for line in _unit_lines(name):
+            if line.startswith(("Before=", "WantedBy=", "RequiredBy=")):
+                assert not any(word in line for word in early), f"{name}: {line}"
+

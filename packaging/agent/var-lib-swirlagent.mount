@@ -6,6 +6,15 @@ Description=swirlagent: the agent's state, a file system of fixed size
 # The file is made once, before the first mount (swirlagent-state.service).
 Requires=swirlagent-state.service
 After=swirlagent-state.service
+# Not one of the box's own file systems. A mount unit is by default wanted before local-fs.target, and the service
+# above starts after basic.target, which comes after local-fs.target: a circle. systemd breaks a circle at boot by
+# dropping one job of it, a different one from boot to boot: this mount (no agent), AppArmor, the sockets. So the
+# default is off, the mount comes once the box's file systems are there, and what the default gave for shutdown is
+# said by hand: unmounted with the rest.
+DefaultDependencies=no
+After=local-fs.target
+Conflicts=umount.target
+Before=umount.target
 
 [Mount]
 What=/var/lib/swirlagent.img
