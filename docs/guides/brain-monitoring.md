@@ -51,8 +51,8 @@ Set `poll_management` to
 `300` for a slower pace. A value that equals the default is not written to the file, so a box whose file has no
 `poll_management` line polls every 30 seconds.
 
-**How quickly it reacts depends on the attack.** In the two clearest cases, a severe alert together with a spreading pattern
-or a scan, and an attack on a [protected host](brain-defense.md#testers-and-attacks-on-protected-hosts), a fixed rule
+**How quickly it reacts depends on the attack.** In the clearest cases, a scan of your networks, a severe alert together with a spreading pattern,
+and an attack on a [protected host](brain-defense.md#testers-and-attacks-on-protected-hosts), a fixed rule
 isolates the device [for five minutes at once](brain-defense.md#the-five-minute-hold) in the round that sees it, in any mode
 and without waiting for the model. Anything else waits for the model's verdict. There the mode matters: from `management`
 the brain sees less and has to raise the mode before it acts, and a signal that does not start a round by itself waits for
@@ -122,8 +122,7 @@ the sum of them: Zeek logs an unanswered attempt a few seconds after it, a timer
 counts the `scans` tool answers from, and the agent reads that answer on its next round (`poll_management` or the
 mode's own interval, 30 seconds by default). A scan that starts at a random moment therefore reaches the brain after
 about 5 seconds, plus up to 60 seconds for the timer and up to 30 for the round: from a few seconds to about a minute and a half,
-on average close to a minute. Zeek's summary does not bring a round forward. The rule that isolates for a scan (of a protected
-host, or together with a severe alert) acts at the round that sees it,
+on average close to a minute. Zeek's summary does not bring a round forward. The rule that isolates for a scan acts at the round that sees it,
 so that wait is the time to the action; the model's speed is not part of it. A shorter poll interval shortens only
 the last step and costs a read, and so an audit row, per round; the timer's period is the firewall's. The `last_at`
 of a `scans` row is the time of the origin's newest connection, so evidence is always dated by when it happened and

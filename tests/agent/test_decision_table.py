@@ -289,8 +289,8 @@ def applicable(kind, timing, decision, last, clock, status, path, mode) -> bool:
         return False                                    # an ordinary host released, then put on a list
     if decision == "release" and kind == "pre_upgrade":
         return False
-    if path == "fallback" and not kind.startswith("alert") and kind != "pre_upgrade":
-        return False
+    if path == "fallback" and not kind.startswith("alert") and kind not in ("pre_upgrade", "scan_box"):
+        return False                                    # (a scan with no protected target is the fallback rule's too)
     if path in ("rule", "rule_no_model", "watch", "rule_retry") and kind == "scan_box":
         return False                                    # no protected target: no rule (the model path covers it)
     if path == "second_look" and mode == "defense":

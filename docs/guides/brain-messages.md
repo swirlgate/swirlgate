@@ -85,7 +85,7 @@ All through your [notification](notifications.md) channels, with `[brain]` in fr
   verdict's goes to its report only;
 
 - where [there is no hold](brain-defense.md#the-five-minute-hold), or it could not start: one urgent message when the fallback rule acted, or could not (*the rule ids.severe+ids.spread acted on
-  &lt;host&gt;*, with *zeek.scan* in the name for a scan *ids.sustained* for an attack that goes on and *ids.crossing* for one at a device in another of your networks, or, when it could not, *NOT isolated … — a person should isolate it* first);
+  &lt;host&gt;*, with *zeek.scan* in the name for a scan (*the rule zeek.scan acted on &lt;host&gt;* for a scan with no IDS alert), *ids.sustained* for an attack that goes on and *ids.crossing* for one at a device in another of your networks, or, when it could not, *NOT isolated … — a person should isolate it* first);
 - likewise the verdict's urgent message, when the rule for attacks on protected hosts acted, or could not (*the rule
   for attacks on protected hosts acted; the model said …*); without a verdict, its own urgent message (*the rule
   for attacks on protected hosts acted on &lt;host&gt;*, *No model looked at this: …*). When it could not act

@@ -69,7 +69,8 @@ The sections below give every detail. This is the whole picture in a few lines.
       `[actions] protected`.
     - **The fallback rule:** an inside host has a severe alert and reaches for many others, keeps attacking one
       host, or aimed it at another device of your networks (`ids.severe` + `ids.spread`, `ids.severe` + `zeek.scan`,
-      `ids.severe` + `ids.sustained`, or `ids.severe` + `ids.crossing`).
+      `ids.severe` + `ids.sustained`, or `ids.severe` + `ids.crossing`); or it scans your networks, with no IDS
+      alert at all (`zeek.scan` alone).
 
     With `[brain] fallback = "notify"` nothing is isolated before a verdict.
 - **What a verdict may do depends on the model's [level](brain-model.md#what-the-model-may-decide).** At `explains` it
@@ -397,18 +398,21 @@ There are two cases in which a rule acts without a model:
 - **the fallback rule**, for an incident that has `ids.severe` **and** one of `ids.spread`, `zeek.scan`,
   `ids.sustained` or `ids.crossing` for the same inside host — a severe alert and a host spreading towards others,
   scanning them (below), still sending severe alerts at another host half a minute after the first, or aiming one at
-  another device of your networks ([an attack on one host](#an-attack-on-one-host)). A scan alone, or one severe
-  alert at an outside address or at the firewall itself, never makes it act. Its name in the messages and records
+  another device of your networks ([an attack on one host](#an-attack-on-one-host)). A scan over the scan
+  thresholds is enough without a severe alert ([a scan alone](#a-scan-alone)). One severe
+  alert at an outside address or at the firewall itself never makes it act. Its name in the messages and records
   says what it acted on: *ids.severe+ids.spread*, *ids.severe+zeek.scan*, *ids.severe+ids.sustained*,
-  *ids.severe+ids.crossing*, or all the signals the incident holds (*ids.severe+ids.spread+zeek.scan*);
+  *ids.severe+ids.crossing*, all the signals the incident holds (*ids.severe+ids.spread+zeek.scan*), or
+  *zeek.scan* for a scan alone;
 - **the rule for attacks on protected hosts**, for an inside host that sent severe alerts at, or scanned, a
   host in `[actions] protected` (see [Testers and attacks on protected hosts](#testers-and-attacks-on-protected-hosts)).
   One incident takes one of the two, never both: the fallback when it has both signals, else this rule; and once one has
-  acted, the other does not follow when more signals arrive.
+  acted, the other does not follow when more signals arrive. A scan alone that reached a protected host is this
+  rule's, with its own words and its stricter hold.
 
 Both hold first ([above](#the-five-minute-hold)). When the model gives no verdict (none set, the endpoint is down or
 refuses, the task failed or ran out of time, or the hourly triage limit was reached), the hold is lengthened before it ends,
-its reason ending *no model verdict; rule ids.severe+…*, or *; no model verdict* for the rule for protected hosts.
+its reason ending *no model verdict; rule ids.severe+…* (*rule zeek.scan* for a scan alone), or *; no model verdict* for the rule for protected hosts.
 
 What the rules may do is `[brain] fallback`, for both:
 
@@ -471,6 +475,24 @@ minutes all the same. An `unclear` one lets the hold run out, unless a protected
 releases it, with the same exception. Testers, protected hosts and the limits hold as everywhere.
 
 That holds at the levels `judges` and `full`; at `explains` the [hold](#the-five-minute-hold) is the rule's alone.
+
+#### A scan alone
+
+A device that maps your other networks has usually sent nothing an IDS rule knows yet: the exploit comes after the
+map. So the fallback rule does not wait for a severe alert. A `zeek.scan` (by default at least 10 hosts, or 50 ports
+of one, in 10 minutes, with 70 % of the connections unanswered; [the thresholds are
+yours](brain-monitoring.md#the-thresholds-are-yours-to-set)) holds the device for five minutes, whatever the mode and
+before any verdict, and the verdict decides the end as above: `real` makes it 30 minutes, a false alarm releases it
+at once.
+
+The scan is counted from what the firewall carries: connections from one of your networks into another, and those at
+the firewall itself. Two devices behind the same port that scan each other are not seen.
+
+What looks like a scan and is none: an inventory or monitoring tool that tries many addresses where few answer, and a
+device whose servers in another network are all down at once. Put a tool you run on purpose in
+`[actions] testers` (reported, never acted on) or the machine in `[actions] protected` (never isolated), or raise
+the thresholds. The firewall's hourly limit on the brain's actions bounds how many devices one such event can cut
+off, and with `fallback = "notify"` the rule only asks a person.
 
 #### An attack on one host
 

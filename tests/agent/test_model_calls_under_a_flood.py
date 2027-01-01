@@ -13,7 +13,7 @@ from swirlagent.signals import Poll, Signal
 
 NOW = 1_795_000_000.0
 PROTECTED = "192.168.10.250"
-VERDICT = {"verdict": "real", "severity": "warn", "summary": "An inside host scans.", "reasons": ["a scan"],
+VERDICT = {"verdict": "real", "severity": "warn", "summary": "An inside host trips many rules.", "reasons": ["many rules"],
            "mode": "stay", "actions": []}
 REPORT = {"title": "Incident report", "timeline": ["t"], "done": ["d"], "open": ["o"], "for_a_person": ["p"]}
 LEASES = {"leases": [{"ip": f"192.168.10.{n + 1}", "mac": f"02:00:5e:00:53:{n:02x}"} for n in range(240)], "untrusted": []}
@@ -66,8 +66,9 @@ def most_in_an_hour(asked, task):
     return max((sum(t <= u < t + 3600 for u in times) for t in times), default=0)
 
 
-def scan(host, at):
-    return Signal("zeek.scan", host, 3, {"failed": 90}, at=at)
+def many(host, at):
+    """Evidence that no rule acts on: only the model's looks answer it."""
+    return Signal("ids.many", host, 3, {"sids": [2019232, 2019233, 2019234, 2019235, 2019236], "distinct_sids": 5}, at=at)
 
 
 def severe(host, at):
@@ -75,7 +76,7 @@ def severe(host, at):
 
 
 def test_two_hundred_incidents_one_a_second_are_twelve_triages_and_none_is_hidden(monkeypatch):
-    ch, asked = attack(monkeypatch, scan, 1, 200, 1)
+    ch, asked = attack(monkeypatch, many, 1, 200, 1)
     assert Counter(task for _, task in asked) == {"triage": triage.RUNS_PER_HOUR} and triage.RUNS_PER_HOUR == 12
     assert [n["title"] for n in ch.told("notify") if n.get("class") == "busy"] == ["The brain is being kept busy"]
     assert reports._S.fold or any("Triage limit reached" in r["title"] for r in ch.told("report"))

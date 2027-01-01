@@ -334,7 +334,7 @@ def without_verdict(dfn, channel, incident, now: float, owner: calibration.Owner
         return
     # A verdict was given, by a model whose level lets it decide nothing: the rule does not say that none came
     words = powers.why_not(dfn.level(), powers.LENGTHEN) is not None and (incident.verdict or {}).get("verdict") is not None
-    if defense.fallback_applies(incident):
+    if defense.fallback_applies(incident) and (incident.fallback or not incident.protected_rule):
         reason = defense.fallback_reason(incident, "" if words else None)
     else:
         found = calibration.protected_targets(incident, owner or calibration.NOBODY,
