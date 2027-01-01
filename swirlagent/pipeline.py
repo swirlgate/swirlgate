@@ -1885,6 +1885,8 @@ class Pipeline:
             self._round_mode = mode
             asked_after = {id(a) for a in inc.acted}            # what ran already when the model was asked
             out, seen_score, grew = self._triage_watched(channel, inc, model, mode, owner, same)
+            if out.ok:
+                out.answer = defense.as_contained(inc, out.answer)
         # What a rule did while the model was answering (its reads are older than that).
         # (A hold is not among them: its own line says how this verdict ends it.)
         meanwhile = [a for a in inc.acted if id(a) not in before and a["by"] in ("rule", "calibration") and not a.get("hold")]
@@ -2546,7 +2548,8 @@ class Pipeline:
         if getattr(self.model_state, "fallback", None) == "notify" or not self._rule_may_act(inc, self.permit(inc, now)) \
                 or defense.tried_now(inc, now) \
                 or not ruleshold.possible(defense.listed_to_act(channel), self.defense.ceiling, mode,
-                                          getattr(self.model_state, "extends", False) is True):
+                                          getattr(self.model_state, "extends", False) is True,
+                                          defense.contain_kind(inc.host)):
             return mode
         mode = ruleshold.start(self.defense, channel, inc, mode, now, calibration.owner_of(self.model_state),
                                self._usable_model() is not None)

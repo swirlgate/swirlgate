@@ -25,6 +25,10 @@ allowed_ips = ["10.13.14.2/32"]
 preshared_key = true         # optional: a second secret for this peer
 ```
 
+With the [brain](brain-defense.md#a-vpn-client) switched on, a peer that dials in is watched as a device of your
+networks is, and stopped by a block of its address. Give each such peer one address (`/32`, `/128`) in the
+interface's own network: that is what makes it a client, and what ties a block to it.
+
 A peer reaches this box at the uplink's address; on a line whose address changes, [Dynamic DNS](ddns.md) gives
 that address a name the peer can use as its endpoint. With [several uplinks](multiwan.md) the peer can use either address:
 the box answers on the uplink the peer's packets came in on, so a peer that dials the second line's address gets its replies

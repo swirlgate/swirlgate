@@ -48,7 +48,9 @@ default):
 - one urgent notification says what the rule did and that no model looked.
 With `notify`: only an urgent "a person should isolate <host> (MAC …)". The rule acts at most once per incident. A
 model that answers later neither repeats the action (it is covered) nor undoes it (a false alarm releases only the
-model's own actions and a rule's five-minute hold, and a verdict for that incident does not lower the mode). A declared tester never takes the
+model's own actions and a rule's five-minute hold, and a verdict for that incident does not lower the mode). A client
+of the firewall's own VPN has no MAC here: both rules block its address instead (`contain_kind`, `Defense.block_client`),
+and a verdict's isolation of it becomes that block (`as_contained`). A declared tester never takes the
 rule: its incident is reported, nothing more. The notification says what happened to the model (`cause`), its
 title names the rule, and the incident counts as a defense incident only once defense was entered or an action ran.
 
@@ -254,6 +256,23 @@ def proposals(answer: dict, default: int = DEFAULT_MINUTES) -> list[Proposal]:
         # Actions page and in the firewall's messages).
         out.append(Proposal(a["kind"], incidents_mod.action_target(a).strip()[:incidents_mod.TARGET_MAX], minutes, MODEL_REASON))
     return out
+
+
+def as_contained(incident, answer):
+    """A verdict's isolation of the incident's host, when that host is a client of the firewall's own VPN, is the block of
+    its address: the model names the device it wants cut off, and a client has no MAC here to isolate. Done to the
+    answer itself, once, so that what is stored, carried out and told is the same action."""
+    host = norm_addr(incident.host)
+    raw = answer.get("actions") if isinstance(answer, dict) else None
+    if host is None or contain_kind(host) != "block_ip" or not isinstance(raw, list):
+        return answer
+    out = []
+    for a in raw:
+        if isinstance(a, dict) and a.get("kind") == "isolate_device" and norm_mac(a.get("target")) is None:
+            a = {**a, "kind": "block_ip", "target": host}
+        if a not in out:
+            out.append(a)
+    return {**answer, "actions": out}
 
 
 def gate(incident, answer: dict, mode: str) -> str | None:
@@ -605,10 +624,20 @@ def not_granted_why(kind: str) -> str:
     return f"{kind} {NOT_GRANTED_WHY}"
 
 
-def lacking(listed: set[str], hold) -> str | None:
+def lacking(listed: set[str], hold, kind: str = "isolate_device") -> str | None:
     """The tool a rule needs and the firewall does not list now, or None. A hold needs its lengthening too: without it
-    nothing is started that could not be carried on."""
-    return next((t for t in (HOLD_TOOLS if hold else HOLD_TOOLS[:1]) if t not in listed), None)
+    nothing is started that could not be carried on. `kind`: what the rule does to this host (`contain_kind`)."""
+    return next((t for t in ((kind, *HOLD_TOOLS[1:]) if hold else (kind,)) if t not in listed), None)
+
+
+def contain_kind(host) -> str:
+    """What a rule does to a host: a client of the firewall's own VPN has no MAC here, so its address is blocked; any
+    other device is isolated."""
+    return "block_ip" if signals.is_vpn(host) else "isolate_device"
+
+
+def contain_word(host) -> str:
+    return "block" if contain_kind(host) == "block_ip" else "isolate"
 
 
 def no_mac(incident, host: str, listed: set[str], minutes: int) -> dict:
@@ -1738,14 +1767,14 @@ class Defense:
             incident.note(now, f"{why}: the rule only notified (fallback = notify)")
             # The same NOT-done record as the other paths, so the re-offer after the device was isolated and freed sees this
             # one too.
-            incident.not_doing({"kind": "isolate_device", "target": norm_target(host) or host,
+            incident.not_doing({"kind": contain_kind(host), "target": norm_target(host) or host,
                                 "minutes": rule_minutes(self.ceiling), "why": NOTIFY_ONLY_WHY})
             title = "no model verdict" if said is None else f"the model said {said.split(',')[0]}"
             was, incident.urgent_told = incident.urgent_told, True
             sent = notify(channel, "urgent", f"Incident {incident.id}: rule {name}, {title}: a person should "
-                                      f"isolate {host}",
+                                      f"{contain_word(host)} {host}",
                    (head if said is None else f"The model said {said}.")
-                   + f" Rule {name} for {host}: a person should isolate {who(channel, host)} on the "
+                   + f" Rule {name} for {host}: a person should {contain_word(host)} {who(channel, host)} on the "
                    f"Actions page. {rule_signals(incident)}. "
                    f"Nothing was done.{cut_note(incident)}{rearm_line(incident)}", about=isolate_about(channel, host), device=host)
             if not sent:
@@ -1765,7 +1794,7 @@ class Defense:
                 tie = norm_mac(host) or (lambda t: norm_mac(t.get("mac")) if isinstance(t, dict) else None)(
                     host_tie(channel, host))
                 tie = tie if lease_mac_usable(channel, tie) else None
-                entry = {"kind": "isolate_device", "target": tie or norm_target(host) or host,
+                entry = {"kind": contain_kind(host), "target": tie or norm_target(host) or host,
                          "minutes": rule_minutes(self.ceiling), "why": f"the mode is {mode}, not defense"}
                 claim = fallback_other_device(channel, incident, tie, unknown_ok=True)
                 if claim is not None:
@@ -1788,7 +1817,7 @@ class Defense:
                               + ("did not raise it: " if verdicts.held(refusal) else "the firewall did not allow it: ")
                               + f"{shorten(' '.join(refusal.removeprefix(verdicts.HELD).split()), 200).rstrip('.')}. "
                               + (f"A person should look at {host}." if claim is not None else
-                                 f"A person should isolate {who(channel, host)}.")
+                                 f"A person should {contain_word(host)} {who(channel, host)}.")
                               + f"{cut_note(incident)}{rearm_line(incident)}",
                               about=about, plain_on_dup=True, device=host)
                 if sent:
@@ -1813,6 +1842,11 @@ class Defense:
         mac = norm_mac(host)
         if spared_now is not None:
             pass
+        elif contain_kind(host) == "block_ip":
+            done, covered_now, step = self.block_client(
+                channel, incident, host, now, reason, hold, by="rule",
+                held_first=(rule_minutes(self.ceiling), fallback_reason(incident), "rule") if hold else None)
+            steps.append(step)
         elif lacks := lacking(listed, hold):
             incident.rule_cause = "not_granted"
             steps.append(f"{lacks} is not granted, so nothing was isolated")
@@ -1910,6 +1944,30 @@ class Defense:
         if not sent:
             untell_if_held(incident, was)           # refused as held: not sent
         return mode
+
+    def block_client(self, channel, incident, host: str, now: float, reason: str, hold, *, by: str,
+                     held_first: tuple[int, str, str] | None) -> tuple[bool, bool, str]:
+        """A rule's action on a client of the firewall's own VPN: its address is blocked, for the rule's minutes or as a
+        hold. Returns (done, a running action covers it, the words for what happened)."""
+        listed = listed_to_act(channel)
+        minutes = rule_minutes(self.ceiling)
+        addr = norm_addr(host)
+        if lacks := lacking(listed, hold, "block_ip"):
+            incident.rule_cause = "not_granted"
+            self.not_doing(incident, {"kind": "block_ip", "target": addr, "minutes": minutes,
+                                      "why": not_granted_why(lacks)}, rule=True)
+            return False, False, f"{lacks} is not granted, so nothing was blocked"
+        if addr in running_targets(channel, listed) | still_running(incident, now):
+            return False, True, f"{addr} is already blocked by a running action"
+        d = Decision(Proposal("block_ip", addr, HOLD_MINUTES if hold else minutes, reason))
+        if self._execute(channel, incident, d, now, by=by, held_first=held_first) is not None:
+            return True, False, f"blocked {addr} for {d.proposal.minutes} minutes"
+        short = d.short or d.why or ""
+        if short.startswith(HELD_WHY) or short == PERSON_RELEASED:
+            incident.rule_cause = "release" if short == PERSON_RELEASED else "hold"
+            return False, False, f"{addr}: {short.removeprefix(HELD_WHY)}"
+        self.not_doing(incident, {"kind": "block_ip", "target": addr, "minutes": minutes, "why": short}, rule=True)
+        return False, short.startswith("already covered"), f"blocking {addr}: {d.why}"
 
     def retry_rules(self, channel, book, now: float) -> bool:
         """The rules' actions refused for a passing reason, again once it has passed, while the incident had new

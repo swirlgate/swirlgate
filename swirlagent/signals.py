@@ -243,26 +243,39 @@ DEFAULT_THRESHOLDS = Thresholds()
 INSIDE = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
 INSIDE_LISTED = 64              # prefixes taken from the firewall's list
 _told: tuple | None = None      # the firewall's own inside networks, from the newest read that named them
+_vpn: tuple = ()                # the networks of its own VPN's clients (`alerts.vpn_networks`), from the same read
 
 
 def inside_told(poll: "Poll | None") -> None:
     """Take the firewall's inside networks from a read of `alerts`: its list when it sends one (an empty list: it has
     no inside network), the private ranges again when it sends none; a read without `alerts` changes nothing."""
-    global _told
+    global _told, _vpn
     res = poll.results.get("alerts") if poll is not None and isinstance(poll.results, dict) else None
     if not isinstance(res, dict) or "alerts" in (getattr(poll, "refused", None) or ()):
         return
     listed = res.get("inside_networks")
-    if not isinstance(listed, list):
-        _told = None
-        return
+    _vpn = _networks(res.get("vpn_networks"))
+    _told = _networks(listed) if isinstance(listed, list) else None
+
+
+def _networks(listed) -> tuple:
     nets = []
-    for x in listed[:INSIDE_LISTED]:
+    for x in listed[:INSIDE_LISTED] if isinstance(listed, list) else []:
         try:
             nets.append(ipaddress.ip_network(x)) if isinstance(x, str) else None
         except ValueError:
             pass
-    _told = tuple(nets)
+    return tuple(nets)
+
+
+def is_vpn(value) -> bool:
+    """Is this the address of a client of the firewall's own VPN? Such a device is judged as an inside host is, and has
+    no MAC on this firewall: what contains it is a block of its address."""
+    try:
+        ip = ipaddress.ip_address(value)
+    except (ValueError, TypeError):
+        return False
+    return any(ip.version == n.version and ip in n for n in _vpn)
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 
 
@@ -279,7 +292,7 @@ def _inside(value) -> bool:
     if a is None:
         return False
     ip = ipaddress.ip_address(a)
-    return any(ip.version == n.version and ip in n for n in (INSIDE if _told is None else _told))
+    return any(ip.version == n.version and ip in n for n in (INSIDE if _told is None else _told)) or is_vpn(a)
 
 
 def _name(value) -> str | None:

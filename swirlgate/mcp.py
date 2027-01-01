@@ -584,6 +584,46 @@ def inside_prefixes(ctx: "Context", cfg) -> list[tuple]:
     return sorted(found.items(), key=lambda kv: (kv[0].version, -kv[0].prefixlen, kv[0]))[:INSIDE_PREFIXES]
 
 
+def vpn_prefixes(cfg) -> list[tuple]:
+    """The prefixes the clients of this firewall's own VPN servers have their addresses in, each with the name of its
+    interface:
+
+    * the own network of a WireGuard interface that has a peer which dials in (no `endpoint`) with an address in it;
+    * the client network of the OpenVPN server.
+
+    A client is a device of the owner's that no network of the firewall holds: it has no MAC here and no lease, and
+    one address. What a tunnel only leads to is not in the list: the network behind a site-to-site peer, a provider's
+    network the box dials into, an IPsec tunnel's far side. Never raises."""
+    found: dict = {}
+    if cfg is None:
+        return []
+    for w in getattr(cfg, "wireguard", None) or []:
+        nets = []
+        for addr in (w.address, w.address6):
+            try:
+                nets.append(ipaddress.ip_interface(addr).network) if addr else None
+            except ValueError:
+                pass
+        for peer in getattr(cfg, "wireguard_peers", None) or []:
+            if peer.interface != w.name or peer.endpoint:
+                continue
+            for allowed in peer.allowed_ips or []:
+                try:
+                    a = ipaddress.ip_network(allowed, strict=False)
+                except ValueError:
+                    continue
+                for net in nets:
+                    if a.version == net.version and a.subnet_of(net):
+                        found.setdefault(net, w.name)
+    ovpn = (getattr(cfg, "extra", None) or {}).get("openvpn")
+    try:
+        if isinstance(ovpn, dict) and isinstance(ovpn.get("network"), str):
+            found.setdefault(ipaddress.ip_network(ovpn["network"]), "ovpn0")
+    except ValueError:
+        pass
+    return sorted(found.items(), key=lambda kv: (kv[0].version, -kv[0].prefixlen, kv[0]))[:INSIDE_PREFIXES]
+
+
 SCANS_LIST = 11264           # every responder of one origin (addon_summary.SCAN_LIST)
 PROTECTED_LISTED = 64         # protected destinations named in one answer (`protected_dsts_more`: the rest)
 
@@ -646,7 +686,8 @@ def _suricata(ctx: Context, minutes: int, host: str | None) -> dict:
     by_sid: dict[int, dict] = {}
     from swirlgate.addons import suricata_alerts
     cfg = ctx.running()
-    inside_named = inside_prefixes(ctx, cfg)
+    # A client of the firewall's own VPN is judged as a device of its networks is: what it sends is its own doing
+    inside_named = inside_prefixes(ctx, cfg) + vpn_prefixes(cfg)
     inside_nets = [net for net, _ in inside_named]
     protected_nets = suricata_alerts.protected_networks(cfg)
     by_mac = protected_by_mac(ctx, cfg) if alerts else set()       # a host protected by its MAC
@@ -953,6 +994,8 @@ def _alerts(ctx: Context, args: dict) -> dict:
         raise ToolError("the root helper did not answer")
     # Which addresses are this firewall's own devices': the brain takes it from here and not from the address ranges
     out["inside_networks"] = [str(net) for net, _ in inside_prefixes(ctx, ctx.running())]
+    # The clients of this firewall's own VPN: devices of the owner's too, which have an address here and no MAC
+    out["vpn_networks"] = [str(net) for net, _ in vpn_prefixes(ctx.running())]
     inline = _inline(ctx)
     if inline is not None:
         out["suricata"]["inline"] = inline
@@ -1625,7 +1668,7 @@ def _host_view(ctx: Context, args: dict) -> dict:
         raise ToolError(f"minutes: 1-{HOST_MINUTES_MAX}")
     cfg = ctx.running()
     ip = ipaddress.ip_address(address)
-    if not any(ip.version == n.version and ip in n for n, _ in inside_prefixes(ctx, cfg)):
+    if not any(ip.version == n.version and ip in n for n, _ in inside_prefixes(ctx, cfg) + vpn_prefixes(cfg)):
         raise ToolError("address: not on a network behind this firewall")
     _host_rate(ctx.client)
     host = _Host(ctx, cfg, address)

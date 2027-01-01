@@ -184,6 +184,13 @@ def _act(dfn, channel, incident, mode: str, now: float, lease: dict | None, reas
         # again with defense's grants before anything is isolated
         lease = defense.host_tie(channel, host)
     incident.defense = True
+    if defense.contain_kind(host) == "block_ip":
+        done, _, said = dfn.block_client(
+            channel, incident, host, now, hold or reason, hold, by="rule" if hold else "calibration",
+            held_first=(defense.rule_minutes(dfn.ceiling), reason, "calibration") if hold else None)
+        lines.append(said[0].upper() + said[1:] + (f", by the rule. {defense.RELEASE_HINT}" if done else
+                                                   f". A person should look at {host}."))
+        return mode, lines
     listed = defense.listed_to_act(channel)
     mac = defense.norm_mac(host) or (defense.norm_mac(lease.get("mac")) if isinstance(lease, dict) else None)
     if mac is None:

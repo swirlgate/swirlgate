@@ -186,6 +186,6 @@ def _no_inside_networks_left_over():
     """The agent remembers the firewall's inside networks from the newest read (swirlagent.signals): a test that gave
     it a list must not decide what is inside for the next one."""
     from swirlagent import signals
-    signals._told = None
+    signals._told, signals._vpn = None, ()
     yield
-    signals._told = None
+    signals._told, signals._vpn = None, ()
