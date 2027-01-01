@@ -233,6 +233,10 @@
 #                the attack's time to action, from its line in incidents.jsonl, printed and held to DRILL_ACTION_TARGET;
 #                the unit above stops with Suricata switched off and with the brain switched off.
 #                About forty-five minutes, by the length of its waits.
+#   bench.sh brain-boot-arm | brain-boot-check   the brain switched on, then REBOOT. After it: systemd found no ordering
+#                cycle in the boot (it breaks one by dropping a job, another at each boot), no unit failed, the agent's
+#                file system is mounted, the boot started the agent and the console hears it, the shutdown unmounted the
+#                file system. The check switches the brain off again.
 #   bench.sh brain-watchdog  the brain switched on, then (the brain-addon suite runs this part too): systemd feeds the
 #                hardware watchdog of a VM that has one (60 s, 240 s for a reboot), a drop-in that turns it off makes the
 #                doctor warn; the boot record says orderly only for
@@ -8469,6 +8473,52 @@ brain_watchdog_alone() {   # brain_watchdog_test on a box where nothing is set u
     echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
 }
 
+BRAIN_ARMED=/var/lib/swirlgate-bench/brain-boot
+brain_boot_arm() {   # the brain switched on, then a reboot: what the boot makes of the agent's units is for brain-boot-check
+    brain_needs || return 1
+    teardown >/dev/null; setup >/dev/null; install_units
+    { cat $BENCH/bench.toml; printf '\n[brain]\n\n[brain.grants]\nmanagement = ["health"]\n'; } > $BENCH/brain-alone.toml
+    bench_toml_apply $BENCH/brain-alone.toml || return 1
+    brain_switch_on || { echo "FAIL  the brain did not switch on: not rebooting"; cat $BENCH/brain-on.json; return 1; }
+    brain_beats 60 || { echo "FAIL  no heartbeat before the reboot: not rebooting"; return 1; }
+    # $BENCH is memory: what has to be there after the reboot goes to the disk
+    mkdir -p $BRAIN_ARMED; rm -f ${BRAIN_ARMED:?}/*
+    [ ! -f $BENCH/swirlgate.sources.kept ] || cp $BENCH/swirlgate.sources.kept $BRAIN_ARMED/
+    cat /proc/sys/kernel/random/boot_id > $BRAIN_ARMED/boot_id; date +%s > $BRAIN_ARMED/at
+    echo "armed: the brain is on and its agent beats, rebooting — wait for SSH to come back, then run: bench.sh brain-boot-check"
+    sync; systemctl reboot
+}
+
+brain_boot_check() {   # after brain-boot-arm: the boot started the agent, and systemd had no circle to break
+    [ -f $BRAIN_ARMED/boot_id ] || { echo "nothing is armed"; return 1; }
+    echo "== a boot with the brain switched on, nobody signed in to help"
+    ok "this is another boot" "! cmp -s /proc/sys/kernel/random/boot_id $BRAIN_ARMED/boot_id"
+    timeout 120 systemctl is-system-running --wait >/dev/null 2>&1
+    echo "      up $(cut -d. -f1 /proc/uptime) s"
+    # A circle in the order of the units is broken by dropping one job, another one at each boot: the agent's mount at one,
+    # AppArmor or the sockets at the next. None found is the only state in which every boot is the same.
+    # By the name, not by the process: what systemd says before the journal runs arrives through the kernel's log, and
+    # there it is not a message of process 1.
+    ok_saw "systemd found no ordering cycle in this boot" "! journalctl -b -t systemd | grep -q 'ordering cycle'" "journalctl -b -t systemd | grep -E 'ordering cycle|deleted to break'"
+    ok_saw "nor in the shutdown before it" "! journalctl -b -1 -t systemd --since @\$(cat $BRAIN_ARMED/at) | grep -q 'ordering cycle'" "journalctl -b -1 -t systemd --since @\$(cat $BRAIN_ARMED/at) | grep -E 'ordering cycle|deleted to break'"
+    ok "local-fs.target, sysinit.target and the sockets were reached" "(for t in local-fs sysinit sockets basic; do systemctl is-active -q \$t.target || exit 1; done)"
+    ok_saw "no unit failed" "[ -z \"\$(systemctl --failed --no-legend)\" ]" "systemctl --failed --no-legend"
+    ok "the agent's state file system is mounted, 64 MiB of its own" "findmnt -n -o SOURCE /var/lib/swirlagent | grep -q loop"
+    ok_saw "the boot started the agent" "wait_for 60 'systemctl is-active -q swirlagent.service'" "systemctl status swirlagent.service var-lib-swirlagent.mount --no-pager"
+    ok "the console hears it within a minute" "brain_beats 60"
+    ok "the shutdown before it unmounted the agent's file system" "journalctl -b -1 -t systemd | grep -q 'Unmounted var-lib-swirlagent.mount'"
+    ok "the doctor has nothing against the agent" "$CTL doctor --json | python3 -c 'import json,sys; sys.exit(next(c[\"level\"] for c in json.load(sys.stdin) if c[\"name\"] == \"brain-agent\") != \"ok\")'"
+
+    echo "-- as it was"
+    mkdir -p $BENCH
+    ok_saw "the brain is switched off" brain_switch_off "cat $BENCH/brain-off.json"
+    rm -f $BRAIN_LIST
+    [ ! -f $BRAIN_ARMED/swirlgate.sources.kept ] || mv $BRAIN_ARMED/swirlgate.sources.kept /etc/apt/sources.list.d/swirlgate.sources
+    rm -rf $BRAIN_ARMED
+    teardown >/dev/null
+    echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
+}
+
 brain_watchdog_test() {   # the watchdogs: the box's own, and systemd's over the agent on this box
     echo "== watchdogs (the box's hardware watchdog, the boot record, the agent under systemd's)"
     local DEV=/sys/class/watchdog/watchdog0 OFF=/run/systemd/system.conf.d/90-bench-off.conf REC=/var/lib/swirlgate/boot.json
@@ -9009,6 +9059,7 @@ case "${1:-all}" in
     brain-drill) brain_drill_test ;;
     brain-caps) brain_caps_test ;;
     brain-watchdog) brain_watchdog_alone ;;
+    brain-boot-arm) brain_boot_arm ;; brain-boot-check) brain_boot_check ;;
     agent-sandbox) agent_sandbox_test ;; agent-sandbox-clean) agent_sandbox_clean ;;
     brain-addon) brain_addon_test ;;
     actions) actions_test ;;

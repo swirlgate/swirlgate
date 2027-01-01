@@ -339,7 +339,7 @@ without it, so the key is in no answer of the console at all, and the console's 
 | When memory runs out | the agent first | its processes carry the highest score for the kernel's choice of what to end; the packet path, the IPS, DNS and the console come after it |
 | CPU | half a core, at a fifth of a service's weight, niced | a looping agent cannot starve the IPS, which stands in the packet path |
 | Tasks, open files | 64, 256 | it runs a handful of threads and opens a few connections |
-| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there, and its 64 MiB are taken from the disk when it is made. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most |
+| Disk | a file system of its own, 64 MiB, 2048 files | `/var/lib/swirlagent` is a file of fixed size mounted there, and its 64 MiB are taken from the disk when it is made. Full means the agent's own writes fail; the disk the firewall logs to is not touched. One file can be 16 MiB at most. It is mounted after the box's own file systems are there, so no step of the boot waits for it |
 | I/O | a fifth of a service's weight | |
 
 ### What still runs as root for the agent
