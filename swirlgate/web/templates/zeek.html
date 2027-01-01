@@ -68,7 +68,7 @@
 <div class="with-help">
 <h2>{% trans %}Where it looks{% endtrans %}</h2>
 {% call help("where", _("Where it looks"), "guides/zeek/#which-networks") %}
-<p>{% trans %}Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address.{% endtrans %}</p>
+<p>{% trans %}Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address. Traffic between two devices on a switch outside the box never reaches the box and is not seen.{% endtrans %}</p>
 {% endcall %}
 </div>
 <p class="help">{% trans %}You pick what to watch by network; a network on several ports is watched as a whole.{% endtrans %}</p>
