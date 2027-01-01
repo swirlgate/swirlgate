@@ -233,10 +233,14 @@
 #                the attack's time to action, from its line in incidents.jsonl, printed and held to DRILL_ACTION_TARGET;
 #                the unit above stops with Suricata switched off and with the brain switched off.
 #                About forty-five minutes, by the length of its waits.
+#   bench.sh boot-order   the doctor's boot-order and apparmor checks, no reboot: ok on the box as installed; a unit that is
+#                before local-fs.target and after basic.target makes boot-order warn at once and ok again when it is gone;
+#                with every AppArmor profile unloaded (aa-teardown) the apparmor check fails, and is ok after the unit
+#                loaded them again.
 #   bench.sh brain-boot-arm | brain-boot-check   the brain switched on, then REBOOT. After it: systemd found no ordering
 #                cycle in the boot (it breaks one by dropping a job, another at each boot), no unit failed, the agent's
 #                file system is mounted, the boot started the agent and the console hears it, the shutdown unmounted the
-#                file system. The check switches the brain off again.
+#                file system, the doctor's boot-order and apparmor checks say ok. The check switches the brain off again.
 #   bench.sh brain-watchdog  the brain switched on, then (the brain-addon suite runs this part too): systemd feeds the
 #                hardware watchdog of a VM that has one (60 s, 240 s for a reboot), a drop-in that turns it off makes the
 #                doctor warn; the boot record says orderly only for
@@ -8473,6 +8477,34 @@ brain_watchdog_alone() {   # brain_watchdog_test on a box where nothing is set u
     echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
 }
 
+doctor_level() { $CTL doctor --json | python3 -c 'import json,sys; print(next(c["level"] for c in json.load(sys.stdin) if c["name"] == sys.argv[1]))' "$1"; }
+doctor_detail() { $CTL doctor --json | python3 -c 'import json,sys; print(next(c["detail"] for c in json.load(sys.stdin) if c["name"] == sys.argv[1]))' "$1"; }
+boot_order_test() {   # the doctor's boot-order and apparmor checks against a real systemd and a real kernel; no reboot
+    echo "== doctor: an ordering cycle among the units, AppArmor without its profiles"
+    local U=/etc/systemd/system/swirlgate-bench-circle.service
+    eq "a box as installed: boot-order ok" "doctor_level boot-order" ok
+    eq "a box as installed: apparmor ok" "doctor_level apparmor" ok
+    ok "... with the profiles counted" "doctor_detail apparmor | grep -Eq 'enabled, [0-9]+ profiles? loaded'"
+    # a service with the default dependencies starts after basic.target; ordered before local-fs.target as well, it is a circle
+    printf '[Unit]\nBefore=local-fs.target\n[Service]\nType=oneshot\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n' > $U
+    systemctl daemon-reload; systemctl enable swirlgate-bench-circle.service >/dev/null 2>&1
+    eq "a unit that is before local-fs.target and after basic.target: a warning, before any reboot" "doctor_level boot-order" warn
+    ok "... that says the next boot drops a job" "doctor_detail boot-order | grep -q 'at the next boot systemd drops the start of one'"
+    eq "the doctor's exit code stays 0: a warning" "$CTL doctor >/dev/null; echo \$?" 0
+    systemctl disable swirlgate-bench-circle.service >/dev/null 2>&1; rm -f $U; systemctl daemon-reload
+    eq "the unit gone: ok again" "doctor_level boot-order" ok
+    if command -v aa-teardown >/dev/null; then
+        aa-teardown >/dev/null 2>&1
+        eq "every profile unloaded, the kernel's switch still on: a failure" "doctor_level apparmor" fail
+        ok "... that says no profile is loaded" "doctor_detail apparmor | grep -q 'no profile is loaded'"
+        systemctl restart apparmor.service
+        eq "the unit loads them again: ok" "doctor_level apparmor" ok
+    else
+        echo "SKIP  no aa-teardown on this box: the profiles are not unloaded"; SKIPS=$((SKIPS+1))
+    fi
+    echo "passed $PASS, failed $FAILS, skipped $SKIPS"; [ $FAILS -eq 0 ]
+}
+
 BRAIN_ARMED=/var/lib/swirlgate-bench/brain-boot
 brain_boot_arm() {   # the brain switched on, then a reboot: what the boot makes of the agent's units is for brain-boot-check
     brain_needs || return 1
@@ -8507,6 +8539,8 @@ brain_boot_check() {   # after brain-boot-arm: the boot started the agent, and s
     ok_saw "the boot started the agent" "wait_for 60 'systemctl is-active -q swirlagent.service'" "systemctl status swirlagent.service var-lib-swirlagent.mount --no-pager"
     ok "the console hears it within a minute" "brain_beats 60"
     ok "the shutdown before it unmounted the agent's file system" "journalctl -b -1 -t systemd | grep -q 'Unmounted var-lib-swirlagent.mount'"
+    eq "the doctor's boot-order check: ok" "doctor_level boot-order" ok
+    eq "the doctor's apparmor check: ok" "doctor_level apparmor" ok
     ok "the doctor has nothing against the agent" "$CTL doctor --json | python3 -c 'import json,sys; sys.exit(next(c[\"level\"] for c in json.load(sys.stdin) if c[\"name\"] == \"brain-agent\") != \"ok\")'"
 
     echo "-- as it was"
@@ -9060,6 +9094,7 @@ case "${1:-all}" in
     brain-caps) brain_caps_test ;;
     brain-watchdog) brain_watchdog_alone ;;
     brain-boot-arm) brain_boot_arm ;; brain-boot-check) brain_boot_check ;;
+    boot-order) boot_order_test ;;
     agent-sandbox) agent_sandbox_test ;; agent-sandbox-clean) agent_sandbox_clean ;;
     brain-addon) brain_addon_test ;;
     actions) actions_test ;;

@@ -43,8 +43,18 @@ SS_GOOD = ('tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\n'
 
 def runner(sshd=SSHD_T_GOOD, ss=SS_GOOD, periodic='APT::Periodic::Unattended-Upgrade "1";',
            netflow_state="active", suricata_state="active", dpkg_status="ii  adduser 3.152\n", apt_state="inactive",
-           lock_rc=0, doh_log=""):
+           lock_rc=0, doh_log="", boot_journal="", verify="", apparmor="LoadState=loaded\nActiveState=active\n",
+           idle=()):
     def run(argv):
+        if argv[0] == "journalctl" and "deleted to break ordering cycle" in argv:      # the boot-order check's look at this boot
+            return subprocess.CompletedProcess(argv, 0 if boot_journal else 1, boot_journal, "")
+        if argv[:2] == ["systemd-analyze", "verify"]:                                  # ... and at the units as they are
+            return subprocess.CompletedProcess(argv, 1 if verify else 0, "", verify)
+        if argv[:2] == ["systemctl", "show"] and argv[-1] == "apparmor.service":
+            return subprocess.CompletedProcess(argv, 0, apparmor, "")
+        if argv[:2] == ["systemctl", "is-active"] and boot_journal:                    # the units this boot dropped
+            units = argv[2:]
+            return subprocess.CompletedProcess(argv, 3 if idle else 0, "".join(("inactive" if u in idle else "active") + "\n" for u in units), "")
         if argv[:2] == ["systemctl", "is-active"] and "apt-daily.service" in argv:      # updates.busy
             return subprocess.CompletedProcess(argv, 0, "\n".join([apt_state] * 3) + "\n", "")
         if argv[0] == "flock":
@@ -82,7 +92,7 @@ def test_a_hardened_box_is_all_ok(tmp_path):
     hardened_tree(tmp_path)
     checks = doctor.run_all(tmp_path, runner(), is_root=True)
     assert {c.name: c.level for c in checks} == {
-        "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "watchdog": "skip", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
+        "sysctl": "ok", "mounts": "skip", "modules": "ok", "ssh": "ok", "updates": "ok", "reboot": "ok", "boot-order": "ok", "watchdog": "skip", "packages": "ok", "units": "ok", "cron": "ok", "boot-config": "ok", "secure-boot": "ok", "boot-entries": "skip",
         "apparmor": "ok", "sudo": "ok", "listen": "ok", "netflow": "ok", "sandbox": "skip", "suricata-ips": "skip",
         "geoip": "ok", "ppp-hooks": "skip", "uplink-address": "skip", "dns-servers": "skip", "dns-feeds": "ok", "sources": "ok", "notify": "skip", "private-files": "ok", "user-names": "skip", "brain-model": "skip", "brain-limits": "skip", "brain-agent": "skip", "squid": "skip",
         # this fake box has no [suricata] section at all, so the sources check skips
@@ -428,6 +438,113 @@ def test_apparmor_off_fails(tmp_path):
     hardened_tree(tmp_path)
     put(tmp_path, "sys/module/apparmor/parameters/enabled", "N\n")
     assert by_name(doctor.run_all(tmp_path, runner(), is_root=True))["apparmor"].level == "fail"
+
+
+def _apparmor(tmp_path, **kw):
+    hardened_tree(tmp_path)
+    return by_name(doctor.run_all(tmp_path, runner(**kw), is_root=True))["apparmor"]
+
+
+def test_apparmor_on_with_its_unit_run_is_ok_and_counts_the_profiles_root_can_read(tmp_path):
+    c = _apparmor(tmp_path)
+    assert (c.level, c.detail) == ("ok", "enabled, the profiles were loaded at boot")
+    put(tmp_path, "sys/kernel/security/apparmor/profiles", "unbound (enforce)\n/usr/sbin/chronyd (enforce)\n")
+    c = _apparmor(tmp_path)
+    assert (c.level, c.detail) == ("ok", "enabled, 2 profiles loaded")
+
+
+@pytest.mark.parametrize("show, state", [("LoadState=loaded\nActiveState=inactive\n", "inactive"),
+                                         ("LoadState=loaded\nActiveState=failed\n", "failed"),
+                                         ("LoadState=masked\nActiveState=inactive\n", "masked")])
+def test_apparmor_on_in_the_kernel_with_no_profile_loaded_in_this_boot_fails(tmp_path, show, state):
+    """The kernel's switch says Y in a boot where apparmor.service never started: every program is unconfined."""
+    c = _apparmor(tmp_path, apparmor=show)
+    assert c.level == "fail" and f"apparmor.service is {state}" in c.detail and "unconfined" in c.detail
+    assert "systemctl start apparmor.service" in c.fix and "boot-order" in c.fix and c.key == "apparmor:not-loaded"
+
+
+def test_apparmor_goes_by_the_loaded_profiles_where_root_can_read_them(tmp_path):
+    put(tmp_path, "sys/kernel/security/apparmor/profiles", "")
+    c = _apparmor(tmp_path)                                                     # the unit ran and nothing is loaded
+    assert c.level == "fail" and "no profile is loaded (apparmor.service is active)" in c.detail
+    c = _apparmor(tmp_path, apparmor="LoadState=loaded\nActiveState=inactive\n")
+    assert c.level == "fail" and "no profile is loaded (apparmor.service is inactive)" in c.detail and c.key == "apparmor:not-loaded"
+    put(tmp_path, "sys/kernel/security/apparmor/profiles", "unbound (enforce)\n")
+    c = _apparmor(tmp_path, apparmor="LoadState=loaded\nActiveState=inactive\n")      # stopped by hand: the profiles stay loaded
+    assert (c.level, c.detail) == ("ok", "enabled, 1 profile loaded")
+
+
+def test_apparmor_without_its_unit_on_the_box_warns(tmp_path):
+    c = _apparmor(tmp_path, apparmor="LoadState=not-found\nActiveState=inactive\n")
+    assert c.level == "warn" and "apt-get install apparmor" in c.fix
+
+
+def test_apparmor_stays_ok_where_systemd_does_not_answer(tmp_path):
+    hardened_tree(tmp_path)
+    assert doctor.check_apparmor(tmp_path).detail == "enabled"
+
+    def boom(argv):
+        raise OSError("no systemctl")
+    assert doctor.check_apparmor(tmp_path, boom).level == "ok"
+    assert _apparmor(tmp_path, apparmor="").detail == "enabled"
+
+
+# --- boot-order: systemd breaks an ordering cycle by dropping a job ----------------
+
+CYCLE_JOURNAL = ("local-fs.target: Job var-lib-swirlagent.mount/start deleted to break ordering cycle starting with local-fs.target/start\n"
+                 "basic.target: Job apparmor.service/start deleted to break ordering cycle starting with basic.target/start\n"
+                 "basic.target: Job apparmor.service/start deleted to break ordering cycle starting with basic.target/start\n")
+CYCLE_VERIFY = ("sysinit.target: Found ordering cycle on local-fs.target/start\n"
+                "sysinit.target: Found dependency on var-lib-swirlagent.mount/start\n"
+                "sysinit.target: Job local-fs.target/start deleted to break ordering cycle starting with sysinit.target/start\n")
+
+
+def test_boot_order_is_ok_when_nothing_was_dropped_and_the_units_have_no_cycle():
+    c = doctor.check_boot_order(runner(), True)
+    assert c.level == "ok" and "dropped no job in this boot" in c.detail and "no ordering cycle" in c.detail
+    # other words of systemd-analyze are not a cycle
+    c = doctor.check_boot_order(runner(verify="foo.service: Command /usr/bin/foo is not executable: No such file or directory\n"), True)
+    assert c.level == "ok"
+
+
+def test_boot_order_names_what_this_boot_dropped_and_what_of_it_is_not_running():
+    c = doctor.check_boot_order(runner(boot_journal=CYCLE_JOURNAL, verify=CYCLE_VERIFY, idle=("apparmor.service",)), True)
+    assert c.level == "warn" and c.key == "boot-order:cycle"
+    assert "dropped the start of 2 units to break it: var-lib-swirlagent.mount, apparmor.service" in c.detail
+    assert "not running now: apparmor.service" in c.detail and "the next boot will drop one again" in c.detail
+    assert c.fix.startswith("sudo systemctl start apparmor.service starts what is not running; systemd-analyze verify default.target")
+
+
+def test_boot_order_after_the_units_were_mended_asks_for_the_reboot_only():
+    c = doctor.check_boot_order(runner(boot_journal=CYCLE_JOURNAL), True)
+    assert c.level == "warn" and c.key == "boot-order:this-boot"
+    assert "the units as they are now have no cycle" in c.detail and "not running now" not in c.detail
+    assert c.fix == "a reboot at a quiet moment starts everything in order"
+
+
+def test_boot_order_sees_a_cycle_a_package_brought_before_any_reboot():
+    c = doctor.check_boot_order(runner(verify=CYCLE_VERIFY), True)
+    assert c.level == "warn" and c.key == "boot-order:cycle" and "at the next boot" in c.detail and "local-fs.target" in c.detail
+    assert "DefaultDependencies=no" in c.fix
+
+
+def test_boot_order_without_root_says_what_it_could_not_read():
+    c = doctor.check_boot_order(runner(), False)
+    assert c.level == "ok" and "needs root or the group systemd-journal" in c.detail
+    assert doctor.check_boot_order(runner(verify=CYCLE_VERIFY), False).level == "warn"
+
+
+def test_boot_order_where_a_command_is_missing():
+    def none(argv):
+        raise OSError(argv[0])
+    assert doctor.check_boot_order(none, True).level == "ok"
+    assert doctor.check_boot_order(none, False).level == "skip"
+
+
+def test_boot_order_is_never_a_failure():
+    """A `fail` opens an incident for the paired brain; a cycle is a fault in how units are written, not an attack."""
+    import inspect
+    assert '"boot-order", "fail"' not in inspect.getsource(doctor.check_boot_order)
 
 
 def test_json_report(tmp_path):

@@ -354,6 +354,68 @@ def check_reboot(root: Path) -> Check:
     return Check("reboot", "ok", "no reboot pending")
 
 
+_CYCLE_DROP = re.compile(r"Job (\S+)/start deleted to break ordering cycle")
+VERIFY_BOOT = ["systemd-analyze", "verify", "default.target"]
+
+
+def _dropped_jobs(text: str) -> list[str]:
+    """The units whose start systemd dropped to break an ordering cycle, in the order it said so, each once."""
+    return list(dict.fromkeys(_CYCLE_DROP.findall(text)))
+
+
+def check_boot_order(run: Run, is_root: bool) -> Check:
+    """Did systemd have to break an ordering cycle? Units that wait for each other in a circle cannot all start in
+    order; systemd drops the start of one of them and goes on, and which one it drops differs from boot to boot: at
+    one boot a service of little weight, at the next AppArmor's profiles or a mount a service needs. Nothing fails, so
+    no other check sees it.
+
+    Two looks. The journal of this boot: what was dropped, which is what the box runs without now. And the units as
+    they are on the disk (`systemd-analyze verify default.target` works out the boot's transaction without starting
+    anything): what the next boot will meet, also right after a package brought the circle and before any reboot.
+
+    Never `fail`, as the packages check and for its reason: a `fail` opens an incident for the paired brain, and this
+    is a fault in how units are written, not an attack."""
+    out = _run(run, ["journalctl", "-b", "-t", "systemd", "-q", "--no-pager", "-o", "cat",
+                     "-g", "deleted to break ordering cycle"])
+    dropped = _dropped_jobs(out.stdout) if out is not None and isinstance(out.stdout, str) else []
+    ver = _run(run, VERIFY_BOOT)
+    text = "\n".join(t for t in ((ver.stdout, ver.stderr) if ver is not None else ()) if isinstance(t, str))
+    ahead = _dropped_jobs(text)
+    look = "systemd-analyze verify default.target names the units of the circle"
+    mend = ("one of them is ordered before a target that it also waits for: in a unit of your own take that Before= or "
+            "After= out (or set DefaultDependencies=no where the unit must not wait for the early boot); in a package's "
+            "unit, report it to the package")
+    if dropped:
+        idle = []
+        st = _run(run, ["systemctl", "is-active", *dropped])
+        states = st.stdout.split() if st is not None and isinstance(st.stdout, str) else []
+        if len(states) == len(dropped):
+            idle = [u for u, state in zip(dropped, states) if state != "active"]
+        said = (f"this boot had an ordering cycle, and systemd dropped the start of {len(dropped)} "
+                f"unit{'s' if len(dropped) != 1 else ''} to break it: {', '.join(dropped)}")
+        if idle:
+            said += f"; not running now: {', '.join(idle)}"
+        now = f"sudo systemctl start {' '.join(idle)} starts what is not running; " if idle else ""
+        if ahead:
+            return Check("boot-order", "warn", said + "; the next boot will drop one again, not always the same",
+                         f"{now}{look}; {mend}; then reboot", key="boot-order:cycle")
+        return Check("boot-order", "warn", said + "; the units as they are now have no cycle",
+                     f"{now}a reboot at a quiet moment starts everything in order", key="boot-order:this-boot")
+    if ahead:
+        return Check("boot-order", "warn", "the units have an ordering cycle: at the next boot systemd drops the start of one "
+                                           f"of them to break it, not always the same (as they are now: {', '.join(ahead)})",
+                     f"{look}; {mend}", key="boot-order:cycle")
+    if ver is None or ver.returncode in (126, 127):
+        if not is_root:
+            return Check("boot-order", "skip", "the journal of this boot needs root, and systemd-analyze is not there",
+                         "run: sudo swirlgate doctor")
+        return Check("boot-order", "ok", "systemd dropped no job in this boot to break an ordering cycle")
+    if not is_root:
+        return Check("boot-order", "ok", "the units as they are now have no ordering cycle (what this boot dropped is in "
+                                         "the journal, which needs root or the group systemd-journal)")
+    return Check("boot-order", "ok", "systemd dropped no job in this boot, and the units as they are now have no ordering cycle")
+
+
 WATCHDOG_CONF = "/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf"
 
 
@@ -754,10 +816,45 @@ def check_boot_entries(root: Path) -> Check:
         if direct else ""
     return Check("boot-entries", "ok", f"boots through shim{extra}")
 
-def check_apparmor(root: Path) -> Check:
-    if (_read(root / "sys/module/apparmor/parameters/enabled") or "").strip() == "Y":
-        return Check("apparmor", "ok", "enabled")
-    return Check("apparmor", "fail", "disabled", "remove apparmor=0 from the kernel command line")
+APPARMOR_UNIT = "apparmor.service"
+
+
+def check_apparmor(root: Path, run: Run | None = None) -> Check:
+    """AppArmor on in the kernel, and its profiles loaded. The kernel's switch alone says little: the profiles are
+    loaded by apparmor.service at each boot, and a boot in which that unit did not start (systemd dropped it to break
+    an ordering cycle, or it is masked) leaves every program unconfined while the switch still says Y.
+
+    The list of loaded profiles is root's: where it can be read it decides, and its count is told. Otherwise the
+    unit's state, which every user can read."""
+    if (_read(root / "sys/module/apparmor/parameters/enabled") or "").strip() != "Y":
+        return Check("apparmor", "fail", "disabled", "remove apparmor=0 from the kernel command line")
+    out = _run(run, ["systemctl", "show", "-p", "LoadState,ActiveState", APPARMOR_UNIT]) if run is not None else None
+    lines = out.stdout.splitlines() if out is not None and isinstance(out.stdout, str) else []
+    props = dict(line.split("=", 1) for line in lines if "=" in line)
+    load, active = props.get("LoadState", ""), props.get("ActiveState", "")
+    state = "masked" if load == "masked" else active
+    fix = (f"sudo systemctl start {APPARMOR_UNIT} loads them now (after sudo systemctl unmask {APPARMOR_UNIT} when it is "
+           "masked); a program that was started before stays unconfined until it is restarted, so a reboot at a quiet "
+           "moment is the whole fix. The boot-order check says whether systemd dropped the unit, and journalctl -b -u "
+           "apparmor what else went wrong")
+    profiles = _read(root / "sys/kernel/security/apparmor/profiles")
+    if profiles is not None:                    # root's view: what is loaded, whatever the unit says
+        n = len(profiles.splitlines())
+        if n:
+            return Check("apparmor", "ok", f"enabled, {n} profile{'s' if n != 1 else ''} loaded")
+        return Check("apparmor", "fail", "enabled in the kernel, but no profile is loaded"
+                                         + (f" ({APPARMOR_UNIT} is {state})" if state else "") + ": every program runs unconfined",
+                     fix, key="apparmor:not-loaded")
+    if load == "not-found":
+        return Check("apparmor", "warn", f"enabled in the kernel, but nothing loads a profile: there is no {APPARMOR_UNIT} on "
+                                         "this box, so every program runs unconfined",
+                     "sudo apt-get install apparmor", key="apparmor:no-unit")
+    if load == "masked" or (active and active != "active"):
+        return Check("apparmor", "fail", f"enabled in the kernel, but the profiles were not loaded in this boot ({APPARMOR_UNIT} "
+                                         f"is {state}): every program runs unconfined", fix, key="apparmor:not-loaded")
+    if active == "active":
+        return Check("apparmor", "ok", "enabled, the profiles were loaded at boot")
+    return Check("apparmor", "ok", "enabled")
 
 
 _SUDO_RUNAS = re.compile(r"(^|[=,:])\s*\([^)]*\)")                 # `(root)`, `(ALL : ALL)` before a command
@@ -3009,7 +3106,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     snap = snapshots.status(run, root)          # the three btrfs checks below read this, not the commands
     lock = check_module_lock(root, run)
     return [check_sysctl(root), check_mounts(root), check_modules(root), *([lock] if lock else []), check_sshd(root, run, is_root), check_updates(root, run),
-            check_reboot(root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root), check_sudo(root),
+            check_reboot(root), check_boot_order(run, is_root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root, run), check_sudo(root),
             check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
             check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_sources(root, run, is_root), check_notify(root), check_private_files(root), check_user_names(root),
             check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
