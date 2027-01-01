@@ -58,8 +58,8 @@ monitoring by itself unless it is renewed. A brain that was just switched on sta
 
 ## What happens in an attack
 
-- **The two clearest cases:** an attack on a device you protect, and a device that sends severe alerts and also spreads or
-  scans. A fixed rule isolates the attacking inside device **for five minutes at once, before the model has looked**, in any
+- **The three clearest cases:** an attack on a device you protect, a device that sends severe alerts and also spreads or
+  scans, and a device that sends a severe alert at another inside device, or keeps sending them at a host outside for half a minute. A fixed rule isolates the attacking inside device **for five minutes at once, before the model has looked**, in any
   mode. The model's verdict then lengthens that to 30 minutes, lets it run out, or releases the device when it was a false
   alarm; without a verdict it is lengthened. Where a protected device was the target no verdict ends it
   early, you can ([the five-minute hold](brain-defense.md#the-five-minute-hold)).
@@ -67,7 +67,7 @@ monitoring by itself unless it is renewed. A brain that was just switched on sta
   is counted by a timer that runs once a minute, and the brain reads that count every 30 seconds by default
   ([how soon a scan reaches the brain](brain-monitoring.md#how-soon-a-scan-reaches-the-brain)). How long an
   incident really took is [measured](brain-monitoring.md#time-to-action).
-- **An attack only the model can judge** (no protected device involved, no spreading pattern): the brain waits
+- **An attack only the model can judge** (no protected device involved, no spreading pattern, no other inside device as the target, over within half a minute): the brain waits
   for the model's verdict. The model starts with what the firewall knows about the device. It works on one thing at a time, so
   this **can take minutes** (1.5 to 3.5 in tests before the model was given that evidence; not measured since).
 - **How much the model may decide** depends on how it did on made-up incidents whose right answer is known. One that does

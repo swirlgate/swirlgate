@@ -52,10 +52,49 @@ see [Several uplinks](multiwan.md). With `[multiwan]` an inside network can also
 `priority` on an uplink say how the lines share the traffic. Each key is refused without `[multiwan]`, on a
 network of the wrong kind, and when it contradicts another setting, naming both.
 
+## One network per group of devices
+
+The box acts on the traffic that passes **through** it: it filters it, Suricata and Zeek inspect it, and an
+isolation cuts it. Traffic from one network to another always passes through the box, whatever is cabled behind
+a port. Traffic between two devices of the **same** network does not: it stays in the switch or access point
+behind the port ([what the box cannot see or cut](firewall.md#what-isolation-can-and-cannot-cut)).
+
+So the more your devices are split into networks, the more the box sees and controls. Give each group of
+devices that should not trust the others a network of its own, on its own port (or its own [VLAN](#vlans) where
+ports run out), each in a zone of its own:
+
+| Port | Network | Who is on it |
+|---|---|---|
+| 1 | `wan1` | the first line |
+| 2 | `wan2` | the second line |
+| 3 | `clients` | computers and phones |
+| 4 | `servers` | the machines that hold your data |
+| 5 | `iot` | cameras, televisions, plugs: devices you cannot update or look into |
+| 6 | `guest` | visitors |
+
+With that layout a camera that attacks a server, or a visitor's laptop that scans your computers, crosses the
+box, where the [zone policy](firewall.md) decides what passes and the add-ons and the [brain](brain.md) see
+what does. The brain's rule for a single attack request
+([an attack on one host](brain-defense.md#an-attack-on-one-host)) acts on exactly this traffic: from one of
+your networks into another.
+
+What stays inside one network is the group's own business: put devices together only when an attack of one on
+the other is a risk you accept. The hosts you list as [protected](brain-defense.md) belong in a network
+without ordinary clients, or nothing that a client does to them there is ever seen.
+
+List every inside network in `[suricata] networks` and `[zeek] networks`: an add-on inspects a network at that
+network's device, and `swirlgate doctor` warns about one left out
+([`watched-networks`](../reference/doctor.md#watched-networks)).
+
 ## Several ports as one switch (bridge)
 
 List more than one port and they are bridged (`br-lan`): one network, one address, devices on any of
 the ports see each other.
+
+A bridge is a convenience for cabling, not a boundary: its ports are one network. The box happens to see the
+traffic between two of its own bridged ports (Suricata in `ips` mode does not), so what it can do there
+depends on which socket a device is plugged into. For a boundary use
+[a network of its own](#one-network-per-group-of-devices).
 
 ```toml
 [[network]]

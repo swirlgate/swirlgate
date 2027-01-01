@@ -13,7 +13,7 @@ from swirlagent import calibration, loop, score, signals, triage
 
 DOCUMENTATION = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
 # With a change of any case, SET_VERSION goes up and this follows: a kept score belongs to the set it was made on
-SET = (1, "64f5f1eff8877ef4")
+SET = (2, "07f5a976833d24e3")
 
 
 def strings(node):
@@ -115,7 +115,9 @@ def test_every_packet_has_the_shape_the_agent_gives_it(monkeypatch):
         assert not {"evidence", "evidence_missing"} <= set(p)
         assert p.get("evidence_missing") in (None, *triage.MISSING.values())
         if "evidence" in p:
-            assert list(p)[-1] == "evidence" and set(triage.SECTIONS) <= set(p["evidence"])
+            # Every section is there, or named as one the mode does not grant
+            assert list(p)[-1] == "evidence" and set(triage.SECTIONS) == set(p["evidence"]) & set(triage.SECTIONS) \
+                | set(p["evidence"]["not_granted"]), c.name
         assert loop.compact(loop.wrap_untrusted(p)) == loop.compact(p), c.name       # device text is wrapped already
         # ... and small enough for the smallest context the firewall takes a model with
         assert len(loop.compact(p)) < 8000

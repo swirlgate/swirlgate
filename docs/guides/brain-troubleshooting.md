@@ -52,8 +52,8 @@ What this version does not do, or does in a way you may not expect. Each is desc
   the table and does nothing against the new device.
 - **Only 4 entries into defense an hour are told.** The firewall announces at most 4 entries into defense in an hour;
   later ones are in the audit trail (`brain.mode`) only, and nothing in the fourth message says so.
-- **The fallback rule without a model needs a severe alert and breadth.** It acts on `ids.severe`
-  together with `ids.spread` or `zeek.scan` only: a later scan alone from the same host does not make it act (the rule for attacks
+- **The fallback rule without a model needs a severe alert and breadth, a run or a neighbour as its target.** It acts on `ids.severe`
+  together with `ids.spread`, `zeek.scan`, `ids.sustained` or `ids.crossing` only: a later scan alone from the same host does not make it act (the rule for attacks
   on protected hosts still covers a scan of a protected host).
 
 ## Hardening the brain

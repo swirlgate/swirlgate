@@ -103,7 +103,7 @@ def test_brain_config_sends_the_thresholds_only_when_one_is_not_a_default(mbox):
     out = call(bc, token, "brain_config")["result"]["structuredContent"]
     assert out["thresholds"] == {"scan_hosts": 6, "scan_ports": 50, "scan_unanswered_percent": 70,
                                  "login_failures": 20, "login_window_minutes": 5, "login_probes": 8,
-                                 "alert_rules": 5, "alert_targets": 10, "brain_refusals": 3,
+                                 "alert_rules": 5, "alert_targets": 10, "alert_repeat_seconds": 30, "brain_refusals": 3,
                                  "dns_queries_per_round": 500}
     running.write_text(running.read_text().split("\n[brain.thresholds]")[0] +
                        "\n[brain.thresholds]\nscan_hosts = 10\n")

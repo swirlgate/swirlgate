@@ -108,6 +108,11 @@ what = "With Suricata in ids mode, its capture misses no meaningful share of pac
 why = "A capture that misses packets loses alerts without saying so, and a stream with holes makes later packets look out of window, so Suricata's stream rules misfire and bury real alerts: the alert count explodes while the detection gets worse."
 fix = "Watch fewer networks, use fewer rule sources, or run ids on a faster box ([Hardware](../explanation/hardware.md)). See [When Suricata misses packets](../guides/suricata.md#when-suricata-misses-packets)."
 
+[watched-networks]
+what = "With Suricata or Zeek on: every inside network (one that is not an uplink) is in the add-on's `networks`. Skipped when both are off."
+why = "An add-on inspects a network at that network's device. An inside network left out is inspected only where its traffic enters a network that is listed: what its devices send to the internet and to the box passes unread, and the [brain](../guides/brain.md) gets no alert about it. The box sees and acts on what passes through it, network by network ([one network per group of devices](../guides/networks.md#one-network-per-group-of-devices))."
+fix = "Add the network to `[suricata] networks` and `[zeek] networks` (the **Suricata** and **Zeek** pages), or accept the warning when the network is left out on purpose."
+
 [suricata-sources]
 what = "Every Suricata rule source the config names can be fetched (paid sources have their secret code stored)."
 why = "A source that fails keeps its old rules forever, silently."

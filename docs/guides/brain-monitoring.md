@@ -83,11 +83,21 @@ row per tool and hour (`mcp.call.<tool> ×N`).
 
 ### The signals
 
+An **inside host** is an address in one of the firewall's own networks: the networks that are not uplinks, the
+IPv6 prefixes their devices hold now (also one your provider delegated), a subnet a static route reaches through
+one of them, and the ULA prefix. The firewall names them to the brain with every read of the alerts, and the
+brain goes by that list, not by the address range: your provider's router on the uplink has a private address
+and is no device of yours, and a device of yours with a global IPv6 address is one. A VPN client is not in the
+list: the brain treats it as an outside address. With a firewall older than the brain, which sends no list, the
+private ranges count as inside.
+
 | Signal | It fires when | Weight |
 |---|---|---|
 | `ids.severe` | a Suricata alert of the highest severity has an address on your own networks at either end (an inside host attacking another inside host: the source only, see below); a rule of an informational or policy class does not count by its severity alone ([below](#a-rules-class-weighs-too)) | 5 |
 | `ids.many` | one inside host is in alerts of at least 5 different rules within 10 minutes (the default, [set per box](#the-thresholds-are-yours-to-set); Suricata's own protocol-anomaly rules count only with another rule of the host's; a low alert on a server's answer counts for its client; policy and informational alerts of a flow you [expect](brain-permissions.md#expected-traffic) do not count) | 3 |
 | `ids.spread` | one inside host is the source of alerts toward at least 10 other inside hosts within 10 minutes (the default, [set per box](#the-thresholds-are-yours-to-set); the destinations of every round of the last 10 minutes together, so a slow spread counts as well as a burst) | 5 |
+| `ids.crossing` | one inside host sent a severe alert at a device in another of your networks: not at a device of its own network, not at the firewall itself, not at a broadcast or multicast address. It comes with `ids.severe`, at every read that brings a newer one. It is what shows an attack on a single host across your networks, which is no spread and no scan ([why](brain-defense.md#an-attack-on-one-host)) | 5 |
+| `ids.sustained` | one inside host's severe alerts at other hosts, inside or outside, go on: they were new in at least two reads, the newest at least 30 seconds after the first (the default, [set per box](#the-thresholds-are-yours-to-set)). Alerts at the firewall itself do not count. It comes with `ids.severe`, at every read that brings a newer one, until 10 minutes pass without one. It is what shows an attack on a host outside ([why](brain-defense.md#an-attack-on-one-host)) | 5 |
 | `zeek.scan` | one inside host, in the last 10 minutes, reached at least 10 other inside hosts or at least 50 ports of one, and at least 70 % of its connections got no answer (these are the defaults, [set per box](#the-thresholds-are-yours-to-set); needs Zeek and the `scans` tool; the hosts it reached most are its `targets`) | 5 |
 | `ban.local` | CrowdSec decided a ban of its own (not the community list); CrowdSec never bans an inside address, so this is about outside ones | 2 |
 | `login.failures` | at least 10 failed logins on the box within 5 minutes, or at least 8 tries within 5 minutes for a name that is no account on the box (failed logins and tries the console's own limit refused); the defaults, [set per box](#the-thresholds-are-yours-to-set). The console's (from any address) and **SSH from an inside address** (read from the audit trail, see below) | 3 |
@@ -126,13 +136,14 @@ login_window_minutes = 5       # the window (default 5)
 login_probes = 8               # tries for a name that is no account, failed or refused by the limit (default 8)
 alert_rules = 5                # different Suricata rules for one inside host in 10 minutes (default 5)
 alert_targets = 10             # inside hosts one inside host sent alerts toward in 10 minutes (default 10)
+alert_repeat_seconds = 30      # seconds a host's severe alerts at inside hosts went on (default 30)
 brain_refusals = 3             # calls of the brain the firewall refused in 10 minutes (default 3)
 dns_queries_per_round = 500    # names one client asked in one poll round (default 500)
 ```
 
 Each key has bounds, and a value outside them is refused when the configuration is checked, with the reason: a value
 so low that ordinary traffic becomes an incident (below 5 hosts, 10 ports, 50 % unanswered, 5 failed logins, 5 tries for a name that is no account, a
-2-minute window, 3 rules, 5 targets, 3 refusals, 200 queries), or so high that the signal could never fire, is not accepted. The reference lists each key and
+2-minute window, 3 rules, 5 targets, 15 seconds, 3 refusals, 200 queries), or so high that the signal could never fire, is not accepted. The reference lists each key and
 its range ([`[brain.thresholds]`](../reference/configuration.md#brain-thresholds)). A key left out has its default,
 and a value equal to its default is not written to the file.
 

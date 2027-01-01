@@ -1168,6 +1168,8 @@ class Pipeline:
                     b.steps.remove(min(b.steps[:-1], key=lambda x: x[2] - x[1]))
             self.state.scan_last = {}                     # the newest scan times: a scan is fresh again
             self.state.sev_last = {}
+            self.state.cross_last = {}
+            self.state.sev_run = {}                       # a run's two times would be either side of the step
             log.event("firewall_clock_step", delta_s=int(after - before),
                       **({"band_s": int(hi - lo)} if lo is not None else {"beyond_band": True}))
             self.dirty = True
@@ -2804,7 +2806,7 @@ class Pipeline:
 
     def _insurance(self, channel, inc, answer: dict, mode: str, now: float, owner, lines: list[str]):
         """The fallback rule on top of a model verdict that does nothing. When the incident holds ids.severe and
-        breadth (ids.spread or zeek.scan) for one inside host and the model said `real` or `unclear` without an action the brain carries
+        breadth, a run or a target in another network (ids.spread, zeek.scan, ids.sustained or ids.crossing) for one inside host and the model said `real` or `unclear` without an action the brain carries
         out, the fallback rule (`[brain] fallback`) acts as it would without a model and says what the model said.
         A false alarm is the model's call."""
         if inc.fallback or answer.get("verdict") not in ("real", "unclear") or not defense.fallback_applies(inc):
@@ -2880,7 +2882,7 @@ class Pipeline:
                                       owner=calibration.owner_of(self.model_state), held=held)
 
     def _rules(self, channel, inc, mode: str, now: float, cause: str, said: str | None = None) -> tuple[str, list[str]]:
-        """The rules that act without a verdict: the fallback (ids.severe + ids.spread), then the rule for attacks on
+        """The rules that act without a verdict: the fallback (ids.severe + breadth or a run), then the rule for attacks on
         protected hosts, not both for one incident: when the fallback took it, it already did what the protected rule
         would. Returns the mode and the protected targets the incident's host attacked. `said`: the verdict there is, of
         a model whose level lets it decide nothing."""

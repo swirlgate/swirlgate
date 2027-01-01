@@ -188,6 +188,14 @@ No console user has a name the firewall writes for itself: `swirlgate` (its own 
 
 **Usual fix:** Create an admin with another name, sign in as it, and remove the old user on System > Users.
 
+## `watched-networks`
+
+With Suricata or Zeek on: every inside network (one that is not an uplink) is in the add-on's `networks`. Skipped when both are off.
+
+**Why it matters:** An add-on inspects a network at that network's device. An inside network left out is inspected only where its traffic enters a network that is listed: what its devices send to the internet and to the box passes unread, and the [brain](../guides/brain.md) gets no alert about it. The box sees and acts on what passes through it, network by network ([one network per group of devices](../guides/networks.md#one-network-per-group-of-devices)).
+
+**Usual fix:** Add the network to `[suricata] networks` and `[zeek] networks` (the **Suricata** and **Zeek** pages), or accept the warning when the network is left out on purpose.
+
 ## `suricata-ips`
 
 With Suricata in IPS mode, forwarded traffic really goes through it (the NFQUEUE rule is loaded and Suricata answers). The line also gives the packets Suricata passed and dropped inline since it started, and warns when more than 1% of the packets of the last minute (at least 1000 of them) were dropped without a rule (not counting alerts a rule blocked).

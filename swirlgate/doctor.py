@@ -1229,6 +1229,33 @@ def _inline_line(root: Path, now: float | None) -> tuple[str, bool]:
     return f"{line}; last {view['interval_s']} s: {pct}% dropped without a rule{note}", False
 
 
+def check_watched_networks(root: Path) -> Check:
+    """Suricata and Zeek inspect the networks their `networks` lists name, each at its device. An inside network
+    left out is inspected only where its traffic enters a listed one: what its devices send to the internet and to
+    the box passes unread, and the brain gets no alert about it. A warning, since leaving a network out can be
+    meant (then it is accepted once)."""
+    cfg_file = root / CONFIG_FILE
+    if not cfg_file.exists():
+        return Check("watched-networks", "skip", "no config on this box")
+    try:
+        cfg, _ = config.load(cfg_file)
+    except (OSError, ValueError):
+        return Check("watched-networks", "skip", "the config does not parse (apply refuses it)")
+    on = [name for name in ("suricata", "zeek") if (cfg.extra.get(name) or {}).get("enabled")]
+    if not on:
+        return Check("watched-networks", "skip", "[suricata] and [zeek] are off")
+    inside = [n.name for n in cfg.networks if n.proto not in ("dhcp", "pppoe") and not n.gateway and n.address]
+    missing = {name: [n for n in inside if n not in ((cfg.extra.get(name) or {}).get("networks") or [])] for name in on}
+    missing = {name: nets for name, nets in missing.items() if nets}
+    if not missing:
+        return Check("watched-networks", "ok", f"every inside network is watched ({', '.join(on)})")
+    said = "; ".join(f"[{name}] does not watch {', '.join(nets)}" for name, nets in sorted(missing.items()))
+    return Check("watched-networks", "warn",
+                 f"{said}: what the devices there send to the internet and to the box is not inspected",
+                 fix="add the network to the add-on's `networks`, or accept the warning when it is left out on purpose",
+                 key=";".join(f"{name}:{','.join(nets)}" for name, nets in sorted(missing.items())))
+
+
 def check_suricata_ips(root: Path, run: Run, now: float | None = None) -> Check:
     """[suricata] mode = "ips" promises the forwarded traffic is judged on its way through.
 
@@ -3107,7 +3134,7 @@ def run_all(root: Path = Path("/"), run: Run | None = None, is_root: bool | None
     lock = check_module_lock(root, run)
     return [check_sysctl(root), check_mounts(root), check_modules(root), *([lock] if lock else []), check_sshd(root, run, is_root), check_updates(root, run),
             check_reboot(root), check_boot_order(run, is_root), check_watchdog(root, run), check_packages(root, run, is_root), check_units(run), check_cron(root, run), check_boot_config(root, run), check_secure_boot(root), check_boot_entries(root), check_apparmor(root, run), check_sudo(root),
-            check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root),
+            check_listen(run, is_root, root), check_netflow(root, run), check_sandbox(root, run), check_suricata_ips(root, run), check_suricata_drops(root), check_watched_networks(root),
             check_geoip(root), check_ppp_hooks(root), check_uplink_address(root, run), check_dns_servers(root, run), check_dns_feeds(root), check_sources(root, run, is_root), check_notify(root), check_private_files(root), check_user_names(root),
             check_brain_model(root, run, is_root), check_brain_limits(root), check_brain_agent(root, run, is_root), check_squid(root),
             check_console_cert(root, run), check_console_name(root, run), check_ddns(root, run),

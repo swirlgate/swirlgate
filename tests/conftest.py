@@ -179,3 +179,13 @@ def name_rows(conn, now=None):
         if key not in named:
             (adopt.__setitem__(key, r["expires_at"] - now) if r["expires_at"] > now else end.add(key))
     actions._note(conn, now, None, None, False, adopt, end)
+
+
+@pytest.fixture(autouse=True)
+def _no_inside_networks_left_over():
+    """The agent remembers the firewall's inside networks from the newest read (swirlagent.signals): a test that gave
+    it a list must not decide what is inside for the next one."""
+    from swirlagent import signals
+    signals._told = None
+    yield
+    signals._told = None

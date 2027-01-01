@@ -57,7 +57,7 @@ def fails(st, at, first, n, detail="192.0.2.77"):
 # --- the defaults ----------------------------------------------------------------------------------------
 
 def test_the_defaults_are_the_numbers_every_box_had():
-    assert signals.DEFAULT_THRESHOLDS == Thresholds(10, 50, 70, 10, 5, 8, 5, 10, 3, 500)
+    assert signals.DEFAULT_THRESHOLDS == Thresholds(10, 50, 70, 10, 5, 8, 5, 10, 3, 500, 30)
     assert (signals.SCAN_RESPONDERS, signals.SCAN_PORTS, signals.SCAN_FAILED_PCT) == (10, 50, 70)
     assert (signals.LOGIN_FAILURES, signals.LOGIN_WINDOW) == (10, 300)
     assert SignalState().th is signals.DEFAULT_THRESHOLDS and Thresholds().login_window_s == 300

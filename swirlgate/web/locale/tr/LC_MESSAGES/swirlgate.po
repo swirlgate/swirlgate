@@ -5148,6 +5148,9 @@ msgstr "bir iç ağ makinesi için 10 dakikada uyarı veren farklı kurallar"
 msgid "inside hosts one inside host was the source of alerts toward in 10 minutes"
 msgstr "bir iç ağ makinesinin 10 dakikada uyarılara kaynak olduğu iç ağ makineleri"
 
+msgid "seconds one inside host's severe alerts at other hosts went on"
+msgstr "bir iç ağ makinesinin başka makinelere yönelik ciddi uyarılarının sürdüğü saniye"
+
 msgid "calls of the brain the firewall refused in 10 minutes"
 msgstr "firewall'un 10 dakikada reddettiği beyin çağrıları"
 

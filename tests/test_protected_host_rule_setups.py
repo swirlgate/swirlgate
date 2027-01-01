@@ -148,7 +148,7 @@ def test_hung_model_through_the_watch_round(tmp_path):
     """Incident A holds the model; the attack on the protected host comes in the watch's poll."""
     now = time.time()
     eve = tmp_path / "eve.json"
-    eve.write_text(line(now - 40, DECOY, DECOY_VICTIM, OTHER_SID) + "\n")
+    eve.write_text(line(now - 40, DECOY, "203.0.113.150", OTHER_SID) + "\n")
     book = incidents.Book()
     fw = Firewall(answer=lambda: alerts_of(eve, now))
     p = pipeline(book, Scripted())

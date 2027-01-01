@@ -444,8 +444,8 @@ def test_alerts_inside_destination_list_is_capped_and_only_for_inside_sources(tm
 
 def test_alerts_inside_destination_list_sorts_ipv4_and_ipv6(tmp_path, monkeypatch):
     """IPv4 and IPv6 addresses sort together without a TypeError."""
-    monkeypatch.setattr(mcp, "_inside_networks", lambda cfg: [ipaddress.ip_network("192.168.0.0/16"),
-                                                             ipaddress.ip_network("fd00::/8")])
+    monkeypatch.setattr(mcp, "inside_prefixes", lambda ctx, cfg: [(ipaddress.ip_network("192.168.0.0/16"), "home"),
+                                                                 (ipaddress.ip_network("fd00::/8"), "home")])
     mixed = [alert(4000, 30, src="192.168.40.9", dst=d) for d in ("fd00::5", "192.168.50.2", "fd00::1")]
     priv = Priv(suricata_window=(0, rows(mixed)), crowdsec_status=(2, {}), zeek_status=(2, {}))
     row = call("alerts", ctx(tmp_path, priv))["suricata"]["sources"][0]
