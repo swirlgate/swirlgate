@@ -20,6 +20,12 @@ name = "lan2"
 mac = "02:00:00:00:00:02"
 ```
 
+To give a port another name, type it in the port's row of the **Ports** page and press **Rename**: the networks
+and VLANs on the port get the new name with it. In the file, change the name in `[[port]]` and wherever a network's
+`ports` or a VLAN's `port` says it. The NIC takes the new name at the next boot, and from the apply until then a network on the
+renamed port is down: apply, confirm, then reboot. For that reason the console refuses to rename the port of the
+network you reach it through: the change could never be confirmed. Do that one from another network.
+
 A port you name but put in no network is **taken down**: a cable plugged into an unplanned socket
 must not quietly become a network.
 

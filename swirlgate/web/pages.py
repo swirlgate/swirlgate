@@ -319,6 +319,33 @@ def register_ports(app: FastAPI) -> None:
         return edit(request, session, conn, csrf, "ports.mac", fn, "/ports",
                     lambda e: ports_page(request, session, 400, e))
 
+    @app.post("/ports/{name}/name", dependencies=[Depends(check_origin)])
+    def ports_rename(request: Request, name: str, csrf: str = Form(""), new: str = Form(""),
+                     session: users.Session = Depends(admin), conn: sqlite3.Connection = Depends(get_conn)):
+        """Another name for a port. The networks and VLANs on it say the port by its name, so they follow."""
+        def fn(cfg: Config):
+            port = next((p for p in cfg.ports if p.name == name), None)
+            if port is None:
+                raise FormError(f"no port named '{name}'")
+            # The NIC keeps its old name until a boot, so the port's networks are down from the apply on. A change
+            # made through one of them could never be confirmed: the timer would take it back every time.
+            from swirlgate.web.pages_devices import address_of, network_of
+            asker = address_of(request.client.host) if request.client else None
+            through = network_of(cfg, asker) if asker else None
+            on_it = {name} | {v.name for v in cfg.vlans if v.port == name}
+            if new.strip() != name and through and on_it & set(cfg.network(through).ports):
+                raise FormError(f"you reach the console through network '{through}', which is on port '{name}': a "
+                                "renamed port's networks are down from the apply until a reboot, so this change could "
+                                "not be confirmed; rename the port from another network")
+            port.name = new.strip()
+            for n in cfg.networks:
+                n.ports = [port.name if x == name else x for x in n.ports]
+            for v in cfg.vlans:
+                if v.port == name:
+                    v.port = port.name
+        return edit(request, session, conn, csrf, "ports.rename", fn, "/ports",
+                    lambda e: ports_page(request, session, 400, e))
+
     # VLANs: tagged virtual ports on a physical one.
 
     @app.post("/ports/vlans/add", dependencies=[Depends(check_origin)])

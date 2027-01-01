@@ -5337,6 +5337,12 @@ msgstr "<a href=\"/changes\">Değişiklikler</a> sayfasında uygulanınca aktif 
 msgid "A renamed or re-pinned port takes effect after a reboot."
 msgstr "Yeniden adlandırılan ya da yeniden sabitlenen port, yeniden başlatmadan sonra devreye girer."
 
+msgid "Renaming a port changes the name in its networks and VLANs too; from the apply until that reboot a network on the renamed port is down."
+msgstr "Bir port yeniden adlandırılınca adı, ağlarında ve VLAN'larında da değişir; uygulamadan o yeniden başlatmaya kadar, yeniden adlandırılan porttaki ağ kapalıdır."
+
+msgid "Rename"
+msgstr "Yeniden adlandır"
+
 msgid "not found"
 msgstr "bulunamadı"
 
