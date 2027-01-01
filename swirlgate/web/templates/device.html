@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# Stays as it is: addresses, MACs, ports, protocols, the names of networks, rules and uplinks, a person's notes. What the
    device or a stranger chose (a host name, a DNS name, a server's name) is in quotation marks, and the heading has the
-   administrator's name for the device or its address, never the device's own. #}
+   administrator's name for the device and its address, never the device's own. #}
 {% block title %}{% trans %}Device · swirlgate{% endtrans %}{% endblock %}
 {% macro whole(yes) %}{% if yes %} <span class="muted">({% trans %}the whole network{% endtrans %})</span>{% endif %}{% endmacro %}
 {% macro kind(a) %}{% if a.kind == kinds.isolate %}{% trans %}Isolate device{% endtrans %}{% elif a.kind == kinds.pair %}{% trans %}Block one path{% endtrans %}{% else %}{% trans %}Block address{% endtrans %}{% endif %}{% endmacro %}
@@ -13,11 +13,19 @@
 <p class="error">{% trans %}This is not the MAC address of a device, nor an address of a device on one of this box's inside networks.{% endtrans %}</p>
 <p><a href="/devices">{% trans %}All devices{% endtrans %}</a></p>
 {% else %}
-<h1>{{ d.name or about or d.key }}</h1>
+{% set where = about or d.key %}
+<h1>{% if d.given and d.given != where %}{{ d.given }} – {{ where }}{% else %}{{ where }}{% endif %}</h1>
 {% if not table_read %}<p class="error">{% trans %}The neighbour table could not be read: what follows may be incomplete.{% endtrans %}</p>{% endif %}
 {% if not seen and table_read %}<p class="warn">{% trans %}The box does not know this device now: it has no lease and no entry in the neighbour table.{% endtrans %}</p>{% endif %}
 <div class="table-wrap"><table>
   <tbody>
+  {% if d.mac %}<tr><th scope="row">{% trans %}Name{% endtrans %}</th><td>{% if me.is_admin %}
+    <form method="post" action="/devices/{{ d.mac }}/name" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="name" value="{{ d.label or "" }}" maxlength="{{ name_max }}" size="24" placeholder="{{ d.name or "" }}" aria-label="{% trans %}Name{% endtrans %}">
+      <button class="small">{% trans %}Save{% endtrans %}</button>
+      <span class="muted">{% trans %}Only the console shows it. Leave it empty for no name.{% endtrans %}</span>
+    </form>{% else %}{{ d.given or "—" }}{% endif %}</td></tr>{% endif %}
   {% if d.said %}<tr><th scope="row">{% trans %}Calls itself{% endtrans %}</th><td><q>{{ d.said }}</q> <span class="muted">({% trans %}named by the device{% endtrans %})</span></td></tr>{% endif %}
   <tr><th scope="row">{% trans %}Address{% endtrans %}</th><td>{{ about or d.addresses[0] or "—" }}{% if d.addresses | length > 1 %} <span class="muted">{% trans %}also:{% endtrans %}</span> {% for a in d.addresses if a != about %}<a href="/devices/{{ a }}">{{ a }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
   <tr><th scope="row">{% trans %}MAC{% endtrans %}</th><td>{% if d.mac %}<code>{{ d.mac }}</code>{% else %}—{% endif %}</td></tr>

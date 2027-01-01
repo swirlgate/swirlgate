@@ -230,6 +230,15 @@ MIGRATIONS = [
     ALTER TABLE users DROP COLUMN theme;
     ALTER TABLE users RENAME COLUMN theme_name TO theme;
     """,
+    # The names an administrator gives devices in the console (swirlgate/device_names.py), by MAC address.
+    """
+    CREATE TABLE device_names (
+        mac      TEXT PRIMARY KEY,
+        name     TEXT NOT NULL,
+        named_at INTEGER NOT NULL,
+        named_by TEXT NOT NULL
+    );
+    """,
 ]
 
 

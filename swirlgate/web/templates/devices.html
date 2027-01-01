@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {# Addresses, MACs, network names and the administrator's own names stay as they are. A name a device announced itself is in
-   quotation marks (<q>) on the device's page; in this list the name stands plain, and the line above the table says whose word it is. #}
+   quotation marks (<q>) on the device's page; in this list the name stands plain, and the line above the table says whose word it is.
+   The row's name cell has the MAC as its id: saving or leaving a name comes back to that row. #}
 {% block title %}{% trans %}Devices · swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <div class="with-help">
 <h1>{% trans %}Devices{% endtrans %}</h1>
 {% call help("page", _("Devices"), "guides/devices/#the-list") %}
-<p>{% trans %}Without a static lease, the name is what the device calls itself.{% endtrans %}</p>
+<p>{% trans %}The name is the one you gave the device here. Without one it is the name of its static lease, and without that what the device calls itself.{% endtrans %}</p>
 {% endcall %}
 </div>
 <p class="muted">{% trans %}Every device with a DHCP lease, a static lease or an entry in this box's neighbour table.{% endtrans %}</p>
@@ -23,7 +24,14 @@
   <tbody>
   {% for d in devices %}
   <tr>
-    <td>{% if d.name %}<a href="/devices/{{ d.key }}">{{ d.name }}</a>{% elif d.said %}<a href="/devices/{{ d.key }}">{{ d.said }}</a>{% else %}—{% endif %}</td>
+    {% set here = "/devices" ~ ("?network=" ~ (chosen | urlencode) if chosen else "") %}
+    <td id="{{ d.mac }}">{% if editing and editing == d.mac %}
+      <form method="post" action="/devices/{{ d.mac }}/name" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="list"><input type="hidden" name="network" value="{{ chosen or "" }}">
+        <input name="name" value="{{ d.label or "" }}" maxlength="{{ name_max }}" size="24" placeholder="{{ d.name or d.said or "" }}" aria-label="{% trans %}Name{% endtrans %}" autofocus>
+        <button class="small">{% trans %}Save{% endtrans %}</button> <a href="{{ here }}#{{ d.mac }}">{% trans %}Cancel{% endtrans %}</a>
+      </form>
+      {% else %}{% if me.is_admin and d.mac %}<a class="pencil" href="{{ here }}{{ "&" if chosen else "?" }}edit={{ d.mac }}#{{ d.mac }}" title="{% trans %}Change the name{% endtrans %}" aria-label="{% trans %}Change the name{% endtrans %}">✎</a> {% endif %}{% if d.given or d.said %}<a href="/devices/{{ d.key }}">{{ d.given or d.said }}</a>{% else %}—{% endif %}{% endif %}</td>
     <td><a href="/devices/{{ d.key }}">{{ d.addresses[0] }}</a>{% if d.addresses | length > 1 %} <span class="muted">+{{ d.addresses | length - 1 }}</span>{% endif %}</td>
     <td><code>{{ d.mac }}</code></td>
     <td>{{ d.networks | join(", ") or "—" }}</td>

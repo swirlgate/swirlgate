@@ -93,3 +93,56 @@ def test_a_viewer_sees_the_mac_but_no_form(viewer):
     assert 'action="/ports/lan1/mac"' not in page
     r = client.post("/ports/lan1/mac", data={"csrf": csrf, "clone_mac": "02:00:00:00:aa:01"})
     assert r.status_code == 403 and not stage.staged_path.exists()
+
+
+# --- another name for a port ------------------------------------------------------------------------
+
+def rename(client, csrf, old, new):
+    return client.post(f"/ports/{old}/name", data={"csrf": csrf, "new": new}, follow_redirects=False)
+
+
+def test_a_renamed_port_takes_its_networks_and_vlans_with_it(env):
+    client, csrf, stage, *_ = env
+    before, _ = stage.load()
+    old = next(n.ports[0] for n in before.networks if len(n.ports) == 1 and n.ports[0] in {p.name for p in before.ports})
+    stage.write_text(stage.text() + f'\n[[vlan]]\nname = "tagged"\nport = "{old}"\nid = 77\n')
+    assert f'action="/ports/{old}/name"' in client.get("/ports").text
+    assert rename(client, csrf, old, "nic9").status_code == 303
+    cfg, errors = stage.load()
+    assert errors == [] and old not in {p.name for p in cfg.ports}
+    assert [n.ports for n in cfg.networks] == [["nic9" if x == old else x for x in n.ports] for n in before.networks]
+    assert cfg.vlans[-1].port == "nic9" and [p.mac for p in cfg.ports] == [p.mac for p in before.ports]
+
+
+def test_a_name_the_config_refuses_or_another_port_has_is_not_staged(env):
+    client, csrf, stage, *_ = env
+    cfg, _ = stage.load()
+    first, second = cfg.ports[0].name, cfg.ports[1].name
+    text = stage.text()
+    for bad in ("Nic 2", "", "a-name-that-is-too-long", second):
+        assert rename(client, csrf, first, bad).status_code == 400
+    assert rename(client, csrf, "nothere", "nic9").status_code == 400
+    assert rename(client, "wrong", first, "nic9").status_code == 403
+    assert stage.text() == text
+    assert rename(client, csrf, first, first).status_code == 303 and stage.load()[1] == []
+
+
+def test_a_viewer_reads_the_port_s_name_and_cannot_rename(viewer):
+    client, csrf, stage = viewer
+    assert "/name" not in client.get("/ports").text
+    assert rename(client, csrf, stage.load()[0].ports[0].name, "nic9").status_code == 403
+
+
+def test_the_port_of_the_network_the_request_comes_through_is_not_renamed(env):
+    import ipaddress
+    from fastapi.testclient import TestClient
+    client, csrf, stage, *_ = env
+    cfg, _ = stage.load()
+    net = next(n for n in cfg.networks if n.address and not n.gateway and n.proto == "static")
+    inside = str(ipaddress.ip_interface(net.address).network[9])
+    near = TestClient(client.app, base_url=str(client.base_url), client=(inside, 50000), cookies=client.cookies)
+    text = stage.text()
+    answer = rename(near, csrf, net.ports[0], "nic9")
+    assert answer.status_code == 400 and f"through network &#39;{net.name}&#39;" in answer.text and stage.text() == text
+    other = next(p.name for p in cfg.ports if p.name not in net.ports)
+    assert rename(near, csrf, other, "nic9").status_code == 303

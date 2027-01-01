@@ -3565,6 +3565,7 @@ def _device_pages(client, csrf, priv, running, tmp_path):
                                                         "top": [{"name": "n", "type": "A", "count": 1}]}]}}
     get = lambda *paths: [client.get("/devices" + p).text for p in paths]              # noqa: E731
     texts = get("", f"/{LAPTOP}", f"/{CAM}", "/192.168.50.9", "/192.168.50.200", "/nothing")
+    named = get(f"?edit={LAPTOP}")                                                     # the name's field in a row
     client.post("/users", data={"csrf": csrf, "username": "dv", "password": PASSWORD, "role": "viewer"})
     other = TestClient(client.app, base_url=str(client.base_url))
     other.post("/login", data={"username": "dv", "password": PASSWORD})
@@ -3585,7 +3586,7 @@ def _device_pages(client, csrf, priv, running, tmp_path):
         lease_file.write_text(kept)
     running.write_text(before[0])
     priv.act, priv.neigh = before[1:]
-    return texts
+    return texts + named
 
 
 def test_a_tr_user_reads_the_device_pages_in_turkish(env, real_tr, tmp_path):
@@ -3596,6 +3597,7 @@ def test_a_tr_user_reads_the_device_pages_in_turkish(env, real_tr, tmp_path):
     assert "<h2>Son 15 dakika</h2>" in texts[1] and "Bu cihaz için ayarlananlar" in texts[1]
     assert "yalnızca yöneticiye gösterilir" in texts[6]
     assert "Sorgu günlüğü kapalı" in texts[9]
+    assert 'title="Adı değiştir"' in texts[0] and "Yalnızca konsolda görünür" in texts[1] and ">Vazgeç</a>" in texts[-1]
 
 
 def test_the_device_pages_wrap_their_own_words(env, pseudo_tr, tmp_path):
