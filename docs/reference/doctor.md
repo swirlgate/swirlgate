@@ -68,6 +68,14 @@ Whether an update asked for a reboot (a new kernel or C library), and which pack
 
 **Usual fix:** Reboot from the console (System → General → Reboot…, or System → Maintenance → Updates) at a quiet moment.
 
+## `boot-order`
+
+Whether systemd had to break an ordering cycle. Units that wait for each other in a circle cannot all start in order, so systemd drops the start of one of them and goes on; which one differs from boot to boot. The check reads two things: the journal of this boot (what was dropped, and which of those units are still not running) and the units as they are on the disk (`systemd-analyze verify default.target`, which works out the next boot without starting anything). Without root the journal may not be readable; the second look still runs.
+
+**Why it matters:** Nothing fails when a job is dropped, so nothing else shows it: at one boot the box runs without a service of little weight, at the next without AppArmor's profiles or without a file system a service needs. A box that behaves differently after each reboot is hard to trust and hard to debug.
+
+**Usual fix:** `systemd-analyze verify default.target` names the units of the circle. One of them is ordered before a target that it also waits for: in a unit of your own take that `Before=` or `After=` out (or set `DefaultDependencies=no` where the unit must not wait for the early boot); in a package's unit, report it to the package. `sudo systemctl start <unit>` starts what this boot dropped; after the units are mended, a reboot starts everything in order.
+
 ## `watchdog`
 
 The box's hardware watchdog, a timer in the chipset that resets the box when nobody feeds it. The package tells systemd to feed it (`/usr/lib/systemd/system.conf.d/50-swirlgate-watchdog.conf`: 60 seconds). OK: it is fed. Skipped on a box that has none: a box that hangs then stays hung until somebody restarts it. A warning when it is there and nothing feeds it.
@@ -126,11 +134,11 @@ The firmware's boot entries: the box starts Debian through shim, and no active e
 
 ## `apparmor`
 
-AppArmor is enabled in the kernel (Debian's default).
+AppArmor is enabled in the kernel (Debian's default) and its profiles are loaded: `apparmor.service` loads them at each boot. With root the check reads the list of loaded profiles and counts them; without root it asks systemd whether the unit ran. A warning on a box that has no `apparmor.service` at all.
 
-**Why it matters:** Programs that ship an AppArmor profile run confined by it; with AppArmor off they all run unconfined.
+**Why it matters:** Programs that ship an AppArmor profile run confined by it. With AppArmor off they all run unconfined; and they do as well in a boot where the profiles were never loaded, while the kernel's switch still says on. That happens when the unit is masked, or when systemd dropped its start to break an ordering cycle (the `boot-order` check).
 
-**Usual fix:** Remove `apparmor=0` from the kernel command line.
+**Usual fix:** Disabled: remove `apparmor=0` from the kernel command line. Profiles not loaded: `sudo systemctl start apparmor.service` loads them now; a program started before that stays unconfined until it is restarted, so reboot at a quiet moment once `boot-order` is OK. No such unit: `sudo apt-get install apparmor`.
 
 ## `sudo`
 
