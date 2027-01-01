@@ -2552,8 +2552,8 @@ msgstr "Nereye bakar"
 msgid "You pick what to watch by network; a network on several ports is watched as a whole."
 msgstr "Dinlenecek yeri ağ olarak seçersiniz; ağ birkaç porta yayılıyorsa hepsi birlikte dinlenir."
 
-msgid "In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
-msgstr "IDS kipinde aynı ağdaki iki port arasındaki trafik de görülür; IPS kipinde yalnızca ağlar arası trafik incelenir. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
+msgid "Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address. In ids mode traffic between two ports of one network is seen too; in ips mode only traffic between networks is inspected. Traffic between two devices on a switch outside the box never reaches the box and is not seen."
+msgstr "Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür. IDS kipinde aynı ağdaki iki port arasındaki trafik de görülür; IPS kipinde yalnızca ağlar arası trafik incelenir. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez."
 
 msgid "Recent alerts"
 msgstr "Son uyarılar"
@@ -2594,8 +2594,8 @@ msgstr "Zeek, seçtiğiniz ağlardaki her bağlantının kaydını tutar: kim ki
 msgid "It does not record the content of the traffic."
 msgstr "Trafiğin içeriğini kaydetmez."
 
-msgid "Traffic between two devices on a switch outside the box never reaches the box and is not seen. With two networks watched, a connection between them is seen on both. Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address."
-msgstr "Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez. İki ağ birden izleniyorsa aralarındaki bir bağlantı iki tarafta da görülür. Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür."
+msgid "Pick the internal networks, not the uplink: then each internet-bound connection is seen once, with the device's real address. Traffic between two devices on a switch outside the box never reaches the box and is not seen."
+msgstr "Uplink'i değil iç ağları seçin: böylece internete giden her bağlantı bir kez ve cihazın gerçek adresiyle görülür. Kutunun dışındaki bir switch'e bağlı iki cihaz arasındaki trafik kutuya ulaşmaz ve görülmez."
 
 msgid "Nodes"
 msgstr "Düğümler"
