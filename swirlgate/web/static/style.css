@@ -790,6 +790,8 @@ label.check > input { margin-top: 0; flex: none; }
 
 form.row, form.inline { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
 form.inline { margin: 0; }
+a.pencil { text-decoration: none; color: var(--muted); font-size: var(--text-lg); }
+a.pencil:hover, a.pencil:focus-visible { color: inherit; }
 .actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin: var(--space-4) 0; }
 /* A row's buttons stay on one line: wrapped, they make every row of the table two lines tall. */
 td > .actions { margin: 0; flex-wrap: nowrap; gap: var(--space-3); }

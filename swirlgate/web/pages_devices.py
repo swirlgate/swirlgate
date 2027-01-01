@@ -1,13 +1,15 @@
 """Status → Devices: every device the box knows, and one page that joins what it knows about one of them.
 
   GET /devices               a row per device: a DHCP lease, a [[host]] or an entry of the neighbour table, tied by the MAC
-                             address; `?network=` shows one network's
+                             address; `?network=` shows one network's, `?edit=<MAC>` puts the name's field in that row
   GET /devices/<address or MAC>
                              who it is, its last 15 minutes, what the running configuration sets for it, the timed actions
                              on it and the brain's incident reports that name it
+  POST /devices/<MAC>/name   an admin names the device, or takes the name away (swirlgate/device_names.py)
 
-Both only read, through the readers of the MCP tool `host_view` (swirlgate/mcp.py) and with their bounds. A setting is
-shown with a link to the page that edits it.
+The two pages only read the box, through the readers of the MCP tool `host_view` (swirlgate/mcp.py) and with their
+bounds. A setting is shown with a link to the page that edits it. The one thing edited here is the device's name in the
+console, which is no setting of the box.
 
 A viewer sees what the joined pages show a viewer. The names a device looked up, the outside addresses it talked to and
 the server names in its alerts are on no page a viewer can open (the query log is in Status → Logs, an admin's page), so
@@ -23,10 +25,12 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-from fastapi import Depends, FastAPI, Request
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
-from swirlgate import brain_reports, config, expected, mcp, netparse, status, textclean, users
+from swirlgate import brain_reports, config, device_names, expected, mcp, netparse, status, textclean, users
 from swirlgate.actions import ISOLATE, PAIR
 from swirlgate.config import Config
 from swirlgate.web.pages_firewall import window
@@ -95,6 +99,7 @@ def named_in(cfg: Config, text: str) -> list[dict]:
 @dataclass
 class Device:
     mac: str | None
+    label: str | None = None                # the administrator's name for it in the console
     name: str | None = None                 # the administrator's, from [[host]]
     said: str | None = None                 # what the device calls itself in its DHCP request
     addresses: list[str] = field(default_factory=list)     # the one the page is about first
@@ -107,6 +112,11 @@ class Device:
     @property
     def key(self) -> str:
         return self.mac or self.addresses[0]
+
+    @property
+    def given(self) -> str | None:
+        """The administrator's name for it: the console's before the static lease's."""
+        return self.label or self.name
 
     @property
     def now(self) -> bool:
@@ -127,9 +137,11 @@ def asked_at(cfg: Config, lease: status.Lease, now: float) -> int | None:
     return min(lease.expires - length, int(now)) if lease.expires is not None and length else None
 
 
-def known(cfg: Config, leases: list[status.Lease], neighbours: list[dict], now: float) -> list[Device]:
+def known(cfg: Config, leases: list[status.Lease], neighbours: list[dict], now: float,
+          labels: dict[str, str] | None = None) -> list[Device]:
     """Every device, by network and name. A lease that ran out is nobody's; an address leased to one MAC is not another's,
-    whatever an old neighbour entry says."""
+    whatever an old neighbour entry says. `labels` are the console's names by MAC; one for a device the box does not
+    know adds no device."""
     found: dict[str, Device] = {}
     live: dict[str, status.Lease] = {}
     end = lambda x: float("inf") if x.expires is None else x.expires       # noqa: E731
@@ -157,11 +169,13 @@ def known(cfg: Config, leases: list[status.Lease], neighbours: list[dict], now: 
         d = found.setdefault(r["mac"], Device(r["mac"]))
         d.add(r["address"], r["network"])
         d.state = d.state or r["state"]
+    for d in found.values():
+        d.label = (labels or {}).get(d.mac)
     order = {n.name: i for i, n in enumerate(cfg.networks)}
 
     def place(d: Device):
         ip = ipaddress.ip_address(d.addresses[0])
-        name = (d.name or d.said or "").casefold()
+        name = (d.given or d.said or "").casefold()
         return order.get(d.networks[0] if d.networks else "", len(order)), not name, name, ip.version, int(ip)
     return sorted(found.values(), key=place)
 
@@ -245,7 +259,7 @@ def reports_of(conn: sqlite3.Connection, d: Device) -> list[dict]:
 def register(app: FastAPI) -> None:
     h = app.state.helpers
     stage = app.state.staging
-    current, get_conn, page = h["current"], h["get_conn"], h["page"]
+    current, admin, get_conn, page = h["current"], h["admin"], h["get_conn"], h["page"]
 
     def reader(conn: sqlite3.Connection) -> mcp.Context:
         """The tools' view of the box for one page: the configuration that runs, and each question to the root helper
@@ -265,7 +279,7 @@ def register(app: FastAPI) -> None:
             table, read = mcp.neighbour_rows(ctx, cfg), True
         except mcp.ToolError:
             table, read = [], False
-        return known(cfg, status.leases(app.state.sys_root, cfg), table, time.time()), read
+        return known(cfg, status.leases(app.state.sys_root, cfg), table, time.time(), device_names.names(ctx.conn)), read
 
     def running_actions(ctx: mcp.Context) -> list[dict]:
         code, out = ctx.priv("actions-status")
@@ -276,7 +290,8 @@ def register(app: FastAPI) -> None:
         return any(mcp.action_names(a, address, macs) for a in live for address in d.addresses or [None])
 
     @app.get("/devices", response_class=HTMLResponse)
-    def devices_view(request: Request, network: str | None = None, session: users.Session = Depends(current),
+    def devices_view(request: Request, network: str | None = None, edit: str | None = None,
+                     session: users.Session = Depends(current),
                      conn: sqlite3.Connection = Depends(get_conn)):
         ctx = reader(conn)
         cfg = ctx.running()
@@ -291,6 +306,7 @@ def register(app: FastAPI) -> None:
         chosen = network if network in names else None
         return page(request, "devices.html", session, total=len(devices), networks=names, chosen=chosen,
                     devices=[d for d in devices if chosen is None or chosen in d.networks],
+                    editing=mac_of(edit) if session.user.is_admin else None, name_max=device_names.NAME_MAX,
                     table_read=read, alerts_known=alerts is not None, minutes=MINUTES)
 
     @app.get("/devices/{key}", response_class=HTMLResponse)
@@ -305,7 +321,7 @@ def register(app: FastAPI) -> None:
         d = next((x for x in devices if (x.mac == mac if mac else address in x.addresses)), None)
         seen = d is not None
         if d is None:
-            d = Device(mac)
+            d = Device(mac, label=device_names.names(conn).get(mac) if mac else None)
             if address:
                 d.add(address, network_of(cfg, address))
         if address:                                 # the address that was asked for is the one the page is about
@@ -332,7 +348,21 @@ def register(app: FastAPI) -> None:
         ports = {n.name: n.ports for n in cfg.networks if n.name in d.networks}
         return page(request, "device.html", session, d=d, seen=seen, table_read=read, about=about, minutes=MINUTES,
                     ports=ports, sent=sent, got=got, missing=missing, off=off, watched=watched, net=net,
+                    name_max=device_names.NAME_MAX,
                     kinds={"isolate": ISOLATE, "pair": PAIR},
                     reached=[{"address": a, "path": path_of(cfg, a)} for a in inside["top_responders"]] if inside else [],
                     conf=settings(cfg, d),
                     reports=reports_of(conn, d) if "ai" in h["installed_addons"]() else [])
+
+    @app.post("/devices/{key}/name", dependencies=[Depends(h["check_origin"])])
+    def device_name(request: Request, key: str, csrf: str = Form(""), name: str = Form(""), back: str = Form(""),
+                    network: str = Form(""), session: users.Session = Depends(admin),
+                    conn: sqlite3.Connection = Depends(get_conn)):
+        h["check_csrf"](session, csrf)
+        mac = mac_of(key)
+        if mac is None:
+            return page(request, "device.html", session, 404, d=None)
+        device_names.give(conn, mac, name, session.user.username)
+        if back != "list":
+            return h["back"](f"/devices/{mac}")
+        return h["back"]("/devices" + (f"?network={quote(network, safe='')}" if network else "") + f"#{mac}")

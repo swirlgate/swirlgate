@@ -6709,8 +6709,14 @@ msgstr "Cihazlar · swirlgate"
 msgid "Every device with a DHCP lease, a static lease or an entry in this box's neighbour table."
 msgstr "DHCP kiralaması, sabit kiralaması ya da bu kutunun komşu tablosunda kaydı olan her cihaz."
 
-msgid "Without a static lease, the name is what the device calls itself."
-msgstr "Sabit kiralaması olmayan cihazın adı, cihazın kendine verdiği addır."
+msgid "The name is the one you gave the device here. Without one it is the name of its static lease, and without that what the device calls itself."
+msgstr "Ad, cihaza burada verdiğiniz addır. Vermediyseniz sabit kiralamasının adı, o da yoksa cihazın kendine verdiği ad görünür."
+
+msgid "Change the name"
+msgstr "Adı değiştir"
+
+msgid "Only the console shows it. Leave it empty for no name."
+msgstr "Yalnızca konsolda görünür. Adı kaldırmak için boş bırakın."
 
 msgid "The neighbour table could not be read: devices without a lease are missing."
 msgstr "Komşu tablosu okunamadı: kiralaması olmayan cihazlar listede eksik."

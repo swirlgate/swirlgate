@@ -6,7 +6,7 @@ import pytest
 
 from swirlgate import brain_reports, config, db, status
 from swirlgate.web import pages_devices
-from tests.web_util import env, viewer  # noqa: F401
+from tests.web_util import PASSWORD, csrf_of, env, viewer  # noqa: F401
 
 CAM, LAPTOP, WEB, PRINTER = "02:00:00:00:30:12", "02:00:00:00:40:21", "02:00:00:00:10:06", "02:00:00:00:30:40"
 HOSTILE = '"><script>alert(1)</script>'
@@ -172,7 +172,7 @@ def test_the_page_joins_what_is_known_of_a_device(box):
 def test_a_device_is_found_by_its_address_and_by_its_mac(box):
     client, *_ = box
     by_mac, by_address = (main(client.get(f"/devices/{k}").text) for k in (WEB.upper(), "192.168.50.6"))
-    assert "<h1>web</h1>" in by_mac and "<h1>web</h1>" in by_address
+    assert "<h1>web – 192.168.50.6</h1>" in by_mac and "<h1>web – 192.168.50.6</h1>" in by_address
     assert "one of the ports lan4, lan5" in by_mac and "<code>192.168.50.0/28</code>" in by_mac
     assert 'href="/dhcp?edit=web"' in by_mac
 
@@ -295,3 +295,66 @@ def test_what_a_text_names():
     assert named("2001:DB8:0:1::5: a scan of 192.0.2.7.") == ["2001:db8:0:1::5", "192.0.2.7"]
     assert named("at 12:30:45, 192.0.2.1 (the box), 192.0.2.0/24, 1.192.0.2.7, 198.51.100.7") == []
     assert named("MAC 02:AA:00:00:00:05, twice 02:aa:00:00:00:05") == ["02:aa:00:00:00:05"]
+
+
+# --- the administrator's name for a device ----------------------------------------------------------
+
+NAME = "Orkun's phone"
+
+
+def name_it(client, csrf, mac, name, **more):
+    return client.post(f"/devices/{mac}/name", data={"csrf": csrf, "name": name, **more}, follow_redirects=False)
+
+
+def test_a_given_name_stands_before_the_static_lease_s_and_the_device_s_own(box):
+    client, csrf, *_ = box
+    for mac in (LAPTOP, WEB, PRINTER):
+        assert name_it(client, csrf, mac, f"{NAME} {mac[-2:]}").headers["location"] == f"/devices/{mac}"
+    found = rows(client.get("/devices").text)
+    assert all(f">Orkun&#39;s phone {mac[-2:]}</a>" in found[mac] for mac in (LAPTOP, WEB, PRINTER))
+    assert "laptop" not in found[LAPTOP] and ">web<" not in found[WEB]
+    page = main(client.get(f"/devices/{LAPTOP}").text)
+    assert "<h1>Orkun&#39;s phone 21 – 192.168.40.21</h1>" in page
+    assert 'value="Orkun&#39;s phone 21"' in page and page.index('name="name"') < page.index("<q>laptop</q>")
+
+
+def test_every_row_has_a_pencil_that_opens_the_name_s_field_in_that_row(box):
+    client, csrf, *_ = box
+    found = rows(client.get("/devices").text)
+    assert all(f'href="/devices?edit={mac}#{mac}"' in r and "<form" not in r for mac, r in found.items())
+    found = rows(client.get(f"/devices?network=home&edit={LAPTOP}").text)
+    assert f'action="/devices/{LAPTOP}/name"' in found[LAPTOP] and 'placeholder="laptop"' in found[LAPTOP]
+    answer = name_it(client, csrf, LAPTOP, NAME, back="list", network="home")
+    assert answer.status_code == 303 and answer.headers["location"] == f"/devices?network=home#{LAPTOP}"
+    assert f'href="/devices?network=home&amp;edit={LAPTOP}#{LAPTOP}"' in rows(client.get("/devices?network=home").text)[LAPTOP]
+
+
+def test_a_name_is_one_clean_line_and_an_empty_one_takes_it_away(box):
+    client, csrf, stage, *_ = box
+    name_it(client, csrf, CAM, f"  {HOSTILE}\n\x07 second   line " + "x" * 80)
+    conn = db.connect(stage.state)
+    kept = conn.execute("SELECT name, named_by FROM device_names WHERE mac = ?", (CAM,)).fetchone()
+    assert kept["name"].startswith(f"{HOSTILE} second line xxx") and len(kept["name"]) == 64 and kept["named_by"] == "admin"
+    page = client.get(f"/devices/{CAM}").text
+    assert "<script>alert" not in main(page) and "<script>alert" not in client.get("/devices").text
+    name_it(client, csrf, CAM, "   ")
+    assert conn.execute("SELECT count(*) FROM device_names").fetchone()[0] == 0
+    log = [(r["action"], r["detail"]) for r in conn.execute("SELECT action, detail FROM audit WHERE action LIKE 'device.%'")]
+    conn.close()
+    assert [a for a, _ in log] == ["device.name", "device.name.remove"] and log[1][1] == CAM
+    assert "<h1>192.168.30.12</h1>" in client.get(f"/devices/{CAM}").text
+    assert stage.text() == stage.running_text()                       # a name is no change to apply
+
+
+def test_only_an_admin_with_the_form_s_token_names_a_device(box):
+    client, csrf, *_ = box
+    assert name_it(client, "wrong", LAPTOP, NAME).status_code == 403
+    assert name_it(client, csrf, "192.168.40.21", NAME).status_code == 404
+    name_it(client, csrf, LAPTOP, NAME)
+    client.post("/users", data={"csrf": csrf, "username": "eve", "password": PASSWORD, "role": "viewer"})
+    client.post("/logout", data={"csrf": csrf})
+    client.post("/login", data={"username": "eve", "password": PASSWORD})
+    assert name_it(client, csrf_of(client), LAPTOP, "mine").status_code == 403
+    listed, one = client.get(f"/devices?edit={LAPTOP}").text, main(client.get(f"/devices/{LAPTOP}").text)
+    assert "<form" not in rows(listed)[LAPTOP] and "edit=" not in listed and "Orkun&#39;s phone</a>" in listed
+    assert 'name="name"' not in one and "Orkun&#39;s phone</td>" in one
