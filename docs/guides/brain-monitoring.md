@@ -53,7 +53,7 @@ Set `poll_management` to
 
 **How quickly it reacts depends on the attack.** In [the cases the fixed rules cover](brain-defense.md#when-the-model-does-not-answer)
 (a scan of your networks, a severe alert together with a spreading pattern, severe alerts that go on or that cross into
-another of your networks, and an attack on a [protected host](brain-defense.md#testers-and-attacks-on-protected-hosts)) a rule
+another of your networks, and an attack on a [protected host](brain-testers.md)) a rule
 isolates the device [for five minutes at once](brain-defense.md#the-five-minute-hold) in the round that sees it, in any mode
 and without waiting for the model. Anything else waits for the model's verdict. There the mode matters: from `management`
 the brain sees less and has to raise the mode before it acts, and a signal that does not start a round by itself waits for
@@ -503,7 +503,7 @@ question, not two hundred. At most 12 triage runs happen in an hour.
 running now (a rule's [hold](brain-defense.md#the-five-minute-hold) of this device is marked as such)
 and, when you granted `devices`, the host's lease row (its name is device-chosen text, fenced as
 untrusted); a host with a static address and no lease gets its neighbour-table row instead (`neighbour`: its
-address and the one MAC the firewall's table holds for it, when `neighbours` is granted, as in defense), so a model can name its device. From your [protected list and testers](brain-defense.md#testers-and-attacks-on-protected-hosts) it also says
+address and the one MAC the firewall's table holds for it, when `neighbours` is granted, as in defense), so a model can name its device. From your [protected list and testers](brain-testers.md) it also says
 whether the host is a declared tester or protected, and which protected hosts its severe alerts or its scan were aimed
 at.
 

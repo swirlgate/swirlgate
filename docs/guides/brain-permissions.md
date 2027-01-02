@@ -458,7 +458,7 @@ An entry can still hide something: data sent out through a flow you called expec
 to hear about. Keep entries narrow. One that covers several devices and every destination hides the most, and the page warns
 of it.
 
-At most 64 entries. Refused, with both named: a source that is in [`testers`](brain-defense.md#testers-and-attacks-on-protected-hosts)
+At most 64 entries. Refused, with both named: a source that is in [`testers`](brain-testers.md)
 (nothing is done against a tester anyway), and two entries of which one covers the other.
 
 ## What the brain can do, and what it never can

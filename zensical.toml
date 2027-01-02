@@ -84,6 +84,7 @@ nav = [
       { "The model" = "guides/brain-model.md" },
       { "What it watches" = "guides/brain-monitoring.md" },
       { "Defense" = "guides/brain-defense.md" },
+      { "Testers and protected hosts" = "guides/brain-testers.md" },
       { "Limits, checks, files" = "guides/brain-troubleshooting.md" },
     ] },
   ] },

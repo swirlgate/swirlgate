@@ -360,7 +360,7 @@ protected = ["192.0.2.10", "198.51.100.0/24", "02:00:00:00:00:01"]
 
 **Testers.** Beside it, `[actions] testers` names the hosts you allow to test the network (a
 scanner, a penetration-testing machine): addresses, MACs or prefixes of at most /24. A person can
-still act on them; the [brain](brain-defense.md#testers-and-attacks-on-protected-hosts) reports their
+still act on them; the [brain](brain-testers.md) reports their
 alerts and never blocks or isolates them.
 
 From a shell on the box (as root, with no apply either):
