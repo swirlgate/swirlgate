@@ -492,7 +492,7 @@ call.
   window an hour after it started. Over a reboot an action keeps the age it had when the firewall last looked, and the time
   the box was off counts as nothing, so a clock that boots ahead does not forget it; one the record does not name counts for
   an hour from the first time the firewall sees it. Past the limit the brain is told when the next one is possible, and you
-  get one urgent notification from the firewall, naming the device it did not act on: *NOT isolated aa:b3:06:63:a0:c6
+  get one urgent notification from the firewall, naming the device it did not act on: *NOT isolated 02:00:00:00:40:22
   (address 192.0.2.180): the brain reached its action limit — a person should isolate it* (for a block: *NOT blocked
   203.0.113.77: … a person should block it*).
 

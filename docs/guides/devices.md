@@ -30,7 +30,7 @@ The links above the table show one network at a time.
 ## Naming a device
 
 Half of a home's devices announce no name, and a television announces a model and a serial number. Give a device a name
-of your own, such as `Orkun's phone`, and you find it by reading names and not addresses.
+of your own, such as `Sam's phone`, and you find it by reading names and not addresses.
 
 - **In the list:** click the pencil in front of the name, type, **Save**. An administrator has a pencil in every row.
 - **On the device's page:** the **Name** field at the top of the first table.

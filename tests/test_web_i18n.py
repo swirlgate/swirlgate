@@ -3,7 +3,8 @@
 The frame: a `language` column (default 'en'), the account page's Language form, POST
 /account/language (csrf + origin, any signed-in role, own account only, an unknown value gets 400),
 the catalog installed per request from the signed-in user, and `<html lang>` following the choice.
-The login and setup pages have no user to ask, so they stay in the source language.
+The login and setup pages have no user to ask: they take the language the browser last had, and the source language
+without one.
 
 The tr catalog here is a handful of labels compiled into a temp locale dir: the repo's own tr .po
 is checked in its own section. A box whose .mo is missing (a source tree, before the build compiles it) must
@@ -409,7 +410,14 @@ def _crowdsec_page(client, csrf, stage, priv):
     priv.cs = ok
     # the service stopped: one sentence instead of the tables
     priv.cs = dict(priv.cs, running=False, errors=["CrowdSec is not running (crowdsec.service is inactive)"])
-    return page + client.get("/crowdsec").text
+    page += client.get("/crowdsec").text
+    # a save on a box without the add-on: the only way its "not on this box yet" paragraph is printed (a GET goes to /addons)
+    had = "crowdsec" in priv.installed
+    priv.installed.discard("crowdsec")
+    page += client.post("/crowdsec", data={"csrf": csrf_of(client), "on": "on"}).text
+    if had:
+        priv.installed.add("crowdsec")
+    return page
 
 
 def _wizard_pages(client, csrf):
@@ -921,9 +929,9 @@ def _edit_pages(client, csrf, stage, priv):
     from tests.test_web_edit_in_place import peer_edit, wg_edit
     before_wg = dict(priv.wg)
     post = lambda url, **kw: client.post(url, data={"csrf": csrf, **kw})
-    post("/wireguard/add", name="wg0", address="10.13.14.1/24", zone="lab", listen_port="51820")
-    post("/wireguard/wg0/peers/add", peer="phone", public_key="A" * 42 + "E=", allowed_ips="10.13.14.2/32")
-    post("/wireguard/wg0/peers/add", peer="laptop", public_key="B" * 42 + "E=", allowed_ips="10.13.14.3/32",
+    post("/wireguard/add", name="wg0", address="10.44.14.1/24", zone="lab", listen_port="51820")
+    post("/wireguard/wg0/peers/add", peer="phone", public_key="A" * 42 + "E=", allowed_ips="10.44.14.2/32")
+    post("/wireguard/wg0/peers/add", peer="laptop", public_key="B" * 42 + "E=", allowed_ips="10.44.14.3/32",
          preshared_key="on")
     texts.append(client.get("/wireguard?edit=wg0").text)                           # an interface's form
     texts.append(client.get("/wireguard?edit=wg0&peer=phone").text)                # a peer without a key
@@ -1619,6 +1627,7 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     stranger = TestClient(client.app, base_url="https://swirlgate.test")      # nobody signed in: the sign-in page, and a refusal
     pages += stranger.get("/login").text + stranger.post("/login", data={"username": "admin", "password": "not-it"}).text
+    pages += _setup_texts(tmp_path / "new-box", running)
     pages += _applying_texts(client, csrf, stage, priv, tmp_path)
     pages += _moved_texts(client, csrf, stage, running)
     was, priv.state = priv.state, {"state": "idle"}
@@ -1690,6 +1699,20 @@ def test_every_msgid_in_the_tr_catalog_is_used(env, tmp_path, monkeypatch):
     plain = html.unescape(pages)
     missing = [m for m in _tr_entries() if m and not _msgid_shown(m, pages, plain)]
     assert missing == []
+
+
+def _setup_texts(root, running) -> str:
+    """The first page of a box with no account yet, and each refusal it can show."""
+    from swirlgate import setup_code
+    from swirlgate.web.app import create_app
+    from swirlgate.web.staging import Staging
+    from tests.web_util import FakePriv
+    fresh = TestClient(create_app(root / "console", Staging(root / "console", running=running, priv=FakePriv()),
+                                  sys_root=root), base_url="https://swirlgate.test")
+    code = setup_code.ensure(root / "console")
+    form = {"code": code, "username": "admin", "password": PASSWORD, "password2": PASSWORD}
+    return fresh.get("/setup").text + "".join(fresh.post("/setup", data={**form, **wrong}).text for wrong in (
+        {"code": "AAAA-AAAA-AAAA-AAAA"}, {"password2": PASSWORD + "x"}, {"username": "9"}))
 
 
 def _verdict_pages(client, priv) -> str:
@@ -1799,9 +1822,9 @@ def _multiwan_pages(client, csrf, stage, priv, running) -> str:
                                {"name": "bank", "uplink": "wan2", "fallback": "block", "state": "blocking", "since": 1, "connections": 0, "addresses": None}]}
     pages += client.get("/multiwan").text + client.get("/multiwan?edit=bank").text
     # a tunnel the box dials, tied to an uplink: the field in the peer's form and the note beside its endpoint
-    client.post("/wireguard/add", data={"csrf": csrf, "name": "wg7", "address": "10.13.15.1/24", "zone": "lab"})
+    client.post("/wireguard/add", data={"csrf": csrf, "name": "wg7", "address": "10.44.15.1/24", "zone": "lab"})
     client.post("/wireguard/wg7/peers/add", data={"csrf": csrf, "peer": "far", "public_key": "D" * 42 + "E=",
-                                                  "allowed_ips": "10.13.15.2/32", "endpoint": "198.51.100.77:51820", "uplink": "wan2"})
+                                                  "allowed_ips": "10.44.15.2/32", "endpoint": "198.51.100.77:51820", "uplink": "wan2"})
     pages += client.get("/wireguard").text
     priv.multiwan["rules"][1]["state"] = "backup"
     priv.multiwan["rules"][1]["using"] = "wan2"
@@ -3099,13 +3122,13 @@ def _wireguard_pages(client, csrf, stage, priv):
     before_wg = dict(priv.wg)
     post = lambda url, **kw: client.post(url, data={"csrf": csrf, **kw})
     texts = [client.get("/wireguard").text]                        # no interface yet
-    post("/wireguard/add", name="wg0", address="10.13.14.1/24", zone="lab", listen_port="51820")
+    post("/wireguard/add", name="wg0", address="10.44.14.1/24", zone="lab", listen_port="51820")
     texts.append(client.get("/wireguard").text)                    # no peer, key not made, no live state
     post("/wireguard/wg0/peers/add", peer="phone", public_key="A" * 42 + "E=",
-         allowed_ips="10.13.14.2/32", endpoint="vpn.example.net:51820", keepalive="25")
+         allowed_ips="10.44.14.2/32", endpoint="vpn.example.net:51820", keepalive="25")
     post("/wireguard/wg0/peers/add", peer="laptop", public_key="B" * 42 + "E=",
-         allowed_ips="10.13.14.3/32", endpoint="", keepalive="", preshared_key="on")
-    post("/wireguard/add", name="wg1", address="10.13.15.1/24", zone="srv", listen_port="")
+         allowed_ips="10.44.14.3/32", endpoint="", keepalive="", preshared_key="on")
+    post("/wireguard/add", name="wg1", address="10.44.15.1/24", zone="srv", listen_port="")
     texts.append(client.get("/wireguard").text)                    # two peers, wg1 with no listen port
     priv.wg = {"interfaces": [
         {"name": "wg0", "up": True, "public_key": "D" * 42 + "4=", "listen_port": 51820,

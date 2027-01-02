@@ -2373,6 +2373,9 @@ msgstr "Debian havuzu"
 msgid "Suricata · swirlgate"
 msgstr "Suricata · swirlgate"
 
+msgid "CrowdSec is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the CrowdSec add-on first</a>; its settings appear here once it is installed."
+msgstr "CrowdSec bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">CrowdSec eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
+
 msgid "Suricata is an add-on, and it is not on this box yet. <a href=\"/addons\">Install the Suricata add-on first</a>; its settings appear here once it is installed."
 msgstr "Suricata bir eklentidir ve bu kutuda henüz yok. Önce <a href=\"/addons\">Suricata eklentisini kurun</a>; kurulduktan sonra ayarları burada görünür."
 
@@ -6707,6 +6710,35 @@ msgstr "Giriş yapamıyor musunuz? Kutunun konsolunda:"
 
 msgid "Wrong username or password."
 msgstr "Kullanıcı adı ya da şifre yanlış."
+
+# The first page of a new box (setup.html): the account it makes, and the errors it shows. It is in Turkish when
+# the browser last had Turkish, as the sign-in page is.
+msgid "Set up swirlgate"
+msgstr "swirlgate kurulumu"
+
+msgid "The account you create now is the administrator. To prove you are at this box, enter the setup code shown on its console — or run <code>swirlgate setup-code</code> there."
+msgstr "Şimdi oluşturduğunuz hesap yöneticidir. Bu kutunun başında olduğunuzu göstermek için kutunun konsolunda görünen kurulum kodunu girin ya da orada <code>swirlgate setup-code</code> komutunu çalıştırın."
+
+msgid "This is an account of the web console only. It is not the box's Linux account: that one is <code>swirlgateadmin</code> on a box installed from the swirlgate ISO, with the password you gave the installer. That password works on the box's screen and for sudo, not over SSH: SSH takes keys only. Add a key later under System → SSH keys."
+msgstr "Bu yalnızca web konsolunun hesabıdır. Kutunun Linux hesabı değildir: swirlgate ISO'sundan kurulan kutuda o hesap <code>swirlgateadmin</code> olur, şifresi de kurulum aracına verdiğiniz şifredir. O şifre kutunun kendi ekranında ve sudo için geçerlidir, SSH'ta geçmez: SSH yalnızca anahtar kabul eder. Anahtarı sonra Sistem → SSH anahtarları sayfasından ekleyin."
+
+msgid "Setup code"
+msgstr "Kurulum kodu"
+
+msgid "Password again"
+msgstr "Şifre (yeniden)"
+
+msgid "Create administrator"
+msgstr "Yöneticiyi oluştur"
+
+msgid "Wrong setup code. Run `swirlgate setup-code` on this box's console."
+msgstr "Kurulum kodu yanlış. Kutunun konsolunda `swirlgate setup-code` komutunu çalıştırın."
+
+msgid "The two passwords differ."
+msgstr "İki şifre birbirinden farklı."
+
+msgid "Username: 2–32 lowercase letters, digits, '.', '_' or '-', starting with a letter."
+msgstr "Kullanıcı adı: 2–32 küçük harf, rakam, '.', '_' ya da '-'; harfle başlamalı."
 
 # Status → Devices (devices.html, device.html)
 msgid "Devices · swirlgate"

@@ -253,12 +253,12 @@ WG_KEY = "x" * 42 + "A="
     ('[[redirect]]\nname = "web"\nsrc = "lan"\nproto = "icmp"\nsrc_dport = "443"\ndest_ip = "192.168.10.5"\n', "redirect[0].proto: tcp or udp"),
     ('[[redirect]]\nname = "web"\nsrc = "lan"\nproto = "tcp"\nsrc_dport = "80,443"\ndest_ip = "192.168.10.5"\n', "redirect[0].src_dport:"),
     ('[[redirect]]\nname = "web"\nsrc = "mars"\nproto = "tcp"\nsrc_dport = "443"\ndest_ip = "192.168.10.5"\n', "redirect[0].src: no zone"),
-    ('[[wireguard]]\nname = "lan1"\naddress = "10.13.14.1/24"\nzone = "lan"\n', "wireguard[0].name: an interface name"),
+    ('[[wireguard]]\nname = "lan1"\naddress = "10.44.14.1/24"\nzone = "lan"\n', "wireguard[0].name: an interface name"),
     ('[[wireguard]]\nname = "wg0"\naddress = "192.168.10.200/25"\nzone = "lan"\n', "wireguard[0].address: overlaps"),
-    ('[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "lan"\nlisten_port = 70000\n', "wireguard[0].listen_port"),
-    ('[[wireguard_peer]]\ninterface = "wg9"\nname = "p"\npublic_key = "' + WG_KEY + '"\nallowed_ips = ["10.13.14.2/32"]\n', "wireguard_peer[0].interface: no wireguard"),
-    ('[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "lan"\n[[wireguard_peer]]\ninterface = "wg0"\nname = "p"\npublic_key = "short"\nallowed_ips = ["10.13.14.2/32"]\n', "wireguard_peer[0].public_key"),
-    ('[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "lan"\n[[wireguard_peer]]\ninterface = "wg0"\nname = "p"\npublic_key = "' + WG_KEY + '"\nallowed_ips = []\n', "wireguard_peer[0].allowed_ips"),
+    ('[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "lan"\nlisten_port = 70000\n', "wireguard[0].listen_port"),
+    ('[[wireguard_peer]]\ninterface = "wg9"\nname = "p"\npublic_key = "' + WG_KEY + '"\nallowed_ips = ["10.44.14.2/32"]\n', "wireguard_peer[0].interface: no wireguard"),
+    ('[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "lan"\n[[wireguard_peer]]\ninterface = "wg0"\nname = "p"\npublic_key = "short"\nallowed_ips = ["10.44.14.2/32"]\n', "wireguard_peer[0].public_key"),
+    ('[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "lan"\n[[wireguard_peer]]\ninterface = "wg0"\nname = "p"\npublic_key = "' + WG_KEY + '"\nallowed_ips = []\n', "wireguard_peer[0].allowed_ips"),
 ])
 def test_builtin_feature_errors(extra, expected):
     errs = errors_of(BASE + extra)
@@ -278,9 +278,9 @@ def test_builtin_features_valid_and_round_trip():
                    'stop_time = "07:00"\nweekdays = ["mon", "tue"]\n'
                    '[[quarantine]]\nmac = "02:00:00:00:00:aa"\nname = "cam"\nnote = "found by the ids"\n'
                    '[[redirect]]\nname = "web"\nsrc = "lan"\nproto = "tcp"\nsrc_dport = "8443"\ndest_ip = "192.168.10.5"\ndest_port = "443"\n'
-                   '[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "wg"\nlisten_port = 51822\n'
+                   '[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "wg"\nlisten_port = 51822\n'
                    '[[wireguard_peer]]\ninterface = "wg0"\nname = "phone"\npublic_key = "' + WG_KEY + '"\n'
-                   'allowed_ips = ["10.13.14.2/32"]\nkeepalive = 25\n')
+                   'allowed_ips = ["10.44.14.2/32"]\nkeepalive = 25\n')
     cfg, errors = config.loads(text)
     assert errors == []
     assert config.loads(config.dumps(cfg))[0] == cfg

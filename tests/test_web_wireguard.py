@@ -13,12 +13,12 @@ SWIRLGATE_PUB = "C" * 42 + "I="
 
 
 def _add_wg(client, csrf, **kw):
-    data = {"csrf": csrf, "name": "wg0", "address": "10.13.14.1/24", "zone": "lab", "listen_port": "51820"} | kw
+    data = {"csrf": csrf, "name": "wg0", "address": "10.44.14.1/24", "zone": "lab", "listen_port": "51820"} | kw
     return client.post("/wireguard/add", data=data, follow_redirects=False)
 
 
 def _add_peer(client, csrf, **kw):
-    data = {"csrf": csrf, "peer": "phone", "public_key": K1, "allowed_ips": "10.13.14.2/32",
+    data = {"csrf": csrf, "peer": "phone", "public_key": K1, "allowed_ips": "10.44.14.2/32",
             "endpoint": "", "keepalive": ""} | kw
     return client.post("/wireguard/wg0/peers/add", data=data, follow_redirects=False)
 
@@ -36,12 +36,12 @@ def test_add_interface_and_peer(env):
     r = _add_wg(client, csrf)
     assert r.status_code == 303 and r.headers["location"] == "/wireguard"
     w = stage.load()[0].wireguard[0]
-    assert (w.name, w.address, w.zone, w.listen_port) == ("wg0", "10.13.14.1/24", "lab", 51820)
-    assert _add_peer(client, csrf, allowed_ips="10.13.14.2/32, 192.168.77.0/24", keepalive="25",
+    assert (w.name, w.address, w.zone, w.listen_port) == ("wg0", "10.44.14.1/24", "lab", 51820)
+    assert _add_peer(client, csrf, allowed_ips="10.44.14.2/32, 192.168.77.0/24", keepalive="25",
                      endpoint="vpn.example.net:51820").status_code == 303
     p = stage.load()[0].wireguard_peers[0]
     assert (p.interface, p.name, p.public_key, p.allowed_ips, p.endpoint, p.keepalive) == \
-        ("wg0", "phone", K1, ["10.13.14.2/32", "192.168.77.0/24"], "vpn.example.net:51820", 25)
+        ("wg0", "phone", K1, ["10.44.14.2/32", "192.168.77.0/24"], "vpn.example.net:51820", 25)
     page = client.get("/wireguard").text
     assert "made on the first apply" in page and K1 in page
 
@@ -64,7 +64,7 @@ def test_bad_input_is_refused(env):
     assert _add_peer(client, csrf, allowed_ips="").status_code == 400
     assert _add_peer(client, csrf, keepalive="x").status_code == 400
     assert client.post("/wireguard/wg9/peers/add", data={"csrf": csrf, "peer": "a", "public_key": K1,
-                                                         "allowed_ips": "10.13.14.3/32"}).status_code == 400
+                                                         "allowed_ips": "10.44.14.3/32"}).status_code == 400
     assert stage.load()[0].wireguard_peers == []
 
 
@@ -113,7 +113,7 @@ def test_live_state_and_client_config(env):
                                               "rx": 2048, "tx": 4096}}}]}
     page = client.get("/wireguard").text
     assert SWIRLGATE_PUB in page and "203.0.113.9:40000" in page and "2.0 KiB" in page
-    assert f"PublicKey = {SWIRLGATE_PUB}" in page and "AllowedIPs = 10.13.14.0/24" in page
+    assert f"PublicKey = {SWIRLGATE_PUB}" in page and "AllowedIPs = 10.44.14.0/24" in page
     assert ":51820" in page
 
 
@@ -161,18 +161,18 @@ def test_with_several_uplinks_a_dialled_peer_names_its_uplink_and_an_edit_shows_
     assert 'name="uplink" value="wan2, wan"' in form
     was = form.split('name="was" value="')[1].split('"')[0]
     r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": was, "peer": "office", "public_key": K1,
-                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "wan", "has_uplink": "1"},
+                    "allowed_ips": "10.44.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "wan", "has_uplink": "1"},
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     assert stage.load()[0].wireguard_peers[0].uplink == "wan"
     r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
                     .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
-                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": ""},
+                    "allowed_ips": "10.44.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": ""},
                     follow_redirects=False)
     assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink == "wan"      # a form without the field keeps it
     r = client.post("/wireguard/wg0/peers/office/edit", data={"csrf": csrf, "was": client.get("/wireguard?edit=wg0&peer=office").text
                     .split('name="was" value="')[1].split('"')[0], "peer": "office", "public_key": K1,
-                    "allowed_ips": "10.13.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "", "has_uplink": "1"},
+                    "allowed_ips": "10.44.14.2/32", "endpoint": "203.0.113.9:51820", "keepalive": "", "uplink": "", "has_uplink": "1"},
                     follow_redirects=False)
     assert r.status_code == 303 and stage.load()[0].wireguard_peers[0].uplink is None        # the field emptied takes it away
 

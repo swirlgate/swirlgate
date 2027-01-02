@@ -549,8 +549,8 @@ def test_own_sets_hold_the_boxs_own_networks_when_the_flag_is_on():
 
 def test_wireguard_networks_are_in_the_own_sets():
     out = render('[crowdsec]\nconsole_management = true\n[[wireguard]]\nname = "wg0"\n'
-                 'address = "10.13.14.1/24"\naddress6 = "fd00::1/64"\nzone = "srv"\n')
-    assert "10.13.14.0/24" in own_elements(out[crowdsec.TABLE], "own_v4")
+                 'address = "10.44.14.1/24"\naddress6 = "fd00::1/64"\nzone = "srv"\n')
+    assert "10.44.14.0/24" in own_elements(out[crowdsec.TABLE], "own_v4")
     assert "fd00::/64" in own_elements(out[crowdsec.TABLE], "own_v6")
 
 

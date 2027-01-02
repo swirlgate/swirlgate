@@ -299,7 +299,7 @@ def test_what_a_text_names():
 
 # --- the administrator's name for a device ----------------------------------------------------------
 
-NAME = "Orkun's phone"
+NAME = "Sam's phone"
 
 
 def name_it(client, csrf, mac, name, **more):
@@ -311,11 +311,11 @@ def test_a_given_name_stands_before_the_static_lease_s_and_the_device_s_own(box)
     for mac in (LAPTOP, WEB, PRINTER):
         assert name_it(client, csrf, mac, f"{NAME} {mac[-2:]}").headers["location"] == f"/devices/{mac}"
     found = rows(client.get("/devices").text)
-    assert all(f">Orkun&#39;s phone {mac[-2:]}</a>" in found[mac] for mac in (LAPTOP, WEB, PRINTER))
+    assert all(f">Sam&#39;s phone {mac[-2:]}</a>" in found[mac] for mac in (LAPTOP, WEB, PRINTER))
     assert "laptop" not in found[LAPTOP] and ">web<" not in found[WEB]
     page = main(client.get(f"/devices/{LAPTOP}").text)
-    assert "<h1>Orkun&#39;s phone 21 – 192.168.40.21</h1>" in page
-    assert 'value="Orkun&#39;s phone 21"' in page and page.index('name="name"') < page.index("<q>laptop</q>")
+    assert "<h1>Sam&#39;s phone 21 – 192.168.40.21</h1>" in page
+    assert 'value="Sam&#39;s phone 21"' in page and page.index('name="name"') < page.index("<q>laptop</q>")
 
 
 def test_every_row_has_a_pencil_that_opens_the_name_s_field_in_that_row(box):
@@ -356,5 +356,5 @@ def test_only_an_admin_with_the_form_s_token_names_a_device(box):
     client.post("/login", data={"username": "eve", "password": PASSWORD})
     assert name_it(client, csrf_of(client), LAPTOP, "mine").status_code == 403
     listed, one = client.get(f"/devices?edit={LAPTOP}").text, main(client.get(f"/devices/{LAPTOP}").text)
-    assert "<form" not in rows(listed)[LAPTOP] and "edit=" not in listed and "Orkun&#39;s phone</a>" in listed
-    assert 'name="name"' not in one and "Orkun&#39;s phone</td>" in one
+    assert "<form" not in rows(listed)[LAPTOP] and "edit=" not in listed and "Sam&#39;s phone</a>" in listed
+    assert 'name="name"' not in one and "Sam&#39;s phone</td>" in one

@@ -153,7 +153,7 @@ def test_antispoof_chain_is_the_default():
 
 def test_antispoof_false_is_out_of_the_set_wireguard_is_in():
     text = render(base=BASE.replace('name = "y"\nports', 'name = "y"\nantispoof = false\nports')
-                  + '[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "lan"\n')
+                  + '[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "lan"\n')
     assert '\tiifname { "up", "a1", "wg0" } fib saddr . iif oif missing drop comment "antispoof"' in text
 
 

@@ -137,7 +137,7 @@ def test_devices_in_the_zone_lists_the_xfrm_interface():
     assert "xfrm-office" not in cfg.devices_in("home")
     # a wireguard interface in the same zone still shows up
     cfg, errors = cfg_of(zones_and_tunnel(TUNNEL) + '\n[[wireguard]]\nname = "wg0"\n'
-                                                   'address = "10.13.14.1/24"\nzone = "vpn"\n')
+                                                   'address = "10.44.14.1/24"\nzone = "vpn"\n')
     assert errors == []
     assert cfg.devices_in("vpn") == ["wg0", "xfrm-office"]
 

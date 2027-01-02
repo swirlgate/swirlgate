@@ -1,6 +1,6 @@
 """The names an administrator gives devices in the console, by MAC address.
 
-A name here is a label for people: "Orkun's phone" for a device that announces no name, or a model and serial number.
+A name here is a label for people: "Sam's phone" for a device that announces no name, or a model and serial number.
 It is not a host name, is in no DNS answer and changes nothing the box does, so it is kept in the console's database
 and not in the configuration: giving one is no change to apply."""
 from __future__ import annotations
