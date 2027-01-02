@@ -40,7 +40,7 @@ def test_a_decision_learnt_mid_round_holds_an_incident_the_round_read_before_it(
     p.book.add([alert(ch, SRC, D - 10)], D + 20, D + 20)            # the watch's read, 20 s into the round
     inc = next(iter(p.book.incidents.values()))
     t[0] = 40.0                                                       # the mode read, 40 s into the round
-    p._note_decision({"by": "admin", "mode": "management", "since": iso(D + 10), "from": "defense"}, "defense")
+    p._note_decision({"by": "admin", "mode": "management", "since": iso(D + 10), "from": "defense"})
     assert p.book.person_mode_at == D + 10
     assert incidents.ARRIVED[p.book.person_mode_seen] == D + 40
     assert incidents.newer_than(inc, D + 10, p.book.person_mode_seen) is None     # undatable: inside the band
@@ -54,7 +54,6 @@ def test_ties_are_not_after():
     incidents.note_arrival(D + 5, D)
     inc.code_unsure = ["ids.many"]
     inc.codes = {"ids.many": 3}
-    inc.timed = True
     assert incidents.judge_new(inc, D + 5, D + 5) is False
 
 

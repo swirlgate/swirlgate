@@ -286,7 +286,7 @@ class Daemon:
         def stamp(key):
             v = out.get(key)
             return v if isinstance(v, str) else None
-        online = out.get("state") != "offline"           # missing or unknown: online (an older firewall)
+        online = out.get("state") != "offline"           # missing or unknown: online
         since = stamp("online_since") if online else None
         was = self.state.get("online")
         self.state.update(online=online, online_since=since, offline_at=stamp("offline_at"))

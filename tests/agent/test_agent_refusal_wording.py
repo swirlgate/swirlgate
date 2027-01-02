@@ -1,12 +1,8 @@
-"""The agent reads the mode of a "not granted" refusal from the firewall's `error.data.mode` and, from an older
-firewall, out of its fixed words; the words are pinned in tests/fixtures/refusal_wording.json, which
-tests/test_refusal_wording.py checks against the firewall, so the two sides cannot drift apart silently.
-`dns_queries` refused because query logging is off is not asked in every round: it is kept like a not-granted
-refusal, until the configuration changes."""
+"""The agent reads why it was refused, and the mode of a "not granted" refusal, from the firewall's `error.data` and
+`structuredContent`, never from its words. `dns_queries` refused because query logging is off is not asked in every
+round: it is kept like a not-granted refusal, until the configuration changes."""
 import json
 from pathlib import Path
-
-import pytest
 
 from swirlagent import channel as chan
 from swirlagent import monitor
@@ -15,34 +11,23 @@ from swirlagent.channel import ToolRefused
 WORDS = json.loads((Path(__file__).parent.parent / "fixtures/refusal_wording.json").read_text())
 
 
-def test_the_pinned_not_granted_words_give_reason_and_mode_without_data():
-    w = WORDS["not_granted"]
-    err = {"code": -32602, "message": w["message"]}                  # an older firewall: no `data`
-    assert chan.refusal_reason(err) == "not_granted" and chan.refusal_mode(err) == w["mode"]
-
-
-def test_data_mode_is_used_first():
+def test_reason_and_mode_come_from_data():
     w = WORDS["not_granted"]
     err = {"code": -32602, "message": "something else entirely", "data": {"reason": "not_granted", "mode": "defense"}}
     assert chan.refusal_reason(err) == "not_granted" and chan.refusal_mode(err) == "defense"
-    assert chan.refusal_mode({"message": w["message"], "data": {"reason": "not_granted", "mode": "panic"}}) == w["mode"]
+    assert chan.refusal_mode({"message": w["message"], "data": {"reason": "not_granted", "mode": "panic"}}) is None
+    bare = {"code": -32602, "message": w["message"]}
+    assert chan.refusal_reason(bare) is None and chan.refusal_mode(bare) is None
 
 
-def test_the_pinned_offline_words():
-    assert chan.refusal_reason({"message": WORDS["offline"]["message"]}) == "offline"
-
-
-@pytest.mark.parametrize("result", [{"isError": True},                                        # an older firewall
-                                    {"isError": True, "structuredContent": {"reason": "feature_off"}}])
-def test_feature_off_from_the_words_or_the_result(result):
-    w = WORDS["feature_off"]
-    assert chan.tool_refusal_reason(result, w["message"]) == "feature_off"
-    assert chan.tool_refusal_reason({"isError": True}, "the root helper did not answer") is None
+def test_feature_off_from_the_result():
+    assert chan.tool_refusal_reason({"isError": True, "structuredContent": {"reason": "feature_off"}}) == "feature_off"
+    assert chan.tool_refusal_reason({"isError": True}) is None
 
 
 class Fw:
-    def __init__(self, mode_in_data=True):
-        self.calls, self.mode_in_data, self.mode = [], mode_in_data, "monitoring"
+    def __init__(self):
+        self.calls, self.mode = [], "monitoring"
 
     def tools(self):
         return [{"name": n} for n in ("alerts", "events", "uplink", "doctor", "counters", "dns_queries")]
@@ -53,7 +38,7 @@ class Fw:
             raise ToolRefused(WORDS["feature_off"]["message"], "feature_off")
         if tool == "counters" and self.mode == "management":
             w = WORDS["not_granted"]
-            raise ToolRefused(w["message"], "not_granted", w["mode"] if self.mode_in_data else None)
+            raise ToolRefused(w["message"], "not_granted", w["mode"])
         return {"events": [], "last_id": 1} if tool == "events" else {}
 
 
@@ -66,10 +51,9 @@ def test_dns_queries_with_logging_off_is_asked_once_until_the_configuration_chan
     assert fw.calls.count("dns_queries") == 2
 
 
-@pytest.mark.parametrize("in_data", [True, False], ids=["data.mode", "words"])
-def test_a_not_granted_refusal_naming_another_mode_is_not_kept(in_data):
+def test_a_not_granted_refusal_naming_another_mode_is_not_kept():
     """The counters case: the round believes monitoring, the firewall is already in management."""
-    fw, p = Fw(in_data), monitor.Poller()
+    fw, p = Fw(), monitor.Poller()
     fw.mode = "management"
     p.poll_once(fw, "monitoring", 1000.0, stamp=("on", "c1"))
     p.poll_once(fw, "monitoring", 1030.0, stamp=("on", "c1"))

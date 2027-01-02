@@ -242,12 +242,12 @@ def test_a_running_block_of_the_same_address_holds_a_not_blocked_notice(box, con
     assert len(sent.msgs[n:]) == 1
 
 
-# The refusal's "(until <clock>)" group stays for an older agent; the time left follows it.
-OLD_AGENT_HELD_RE = re.compile(r"about\.isolate: (\S+) has had its action: the firewall's (action \d+) holds it now "
-                               r"\(until ([^)]*)\)")
+# The refusal's "(until <clock>)" group comes first; the time left follows it.
+UNTIL_RE = re.compile(r"about\.isolate: (\S+) has had its action: the firewall's (action \d+) holds it now "
+                      r"\(until ([^)]*)\)")
 
 
-def test_the_held_refusal_says_the_time_left_after_the_clock_group_an_older_agent_reads(box, conn, sent, tmp_path):  # noqa: F811
+def test_the_held_refusal_says_the_time_left_after_the_clock_group(box, conn, sent, tmp_path):  # noqa: F811
     cfg, clock, engine, ctx = box
     leased(ctx, tmp_path, clock)
     actions.add(conn, cfg, actions.ISOLATE, X, 90, actor="admin", reason="by hand", run=engine.nft, now=clock.now)
@@ -255,7 +255,7 @@ def test_the_held_refusal_says_the_time_left_after_the_clock_group_an_older_agen
     with pytest.raises(mcp.ToolError) as e:
         run_tool("notify", ctx, severity="urgent", title=f"NOT isolated {ADDR}", about={"isolate": ADDR})
     text = str(e.value)
-    old = OLD_AGENT_HELD_RE.search(text)
+    old = UNTIL_RE.search(text)
     assert old and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", old.group(3))
     assert text.endswith("(80 min left)")
     assert verdicts.HELD_RE.search(text).group(4) == "80"

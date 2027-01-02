@@ -29,7 +29,7 @@ def why_cut(suri: dict) -> list[str]:
     cut = suri.get("cut") if isinstance(suri.get("cut"), dict) else None
     read = suri.get("read") if isinstance(suri.get("read"), dict) else {}
     out = []
-    if cut is None:                             # an older firewall: only its flag
+    if cut is None:                             # not said: only its flag
         return ["the firewall's answer says it is cut"] if suri.get("truncated") is True else []
     n = _int(cut.get("severe_rows")) or 0
     if n:

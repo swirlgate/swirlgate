@@ -138,7 +138,7 @@ def _doctor(d: dict) -> list[Finding]:
 
 def accepted_of(check: dict) -> dict | None:
     """Who accepted a doctor warning and when, from the check's `accepted` field; None for a firewall that sends
-    none (an older one) or a shape that is not {by, at}: such a warning stays a warning."""
+    none or a shape that is not {by, at}: such a warning stays a warning."""
     a = check.get("accepted")
     if not isinstance(a, dict) or not isinstance(a.get("by"), str) or not isinstance(a.get("at"), (int, float)) \
             or isinstance(a.get("at"), bool):
@@ -389,7 +389,7 @@ def findings_key(checkup: Checkup) -> str:
 
 def load_first_step(path: Path | None = None) -> dict | None:
     """The model's first step kept with the findings it was given for ({"key", "text"}); None when there is none,
-    or the file is not one that carries it (a file an earlier version wrote has none)."""
+    or the file is not one that carries it."""
     try:
         step = json.loads((path or paths.checkup_file()).read_text())["first_step"]
         if isinstance(step, dict) and isinstance(step.get("key"), str) and isinstance(step.get("text"), str) \

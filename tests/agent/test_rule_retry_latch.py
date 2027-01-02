@@ -29,7 +29,7 @@ class Ceiling(Fw):
     """[brain] may_enter: the firewall says it in `mode_get` and refuses a raise above it. `old`: a firewall that
     does not say it (the refusal is how the agent learns it)."""
     ceiling = "management"
-    old = False
+    silent = False
 
     def call(self, tool, args=None):
         order = ("management", "monitoring", "defense")
@@ -38,7 +38,8 @@ class Ceiling(Fw):
             raise ToolRefused(f"the brain may not enter {args['mode']}: on its own it may go up to {self.ceiling}")
         out = super().call(tool, args)
         if tool == "mode_get":
-            out = {k: v for k, v in out.items() if k != "may_enter"} if self.old else {**out, "may_enter": self.ceiling}
+            said = {} if self.silent else {"may_enter": self.ceiling}
+            out = {**{k: v for k, v in out.items() if k != "may_enter"}, **said}
         return out
 
 
@@ -324,13 +325,13 @@ def test_rule_pending_survives_a_restart(tmp_path):
     assert [a["mac"] for a in ch.told("isolate_device")] == [MAC]
 
 
-def test_older_firewall_the_refusal_is_the_ceiling():
-    """A firewall that does not say `may_enter` in `mode_get` (an older firewall): the local hold cannot see the ceiling,
-    so the raise goes to the firewall and its refusal ("the brain may not enter …") is the cause `ceiling`: one
+def test_ceiling_not_said_the_refusal_is_the_ceiling():
+    """A firewall that does not say `may_enter` in `mode_get` (or could not be asked): the local hold cannot see
+    the ceiling, so the raise goes to the firewall and its refusal ("the brain may not enter …") is the cause `ceiling`: one
     urgent; newer evidence under the same ceiling makes no second call and no second urgent."""
     ms = owner_ms(None)
     ch = Ceiling("management", "brain:test", NOW - 5000)
-    ch.old = True
+    ch.silent = True
     p = Pipeline(ms, book=incidents.Book(), save=False)
     p.book.add([severe(SRC, D - 5, targets=(DST,), count=8)], D - 3)
     rnd(p, ch, D)
@@ -351,7 +352,7 @@ def _blind(raised):
     """A firewall that does not say `may_enter`: its refusal of the first raise is what the agent learns."""
     ms = owner_ms(None)
     ch = Ceiling("management", "brain:test", NOW - 5000)
-    ch.old = True
+    ch.silent = True
     p = Pipeline(ms, book=incidents.Book(), save=False)
     p.book.add([severe(SRC, D - 5, targets=(DST,), count=8)], D - 3)
     rnd(p, ch, D)
@@ -360,7 +361,7 @@ def _blind(raised):
     return p, ch
 
 
-def test_older_firewall_the_ceiling_raised_and_newer_evidence():
+def test_ceiling_not_said_the_ceiling_raised_and_newer_evidence():
     """Without `may_enter` a raised ceiling is noticed on newer evidence ten minutes after the refused attempt."""
     p, ch = _blind(True)
     for k, t in enumerate((D + 60, D + 300, D + 590)):
@@ -370,7 +371,7 @@ def test_older_firewall_the_ceiling_raised_and_newer_evidence():
     assert [a["mac"] for a in ch.told("isolate_device")] == [MAC]
 
 
-def test_older_firewall_a_ceiling_that_stays_is_asked_once_in_ten_minutes():
+def test_ceiling_not_said_a_ceiling_that_stays_is_asked_once_in_ten_minutes():
     """A steady attacker for an hour under a ceiling the firewall does not state: one raise per ten minutes at most,
     one urgent, no isolate."""
     p, ch = _blind(False)
@@ -382,7 +383,7 @@ def test_older_firewall_a_ceiling_that_stays_is_asked_once_in_ten_minutes():
     assert len([n for n in urgents(ch) if "NOT isolated" in n["title"]]) == 1 and len(urgents(ch)) == 1
 
 
-def test_older_firewall_the_ten_minutes_survive_a_restart(tmp_path):
+def test_ceiling_not_said_the_ten_minutes_survive_a_restart(tmp_path):
     """The attempt's time is in the book, so a restart neither asks at once nor forgets the wait."""
     p, ch = _blind(True)
     path = tmp_path / "incidents.json"

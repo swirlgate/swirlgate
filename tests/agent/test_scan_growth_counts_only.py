@@ -1,4 +1,4 @@
-"""The growth check for a firewall that sends no scan times looks at counts only."""
+"""The growth check for an answer without scan times looks at counts only."""
 from swirlagent import signals
 
 

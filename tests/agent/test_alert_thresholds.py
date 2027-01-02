@@ -6,6 +6,8 @@ import copy
 import json
 from pathlib import Path
 
+from pipeline_fakes import sources
+
 from swirlagent import incidents, signals
 from swirlagent.signals import Poll, SignalState, Thresholds, evaluate
 
@@ -35,6 +37,7 @@ def alerts(*rows):
     a = fx("alerts")
     a["minutes"] = 10
     a["suricata"]["by_sid"] = list(rows)
+    a["suricata"]["sources"] = sources(rows)
     return a
 
 

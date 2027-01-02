@@ -218,10 +218,6 @@ The upgrade runs apt, apt-mark and dpkg-query with `LC_ALL=C.UTF-8` (built into 
 system has, because the record is made from their English output (apt's messages, and those of the maintainer
 scripts it runs, are then English; the character type stays UTF-8).
 
-A record
-written by an older version names the packages set up but not their versions, and a run it called ok
-with no package may have failed to refresh the lists: the page says so instead of "nothing to do".
-
 While a run goes, the page does not list pending updates (the simulation would run against a dpkg that is
 changing, and it is by far the dearest part of the status). The page without script, which reloads itself, still asks
 for the whole status each time.

@@ -407,7 +407,7 @@ class DnsPolicy:
 class Dns:
     upstream: list[str] = field(default_factory=list)
     rebind_domains: list[str] = field(default_factory=list)
-    blocklists: list[str] = field(default_factory=list)   # legacy; migrated to feed on load, never written
+    blocklists: list[str] = field(default_factory=list)   # another spelling of feed: turned into it on load, never written
     feed: list[Feed] = field(default_factory=list)        # [[dns.feed]]: hosts, domain or ||adblock^ lists
     allow: list[str] = field(default_factory=list)        # never blocked, subdomains included
     doh: list[DohServer] = field(default_factory=list)    # [[dns.doh]]: DoH servers (dnscrypt-proxy)
@@ -3574,7 +3574,7 @@ def dumps(cfg: Config, keep_retired: bool = False) -> str:
     if cfg.dhcp:
         data["dhcp"] = {k: _clean(v) for k, v in cfg.dhcp.items()}
     dns_data = _clean(cfg.dns)
-    dns_data.pop("blocklists", None)          # legacy: read once, never written again
+    dns_data.pop("blocklists", None)          # a spelling the loader accepts, never written back
     feeds = dns_data.pop("feed", [])
     doh = dns_data.pop("doh", [])
     policies = dns_data.pop("policy", [])

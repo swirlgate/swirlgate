@@ -324,17 +324,6 @@ def test_scans_last_at_is_the_newest_connections_second(tmp_path):
     assert o["last_at"] == int(NOW - 301 + 0.7) and o["last_at"] < (int((NOW - 301) // 60) + 1) * 60
 
 
-def test_scans_a_minute_written_by_an_older_version_gives_no_time(tmp_path):
-    """A minute recorded by an older version (the end of its minute, or the newest connection of any kind)
-    may hold ordinary traffic: such a minute gives no time, so the agent cannot take it for evidence newer
-    than a person's decision (it cannot tell, and the decision stands)."""
-    minute = int((NOW - 120) // 60)
-    state = {"scan": {SCANNER: {str(minute): {"c": 30, "f": 30, "r": {"192.0.2.9": [30, [443]]}, "x": False}}}}
-    assert origin(A.scans(state, NOW), SCANNER)["last_at"] is None
-    state["scan"][SCANNER][str(minute)]["t"] = minute * 60 + 7
-    assert origin(A.scans(state, NOW), SCANNER)["last_at"] is None
-
-
 def test_scans_normal_browsing_does_not_count_and_established_is_not_failed(tmp_path):
     """Connections to the internet are not about the house; to local hosts, an answered one (SF), an RSTO that
     carried data and an OTH with a reply are not failures."""
@@ -417,7 +406,7 @@ def test_ordinary_traffic_after_a_scan_does_not_move_its_time():
 
 def test_a_minute_record_without_a_failed_connection_has_no_time():
     minute = int((NOW - 120) // 60)
-    quiet = {SCANNER: {str(minute): {"c": 3, "f": 0, "r": {"192.0.2.9": [3, [80]]}, "x": False, "v": 2}}}
+    quiet = {SCANNER: {str(minute): {"c": 3, "f": 0, "r": {"192.0.2.9": [3, [80]]}, "x": False, "v": 3}}}
     assert origin(A.scans({"scan": quiet}, NOW), SCANNER)["last_at"] is None
 
 

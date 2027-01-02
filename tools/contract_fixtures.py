@@ -1,11 +1,11 @@
-"""The firewall answers (`scans`, `alerts`) an older firewall gives for the contract scenarios, so the
-agent's reading of mixed versions is pinned (tests/agent/test_contract_chain.py). Run with PYTHONPATH at an export of
-that version's tree (what `git archive` writes for it), from anywhere:
+"""The firewall answers (`scans`, `alerts`) a firewall of another version gives for the contract scenarios, so
+the agent's reading of mixed versions is pinned (tests/agent/test_contract_chain.py). Run with PYTHONPATH at an export
+of that version's tree (what `git archive` writes for it), from anywhere:
 
     PYTHONPATH=<export> python tools/contract_fixtures.py <export> <label> <out.json>
 
-<label> describes the recorded answer of the older firewall (the fixtures are named for what that firewall lacks,
-as in `firewall-no-scan-times.json`); it is stored as the file's "version" field.
+<label> describes the recorded answer (the fixtures are named for it, as in `firewall-four-number-minutes.json`); it is
+stored as the file's "version" field.
 
 It writes the synthetic Zeek and Suricata lines into a temporary directory, runs that version's own minute timer and
 MCP tool code on them, and saves the answers per step. Addresses are invented."""

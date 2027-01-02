@@ -28,11 +28,8 @@ install_archive_key() {   # <packaged key> <installed key>
     return 0
 }
 # archive-key:end
-# Older versions let the console reach root through sudo (/etc/sudoers.d/swirlgate, a conffile); the root helper's
-# socket replaced it. dpkg does not delete a conffile a package stops shipping, so this does (an edited copy is kept
-# as swirlgate.dpkg-bak, which sudo ignores: it skips names with a dot).
-dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
 # The ppp hooks that asked systemd for something: pppd's sandbox has no systemd, swirlgate-uplink-dns.service does it.
+# dpkg does not delete a conffile a package stops shipping, so this does.
 for hook in ip-up.d/swirlgate-resolv ip-down.d/swirlgate-resolv ip-up.d/swirlgate-upnp ip-up.d/swirlgate-chrony ip-down.d/swirlgate-chrony; do
     dpkg-maintscript-helper rm_conffile "/etc/ppp/$hook" 0.0.63 -- "$@"
 done
@@ -133,11 +130,9 @@ if [ "$1" = configure ]; then
     # Debian's pmacct units (pmacctd, nfacctd, sfacctd, uacctd) read /etc/pmacct/*.conf and /etc/default/, which
     # swirlgate never writes: swirlgate renders one pmacctd config per network under /run and runs them itself through
     # swirlgate-netflow.service. Mask Debian's whether or not the package is installed, the way dnscrypt-proxy's are,
-    # and stop them if they are running. Older versions masked softflowd's units instead: unmask those, nothing uses
-    # them now.
+    # and stop them if they are running.
     systemctl mask pmacctd.service nfacctd.service sfacctd.service uacctd.service >/dev/null 2>&1 || true
     systemctl stop pmacctd.service nfacctd.service sfacctd.service uacctd.service >/dev/null 2>&1 || true
-    systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # Debian's /etc/logrotate.d/suricata (suricata's conffile) rotates /var/log/suricata nightly with copytruncate, and
     # its postrotate signals the pid file of Debian's own suricata.service, which swirlgate masks: logrotate.service
     # would fail every night, and the copy would defeat the brain's severe index. Swirlgate owns the rotation of that
@@ -167,9 +162,6 @@ if [ "$1" = configure ]; then
             *) echo left ;;
         esac > /var/lib/swirlgate/debug-shell
     fi
-    # swirlgate-actions runs in sysinit.target (before the network): reenable drops the old multi-user.target.wants
-    # link of an upgraded box and makes the new one.
-    systemctl reenable swirlgate-actions.service >/dev/null 2>&1 || true
     systemctl enable swirlgate-render.service swirlgate-boot-state.service swirlgate-firewall.service swirlgate-actions.service swirlgate-dnsmasq.service \
         swirlgate-doh.service swirlgate-web.service swirlgate-pppoe.service swirlgate-sqm.service \
         swirlgate-issue.service >/dev/null 2>&1 || echo "swirlgate: could not enable one of swirlgate's services (masked or failing); swirlgate doctor will show it" >&2

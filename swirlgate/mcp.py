@@ -819,7 +819,7 @@ def _suricata(ctx: Context, minutes: int, host: str | None) -> dict:
                "sids": sorted(e["sids"])[:n_sids], "sid_count": len(e["sids"])}
         if e.get("last"):
             # The time of this source's newest alert in the window (UTC seconds), so the brain can tell
-            # evidence older than a person's mode change from new evidence; an older agent ignores it.
+            # evidence older than a person's mode change from new evidence.
             row["last_at"] = int(e["last"])
         if e.get("severe_last"):
             # The time of its newest SEVERITY-1 alert in the window: what makes severe evidence new
@@ -1796,8 +1796,8 @@ def _about(ctx: Context, about, actor: str, dev=None, near=None) -> str:
         # The refusal names neither the MAC that holds it nor who started it: in management the brain
         # could pair an address with a MAC that way. The firewall's action and its end only.
         until = time.strftime("%Y-%m-%d %H:%M", time.localtime(held.expires_at))
-        # The remaining time is appended after the "(until ...)" group, which an older brain agent reads: the box's
-        # wall clock can be wrong while the action still ends on time, so a newer agent says the duration.
+        # The remaining time is appended after the "(until ...)" group: the box's wall clock can be wrong while the
+        # action still ends on time, so the agent says the duration. The agent reads both by this wording.
         left = max(1, -(-held.seconds_left(now) // 60))
         raise CapFull(f"about.isolate: {norm} has had its action: the firewall's action {held.id} holds it now "
                       f"(until {until}) ({left} min left)")
@@ -2510,8 +2510,8 @@ class NotTriggered(ToolError):
     reason = "not_triggered"
 
 
-# The fixed refusal wordings an agent reads (an older agent only has these words; a newer one reads
-# `error.data`). tests/fixtures/refusal_wording.json pins them on both sides.
+# The fixed refusal wordings. An agent reads `error.data`, not these words; tests/fixtures/refusal_wording.json pins
+# them.
 NOT_GRANTED = "tool {name!r} needs the group {group!r}, which the {mode} mode does not grant"
 OFFLINE = "the brain is offline"
 NOT_TRIGGERED = "this address is not triggered, and the {mode} mode grants no section of host_view"
@@ -2526,9 +2526,9 @@ class CapFull(ToolError):
 
 def _error(id_, code: int, message: str, reason: str | None = None, mode: str | None = None) -> dict:
     """A JSON-RPC error. `reason`: why, machine-readable, in the error's `data` (JSON-RPC 2.0's own place
-    for it): "offline", "not_granted", "unknown_tool", "arguments". An older agent reads only `message`,
-    which is unchanged; a newer one keeps only a "not_granted" refusal in mind, and only for a while. `mode`:
-    for "not_granted", the mode that does not grant it, so the agent need not read it out of the words."""
+    for it): "offline", "not_granted", "unknown_tool", "arguments". The agent keeps only a
+    "not_granted" refusal in mind, and only for a while. `mode`: for "not_granted", the mode that does not grant it, so
+    the agent need not read it out of the words."""
     err = {"code": code, "message": message}
     if reason is not None:
         err["data"] = {"reason": reason, **({"mode": mode} if mode is not None else {})}

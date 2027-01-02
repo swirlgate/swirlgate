@@ -180,9 +180,9 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
     result is empty, or it is under half of what the same address gave before (a 200 OK error page parses to nothing) —
     joins the build from its cache; one with no cache at all is skipped, its error going into
     `state` (its names were never in the list, so skipping unblocks nothing). It aborts and keeps
-    the old file only when that file may already hold the feed's names: the upgrade from the
-    pre-feed build (blocklist.conf exists, state.json does not), or a feed the last build recorded
-    but whose cache is gone now. `fetch=False` rebuilds from the caches alone, without any network: the
+    the old file only when that file may already hold the feed's names: the record of the last
+    build is missing or damaged (blocklist.conf exists, no readable state.json), or a feed the last
+    build recorded but whose cache is gone now. `fetch=False` rebuilds from the caches alone, without any network: the
     apply path uses it when the allow list changes. `state` records per feed what happened
     (success, cache, error); it is written even when the build aborts, so the console can show
     why. The lines for `log` go to the journal: they name a feed by its name, never by its address.
@@ -261,8 +261,8 @@ def update(cfg: config.Config, out: Path = OUT, get: Callable[[str], str] = fetc
                                    "error": error or why, "from_cache": False}
                 if out.exists() and (not prev or prev_recs.get(feed.name, {}).get("entries")
                                      or feed.url in prev_urls):
-                    # the file in effect may hold this feed's names: a pre-feed `blocklists` build,
-                    # or a feed that contributed some before and lost its cache (a rename keeps the
+                    # the file in effect may hold this feed's names: no record of the last build
+                    # says what is in it, or a feed that contributed some before and lost its cache (a rename keeps the
                     # url and loses the old cache). Rebuilding would drop those names.
                     _write_state(state, {"built_at": prev.get("built_at"), "entries": prev.get("entries"),
                                          "feeds": seen})

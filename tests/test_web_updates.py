@@ -232,16 +232,6 @@ def test_a_failed_run_shows_apt_s_last_error(env):
     assert "failed: apt-get upgrade" in t and "E: Unable to fetch some archives" in t
 
 
-def test_a_record_from_the_older_script_is_read_not_guessed(env):
-    """A box that has just been upgraded still holds the record the previous script wrote."""
-    old = {"started": 1795000000, "finished": 1795000042, "outcome": "ok", "packages": ["openssh-client"],
-           "reboot_required": False, "apt_exit": 0}
-    t = _page_for(env, old)
-    assert "1 package upgraded" in t and "<code>openssh-client</code>" in t and "written by an older version" in t
-    t = _page_for(env, dict(old, packages=[]))
-    assert "no package was set up" in t and "nothing to do" not in t and "written by an older version" in t
-
-
 def test_auto_run_error_is_its_own_line(env):
     client, csrf, stage, priv, running = env
     priv.up.update(last_auto={"started": "2026-11-22 06:20:11+0300", "packages": [],

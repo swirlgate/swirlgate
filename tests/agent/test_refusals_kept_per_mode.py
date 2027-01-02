@@ -5,7 +5,7 @@ is offline" for `alerts`, `events` and `uplink`; later rounds of that mode and t
 tools (otherwise an attack after the online goes unseen). So `monitor.Poller._read` keeps only a refusal whose
 machine-readable reason says the mode or the grants do not allow the tool, only while the mode, the online period
 and the configuration stamp stay the same, and at most REFUSED_KEEP_S. The reason is the JSON-RPC error's
-`data.reason` or, from an older firewall, its fixed message."""
+`data.reason`."""
 import ipaddress
 import json
 import sqlite3
@@ -31,20 +31,19 @@ def state(tmp_path, monkeypatch):
     reports.reset()
 
 
-def refused_by(message: str, reason: str | None) -> ToolRefused:
-    """What Channel raises for a JSON-RPC error with this message and (when not None) `data.reason`."""
-    err = {"code": -32602, "message": message, **({"data": {"reason": reason}} if reason else {})}
-    return ToolRefused(message, chan.refusal_reason(err))
+def refused_by(message: str, reason: str, mode: str | None = None) -> ToolRefused:
+    """What Channel raises for a JSON-RPC error with this message, `data.reason` and (when not None) `data.mode`."""
+    err = {"code": -32602, "message": message, "data": {"reason": reason, **({"mode": mode} if mode else {})}}
+    return ToolRefused(message, chan.refusal_reason(err), chan.refusal_mode(err))
 
 
-OFFLINE_NEW = refused_by("the brain is offline", "offline")
-OFFLINE_OLD = refused_by("the brain is offline", None)          # an older firewall: no `data`
+OFFLINE = refused_by("the brain is offline", "offline")
 
 
 class Fw:
     """A firewall: online or offline, the tools its mode lists, and the alerts it would answer."""
 
-    def __init__(self, offline_error=OFFLINE_NEW):
+    def __init__(self, offline_error=OFFLINE):
         self.offline, self.offline_error, self.calls = False, offline_error, []
         self.alerts = alerts()
         self.ungranted: set[str] = set()
@@ -62,15 +61,14 @@ class Fw:
             raise self.offline_error
         if tool in self.ungranted:
             raise refused_by(f"tool '{tool}' needs the group 'devices', which the {self.mode} mode does not grant",
-                             "not_granted")
+                             "not_granted", self.mode)
         return {"alerts": self.alerts, "events": {"events": [], "last_id": 7}, "uplink": {"uplinks": []},
                 "doctor": {"checks": []}, "counters": {"devices": []}, "dns_queries": {"clients": []},
                 "mode_get": {"mode": "management"}}.get(tool, {"ok": True})
 
 
-@pytest.mark.parametrize("offline", [OFFLINE_NEW, OFFLINE_OLD], ids=["reason-in-data", "reason-in-message"])
-def test_a_round_while_offline_no_longer_blinds_the_later_rounds_of_that_mode(offline):
-    p, fw = monitor.Poller({"poll_management": 10}), Fw(offline)
+def test_a_round_while_offline_no_longer_blinds_the_later_rounds_of_that_mode():
+    p, fw = monitor.Poller({"poll_management": 10}), Fw(OFFLINE)
     fw.offline = True
     first = p.poll_once(fw, "management", 1000.0)
     assert {"alerts", "events", "uplink"} <= first.refused
@@ -128,13 +126,9 @@ def test_a_new_online_period_and_an_offline_refusal_both_forget_what_was_kept():
     assert fw.calls.count("counters") == 5
 
 
-def test_old_and_new_firewall_refusals_read_alike_and_a_tools_own_text_is_never_taken_for_a_reason():
-    assert chan.refusal_reason({"message": "the brain is offline"}) == "offline"
+def test_a_refusals_reason_is_read_from_its_data_only():
     assert chan.refusal_reason({"message": "x", "data": {"reason": "offline"}}) == "offline"
-    assert chan.refusal_reason({"message": "tool 'leases' needs the group 'devices', which the management mode "
-                                           "does not grant"}) == "not_granted"
-    assert chan.refusal_reason({"message": "no tool named 'scans'"}) == "unknown_tool"
-    assert chan.refusal_reason({"message": "the brain is offline, says the device"}) is None      # whole only
+    assert chan.refusal_reason({"message": "the brain is offline"}) is None
     assert chan.refusal_reason({"message": "x", "data": {"reason": "something else"}}) is None
     assert chan.refusal_reason({"message": "x", "data": "offline"}) is None
 
@@ -158,7 +152,7 @@ def test_the_firewall_sends_the_reason_and_the_agent_reads_it_through_its_own_ch
     out, _ = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool}}, client, _ctx())
     # a "not granted" refusal also names the mode in `data`
     assert out["error"]["data"] == {"reason": reason, **({"mode": "management"} if reason == "not_granted" else {})}
-    assert set(out["error"]) == {"code", "message", "data"}     # `message` stays: an older agent reads it
+    assert set(out["error"]) == {"code", "message", "data"}
     monkeypatch.setattr(chan, "_post", lambda *a, **k: (200, json.dumps(out).encode()))
     ch = Channel("t")
     with pytest.raises(ToolRefused) as e:
@@ -212,10 +206,9 @@ def _cycles(fw, job, mode, period, n):
         period.update(online=True, online_since=f"2026-11-30T08:{i:02d}:00Z")
 
 
-@pytest.mark.parametrize("offline", [OFFLINE_NEW, OFFLINE_OLD], ids=["reason-in-data", "reason-in-message"])
-def test_offline_then_online_then_an_ids_signal_in_the_same_mode_opens_an_incident(inside, offline):
+def test_offline_then_online_then_an_ids_signal_in_the_same_mode_opens_an_incident(inside):
     """Management, offline -> online, then a severe alert from an inside host: it opens an incident."""
-    fw, mode = Fw(offline), ["management"]
+    fw, mode = Fw(OFFLINE), ["management"]
     period = {"online": True, "online_since": "2026-11-30T07:00:00Z", "config": "c"}
     job = _job(fw, mode, period)
     _cycles(fw, job, mode, period, 1)
@@ -227,10 +220,9 @@ def test_offline_then_online_then_an_ids_signal_in_the_same_mode_opens_an_incide
     assert any(ATTACKER in t for t in fw.said)                 # its incident was told (no model: the record's words)
 
 
-@pytest.mark.parametrize("offline", [OFFLINE_NEW, OFFLINE_OLD], ids=["reason-in-data", "reason-in-message"])
-def test_four_offline_online_cycles_and_every_online_round_still_reads_alerts_events_and_uplink(inside, offline):
+def test_four_offline_online_cycles_and_every_online_round_still_reads_alerts_events_and_uplink(inside):
     """After four offline-online cycles every online round still reads alerts, events and uplink (a kept refusal would leave an attack unseen)."""
-    fw, mode = Fw(offline), ["management"]
+    fw, mode = Fw(OFFLINE), ["management"]
     period = {"online": True, "online_since": "2026-11-30T07:00:00Z", "config": "c"}
     job = _job(fw, mode, period)
     _cycles(fw, job, mode, period, 4)

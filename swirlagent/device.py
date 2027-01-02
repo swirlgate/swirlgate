@@ -107,7 +107,7 @@ def neighbour_macs(channel, host: str) -> set[str]:
     if noted is not None:
         _NOTED[addr] = noted
     else:
-        _NOTED.pop(addr, None)                      # an older firewall, or nothing noted
+        _NOTED.pop(addr, None)                      # nothing noted
     return found
 
 

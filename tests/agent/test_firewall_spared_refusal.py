@@ -169,17 +169,3 @@ def test_the_arp_trick_does_not_spare_the_attacker_once_the_tie_changes_back():
     rnd(p, ch, D + 60)
     assert [a["mac"] for t, a in ch.calls if t == "isolate_device"][-1] == MAC
     assert any(a.get("id") for a in inc.acted)
-
-
-def test_a_book_with_a_bare_string_loads(tmp_path):
-    import json
-    b = incidents.Book()
-    [inc] = b.add([severe(SRC, D - 5, targets=(DST,), count=8)], D - 3)
-    data = b.as_dict()
-    data["incidents"][0]["fw_spared"] = "tester"        # a bare string, as an older record has it
-    path = tmp_path / "book.json"
-    path.write_text(json.dumps(data))
-    inc2 = next(iter(incidents.Book.load(path).incidents.values()))
-    assert inc2.fw_spared == "tester"
-    from swirlagent import defense
-    assert defense.spared_holds(inc2, None) == "tester" and defense.spared_holds(inc2, MAC) is None

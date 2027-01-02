@@ -84,7 +84,7 @@ def firewall(noted=None, live=(), listed=("actions", "neighbours")):
 def inc_at(at=NOW, acted=()):
     _, i = incident(Signal("ids.severe", HOST, 5, {"targets": ["198.51.100.7"]}), host=HOST, now=at)
     i.acted = list(acted)
-    i.timed, i.evidence_at = False, at          # an incident of an older book: one time for all its evidence
+    i.code_at, i.code_unsure, i.evidence_at = {"ids.severe": at}, [], at
     return i
 
 
@@ -125,7 +125,7 @@ def test_the_newest_claim_wins():
 @pytest.mark.parametrize("started_after_evidence, ruled", [(100.0, True), (0.0, True), (-5.0, True), (-6.0, False),
                                                            (-7.0, False), (-100.0, False)])
 def test_other_device_by_the_time_of_the_evidence(started_after_evidence, ruled):
-    """The incident's evidence is dated NOW (an incident of an older book: its last evidence time): another device's
+    """The incident's evidence is dated NOW: another device's
     isolation that began no more than EVIDENCE_MARGIN_S seconds before it holds the evidence (the edge is `since + 5 +
     1`: evidence at that second or later is newer, and the device on the address is acted on)."""
     note = {**NOTE, "since": NOW + started_after_evidence}

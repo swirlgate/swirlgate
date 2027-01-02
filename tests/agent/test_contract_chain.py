@@ -324,13 +324,13 @@ def test_decision_table_slice_through_the_real_chain(cell, tmp_path):
         assert [n for t, n in a.ch.calls[mark:] if t == "notify" and SRC in n.get("title", "") + n.get("text", "")] == []
 
 
-# --- an older firewall's own answers (recorded with tools/contract_fixtures.py from older firewalls) --
+# --- recorded answers of a firewall (tools/contract_fixtures.py) --
 
 FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures/contract"
 
 
 class Replayed(Control):
-    """The answers an older firewall gave for the same logs (its own minute timer and MCP code, at its tag)."""
+    """The answers a firewall gave for the same logs (its own minute timer and MCP code, at its tag)."""
 
     def __init__(self, fw, steps):
         super().__init__(fw, "monitoring")
@@ -344,12 +344,11 @@ class Replayed(Control):
 
 
 @pytest.mark.parametrize("version", ["no-scan-times", "three-number-minutes", "four-number-minutes"])
-def test_an_older_firewalls_answers(tmp_path, version):
-    """What the guide promises with an older firewall: the first sweep and the first alerts are acted on; a release
-    holds what was seen (a re-read changes nothing); new evidence after it is acted on again. Known and documented:
-    a firewall with three-number scan minutes still counts lookups at the box (upgrade the firewall first), so
-    ten dropped lookups after a release bring the device back; a firewall whose scans carry no time and no minutes
-    cannot show that a scan goes on after a release (its alerts are recognised, by growth)."""
+def test_a_recorded_firewalls_answers(tmp_path, version):
+    """The first sweep and the first alerts are acted on; a release holds what was seen (a re-read changes nothing);
+    new evidence after it is acted on again. Answers that say less decide less: with scan minutes of three numbers,
+    ten dropped lookups after a release bring the device back; scans with no time and no minutes cannot show that a
+    scan goes on after a release (its alerts are recognised, by growth)."""
     import json as _json
     data = _json.loads((FIXTURES / f"firewall-{version}.json").read_text())
     steps = data["steps"]
@@ -369,25 +368,25 @@ def test_an_older_firewalls_answers(tmp_path, version):
     at("scan_2_reread")
     mark = len(a.ch.calls)
     at("scan_3_ordinary")
-    assert bool(a.ch.isolated(mark)) is (version == "three-number-minutes"), version
+    assert bool(a.ch.isolated(mark)) is (version == "three-number-minutes")
     mark = len(a.ch.calls)
     at("scan_4_goes_on")
     if version == "four-number-minutes":
-        assert a.ch.isolated(mark) == [MAC], version
-    if version == "no-scan-times":               # a scan that goes on after a release is not recognised, documented
-        assert a.ch.isolated(mark) == [], version
+        assert a.ch.isolated(mark) == [MAC]
+    if version == "no-scan-times":
+        assert a.ch.isolated(mark) == []
     b = Agent(fw)                              # the alerts, on their own
     b.ch = Replayed(fw, steps)
     a = b
     at("alert_1")
-    assert a.ch.isolated() == [MAC], version
+    assert a.ch.isolated() == [MAC]
     a.ch.release(a.ch.next_id, T0 + 640)
     at("alert_2_reread")
     mark = len(a.ch.calls)
     at("alert_2_reread")
-    assert a.ch.isolated(mark) == [], version
+    assert a.ch.isolated(mark) == []
     at("alert_3_again")
-    assert a.ch.isolated(mark) == [MAC], version
+    assert a.ch.isolated(mark) == [MAC]
 
 
 # --- ordinary traffic after a release and a quiet gap ------------------------------------------------------------------------------------
@@ -504,27 +503,6 @@ def test_a_harmless_verdict_does_not_lower_through_the_real_chain(tmp_path):
     sweep(fw, T0 + 75, 15, first=1, net="192.168.44")
     a.round(T0 + 120)
     assert a.ch.mode == "defense" and [x for x in a.ch.told("mode_set") if x["mode"] == "management"] == []
-
-
-def test_an_older_firewall_without_from_after_the_brains_own_raise(tmp_path):
-    """`mode_get` without `from`; the brain raised defense itself, then a person
-    lowers it: the agent reads its own last read (defense) and holds the evidence before the lowering."""
-    fw = Firewall(tmp_path)
-    a = Agent(fw)
-    sweep(fw, T0 + 5, 40)
-    fw.conn(T0 + 30, DST)
-    a.round(T0 + 60)                                       # the rule raised defense
-    a.ch.release(501, T0 + 70)
-    a.round(T0 + 80)
-    orig = a.ch.call
-
-    def no_from(tool, args=None):
-        out = orig(tool, args)
-        return {k: v for k, v in out.items() if k != "from"} if tool == "mode_get" else out
-    a.ch.call = no_from
-    a.ch.set_by("monitoring", "admin", T0 + 90)
-    a.round(T0 + 100)
-    assert a.book.person_mode_at == T0 + 90
 
 
 def test_after_the_scans_window_has_passed_only_the_carried_signal_brings_an_answered_sweep(tmp_path):
@@ -726,8 +704,8 @@ def test_a_steady_severe_attack_stays_fresh_and_its_incident_open(tmp_path):
     assert len(a.book.incidents) == 1
 
 
-def test_an_older_firewall_without_severe_times_counts_growth_only(tmp_path, monkeypatch):
-    """A firewall that gives no `severe_last_at` (an older firewall): count growth decides; the source's
+def test_a_source_without_a_severe_time_counts_growth_only(tmp_path, monkeypatch):
+    """A source with no `severe_last_at`: count growth decides; the source's
     newest alert of any severity is not used."""
     from swirlgate import mcp as m
     orig = m.TOOLS

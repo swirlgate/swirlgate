@@ -209,7 +209,7 @@ def test_an_ongoing_scan_stays_fresh_across_a_step(step):
 @pytest.mark.parametrize("skew", [-120, 120, -30, 0])
 @pytest.mark.parametrize("kept", [True, False])
 def test_a_restart_with_a_constant_clock_difference_is_no_step(skew, kept, quiet, tmp_path):
-    """`kept`: the book holds the offset in use; else a book of an older agent: the first offset
+    """`kept`: the book holds the offset in use; else a book without it: the first offset
     measured after a start is no step either."""
     ms = owner_ms(ByHost(WARN))
     ch = Fw("monitoring", "brain:test", NOW - 5000, float(skew))

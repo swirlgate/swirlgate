@@ -321,28 +321,28 @@ def test_the_pipeline_hands_the_daemons_refused_periods_to_the_signals():
     assert p.state.own_refused == [(NOW - 60, None)]
 
 
-# --- an older book, read in the middle of a defense ----------------------------------------
+# --- a book that lost its defense record, read in the middle of a defense ----------------------------------------
 
-OLD_ROW_KEYS = ("id", "host", "opened_at", "last_at", "codes", "score", "triaged_score", "verdict", "acted",
+BARE_ROW_KEYS = ("id", "host", "opened_at", "last_at", "codes", "score", "triaged_score", "verdict", "acted",
                 "not_done", "log", "defense", "fallback", "reported", "failures", "failed_at", "told")
 
 
-def as_older_book(tmp_path):
-    """Rewrite incidents.json the way an older Book.as_dict wrote it: no book-level `defense` record, no
+def as_bare_book(tmp_path):
+    """Rewrite incidents.json with the fields a damaged book may lack: no book-level `defense` record, no
     `first_failed_at`, `protected_rule` or `defense_score` per incident, no `person` in an acted entry."""
     import json
     path = tmp_path / "incidents.json"
     data = json.loads(path.read_text())
     old = {"version": 1, "seq": data["seq"], "incidents": [
         {k: ({**r, "acted": [{k2: v2 for k2, v2 in a.items() if k2 != "person"} for a in r["acted"]]}[k])
-         for k in OLD_ROW_KEYS} for r in data["incidents"]]}
+         for k in BARE_ROW_KEYS} for r in data["incidents"]]}
     path.write_text(json.dumps(old))
     return old
 
 
-def test_an_older_book_in_defense_triages_nothing_and_notifies_nothing(tmp_path):
+def test_a_bare_book_in_defense_triages_nothing_and_notifies_nothing(tmp_path):
     attacked(tmp_path)
-    old = as_older_book(tmp_path)
+    old = as_bare_book(tmp_path)
     assert "defense" not in old and all("defense_score" not in r for r in old["incidents"])
     p, ch = restarted()
     ch.results["mode_get"] = {"mode": "defense", "since": "2026-11-18T11:01:40Z"}     # NOW - 300 s, the firewall's
@@ -365,10 +365,10 @@ def test_an_older_book_in_defense_triages_nothing_and_notifies_nothing(tmp_path)
     assert back.defense["entered_at"] == NOW - 300 and next(iter(back.incidents.values())).defense_score == inc.score
 
 
-def test_an_older_book_renews_on_the_firewalls_clock(tmp_path):
+def test_a_bare_book_renews_on_the_firewalls_clock(tmp_path):
     """The firewall's `since` is when defense began or was last renewed: the next renewal is a period after it."""
     attacked(tmp_path)
-    as_older_book(tmp_path)
+    as_bare_book(tmp_path)
     p, ch = restarted()
     ch.results["mode_get"] = {"mode": "defense", "since": "2026-11-18T11:01:40Z"}     # NOW - 300
     p.on_poll(ch, None, poll(NOW + 20, "defense", alerts(spread(SRC))))
@@ -378,29 +378,29 @@ def test_an_older_book_renews_on_the_firewalls_clock(tmp_path):
     assert [m for m, _ in modes(ch)] == ["defense"] and p.model_state.model.calls == 0
 
 
-def test_an_older_book_without_mode_get_starts_the_clock_now_and_still_asks_nothing(tmp_path):
+def test_a_bare_book_without_mode_get_starts_the_clock_now_and_still_asks_nothing(tmp_path):
     from swirlagent.channel import ChannelDown
     attacked(tmp_path)
-    as_older_book(tmp_path)
+    as_bare_book(tmp_path)
     p, ch = restarted()
     ch.results["mode_get"] = ChannelDown("gone")
     p.on_poll(ch, None, poll(NOW + 20, "defense", alerts(spread(SRC))))
     assert p.defense.entered_at == NOW + 20 and p.model_state.model.calls == 0 and ch.told("notify") == []
 
 
-def test_an_older_book_looks_again_at_an_incident_whose_score_grew(tmp_path):
+def test_a_bare_book_looks_again_at_an_incident_whose_score_grew(tmp_path):
     """Grown since its triage (ids.severe joined while the agent was down): new evidence, triaged as usual."""
     attacked(tmp_path)
-    as_older_book(tmp_path)
+    as_bare_book(tmp_path)
     p, ch = restarted({**ANSWER, "mode": "stay"})
     ch.results["mode_get"] = {"mode": "defense", "since": "2026-11-18T11:01:40Z"}
     p.on_poll(ch, None, poll(NOW + 20, "defense", alerts(spread(SRC, severe=True))))
     assert p.model_state.model.calls == 1 and ch.told("report")
 
 
-def test_an_older_book_out_of_defense_seeds_nothing(tmp_path):
+def test_a_bare_book_out_of_defense_seeds_nothing(tmp_path):
     attacked(tmp_path)
-    as_older_book(tmp_path)
+    as_bare_book(tmp_path)
     p, ch = restarted()
     p.on_poll(ch, None, poll(NOW + 20, "monitoring", alerts(spread(SRC))))
     assert p.defense.entered_at is None and p.model_state.model.calls == 0
@@ -408,10 +408,10 @@ def test_an_older_book_out_of_defense_seeds_nothing(tmp_path):
     assert ch.names().count("mode_get") == 1
 
 
-def test_an_older_book_loads_with_every_later_field_at_its_missing_value(tmp_path):
-    """Every field added to incidents.json, read from a file an older agent wrote."""
+def test_a_bare_book_loads_with_every_absent_field_at_its_missing_value(tmp_path):
+    """A field missing from incidents.json is read as its missing value."""
     attacked(tmp_path)
-    old = as_older_book(tmp_path)
+    old = as_bare_book(tmp_path)
     old["incidents"][0].update(failures=2, failed_at=NOW + 5)
     (tmp_path / "incidents.json").write_text(__import__("json").dumps(old))
     book = incidents.Book.load(tmp_path / "incidents.json")

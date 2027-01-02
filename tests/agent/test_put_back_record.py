@@ -222,13 +222,6 @@ def test_a_person_raised_to_monitoring_inside_the_round_is_not_undercut(quiet):
     assert ch.mode == "monitoring" and told.put_back.mode == "monitoring"
 
 
-def test_an_older_firewall_without_from_the_mode_gets_from_is_used(quiet):
-    ch, p, inc, told = handling(TESTER)
-    ch.set_by("monitoring", "admin", D + 5)
-    raise_(told)
-    assert ch.mode == "monitoring" and told.put_back.mode == "monitoring"
-
-
 # --- the lasting mark names the device ----------------------------------------------------------------------------
 
 class OneLeaseRead(Fw):

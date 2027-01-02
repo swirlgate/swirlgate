@@ -145,7 +145,7 @@ def test_example_file_has_no_real_macs():
 
 def test_blocklists_and_allow():
     ok = BASE + '[dns]\nblocklists = ["https://example.org/hosts.txt"]\nallow = ["cdn.example.com"]\n'
-    cfg, errors = config.loads(ok)                    # legacy blocklists migrate to feeds
+    cfg, errors = config.loads(ok)                    # the plain list is read as feeds
     assert errors == [] and cfg.dns.blocklists == []
     assert [(f.name, f.url, f.enabled) for f in cfg.dns.feed] == [("block-1", "https://example.org/hosts.txt", True)]
     assert any(e.startswith("dns.blocklists:") for e in errors_of(BASE + '[dns]\nblocklists = "x"\n'))

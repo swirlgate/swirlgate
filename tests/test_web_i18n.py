@@ -4910,7 +4910,7 @@ def _updates_pages(client, csrf, stage, priv):
     texts.append(other.get("/updates").text)                                 # the viewer's half
     # the outcome of a manual run, in each of its shapes (swirlgate/updates.py read_record)
     base = {"started": 1795000000, "finished": 1795000042, "packages": [], "reboot_required": False,
-            "apt_exit": 0, "legacy": False, "upgraded": [], "held": [], "kept_back": [], "refresh_ok": True,
+            "apt_exit": 0, "upgraded": [], "held": [], "kept_back": [], "refresh_ok": True,
             "refresh_error": "", "error": ""}
     priv.up.update(upgrade={"running": False, "started": None, "interrupted": None}, last_manual=None)
     for rec in (
@@ -4928,9 +4928,6 @@ def _updates_pages(client, csrf, stage, priv):
         dict(base, outcome="failed: apt-get upgrade", result="failed", apt_exit=100, error="E: dpkg",
              failed_packages=["crowdsec"], not_fetched=["vendor-x"], restarted=["crowdsec.service"],
              upgraded=[{"name": "libnew-dep", "from": None, "to": "2.0"}]),
-        dict(base, outcome="ok", result="finished", legacy=True),
-        dict(base, outcome="ok", result="upgraded", legacy=True,
-             upgraded=[{"name": "openssh-client", "from": None, "to": None}]),
         dict(base, outcome="ok", result="upgraded", versions_known=False,
              upgraded=[{"name": "openssh-client", "from": None, "to": None}]),
     ):
@@ -4981,7 +4978,7 @@ def test_a_tr_user_reads_the_updates_page_in_turkish(env, real_tr):
     set_language(client, csrf, "tr")
     empty, one, two, confirm, confirm_off, running, running2, interrupted, last_runs, ok_no_names, \
         nothing, failed, unknown, refused, helper_down, viewer_page, *runs = _updates_pages(client, csrf, stage, priv)
-    r_mixed, r_up, r_nothing, r_held, r_refresh, r_failed, r_failed_names, r_finished, r_legacy, r_unknownver, r_still, r_still2, r_fresh, r_days, r_notime, r_stuck1, r_stuck2, r_behind1, r_behind2, r_incomplete, r_incomplete2 = runs
+    r_mixed, r_up, r_nothing, r_held, r_refresh, r_failed, r_failed_names, r_unknownver, r_still, r_still2, r_fresh, r_days, r_notime, r_stuck1, r_stuck2, r_behind1, r_behind2, r_incomplete, r_incomplete2 = runs
     assert "Kutunun saati paket listelerinin gerisinde, bu yüzden yaşları söylenemez" in r_behind1
     assert "kutunun saati paket listelerinin gerisinde." in r_behind2
     assert "en az 1 güncelleme bekliyor" in r_incomplete and "paket listeleri eksik, bir kaynak" in r_incomplete
@@ -5030,7 +5027,6 @@ def test_a_tr_user_reads_the_updates_page_in_turkish(env, real_tr):
     assert "dpkg şunların kurulumunu bitiremedi: crowdsec." in r_failed_names
     assert "İndirilemeyenler: vendor-x." in r_failed_names and "yeniden başlattığı eklenti servisleri: crowdsec.service" in r_failed_names
     assert "hatayla durdu, ancak şu paketler yükseltildi" in r_failed_names
-    assert f"{when} — bitti; hiçbir paket kurulmadı" in r_finished
     assert "sürümleri bilinmiyor" in r_unknownver
     assert "başlangıç zamanı bilinmiyor" in r_notime
     assert "listelenmez.</b> Paket listelerinin yaşı bilinmiyor." in r_still2
@@ -5038,7 +5034,6 @@ def test_a_tr_user_reads_the_updates_page_in_turkish(env, real_tr):
     assert "Bu sayfa onu izlemiyor: sonucu görmek için sayfayı yenileyin." in r_still
     assert "Bu sayfa onu izlemiyor" in r_still2 and "izlemeyi bırak" not in r_still
     assert "Bir yükseltme çalışırken bekleyen güncellemeler listelenmez." in r_still and "Bekleyen bir şey yok" not in r_still
-    assert "Bu kaydı eski bir sürüm yazdı" in r_finished and "Bu kaydı eski bir sürüm yazdı" in r_legacy
     assert "<code>journalctl -u swirlgate-upgrade</code> komutuna" in interrupted
     assert "2026-11-22 06:20:11+0300 — openssh-client kuruldu" in last_runs
     assert "(başlatan: admin)" in last_runs and "failed" in last_runs

@@ -452,7 +452,7 @@ BACK = {f"ip-{d}.d/0000usepeerdns": f"debian {d}" for d in ("up", "down")}
 
 def _configure(b):
     text = (REPO / "packaging/debian/postinst").read_text()
-    block = text[text.index("    # Debian's ppp hooks write"):text.index("    # swirlgate-actions runs in sysinit.target")]
+    block = text[text.index("    # Debian's ppp hooks write"):text.index("    systemctl enable swirlgate-render.service")]
     b.run("postinst-ppp", text="#!/bin/sh\nset -e\n" + block)
 
 
@@ -690,7 +690,7 @@ def test_a_file_the_owner_wrote_over_the_sessions_is_not_replaced(divert):
 @pytest.mark.parametrize("state,record", [("disabled", "masked"), ("enabled", "left"), ("masked", "left"), ("", "left")])
 def test_the_debug_shell_is_masked_once_and_unmasked_only_by_who_masked_it(divert, state, record):
     text = (REPO / "packaging/debian/postinst").read_text()
-    block = text[text.index("    # systemd's debug-shell.service"):text.index("    # swirlgate-actions runs in sysinit.target")]
+    block = text[text.index("    # systemd's debug-shell.service"):text.index("    systemctl enable swirlgate-render.service")]
     stub(divert.bin, "systemctl", f'echo "systemctl $*" >> {divert.log}\n[ "$1" != is-enabled ] || echo "{state}"\nexit 0\n')
 
     def configure():

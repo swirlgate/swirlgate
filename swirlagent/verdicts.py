@@ -145,8 +145,8 @@ def wanted_mode(answer: dict, current: str) -> str | None:
     return want
 
 
-# The firewall's "(until <clock>)" is its wall clock, which can be wrong while the action still ends on time; newer
-# firewalls add "(<n> min left)" after it. An older agent reads the first group only, so it stays.
+# The firewall's "(until <clock>)" is its wall clock, which can be wrong while the action still ends on time: the
+# "(<n> min left)" after it says the duration.
 HELD_RE = re.compile(r"about\.isolate: (\S+) has had its action: the firewall's (action \d+) holds it now "
                      r"\(until ([^)]*)\)(?: \((\d+) min left\))?")
 

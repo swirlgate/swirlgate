@@ -271,9 +271,6 @@ def test_the_record_of_an_older_script_reads_without_the_new_fields():
            "refresh_ok": True, "refresh_error": "", "error": "E: x", "versions_known": True}
     rec = updates.read_record(old)
     assert rec["failed_packages"] == [] and rec["not_fetched"] == [] and rec["restarted"] == []
-    legacy = updates.read_record({k: old[k] for k in ("started", "finished", "outcome", "packages",
-                                                      "reboot_required", "apt_exit")})
-    assert legacy["failed_packages"] == [] and legacy["restarted"] == []
     odd = updates.read_record(dict(old, failed_packages="crowdsec", not_fetched=[1, "a"], restarted={"a": 1}))
     assert odd["failed_packages"] == [] and odd["not_fetched"] == ["a"] and odd["restarted"] == []
 

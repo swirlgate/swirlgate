@@ -547,7 +547,8 @@ def test_cli_upgrade_start_and_wait(tmp_path, monkeypatch, capsys):
     root = tmp_path
     put(root, "var/lib/swirlgate/upgrade/last.json",
         json.dumps({"started": int(time.time()) + 5, "finished": int(time.time()) + 9, "outcome": "ok",
-                    "packages": ["example-tool"], "reboot_required": True, "apt_exit": 0}))
+                    "packages": ["example-tool"], "reboot_required": True, "apt_exit": 0, "result": "upgraded",
+                    "upgraded": [{"name": "example-tool", "from": "1.0", "to": "1.1"}]}))
     put(root, "var/lib/swirlgate/upgrade/last.log", "Setting up example-tool (1.1)\n")
     run = UnitRunner(active_polls=1)
     monkeypatch.setattr(apply, "system_run", run)
@@ -557,7 +558,6 @@ def test_cli_upgrade_start_and_wait(tmp_path, monkeypatch, capsys):
     text = capsys.readouterr().out
     assert "started swirlgate-upgrade.service" in text
     assert "outcome: ok\n" in text and "upgraded 1 package at " in text and "example-tool" in text
-    assert "an older record: versions not recorded" in text
     assert "a reboot is needed now" in text
 
 

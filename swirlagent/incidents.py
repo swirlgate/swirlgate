@@ -151,11 +151,9 @@ class Incident:
     rule_cause: str | None = None                   # the last attempt's passing cause (defense.settle_rule; not stored)
     # The agent-clock side of the same question, for evidence the firewall gives no time for: per windowed
     # code, the poll after which it demonstrably grew (signals.Signal.after); per other code, the poll that read it.
-    # `timed`: the book has these (a book of an older agent does not: its evidence_at stands for everything)
     code_after: dict = field(default_factory=dict)
     code_seen: dict = field(default_factory=dict)
     code_unsure: list = field(default_factory=list)
-    timed: bool = False
     scan_hist: list = field(default_factory=list)   # [poll time, the scan's failed count]
     # The scan's per-minute counts from every read while the incident is open (the firewall's
     # 10-minute window moves on; what came after a decision is summed over all of them): minute start (firewall clock)
@@ -179,7 +177,7 @@ class Incident:
     values: dict = field(default_factory=dict)
     minute_read: dict = field(default_factory=dict)
     # The shape of what the model saw when it gave its verdict: code -> {"keys": [...], "max": n} (`shape_of`); the
-    # incident's repeats are judged against it. Empty: no verdict yet, or a book of an older agent
+    # incident's repeats are judged against it. Empty: no verdict yet
     judged: dict = field(default_factory=dict)
     # Another device's isolation began between this incident's evidence (evidence.split_record): {mac, action, since, now,
     # old, new}; set at a verdict, read by the reports and the triage (evidence.split_line)
@@ -202,13 +200,13 @@ class Incident:
     # The firewall refused an action against this host as a declared tester or a
     # protected host ("tester" / "protected"): kept (stored), never erased by a later judgement, cleared only by the
     # host's removal from that list
-    fw_spared: dict | str | None = None     # {"why", "target"}; an older book's bare string
+    fw_spared: dict | None = None     # {"why", "target"}
     was_spared: bool = False                        # it was a tester's / protected host's at some point
     # The one message that what defense held back for it was not carried out
     # because its evidence is older than a person's mode change went out
     held_told: bool = False
     # the owner: its host is a declared tester ([actions] testers): collected, triaged and reported, but it never
-    # raises, lowers or holds the mode and does not keep the quiet clocks from running (pipeline `_mark_tester`)
+    # raises, lowers or holds the mode and does not keep the quiet clocks from running (pipeline `_judge`)
     tester: bool = False
     # Its host is a protected host (by address, or by MAC as the firewall marks it): no rule acts on it
     protected_src: bool = False
@@ -286,7 +284,7 @@ ARRIVAL_LAG_S = 120     # a scan minute (60 s) + a round (30 s) + Zeek's timeout
 
 
 def _retries(raw) -> dict:
-    """The kept retries of a stored book (an older book has none); a bad entry is skipped."""
+    """The kept retries of a stored book; a bad entry is skipped."""
     out: dict = {}
     if not isinstance(raw, dict):
         return out
@@ -334,7 +332,7 @@ def judge_new(inc, change: float | None, seen: float | None = None, codes=None, 
 
 def scan_rows(rows) -> dict:
     """The firewall's `failed_minutes` rows as {start: [unanswered, first second, hosts first
-    reached]} (an older firewall's rows have no third or fourth number: None and 0)."""
+    reached]}; a row with no readable third or fourth number has None and 0 there."""
     out: dict = {}
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, (list, tuple)) or len(row) < 2:
@@ -423,16 +421,12 @@ def newer_than(inc, change: float | None, seen: float | None = None, codes=None,
     """One answer for "is there evidence of this incident newer than a person's change?" (a
     mode change, a release). `change` is the change's time on the firewall's clock. Per code (`codes`: only those,
     else all): a firewall time is compared with `change` by the second (`at_or_after`); windowed evidence without one
-    (an older firewall) only when it demonstrably grew after an earlier read made at or after `change` (that read's
-    time is on the firewall's clock too: `add` moves it there from the agent's, which runs on when the box's clock is
-    set); other evidence (read from a mark: failed logins, refusals) by the poll
-    that read it — against `change`, or when `seen` is given (a release: the agent-clock time of the round that
-    learnt it) only from a later poll than that. True: newer; False: not; None: undecidable (windowed evidence the
-    firewall gave no time for that was read again without demonstrably growing, and nothing else newer). A book of
-    an older agent: its newest evidence against `change`."""
-    if not getattr(inc, "timed", False):
-        seen_ev = inc.evidence_at if inc.evidence_at is not None else inc.last_at
-        return at_or_after(seen_ev, change)
+    (a source whose rows the read's cap cut) only when it demonstrably grew after an earlier read made at or after
+    `change` (that read's time is on the firewall's clock too: `add` moves it there from the agent's, which runs on when
+    the box's clock is set); other evidence (read from a mark: failed logins, refusals) by the poll that read it —
+    against `change`, or when `seen` is given (a release: the agent-clock time of the round that learnt it) only from a
+    later poll than that. True: newer; False: not; None: undecidable (windowed evidence the
+    firewall gave no time for that was read again without demonstrably growing, and nothing else newer)."""
     unknown = False
     # Past a large step of the firewall's clock the decision's arrival (agent clock) decides between
     # values first read on different sides of the step; on its own side the values compare as usual
@@ -893,7 +887,7 @@ class Book:
                 if own:                     # only the firewall's own times, compared with its release times
                     inc.code_at[sig.code] = max(inc.code_at.get(sig.code, at), at)
                 elif sig.code in WINDOWED_CODES:
-                    # An older firewall's windowed evidence has no time; only demonstrable growth counts
+                    # Windowed evidence the firewall gave no time for: only demonstrable growth counts
                     aft = getattr(sig, "after", None)
                     if isinstance(aft, (int, float)) and not isinstance(aft, bool):
                         aft = float(aft) + shift        # the agent's poll, on the firewall's clock
@@ -903,7 +897,6 @@ class Book:
                 else:                       # events since a mark (failed logins, refusals, …): the poll that read them
                     inc.code_seen[sig.code] = max(inc.code_seen.get(sig.code, fw_now), fw_now)
                     inc.code_read[sig.code] = max(inc.code_read.get(sig.code, now), now)
-                inc.timed = True
                 if sig.code == "zeek.scan" and isinstance(sig.facts, dict) and isinstance(sig.facts.get("failed"), int):
                     inc.scan_hist = (inc.scan_hist + [[float(fw_now), int(sig.facts["failed"])]])[-SCAN_HIST:]
             if sig.code == "zeek.scan" and isinstance(sig.facts, dict) and sig.host == inc.host:
@@ -1000,7 +993,6 @@ class Book:
                 mine, theirs = getattr(noise, key), getattr(inc, key)
                 for code, at in theirs.items():
                     mine[code] = max(mine.get(code, at), at)
-            noise.timed = noise.timed or inc.timed
             noise.code_unsure = sorted(set(noise.code_unsure) | set(inc.code_unsure))
             noise.urgent_told = noise.urgent_told or inc.urgent_told
             self.merged.append(inc)
@@ -1044,7 +1036,7 @@ class Book:
                                "verdict_owed": i.verdict_owed,
                                "rule_seen": i.rule_seen,
                                "was_spared": i.was_spared, "fw_spared": i.fw_spared,
-                               "timed": i.timed, "judged": i.judged, "split": i.split, "peers": i.peers, "repeats": i.repeats,
+                               "judged": i.judged, "split": i.split, "peers": i.peers, "repeats": i.repeats,
                                "repeat_first": i.repeat_first, "repeat_at": i.repeat_at,
                                "repeat_seen": i.repeat_seen, "times": i.times,
                                "recorded": i.recorded}
@@ -1181,8 +1173,7 @@ def _from_row(row) -> Incident | None:
             if isinstance(re_, list) and len(re_) == 3 and all(_num(x) for x in re_):
                 inc.rule_pending["rearmed"] = [float(x) for x in re_]
         fs = row.get("fw_spared")
-        inc.fw_spared = (fs if fs in ("tester", "protected") else                # an older book: no target
-                         {"why": fs["why"], "target": fs.get("target") if isinstance(fs.get("target"), str) else None}
+        inc.fw_spared = ({"why": fs["why"], "target": fs.get("target") if isinstance(fs.get("target"), str) else None}
                          if isinstance(fs, dict) and fs.get("why") in ("tester", "protected") else None)
         rs = row.get("rule_seen")
         inc.rule_seen = ({"protected": [t for t in rs.get("protected") or [] if isinstance(t, str)][:10],
@@ -1194,10 +1185,10 @@ def _from_row(row) -> Incident | None:
                                and all(_num(vp.get(k)) for k in ("at", "seen")) else None)
         inc.verdict_owed = owed_of(row.get("verdict_owed"))
         for flag in ("defense", "fallback", "reported", "told", "protected_rule", "urgent_told", "untold",
-                     "held_told", "tester", "timed", "protected_src", "until_lifted", "was_spared", "recorded"):
+                     "held_told", "tester", "protected_src", "until_lifted", "was_spared", "recorded"):
             setattr(inc, flag, row.get(flag) is True)
         ev = row.get("evidence_at")
-        inc.evidence_at = float(ev) if _num(ev) else None       # a book of an older agent: its last_at stands for it
+        inc.evidence_at = float(ev) if _num(ev) else None
         inc.isolate_told = [t for t in _list(row, "isolate_told") if _text(t) and len(t) <= 200][-64:]
         tev = row.get("isolate_told_ev")
         inc.isolate_told_ev = float(tev) if _num(tev) else None

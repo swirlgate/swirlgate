@@ -81,6 +81,25 @@ def fx(name):
     return json.loads((FIX / f"signals_{name}.json").read_text())
 
 
+def sources(by_sid):
+    """The firewall's per-source view (`sources`) of `by_sid` rows, as it gives a source whose rows the read cut: no
+    times. A row with several sources counts for each of them."""
+    out = {}
+    for r in by_sid:
+        dsts = [d["address"] for d in r["top_dst"] if d["address"].startswith("192.168.")]
+        for s in r["top_src"]:
+            a = s["address"]
+            e = out.setdefault(a, {"src": a, "inside": a.startswith("192.168."), "sids": [], "inside_dst_list": [],
+                                   "severe": []})
+            e["sids"].append(r["sid"])
+            e["inside_dst_list"] = sorted({*e["inside_dst_list"], *(d for d in dsts if d != a)})
+            if r["severity"] == 1:
+                e["severe"].append({"sid": r["sid"], "count": r["count"], "inside_dst_list": [d for d in dsts if d != a]})
+    for e in out.values():
+        e["inside_dsts"] = len(e["inside_dst_list"])
+    return list(out.values())
+
+
 def alerts(rows=(), minutes=10):
     """An `alerts` result whose Suricata part holds `rows` as (sid, severity, source, destination)."""
     a = fx("alerts")
@@ -88,6 +107,7 @@ def alerts(rows=(), minutes=10):
     a["suricata"]["by_sid"] = [{"sid": sid, "count": 1, "severity": sev, "signature": "ET TEST", "category": "x",
                                 "top_src": [{"address": src, "count": 1}], "top_dst": [{"address": dst, "count": 1}]}
                                for sid, sev, src, dst in rows]
+    a["suricata"]["sources"] = sources(a["suricata"]["by_sid"])
     return a
 
 
