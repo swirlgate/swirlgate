@@ -7,9 +7,9 @@ directories' own names are in root's directories: their owner cannot replace the
 
 ## Who touches what
 
-| Root process | Operation | What a hostile owner could make it do | Now |
+| Root process | Operation | What a hostile owner could make it do, unguarded | What stops it |
 |---|---|---|---|
-| `storage.trim` (`swirlgate-logtrim.service`, every 10 min, no sandbox) | walk, stat, rename to `.1`, unlink, all by full path | swap a directory for a link between the walk and the unlink: root deletes or renames a file of the same name anywhere. A directory at `eve.json.1` made the rename raise and ended trimming for every add-on | names under directory descriptors, the file must still be the one listed, no links, no other filesystem; a failed rename is skipped; the unit is sandboxed |
+| `storage.trim` (`swirlgate-logtrim.service`, every 10 min) | walk, stat, rename to `.1`, unlink, all by full path | swap a directory for a link between the walk and the unlink: root deletes or renames a file of the same name anywhere. A directory at `eve.json.1` makes the rename raise, which would end trimming for every add-on | names under directory descriptors, the file must still be the one listed, no links, no other filesystem; a failed rename is skipped; the unit is sandboxed |
 | `addon_summary` (`swirlgate-addon-summary.service`, every minute) | open and read `eve.json`, `conn.log`, `known_hosts.log`; walk the log directories for their size; follow `logs/current` | a FIFO blocks the open for good (a oneshot has no start timeout by default), and the counters of every sensor stop; a line that is JSON but no object raises before the cursor is saved, so the same line fails every minute; a link has root read any file | `safefs`; each line and each section fails alone, the cursor moves on; `TimeoutStartSec` |
 | `alert_stamp` (`swirlgate-alert-stamp.service`, every second; not root) | open and read `eve.json` | the same as above, against a user that owns nothing but its stamp | `addon_summary.read_appended` (`safefs`); a line that cannot be used is stepped over; past its memory limit the unit starts again at the log's end |
 | `suricata_alerts` (`suricata-alerts`, `suricata-window`, `suricata-host`, read-only helper) | open, seek, stat, read `eve.json` and `eve.json.1` | the same block and links; a file without a newline is collected in memory (up to 512 MiB, or the whole file where one line was skipped) | `safefs`; a line has a maximum length |
@@ -17,10 +17,10 @@ directories' own names are in root's directories: their owner cannot replace the
 | `zeek_status` (`zeek-status`, `doctor`) | list `logs/current/*.log`, stat each | a link at `current` or at a log: names and sizes of files elsewhere reach the console | `safefs`; `zeekctl` itself runs as Zeek's user |
 | `suricata_stats` (`swirlgate suricata-stats`, root's shell) | open, read the end of `eve.json` | block, links; escape sequences in a timestamp reach root's terminal | `safefs`; printable text only |
 | `apply.check` | `suricata -T` over rules the unprivileged updater wrote | see below; a FIFO in place of the ruleset keeps the test waiting | runs as `suricata`; what is not a file at that path is refused first |
-| `storage.tune` | `mkdir -p`, `mount`, `umount` of the three directories | nothing: the last component is in root's directory. But a fresh tmpfs over a prepared directory was root's, and the engine could not write | the mount carries the user's `uid=` and `gid=` |
+| `storage.tune` | `mkdir -p`, `mount`, `umount` of the three directories | nothing: the last component is in root's directory. But a fresh tmpfs over a prepared directory would be root's, and the engine could not write | the mount carries the user's `uid=` and `gid=` |
 | `addons/install.py` `delete_data` | recursive delete | nothing: descriptors, no links, no other filesystem | shares its descent with the rest |
-| `swirlgate.suricata_prep`, `zeek-prepare` | chown of the trees | nothing found: links are changed, not followed; hard links to others' files need `fs.protected_hardlinks = 0` | as it was |
-| `ConditionPathExists=` in units | `access(2)` by systemd | whether some path exists, as a unit that is skipped | as it was |
+| `swirlgate.suricata_prep`, `zeek-prepare` | chown of the trees | nothing found: links are changed, not followed; hard links to others' files need `fs.protected_hardlinks = 0` | nothing more needed |
+| `ConditionPathExists=` in units | `access(2)` by systemd | whether some path exists, as a unit that is skipped | accepted |
 | `crowdsec.service` (its own root daemon, vendor unit with swirlgate's drop-in) | tails `eve.json` by name: open, stat, inotify, reopen | see below | **open** |
 | `swirlgate-priv@.service` | none of the reads above (it refuses read-only verbs); runs `apply` | `suricata -T`, as above | as `apply.check` |
 
@@ -32,21 +32,21 @@ What is deeper than `safefs.MAX_DEPTH` directories is neither counted nor trimme
 there, as it can by holding a file open.
 
 The trim stays root rather than the add-on's user: it has to see every process's open files (`CAP_SYS_PTRACE`), ask
-systemd for the HUP, and remove what an earlier version left root-owned. The descriptors close the way out, and the
+systemd for the HUP, and remove what is root-owned there. The descriptors close the way out, and the
 unit's writable paths are a second lock.
 
-## `suricata -T` as root (Suricata 7.0.10, from its source and user guide; the dataset write also run)
+## Why `suricata -T` does not run as root (Suricata 7.0.10, from its source and user guide; the dataset write also run)
 
 - **Datasets: a file written anywhere.** `datasets.rules.allow-write` is on by default. A rule with `dataset: ... save F`
   or `state F` gets the path `<data dir>/F`; absolute names and `../` are refused, links are not looked at, and
   `/var/lib/suricata` is the updater's to put links in. Loading a `state` set opens the file with `fopen(..., "a+")`,
   which creates it (`src/datasets.c`). A configuration test ends through `GlobalsDestroy()`, which calls
-  `DatasetsSave()`: `fopen(save, "w")`. So one rule and one link had root truncate and rewrite any file. Run on the bench: as root the file behind the
-  link was rewritten and the test passed; as `suricata` the test failed on that rule and the file was as before.
+  `DatasetsSave()`: `fopen(save, "w")`. So one rule and one link would have root truncate and rewrite any file. Run on the bench: as root the file behind the
+  link is rewritten and the test passes; as `suricata` the test fails on that rule and the file is untouched.
 - **Reading.** `suricata.rules`, `filemd5:` lists and dataset files can be links. A line that is no rule is quoted in the
   error, and `apply` shows the error's end to the administrator.
 - **Lua** rules are off (`security.lua.allow-rules`, default false). There is no include in a rule file.
-- **The parser itself**: any memory error in the rule or list parsers was root's.
+- **The parser itself**: any memory error in the rule or list parsers would be root's.
 
 As the `suricata` user none of these reaches more than that user already has.
 

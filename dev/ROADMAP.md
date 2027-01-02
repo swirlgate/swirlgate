@@ -77,7 +77,7 @@ bounded autonomy, a hardened channel) has its own plan in `brain/`.
 - **Proposals with a semantic diff.** The model sends a TOML diff, `config.load` checks it, and it waits as
   a pending proposal in the console; the admin applies it with the usual confirm and rollback. No token
   can apply.
-- **Onboarding assistant.** The deterministic wizard first, a model on top later.
+- **Onboarding assistant.** A model on top of the setup wizard, which stays deterministic.
 - **Packet trace.** "Would A reach B:443, and which rule decides?" computed from swirlgate's own rules; the
   model only explains the result.
 - **Ask page.** An OpenAI-compatible `[assistant] endpoint` (private addresses only), no JavaScript, CSP

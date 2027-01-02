@@ -144,7 +144,7 @@ swirlgate box may pull a few more than the eleven above. Trixie has no `pmacct-n
 The package ships `pmacctd.service`, `nfacctd.service`, `sfacctd.service` and `uacctd.service`
 (`/usr/lib/systemd/system/`). After install all four are **disabled**, none is started, no socket is
 listening. They are `Type=forking` and read `/etc/default/<name>` plus `/etc/pmacct/<name>.conf`; the
-package ships example configs there, so a stray `systemctl start` would read `/etc`. swirlgate therefore
+package ships example configs there, so a stray `systemctl start` would read `/etc`. Swirlgate therefore
 masks all four the way it masks dnscrypt-proxy's units, and postrm unmasks them on purge.
 
 ## Privileges
@@ -159,7 +159,7 @@ Capture and export work with **CAP_NET_RAW and nothing else**:
 `/tmp` is mounted `nosuid`, so file capabilities set on a copy there are ignored (the first attempt failed
 with `You don't have permission to perform this capture`); this does not matter for a unit. With
 `promisc: true` under only CAP_NET_RAW the interface never enters promiscuous mode and pmacctd logs nothing
-about it, so a unit that wants promisc must ask for CAP_NET_ADMIN. swirlgate ships `promisc: false` (a
+about it, so a unit that wants promisc must ask for CAP_NET_ADMIN. Swirlgate ships `promisc: false` (a
 router's own interface already sees the traffic it routes). Whether a bridged network needs more has not
 been measured. The unit could run as `User=` + CAP_NET_RAW instead of root.
 

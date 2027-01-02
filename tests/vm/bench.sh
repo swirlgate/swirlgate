@@ -7869,7 +7869,7 @@ brain_drill_test() {   # the drill — an inside host attacks, the brain defends
     # them all down. Needs the .deb of swirlgate installed, the console running and the suricata add-on. About forty-five minutes.
     echo "== drill (the agent on this box; the scripted model on the spare client, $MODEL_IP)"
     # Seconds from the first evidence of the attack to the start of its isolation, as the agent measures it on the
-    # firewall's clock. A first choice, made before anything was measured: set it by what the first runs print.
+    # firewall's clock. An estimate, not a measured figure: set it by what the runs print.
     local DRILL_ACTION_TARGET=15
     brain_needs || return 1
     in_set() { nft list set inet swirlgate "$1" 2>/dev/null | grep -qiw -- "$2"; }

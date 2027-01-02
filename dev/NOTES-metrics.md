@@ -59,7 +59,7 @@ Tried with Debian's binary, unpacked and started without root, with the unit's s
 - `pressure` reports no success on a kernel started with pressure figures off, `hwmon` on a machine without sensors.
 - It limits neither the number of its connections nor their age, and has no option for either (`--web.max-requests` counts
   requests that have arrived). 400 half-sent requests took it from 19 to 717 MB: hence the firewall's limit per source.
-- It holds about 19 MB of memory; fifty scrapes used 0.4 s of processor time on a Raspberry Pi 5.
+- It holds about 19 MB of memory; fifty scrapes used 0.4 s of processor time on a small four-core machine.
 
 ## The port
 

@@ -45,7 +45,7 @@ The port-mapping engine never gives a decoy port to a device.
 | The box's own addresses | the log rule (`fib saddr type != local`) and the `swirlgate` allowlist |
 | Uplinks' gateways, DNS servers from `[dns] upstream` and `[[dns.doh]] ip`, `[multiwan] probe_targets`, WireGuard endpoints and IPsec peers written as an address | the allowlist, from the config at render |
 | Gateways and DNS servers an uplink learnt (DHCP, PPPoE) | the allowlist, read from the system by each sync |
-| Inside and WireGuard networks, `[crowdsec] allow` | the allowlist, as before |
+| Inside and WireGuard networks, `[crowdsec] allow` | the allowlist, reconciled at every apply |
 
 The learnt ones are as fresh as the last Apply: a lease that changes them is covered again at the next one. Until
 then a forged SYN could ban a new gateway or resolver, with the limits above (replies still arrive). Refreshing on a lease change would need the uplink's sandboxed

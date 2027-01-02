@@ -333,10 +333,12 @@ code, so a new add-on should not copy them:
   box (`keeps`, the answer's `kept`, the Add-ons page). Packages that came in as dependencies stay until the owner
   runs `apt autoremove`. A new add-on lists its own `keeps` and `package_units`, and states in its proposal what
   else it leaves.
-- **Only some add-ons refuse a config that names them after removal.** An `[openvpn]`, `[suricata]`, `[ups]`, `[unbound]` or `[metrics]` apply says
-  the add-on is not installed (`swirlgate/apply.py:check`); the other add-ons have no such check of their own.
-- **Not every add-on has its own doctor check.** OpenVPN, IPsec, UPS, Unbound and Prometheus metrics do, Suricata has two, CrowdSec's covers only
-  its Console management setting, and Zeek has none of its own (only `check_listen` knows its sockets).
+- **The refusal of a config whose add-on is missing is in three places.** `swirlgate/addons/needs.py` holds the general check, with a
+  list kept by hand (`PROBES`, `TITLES`, `wanted`); `swirlgate/apply.py:check` refuses some add-ons again when their program does
+  not start, and IPsec asks in its own module. A new add-on goes into `needs.py`. A removed Zeek or CrowdSec that the
+  running config still names does not hold up an unrelated change; the doctor says what is missing.
+- **Not every add-on has a doctor check for "is it running".** Suricata's checks look at its inline mode, its drops and its rule
+  sources, and the NFS client has none of its own.
 - **The vendor repository's packages are not updated by the nightly run.** Zeek and CrowdSec come from a vendor,
   and Debian's unattended upgrades do not touch them.
 

@@ -481,8 +481,8 @@ comes first: DNS is the one exemption, lookups are tiny and the company's names 
 probes, whose sockets carry the uplink's own mark (`SO_MARK`; the service has `CAP_NET_ADMIN`).
 
 A rule's `uplink` is one name or a list, the first that is up wins; the fallback applies when none is up. A list is the
-generalisation of `fallback = "any"` toward a named line, and a single name stays a list of one, so the three earlier cases read
-as before (a second key naming the backup would have been a second way to say the same thing). Rule states: `active` (the
+generalisation of `fallback = "any"` toward a named line, and a single name is a list of one (a
+second key naming the backup would be a second way to say the same thing). Rule states: `active` (the
 first), `backup` (a later one carries), `fallback`, `blocking`.
 
 Probing: a restricted uplink that is not carrying is probed every `restricted_probe_interval` (30 s) and in the round it first

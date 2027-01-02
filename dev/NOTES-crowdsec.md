@@ -30,13 +30,13 @@ Measured on the bench host (Debian 13, amd64), vendor repo
   `cscli capi register` when the owner turns community on.
 - crowdsec postinst also runs `cscli hub update`, `cscli hub upgrade` and `cscli setup unattended`,
   which installs collections it detects (linux, sshd, suricata, whitelist-good-actors, …) and writes
-  `/etc/crowdsec/acquis.d/setup.*.yaml` (sshd from the journal; `/var/log/syslog`… files). swirlgate points
+  `/etc/crowdsec/acquis.d/setup.*.yaml` (sshd from the journal; `/var/log/syslog`… files). Swirlgate points
   `acquisition_dir` elsewhere (below), so these files are ignored.
 - The bouncer postinst creates a bouncer API key with `cscli bouncers add` (works without a running
   LAPI: it writes the database) and puts it into its own conffile
   `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml` (0600 root).
 - `crowdsec-hubupdate.timer` → `/usr/libexec/crowdsec/hubupdate.sh` (`set -eu`): hub update + upgrade,
-  then `systemctl reload crowdsec.service` when something was upgraded. swirlgate keeps the vendor unit
+  then `systemctl reload crowdsec.service` when something was upgraded. Swirlgate keeps the vendor unit
   name for exactly that reason.
 
 ## 2. Bouncer set-only mode
@@ -87,7 +87,7 @@ Read and merged over `/etc/crowdsec/config.yaml` by both `crowdsec` and `cscli` 
 Use **centralized allowlists** (LAPI, in crowdsec's database; `cscli allowlists create|add|remove|inspect`)
 rather than a parser whitelist file. Per <https://docs.crowdsec.net/docs/local_api/centralized_allowlists>:
 local alerts for an allowed IP are dropped, and *"Blocklists: IP is removed before database insertion"* —
-so they also keep community-list entries out, which a parser whitelist does not. swirlgate keeps one
+so they also keep community-list entries out, which a parser whitelist does not. Swirlgate keeps one
 allowlist named `swirlgate` and reconciles its items on apply (add missing, remove extra): the internal
 networks, the box's own addresses, `allow`. The nft `allow_*` sets stay as the second layer. No file under
 `/etc/crowdsec/parsers/`.

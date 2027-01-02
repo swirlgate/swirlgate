@@ -1,7 +1,7 @@
 # Unbound behind dnsmasq: who decides the upstream, and what was measured
 
 Measured with Debian 13's packages `unbound` 1.26.3-0+deb13u1 and `dns-root-data` 2025080400~deb13u1, unpacked and run as
-an ordinary user on an arm64 machine with a fibre line, partly under `systemd-run --user` with the unit's restrictions.
+an ordinary user on a small machine with a fibre line, partly under `systemd-run --user` with the unit's restrictions.
 What needs the installed package (the AppArmor profile, the mounts, dnsmasq in front) is in `tests/vm/bench.sh unbound`.
 
 ## Every place that decides whom dnsmasq asks

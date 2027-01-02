@@ -65,7 +65,8 @@ RULES = {
 # Rules that apply to part of the tree only: name -> (path prefixes, suffixes); a missing rule applies everywhere.
 ONLY = {
     "a test named or grouped by a label": (("tests/",), (".py",)),
-    "history told in a comment": (("swirlgate/", "swirlagent/", "tests/", "tools/", "installer/"), (".py", ".sh")),
+    "history told in a comment": (
+        ("swirlgate/", "swirlagent/", "tests/", "tools/", "installer/", "packaging/", "dev/", "website/"), None),
     "a date or id from one of our own runs": (("tests/", "docs/guides/", "docs/explanation/", "docs/reference/"), None),
     "a roadmap label in a page": ((), (".md",)),            # in code the same shape is a call such as `round(T0)`
     "a debug print in a test": (("tests/",), (".py",)),
@@ -78,6 +79,7 @@ ALLOWED = [
     ("tests/vm/", re.compile(r"^\s+print\(")),                             # helpers the bench runs on the box: what they print is their answer
     ("dev/APT-REPOSITORY.md", re.compile(r"\bthe matrix\b")),               # the page names it (`tools/apt-repo-matrix.sh`) in the same section
     ("dev/APT-REPOSITORY.md", re.compile(r"\brc\b|~rc|<rc>", re.I)),   # the publish path for candidates
+    ("tools/config-keys.toml", re.compile(r"^docs_public = ")),             # user documentation: the page generated from it says the same
     ("pyproject.toml", re.compile(r'^version = "')),                       # a candidate build stamps its own version here
 ]
 

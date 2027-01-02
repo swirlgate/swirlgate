@@ -1,29 +1,29 @@
-# pppd's hooks: what they did, and where it went
+# pppd's hooks and its sandbox
 
-Read on the test host: Debian 13, `ppp` 2.5.2-1+1, `chrony` 4.6.1-3+deb13u2, `systemd` 257.13-1~deb13u1. pppd ran in the
-sandbox that left `/run` and most of `/etc` writable and systemd's socket in reach. The scripts are short, so they were read,
-not traced.
+Read on Debian 13: `ppp` 2.5.2-1+1, `chrony` 4.6.1-3+deb13u2, `systemd` 257.13-1~deb13u1. Debian's pppd runs as root, and its
+hooks write to `/etc` and call systemd and chrony: whoever takes over such a pppd has the box. The scripts are short, so they
+were read, not traced.
 
 ## The hooks, in the order they run
 
 `/etc/ppp/ip-up` and `ip-down` export `PPP_*`, append to `/var/log/ppp-ipupdown.log` when it exists, hand over to
 `/etc/ppp/ip-up.local` when there is one (nothing below runs then), and else call `run-parts` on the `.d` directory. `ip-up`
-also looks for `/run/ppp-quick`. `ip-pre-up.d`, `ipv6-up.d` and `ipv6-down.d` were empty.
+also looks for `/run/ppp-quick`. `ip-pre-up.d`, `ipv6-up.d` and `ipv6-down.d` are empty.
 
-| hook | on | writes | runs, talks to |
-|---|---|---|---|
-| `0000usepeerdns` (ppp) | up | `/etc/resolv.conf` by `.tmp` and rename, `/etc/resolv.conf.pppd-backup.<if>`; reads `/etc/ppp/resolv.conf` | `systemctl is-active systemd-resolved` |
-| `0000usepeerdns` (ppp) | down | renames the backup over `/etc/resolv.conf` | the same |
-| `chrony` (chrony) | up, down | | `chronyc onoffline`, a socket in `/run/chrony` |
-| `swirlgate-chrony` | up, down | | `systemctl restart swirlgate-chrony-onoffline.service` |
-| `swirlgate-forwarding` | up | `/proc/sys/net/ipv4/conf/<if>/forwarding` | |
-| `swirlgate-resolv` | up, down | with `[multiwan]`: `/etc/resolv.conf`, `/var/lib/swirlgate/multiwan/resolv.conf.orig` | python |
-| `swirlgate-uplink-dns` | up, down | `/run/swirlgate/uplink-dns/<if>` | `systemctl restart swirlgate-uplink-dns.service` |
-| `swirlgate-upnp` | up | | `systemctl restart swirlgate-upnp.service` |
+| hook | on | writes | runs, talks to | on a swirlgate box |
+|---|---|---|---|---|
+| `0000usepeerdns` (ppp) | up | `/etc/resolv.conf` by `.tmp` and rename, `/etc/resolv.conf.pppd-backup.<if>`; reads `/etc/ppp/resolv.conf` | `systemctl is-active systemd-resolved` | diverted |
+| `0000usepeerdns` (ppp) | down | renames the backup over `/etc/resolv.conf` | the same | diverted |
+| `chrony` (chrony) | up, down | | `chronyc onoffline`, a socket in `/run/chrony` | finds no chronyd in the sandbox and does nothing |
+| `swirlgate-forwarding` | up | `/proc/sys/net/ipv4/conf/<if>/forwarding` | | |
+| `swirlgate-uplink-dns` | up, down | `/run/swirlgate/uplink-dns/<if>` and `.changed` beside it | | |
+
+What has to follow a session (dnsmasq's servers, `/etc/resolv.conf`, chrony, the UPnP engine) is not a hook's work: one
+service does it from the notes, see "The design".
 
 ## What pppd itself writes
 
-- `/etc/ppp/resolv.conf`, with `usepeerdns`. Its only reader was Debian's `0000usepeerdns` (`resolvconf` and
+- `/etc/ppp/resolv.conf`, with `usepeerdns`. Its only reader is Debian's `0000usepeerdns` (`resolvconf` and
   `systemd-resolved` do not read it). `noresolvconf` switches it off (pppd(8)); the hooks get `DNS1` and `DNS2` either way.
 - `/run/<if>.pid`, `/run/ppp-<linkname>.pid` and `/run/pppd2.tdb` (multilink). Nothing of swirlgate reads them.
 - `/var/log/ppp-connect-errors` only with `connect` scripts, `/var/lock/LCK..*` only for serial lines: neither here.
@@ -34,8 +34,7 @@ also looks for `/run/ppp-quick`. `ip-pre-up.d`, `ipv6-up.d` and `ipv6-down.d` we
 
 - dnsmasq's servers: at once, clients wait for names. The race: a path unit does not watch while its service runs, and
   after the service ended it looks only at conditions that can be true or false now, not at changes it missed. Two hooks a few
-  hundredths of a second apart (a redial) could leave the first one's servers standing. The hooks closed it by calling `systemctl
-  restart` after their write.
+  hundredths of a second apart (a redial) could leave the first one's servers standing. Hence the marker file of the design.
 - `/etc/resolv.conf`: the box's own lookups, seconds matter little. It must be the old file again after the session.
 - the UPnP engine: once per new session, because a session is a new device with a new index.
 - chrony: once per change. A source left offline stays offline until the next change.
@@ -90,7 +89,7 @@ as ambient ones. What stood in the way, and what was tried on the test host:
 - A network namespace of its own: not tried. The Ethernet port would have to move in and the ppp device out, away from networkd,
   the shaper, the MAC clone and the multi-uplink service, all of which hold the port by name in the host's.
 - No `AF_NETLINK`: pppd still dials (it falls back to ioctls and logs two errors), and the hooks an owner keeps in `/etc/ppp`
-  lose `ip` and `nft`. It would close the forged events and leave root's files open. Not needed any more.
+  lose `ip` and `nft`. It would close the forged events and leave root's files open. Without uid 0 it is not needed.
 
 What followed from the other uid:
 
@@ -119,13 +118,12 @@ What followed from the other uid:
 ## The design
 
 1. A hook leaves a note, `/run/swirlgate/uplink-dns/<if>` (up: the servers, by rename; down: no file), and then makes
-   `.changed` beside it. No `systemctl`, no interpreter. The directory is the one there was: hooks of either version and
-   sessions with any sandbox agree on it, and dynamic DNS watches it already.
+   `.changed` beside it. No `systemctl`, no interpreter. Dynamic DNS watches the same directory.
 2. `swirlgate-uplink-dns.path` has `PathExists=…/.changed`, a condition systemd looks at again when the service has ended.
 3. `swirlgate-uplink-dns.service` takes `.changed` away, then reads the notes, then makes the box match them. A change after
    the first step makes the marker again. So no change is lost, and one run may serve many.
 4. The one service does it all (`swirlgate/ppp_state.py`): dnsmasq's files, `/etc/resolv.conf`, `[upnp]`, chrony. It
-   already ran for networkd's links, and a second writer of the same files would need a lock.
+   also runs for networkd's links, and a second writer of the same files would need a lock.
 5. For what must happen once per session (`[upnp]`, chrony) it compares each note's inode and time with those of its last run.
 6. The notes are hostile: a name is taken from the rendered options and never from the directory, the file through
    `safefs`, 4 KiB at most, two addresses at most. A hostile pppd can lie about its state and its servers, no more.

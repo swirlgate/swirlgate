@@ -140,7 +140,7 @@ if [ "$1" = configure ]; then
     systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # Debian's /etc/logrotate.d/suricata (suricata's conffile) rotates /var/log/suricata nightly with copytruncate, and
     # its postrotate signals the pid file of Debian's own suricata.service, which swirlgate masks: logrotate.service
-    # would fail every night, and the copy would defeat the brain's severe index. swirlgate owns the rotation of that
+    # would fail every night, and the copy would defeat the brain's severe index. Swirlgate owns the rotation of that
     # directory (swirlgate-logtrim.timer: rename to .1, then HUP swirlgate-suricata, which reopens its logs), so Debian's
     # file is diverted out of logrotate's way (the .disabled suffix is one logrotate skips), whether or not suricata is
     # installed yet: dpkg then puts it there itself, on install and on every upgrade. Idempotent; `postrm purge` puts it
