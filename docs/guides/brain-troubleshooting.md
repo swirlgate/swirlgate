@@ -131,7 +131,7 @@ An MCP client gets the firewall's own words.
 
 | The firewall says | The agent's journal says | What it means |
 |---|---|---|
-| *address: not on a network behind this firewall* | *the firewall does not count this address among its inside networks* | Only the networks of your configuration count as inside. An IPv6 address from a prefix your provider delegates does not. |
+| *address: not on a network behind this firewall* | *the firewall does not count this address among its inside networks* | The address is in none of the firewall's networks (an IPv6 prefix your provider delegated counts as one of them) and is no client of its own VPN. The far side of a site-to-site tunnel is an example. |
 | *this address is not triggered, and the … mode grants no section of host_view* | *the firewall's own data does not show this host as triggered, and the mode grants no read of it* | The mode has none of the groups `alerts`, `devices`, `dns` and `traffic`. The consent works as set ([Logs of a triggered device](brain-permissions.md#logs-of-a-triggered-device)). |
 | the tool needs a group, or a scope | *the mode does not grant this read* | Tick one of those groups for the mode; an MCP token needs the scope `traffic`. |
 | *at most 30 calls in 60 seconds for one client* | *the firewall's limit of such reads a minute is reached* | It passes by itself. |

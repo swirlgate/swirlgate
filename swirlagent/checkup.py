@@ -151,7 +151,7 @@ def _status(d: dict) -> list[Finding]:
     mem = _num(d.get("memory_used_pct"))
     if mem is not None and mem >= MEMORY_WARN_PCT:
         out.append(Finding("warn", "status.memory", f"Memory is {mem:g}% used",
-                           "", "see what uses it (System → Status); a restart of the heaviest service may be enough"))
+                           "", "see what uses it (Status → Overview); a restart of the heaviest service may be enough"))
     temps = d.get("temperatures_c") if isinstance(d.get("temperatures_c"), dict) else {}
     for name, value in temps.items():
         t = _num(value)
@@ -249,10 +249,10 @@ def _uplink(d: dict) -> list[Finding]:
             continue
         if not u.get("address_present"):
             out.append(Finding("urgent", f"uplink.{_slug(name)}.address", f"Uplink '{_slug(name)}' has link but no address",
-                               "", "check the provider's side and the uplink's protocol (Network → Uplinks)"))
+                               "", "check the provider's side and the uplink's protocol (Network → Networks)"))
         elif not u.get("default_route"):
             out.append(Finding("urgent", f"uplink.{_slug(name)}.route", f"Uplink '{_slug(name)}' has an address but no default route",
-                               "", "check the uplink's gateway (Network → Uplinks)"))
+                               "", "check the uplink's gateway (Network → Networks)"))
     return out
 
 

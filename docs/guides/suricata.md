@@ -214,7 +214,7 @@ Swirlgate writes these variables, with every other address and port variable Sur
 (`$HTTP_SERVERS`, `$DNS_SERVERS`, `$HTTP_PORTS`, …), into the `vars:` section of
 `/run/swirlgate/suricata.yaml`. Suricata reads that file when it starts and again when it reloads the rules
 (`systemctl reload swirlgate-suricata.service`, which the nightly update, a change of `drop`, `disable`, `enable`
-or `sources` and `swirlgate suricata-update` do), so the rules judge the same traffic after a reload as after a
+or `sources` and `sudo systemctl start swirlgate-suricata-update.service` do), so the rules judge the same traffic after a reload as after a
 restart. To read what Suricata will load, without asking the running process:
 `suricata --dump-config -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml | grep -E 'HOME_NET|EXTERNAL_NET'`.
 The unit also still passes `HOME_NET` on its command line, with the same value.

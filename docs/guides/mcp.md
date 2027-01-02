@@ -110,8 +110,8 @@ and what triggered; as long as the address stays triggered there is no second on
 
 Zeek writes a connection when it **ends**, so a long upload or a channel that is held open is not there yet
 (`open_connections` says so): an empty list does not mean that nothing is happening. A connection counts when it ended
-in the window, with all its bytes. The networks of your configuration decide what is inside: an IPv6 address from a prefix
-your provider delegates is not, so the tool refuses it, and it counts as outside when it is a peer. Multicast,
+in the window, with all its bytes. What is inside is the firewall's own list (`inside_networks` and `vpn_networks` of
+`alerts`): an address in none of them is refused, and it counts as outside when it is a peer. Multicast,
 broadcast and link-local destinations count in the totals and are no outside peers. The peers are ranked by bytes: a regular
 one with few bytes can be left out on a busy host (`outside_total` says how many there were).
 

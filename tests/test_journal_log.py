@@ -58,7 +58,7 @@ def test_commands_for_each_selection():
     c = journal_log.command("previous", "all", "kernel")
     assert "--boot=-1" in c and "-p" not in c and "-k" in c and "-u" not in c
     c = journal_log.command("this", "info", "uplink")
-    assert [c[i + 1] for i, a in enumerate(c) if a == "-u"] == ["swirlgate-pppoe.service"]
+    assert [c[i + 1] for i, a in enumerate(c) if a == "-u"] == ["swirlgate-pppoe.service", "swirlgate-pppoe@*.service"]
     assert c[c.index("-p") + 1] == "info"
     c = journal_log.command("this", "all", "all")
     assert "-u" not in c and "-k" not in c and "-p" not in c

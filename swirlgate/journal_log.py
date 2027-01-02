@@ -9,7 +9,8 @@ closed list:
   priority  `warning` (warning and worse, the default), `info` (info and worse), `all` (debug too)
   source    `swirlgate` (units swirlgate-*), `uplink`, `kernel` (journalctl -k), `all`
 
-`uplink` is swirlgate-pppoe.service only (pppd's own lines are in that unit's cgroup). systemd-networkd's
+`uplink` is the PPPoE sessions only: swirlgate-pppoe.service, or swirlgate-pppoe@<network>.service for each when
+there are several (pppd's own lines are in the unit's cgroup). systemd-networkd's
 lines for the uplink cannot be selected cleanly by unit: networkd is one unit for every link, and the
 interface is only a prefix inside the message text. The answer says so (`includes`).
 
@@ -33,7 +34,7 @@ MAX_MESSAGE = 2000
 MAX_BYTES = 3_000_000          # of JSON: the socket's answer is capped (8 MB) after it is escaped again
 NAMES = ("emerg", "alert", "crit", "err", "warning", "notice", "info", "debug")
 FIELDS = "MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT,_PID"
-UPLINK_UNITS = ("swirlgate-pppoe.service",)
+UPLINK_UNITS = ("swirlgate-pppoe.service", "swirlgate-pppoe@*.service")
 UPLINK_INCLUDES = ["swirlgate-pppoe"]       # systemd-networkd's lines cannot be selected by unit alone
 HIDDEN = "[hidden]"
 
