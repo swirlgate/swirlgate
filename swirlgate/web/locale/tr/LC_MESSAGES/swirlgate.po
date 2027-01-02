@@ -1429,7 +1429,7 @@ msgid "A block feed is a URL that returns addresses, fetched on its own schedule
 msgstr "Belirttiğiniz aralıkta, engellenecek IP veya MAC bilgilerini bir URL'den çekebilirsiniz. Liste eklenip <a href=\"/changes\">Değişiklikler</a> sayfasından uygulandıktan sonra, çekilen listeler direkt engellenir."
 
 msgid "<strong>ip</strong>: addresses and prefixes; traffic to or from them is dropped, open connections too. <strong>mac</strong>: devices that join the quarantine (a DHCP lease, nothing else). Entries covering this box's own networks, loopback, link-local or multicast are ignored. A feed that cannot be fetched keeps its last good list."
-msgstr "<strong>ip</strong>: adresler iki yönde engellenir. <strong>mac</strong>: cihazlar karantinaya alınır. İndirilemeyen bir liste son iyi halini korur."
+msgstr "<strong>ip</strong>: adresler ve adres aralıkları iki yönde engellenir, açık bağlantılar da kesilir. <strong>mac</strong>: cihazlar karantinaya alınır (yalnızca DHCP kiralaması alırlar). Bu kutunun kendi ağlarını, loopback, link-local ya da çoklu yayın (multicast) adreslerini kapsayan kayıtlar dikkate alınmaz. İndirilemeyen bir liste son iyi halini korur."
 
 msgid "Feed"
 msgstr "Liste"
@@ -2716,7 +2716,7 @@ msgid "Keys that may log in to this box over SSH, next to each user's own <code>
 msgstr "SSH üzerinden bu kutuya oturum açabilen anahtarlar aşağıdan eklenebilir."
 
 msgid "SSH takes keys only (<code>swirlgate doctor</code> says where it does not yet) and answers only on networks whose zone accepts input."
-msgstr "SSH yalnızca zone'u girişe izin veren ağlarda yanıt verir."
+msgstr "SSH yalnızca anahtar kabul eder (henüz öyle olmayan yeri <code>swirlgate doctor</code> söyler) ve yalnızca zone'u girişe izin veren ağlarda yanıt verir."
 
 msgid "A key added here is a shell on the firewall: add only your own admins' keys. Changes are staged until you apply them on the <a href=\"/changes\">Changes</a> page; removing the key you are logged in with is undone unless you confirm."
 msgstr "Buraya eklenen bir anahtar, firewall'da shell açar: yalnızca yöneticilerinizin anahtarlarını ekleyin. Anahtarın aktif olması için <a href=\"/changes\">Değişiklikler</a> sayfasından uygulamanız gereklidir."
@@ -3138,7 +3138,7 @@ msgid "Traffic · swirlgate"
 msgstr "Trafik · swirlgate"
 
 msgid "What the firewall itself counted: the bytes through each network, and the bytes sent by each device. The figures are <strong>since the last apply</strong> — loading a new ruleset resets the counters, and they are not kept across one."
-msgstr "Yeni bir kural seti yüklemesi veya baştan başlatma sonrasındaki ilgili ağ üzerinden geçen trafik toplamı byte cinsinden."
+msgstr "Firewall'un kendi saydığı trafik: her ağdan geçen ve her cihazın gönderdiği bayt miktarı. Değerler <strong>son uygulamadan beri</strong> sayılır; yeni bir kural seti yüklenince sayaçlar sıfırlanır."
 
 msgid "They are the firewall's own counters, not a sample: every packet that was forwarded is in them."
 msgstr "Yönlendirilen tüm trafik paketlerini kapsar."
@@ -3349,7 +3349,7 @@ msgid "Lowercase letters, digits and <code>-</code>, at most 63 characters. Empt
 msgstr "Küçük harfler, rakamlar ve <code>-</code>, en çok 63 karakter."
 
 msgid "The zones installed on this box — the same list <code>timedatectl list-timezones</code> prints. A rule \"after 22:00\" and every log line follow this clock."
-msgstr "Bulunduğunuz saat dilimi — zaman içeren kural ve loglar bu saat dilimine uyar."
+msgstr "Bu kutuya kurulmuş saat dilimleri — <code>timedatectl list-timezones</code> komutunun yazdığı listenin aynısı. \"22:00'dan sonra\" gibi bir kural ve her log satırı bu saate uyar."
 
 msgid "Other layouts work too, written in the config file as <code>layout:variant</code>."
 msgstr "Seçeceğiniz klavye dili yapılandırma dosyasına <code>layout:variant</code> olarak yazılır."
