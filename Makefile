@@ -1,6 +1,9 @@
 # make test               every test
 # make docs               the documentation site into site/ (the website's copy, with the brand kit)
 # make docs-box           the same without the brand kit into site-box/ (the copy shipped in the .deb)
+# make website            swirlgate.org into public/ (the landing page, the console tour, the docs); runs `make docs`
+# make shots              the console's pictures for the docs and the tour, from the dev console; ARGS="--docs" or "--ui"
+#                         for one set (needs playwright and pillow in .venv: see tools/website-shots.py)
 # make test T=test_x      one module
 # make test T=agent/test_x  one module of the agent (tests/agent/); make test-agent: all of them
 # make lint               the linter over all Python code (the rules are in pyproject.toml), at the version the
@@ -10,7 +13,7 @@ PY := .venv/bin/python
 comma := ,
 export SWIRLGATE_REQUIRE_WEB := $(WEB)
 
-.PHONY: test test-agent lint venv dev docs docs-box deb
+.PHONY: test test-agent lint venv dev docs docs-box website shots deb
 
 DOCS_BIN := .venv-docs/bin/zensical
 
@@ -34,6 +37,12 @@ docs-box: $(DOCS_BIN) $(PY)
 	rm -rf site-box
 	$(DOCS_BIN) build --strict --clean -f zensical-box.toml
 	$(PY) tools/docs_csp.py site-box
+
+website: $(PY)
+	sh tools/build-website.sh
+
+shots: $(PY)
+	$(PY) tools/website-shots.py $(ARGS)
 
 $(PY):
 	python3 -m venv .venv && .venv/bin/pip install -q -e '.[dev$(if $(WEB),$(comma)web)]'

@@ -44,11 +44,12 @@ CONSOLE = DEV / "console"
 RUNNING = SYSROOT / "etc/swirlgate/swirlgate.toml"
 DEMO_CONFIG = Path(__file__).resolve().parent / "dev" / "config.toml"
 ADMIN, PASSWORD = "admin", "swirlgate-dev"
-# The docs' console pictures (tools/website-shots.py --docs; tools/screenshots.py keeps the same list):
+# The docs' console pictures (tools/website-shots.py --docs):
 # NAME -> the page. tests/test_devserver.py renders each from the seeded demo.
 DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "dns": "/dns",
               "adblock": "/adblock", "adblock-policy-edit": "/adblock?edit=kids",
               "multiwan": "/multiwan", "upnp": "/upnp", "ddns": "/ddns", "canary": "/firewall/canary",
+              "countries": "/firewall/countries",
               "sqm": "/networks/sqm", "wireguard": "/wireguard", "changes": "/changes",
               "updates": "/updates", "snapshots": "/snapshots", "wizard": "/welcome/3",
               "feeds": "/firewall/feeds", "brain": "/brain", "mcp-tokens": "/mcp-tokens",
@@ -56,7 +57,7 @@ DOCS_PAGES = {"status": "/", "networks": "/networks", "firewall": "/firewall", "
               "certificate": "/certificate", "logs": "/logs",
               "suricata": "/suricata", "zeek": "/zeek", "health": "/health", "devices": "/devices",
               "brain-model": "/brain/model", "brain-permissions": "/brain/permissions"}
-# Pictures of a part further down a page: NAME -> the heading scrolled to the top (tools/screenshots.py keeps the same list).
+# Pictures of a part further down a page: NAME -> the heading scrolled to the top.
 DOCS_SCROLL = {"adblock-policy-edit": "h2:text-is('Policies')", "upnp": "h2:text-is('Open mappings')"}
 BRAIN = "local"                # the brain's name in the console (swirlgate/brain_local.py); its actions and reports are `brain:local`
 ADDON_VERSIONS = {"suricata": "1:7.0.10-1", "suricata-update": "1.3.4-1", "zeek-lts-core": "9.0.1-0",

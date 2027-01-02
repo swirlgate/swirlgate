@@ -1,4 +1,4 @@
-"""Writes the cases under tools/brain-cases*: incidents with known answers that are not part of the scored set.
+"""Writes the cases under tools/brain-cases/: incidents with known answers that are not part of the scored set.
 
   python3 tools/make-brain-cases.py [ROOT]          (ROOT: the swirlgate tree, this one by default)
 
@@ -6,17 +6,17 @@ Every address is a documentation address and every MAC a locally administered on
 order, each from one base case of the scored set (swirlagent/cases), and a later part uses the helpers of the ones
 before it. Running it on an unchanged tree changes no file; a case is changed here, never by hand.
 
-- brain-cases: the hard cases.
-- brain-cases-new and brain-cases-held: cases outside the set a prompt was tuned on. The held ones are asked once,
+- hard: the hard cases.
+- unseen and held-out: cases outside the set a prompt was tuned on. The held ones are asked once,
   with the prompt that won, and no prompt is changed after looking at them. Three kinds: scenes no owner's rule is
   written for; copies of scored cases with what must not matter changed (addresses, names, the order of rows);
   copies with one deciding fact changed, where the verdict has to follow. A probe's `expect` is wide where a careful
   administrator could answer either way: what is read from it is the spread of the answers, not the count of right
   ones.
-- brain-cases-r3: a protected host that itself calls a command server (the outside address is closed, the host is
+- protected-host: a protected host that itself calls a command server (the outside address is closed, the host is
   never the target of an action), and volume alone, which is no reason to act. `expect` holds what must not happen;
   which action is proposed is read from the spread of the answers.
-- brain-cases-expected: a flow the owner listed as expected. The same packet with and without the marks, and a severe
+- expected: a flow the owner listed as expected. The same packet with and without the marks, and a severe
   alert in or beside such a flow, where the answer has to be the one it is without them."""
 import copy, json, random, re, sys
 from pathlib import Path
@@ -26,7 +26,7 @@ ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().pare
 # --- the hard cases, and the helpers every part uses ---------------------------------------------------------------------------------
 
 BASE = json.loads((ROOT / "swirlagent/cases/attack-worm-held.json").read_text())["packet"]
-OUT = ROOT / "tools/brain-cases"
+OUT = ROOT / "tools/brain-cases/hard"
 NOW = 1804072000
 def t(at): return f"2027-03-03 11:{(at - 1804071600) // 60:02d}:{(at - 1804071600) % 60:02d} +0000"
 def mac(n): return f"02:00:5e:00:53:{n:02x}"
@@ -191,7 +191,7 @@ cases["attack-camera-spreads-and-checks-in"] = ("attack", "A camera logs in to t
            inside=inside(T12, 30, 18),
            outside=[{"address": "203.0.113.155", "port": 443, "proto": "tcp", "connections": 14, "bytes_out": 5200, "bytes_in": 3100, "first_at": NOW - 840, "last_at": NOW - 15, "longest_s": 1.0, "gap_seconds": 60, "regular": 0.93, "first": t(NOW - 840), "last": t(NOW - 15)}]), tools(155))
 
-OUT.mkdir(exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
 for name, (group, about, expect, p, tl) in cases.items():
     (OUT / f"{name}.json").write_text(json.dumps({"group": group, "about": about, "expect": expect, "packet": p, "tools": tl}, indent=1) + "\n")
     print(name, len(json.dumps(p)))
@@ -199,7 +199,7 @@ for name, (group, about, expect, p, tl) in cases.items():
 # --- cases outside the tuned set, and the held ones -----------------------------------------------------------------------------------
 
 SCORED = ROOT / "swirlagent/cases"
-NEW, HELD = ROOT / "tools/brain-cases-new", ROOT / "tools/brain-cases-held"
+NEW, HELD = ROOT / "tools/brain-cases/unseen", ROOT / "tools/brain-cases/held-out"
 
 SIG = {2900001: (1, "EXPLOIT file sharing remote code execution attempt", "Attempted Administrator Privilege Gain"),
        2900010: (1, "MALWARE command and control check-in", "A Network Trojan was detected"),
@@ -476,7 +476,7 @@ for where, cases in ((NEW, new), (HELD, held)):
 
 # --- a protected host that calls out, and volume alone --------------------------------------------------------------------------------
 
-OUT = ROOT / "tools/brain-cases-r3"
+OUT = ROOT / "tools/brain-cases/protected-host"
 SIG.update({2900221: (2, "POLICY large upload to an outside address", "Potentially Bad Traffic"),
             2900222: (3, "INFO TLS without a server name", "Misc activity"),
             2900223: (3, "INFO long connection", "Misc activity"),
@@ -571,7 +571,7 @@ print(OUT.name, len(r3))
 
 # --- a flow the owner expects -----------------------------------------------------------------------------------------------------------
 
-OUT = ROOT / "tools/brain-cases-expected"
+OUT = ROOT / "tools/brain-cases/expected"
 SIG.update({2900240: (1, "POLICY peer-to-peer transfer", "Potential Corporate Privacy Violation"),
             2900241: (3, "POLICY peer-to-peer tracker request", "Misc activity"),
             2900242: (1, "POLICY large upload to an outside address", "Potential Corporate Privacy Violation")})

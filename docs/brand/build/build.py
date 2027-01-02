@@ -1,88 +1,120 @@
-"""Build Swirlgate logo SVGs (text outlined to paths) and a PNG preview sheet."""
-import pathlib
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
+"""Draws every Swirlgate logo: the shield filled with a double Archimedean spiral (S-shaped centre).
 
+Grooves are cut with a mask, so they show whatever is behind the logo (works on any background).
+Writes the SVGs, their PNG copies, preview.png and the zip to ./out.
+"""
+import math, pathlib, sys
+from outline import CORAL, INK, NAVY, SHIELD, TEAL, WHITE, svg, text_path, width
 HERE = pathlib.Path(__file__).parent
 OUT = HERE / "out"; OUT.mkdir(exist_ok=True)
-VF = HERE / "font" / "Montserrat.ttf"
 
-CORAL = "#EF4F5F"   # warmer than Debian red (#D70A53), on purpose
-TEAL = "#2BA3B5"
-NAVY = "#141C2E"
-INK = "#141C2E"
-WHITE = "#FFFFFF"
+CX, CY = 60, 70
+def spiral(gap, rmax=72, step=0.03):
+    """r = a*t for t in [-T, T]; arm 2 is arm 1 turned by pi, so the two meet in an S at the centre."""
+    a = gap / math.pi                    # two interleaved arms -> line spacing = pi*a
+    T = rmax / a; pts = []; t = -T
+    while t <= T:
+        r = a * t; u = abs(t)
+        pts.append((CX + r * math.cos(u), CY + r * math.sin(u))); t += step
+    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts)
 
-_fonts = {}
-def font(w):
-    if w not in _fonts:
-        _fonts[w] = instantiateVariableFont(TTFont(VF), {"wght": w})
-    return _fonts[w]
+def mark(uid, gap, groove, fill=CORAL, border=TEAL, bw=7):
+    return (f'<defs><mask id="k{uid}" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="140">'
+            f'<path d="{SHIELD}" fill="#fff"/>'
+            f'<path d="{spiral(gap)}" fill="none" stroke="#000" stroke-width="{groove}" stroke-linecap="round"/></mask></defs>'
+            f'<path d="{SHIELD}" fill="{fill}" mask="url(#k{uid})"/>'
+            f'<path d="{SHIELD}" fill="none" stroke="{border}" stroke-width="{bw}" stroke-linejoin="round"/>')
 
-def text_path(s, w, size, x, y, tracking=0.0):
-    """Return (svg path d, advance width) for s, baseline at y."""
-    f = font(w); gs = f.getGlyphSet(); cmap = f.getBestCmap()
-    upm = f["head"].unitsPerEm; k = size / upm
-    pen = SVGPathPen(gs); cx = 0.0
-    for ch in s:
-        g = cmap[ord(ch)]
-        tp = TransformPen(pen, (k, 0, 0, -k, x + cx, y))
-        gs[g].draw(tp)
-        cx += gs[g].width * k + tracking * size
-    return pen.getCommands(), cx - tracking * size
+FULL = dict(gap=13.0, groove=4.5, bw=9)   # every size: the mark-small proportions
+SMALL = dict(gap=13.0, groove=4.5, bw=9)  # favicons, 16-48 px
 
-def width(s, w, size, tracking=0.0):
-    return text_path(s, w, size, 0, 0, tracking)[1]
-
-# --- the mark: a shield with our own geometric spiral (semicircle arcs, even stroke) ---
-SHIELD = "M60 10 L106 27 V64 C106 96 87 118 60 130 C33 118 14 96 14 64 V27 Z"
-# spiral of semicircles, radii 6,12,18 + tail that reaches toward the shield wall = the "gate"
-SPIRAL = "M0 0 A6 6 0 0 1 12 0 A12 12 0 0 1 -12 0 A18 18 0 0 1 24 0 L24 10"
-SP_T = "translate(51.2 73.6) scale(1.6)"
-
-def mark(shield=TEAL, swirl=CORAL, sw_shield=9, sw_swirl=5.6):
-    return (f'<path d="{SHIELD}" fill="none" stroke="{shield}" stroke-width="{sw_shield}" stroke-linejoin="round"/>'
-            f'<path d="{SPIRAL}" transform="{SP_T}" fill="none" stroke="{swirl}" stroke-width="{sw_swirl}" '
-            f'stroke-linecap="round" stroke-linejoin="round"/>')
-
-def svg(w, h, body, bg=None):
-    b = f'<rect width="{w}" height="{h}" fill="{bg}"/>' if bg else ""
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">{b}{body}</svg>\n'
-
-def wordmark(first_col, second_col, cx, top):
-    size = 96
-    w1 = width("Swirl", 700, size); w2 = width("Gate", 700, size)
-    total = w1 + w2; x0 = cx - total / 2; base = top + size * 0.75
-    d1, _ = text_path("Swirl", 700, size, x0, base)
-    d2, _ = text_path("Gate", 700, size, x0 + w1, base)
-    return f'<path d="{d1}" fill="{first_col}"/><path d="{d2}" fill="{second_col}"/>', total
-
-def stacked(bg, first):
-    W, H = 900, 450
-    body = f'<g transform="translate({W/2-60*1.6} 40) scale(1.6)">{mark()}</g>'
-    wm, _ = wordmark(first, CORAL, W / 2, 300)
-    return svg(W, H, body + wm, bg)
-
-def horizontal(bg, first):
-    size = 72; W, H = 760, 190
+def words(first, x0, base, size):
+    """The lettering "SwirlGate", outlined, baseline at base. No tagline: the logos carry the mark and the name only."""
     w1 = width("Swirl", 700, size)
-    x0 = 170; base = 112
-    d1, _ = text_path("Swirl", 700, size, x0, base)
-    d2, _ = text_path("Gate", 700, size, x0 + w1, base)
-    body = (f'<g transform="translate(25 20) scale(1.07)">{mark()}</g>'
-            f'<path d="{d1}" fill="{first}"/><path d="{d2}" fill="{CORAL}"/>')
+    d1, _ = text_path("Swirl", 700, size, x0, base); d2, _ = text_path("Gate", 700, size, x0 + w1, base)
+    return f'<path d="{d1}" fill="{first}"/><path d="{d2}" fill="{CORAL}"/>'
+
+def stacked(uid, bg, first):
+    # mark top 54 (outline from y 49+14), lettering baseline 386: equal margins above the mark and below the lettering
+    W, H = 900, 450; cx = W / 2; size = 96
+    x0 = cx - (width("Swirl", 700, size) + width("Gate", 700, size)) / 2
+    body = (f'<g transform="translate({cx-60*1.6} 54) scale(1.6)">{mark(uid, **FULL)}</g>'
+            + words(first, x0, 386, size))
     return svg(W, H, body, bg)
 
+def horizontal(uid, bg, first, tight=False):
+    body = (f'<g transform="translate(25 20) scale(1.07)">{mark(uid, **FULL)}</g>'
+            + words(first, 170, 120, 72))  # cap height centre on the shield centre (y 95)
+    if not tight:
+        return svg(760, 190, body, bg)
+    # the canvas hugs the drawing with the same margin on every side, so centring the file centres the logo:
+    # the shield's outline runs from x 35 to 144 and y 26 to 164, the lettering ends at 170 + its width
+    m = 14; x0, y0 = 35 - m, 26 - m
+    right = 170 + width("Swirl", 700, 72) + width("Gate", 700, 72)
+    return svg(round(right + m - x0), 164 + m - y0, f'<g transform="translate({-x0} {-y0})">{body}</g>', bg)
+
+def wordmark(bg, first):
+    """The lettering alone: "SwirlGate", no mark."""
+    size = 72; pad = 25
+    W = round(pad * 2 + width("Swirl", 700, size) + width("Gate", 700, size))
+    return svg(W, 150, words(first, pad, 100, size), bg)
+
 files = {
-    "swirlgate-mark.svg": svg(120, 140, mark()),
-    "swirlgate-mark-mono.svg": svg(120, 140, mark("currentColor", "currentColor")),
-    "swirlgate-logo-dark.svg": stacked(NAVY, WHITE),
-    "swirlgate-logo-light.svg": stacked("#FFFFFF", INK),
-    "swirlgate-horizontal-dark.svg": horizontal(NAVY, WHITE),
-    "swirlgate-horizontal-light.svg": horizontal("#FFFFFF", INK),
+    "swirlgate-wordmark-dark.svg": wordmark(NAVY, WHITE),
+    "swirlgate-wordmark-light.svg": wordmark(WHITE, INK),
+    "swirlgate-mark.svg": svg(120, 140, mark("m", **FULL)),
+    "swirlgate-mark-small.svg": svg(120, 140, mark("s", **SMALL)),
+    "swirlgate-mark-mono.svg": svg(120, 140, mark("mo", fill="currentColor", border="currentColor", **FULL)),
+    "swirlgate-logo-dark.svg": stacked("d", NAVY, WHITE),
+    "swirlgate-logo-light.svg": stacked("l", WHITE, INK),
+    "swirlgate-horizontal-dark.svg": horizontal("hd", NAVY, WHITE),
+    "swirlgate-horizontal-light.svg": horizontal("hl", WHITE, INK),
+    # the same two without the background rectangle and with an even margin, for a page that has its own
+    # background (a README header)
+    "swirlgate-horizontal-dark-transparent.svg": horizontal("hdt", None, WHITE, tight=True),
+    "swirlgate-horizontal-light-transparent.svg": horizontal("hlt", None, INK, tight=True),
 }
 for n, c in files.items():
     (OUT / n).write_text(c)
-print("\n".join(files))
+PNGS = [n for n in files if n not in ("swirlgate-mark-small.svg", "swirlgate-mark-mono.svg")]
+
+# --- preview sheet ---
+def inline(name, px, uid):
+    s = (OUT / name).read_text().replace('id="k', f'id="k{uid}').replace('url(#k', f'url(#k{uid}')
+    return s.replace("<svg ", f'<svg style="width:{px}px;height:auto" ', 1)
+def row(name, bg, color="#fff"):
+    cells = "".join(f'<span style="margin:6px;vertical-align:bottom;display:inline-block">{inline(name, s, f"{name[:6]}{bg[1:]}{s}")}</span>'
+                    for s in (16, 24, 32, 48, 64, 128))
+    return f'<div style="background:{bg};color:{color};padding:10px">{cells}</div>'
+html = ('<html><body style="margin:0;background:#888"><div style="display:flex;flex-wrap:wrap;gap:16px;padding:16px">'
+        + "".join(f'<img src="{n}" style="width:600px">' for n in
+                  ("swirlgate-logo-dark.svg", "swirlgate-logo-light.svg", "swirlgate-horizontal-dark.svg", "swirlgate-horizontal-light.svg",
+                   "swirlgate-wordmark-dark.svg", "swirlgate-wordmark-light.svg"))
+        + row("swirlgate-mark.svg", "#141C2E") + row("swirlgate-mark.svg", "#FFFFFF")
+        + row("swirlgate-mark-small.svg", "#141C2E") + row("swirlgate-mark-small.svg", "#FFFFFF")
+        + row("swirlgate-mark-mono.svg", "#FFFFFF", "#141C2E") + row("swirlgate-mark-mono.svg", "#141C2E", "#FFFFFF")
+        + "</div></body></html>")
+(OUT / "preview.html").write_text(html)
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=sys.argv[1]) if len(sys.argv) > 1 else p.chromium.launch()
+    pg = b.new_page(viewport={"width": 1280, "height": 900})
+    pg.goto((OUT / "preview.html").as_uri()); pg.screenshot(path=str(OUT / "preview.png"), full_page=True)
+    # --- PNG copies, 512 and 1024 px wide (the mark keeps its transparent background) ---
+    PNG = OUT / "png"; PNG.mkdir(exist_ok=True)
+    for n in PNGS:
+        for px in (512, 1024):
+            pg.set_content(f'<html><body style="margin:0;background:transparent">'
+                           f'<img id="i" src="{(OUT / n).as_uri()}" style="width:{px}px;display:block"></body></html>')
+            pg.locator("#i").screenshot(path=str(PNG / f"{n[:-4]}-{px}.png"), omit_background=True)
+    b.close()
+print(OUT / "preview.png")
+
+# --- one archive with every file: fixed times and order, so the same input gives the same zip ---
+import zipfile
+with zipfile.ZipFile(OUT / "swirlgate-brand.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted([*OUT.glob("*.svg"), *(OUT / "png").glob("*.png")]):
+        zi = zipfile.ZipInfo(f"swirlgate-brand/{f.relative_to(OUT)}", (2026, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_DEFLATED; zi.external_attr = 0o644 << 16
+        z.writestr(zi, f.read_bytes())
+print(OUT / "swirlgate-brand.zip")

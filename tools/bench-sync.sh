@@ -18,5 +18,6 @@ case "$SRC" in
 esac
 
 exec rsync -a --delete --exclude .git --exclude .venv --exclude .venv-docs --exclude dist --exclude .dev \
-    --exclude __pycache__ --exclude .pytest_cache --exclude '*.egg-info' \
+    --exclude __pycache__ --exclude .pytest_cache --exclude '*.egg-info' --exclude .dev-shots --exclude .cache \
+    --exclude /site --exclude /site-box --exclude /public --exclude /installer/cache \
     "$SRC/" "$HOST:/tmp/swirlgate-src/"

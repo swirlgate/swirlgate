@@ -12,9 +12,6 @@ the same traffic going while the pictures are taken. Two sets, light and dark ea
 
   .venv/bin/pip install playwright pillow    (Chromium: python -m playwright install chromium-headless-shell)
   .venv/bin/python tools/website-shots.py [--docs] [--ui]   (both when neither is given)
-
-countries.png is taken here too (the demo blocks three countries); tools/screenshots.py, which
-runs against a real console, leaves it out (a real console blocks none).
 """
 from __future__ import annotations
 
@@ -49,8 +46,6 @@ ROOT = dev.ROOT
 DOCS_OUT = ROOT / "docs/images/console"
 UI_OUT = ROOT / "website/console/shots"
 DOCS_PAGES = dev.DOCS_PAGES
-# pictures the demo can take and a real console cannot (tools/screenshots.py leaves them out)
-DEMO_ONLY = {"countries": "/firewall/countries"}
 # pictures of a part further down a page: name -> (path, the heading scrolled to the top)
 SCROLLED = {"brain-reports": ("/brain/reports", "h1:text-is('Reports')")}
 PORT = 8765
@@ -205,7 +200,7 @@ def shoot(docs: bool, ui: bool) -> None:
             pg = ctx.new_page()
             login(pg, base)
             if docs:
-                for name, path in (DOCS_PAGES | DEMO_ONLY).items():
+                for name, path in DOCS_PAGES.items():
                     prepare(path)
                     pg.goto(base + path)
                     pg.wait_for_load_state("networkidle")

@@ -1,7 +1,7 @@
 # Sizing: measure what a box can carry
 
-These scripts measure each scenario on a reference box; the calculator on the site and the on-box check
-only ever read the numbers they produce. Made-up
+These scripts measure each scenario on a reference box. Whatever calculates from the numbers (a calculator on the site
+and a check on the box are planned, `dev/ROADMAP.md`) only reads what they produce. Made-up
 coefficients are worse than none: every figure in `dev/sizing/coefficients.json` points back to a run
 file in `dev/sizing/runs/`, and the run file to a commit.
 
@@ -44,6 +44,13 @@ The result is one JSON file, `dev/sizing/runs/<box>-<swirlgate version>-<UTC dat
 below). A failed scenario keeps its error, with each rig host's SSH address replaced by its role
 (`<dut>`, `<generator>`, …), so a run file can be committed. `derive.py` turns run files into
 `dev/sizing/coefficients.json`.
+
+Repeat a run before you trust it. `summarize.py` puts the repeats of one box in one table: the median and the spread of
+each scenario and direction, what was busy, and which part of the rig had no room left.
+
+```sh
+python3 tools/sizing/summarize.py dev/sizing/runs/<box>-*.json --md
+```
 
 ## Run file (schema 1)
 
@@ -90,6 +97,6 @@ limited by the line, not the box: `derive.py` marks it so and does not extrapola
 ```
 
 `mbit_per_core` = the rate one fully busy core would carry on that path (rate × 100 / busiest
-core %): what the calculator scales by. It is only given when the box, not the line, was the limit
+core %): what a calculator scales by. It is only given when the box, not the line, was the limit
 or the core was at least half busy — below that the ratio is noise. `directions` keeps both directions with
 their own limit: the busier one is what a box has to carry.
