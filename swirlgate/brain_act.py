@@ -243,13 +243,6 @@ def count_last_hour(conn: sqlite3.Connection, actor: str, now: float) -> int:
 NOT_DONE_PER_HOUR = 20      # the firewall's own "NOT isolated <device>" messages an hour (one per device)
 
 
-def _is_mac(value: str) -> bool:
-    try:
-        return actions.normalise(actions.ISOLATE, value) == value
-    except actions.ActionError:
-        return False
-
-
 def _seen_on(priv, address: str) -> set[str]:
     """The MACs the neighbour table holds for `address` now (only on the hourly-limit refusal while an isolation
     runs, for the notice's "held" rule; a read, never an action); nothing when the helper cannot say."""

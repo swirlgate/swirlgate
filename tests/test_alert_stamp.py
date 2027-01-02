@@ -325,7 +325,7 @@ def test_an_apply_that_changes_or_removes_the_file_asks_and_any_other_does_not()
     ask = [["python3", "-m", "swirlgate.alert_stamp", "follow", "--changed"]]
     assert module.MODULE.reload({alert_stamp.NETWORKS}) == ask
     assert module.MODULE.reload({Path("/run/swirlgate/suricata.yaml")}) == []
-    assert ask[0] in apply.reload_commands({}, set(), {alert_stamp.NETWORKS})
+    assert ask[0] in apply.reload_commands(set(), {alert_stamp.NETWORKS})
     order = [m.name for m in modules.all_modules()]
     assert order.index("suricata") < order.index("alert_stamp")
 

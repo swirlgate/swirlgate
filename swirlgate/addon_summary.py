@@ -875,7 +875,7 @@ def scans(state: dict, now: float, own: frozenset = frozenset(), protected: list
             # message at the box's served ports), the first such second or None, the inside hosts first
             # reached in that minute (a sweep of hosts that answer grows too; the box's own addresses
             # not counted)].
-            "failed_minutes": _scan_minutes(buckets, own)}))
+            "failed_minutes": _scan_minutes(buckets)}))
     rows.sort(key=lambda r: (-r[0], -r[1]["conns"], r[1]["origin"]))
     origins, budget = [r for _, r in rows[:SCAN_FILE_ORIGINS]], SCAN_LIST_TOTAL
     nets = protected or []
@@ -891,7 +891,7 @@ def scans(state: dict, now: float, own: frozenset = frozenset(), protected: list
     return {"updated": int(now), "window_s": SCAN_WINDOW, "origins": origins, "truncated": len(rows) > SCAN_FILE_ORIGINS}
 
 
-def _scan_minutes(buckets: dict, own: frozenset) -> list:
+def _scan_minutes(buckets: dict) -> list:
     """`failed_minutes` rows, oldest first: [start, scan-evidence failed, first second, inside hosts
     first reached in that minute (not reached by the origin in the hour before)]."""
     out = []

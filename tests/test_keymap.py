@@ -52,4 +52,4 @@ def test_the_apply_pipeline_renders_it(tmp_path):
     cfg = load(BASE + '[system]\nkeymap = "de"\n')
     files, owner = apply.render(cfg, root=tmp_path)
     assert files[PATH] == GOLDEN_US.replace('"us"', '"de"') and owner[PATH] is MODULE
-    assert apply.reload_commands(owner, {PATH}, set()) == [RELOAD]
+    assert apply.reload_commands({PATH}, set()) == [RELOAD]

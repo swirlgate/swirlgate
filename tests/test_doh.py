@@ -134,8 +134,8 @@ def test_reload():
 
 def test_a_removed_file_stops_the_unit_a_changed_one_restarts_it():
     from swirlgate import apply
-    assert ["systemctl", "stop", "swirlgate-doh.service"] in apply.reload_commands({}, set(), {PATH}, modules=[doh.MODULE])
-    assert apply.reload_commands({}, {PATH}, set(), modules=[doh.MODULE]) == [
+    assert ["systemctl", "stop", "swirlgate-doh.service"] in apply.reload_commands(set(), {PATH}, modules=[doh.MODULE])
+    assert apply.reload_commands({PATH}, set(), modules=[doh.MODULE]) == [
         ["systemctl", "restart", "swirlgate-doh.service"]]
 
 

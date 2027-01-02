@@ -319,7 +319,7 @@ def test_reload_failures_are_reported_not_raised(paths):
 
 
 def test_removed_firewall_file_drops_the_table(tmp_path):
-    cmds = apply.reload_commands({}, set(), {Path("/run/swirlgate/nftables.nft")}, modules=[])
+    cmds = apply.reload_commands(set(), {Path("/run/swirlgate/nftables.nft")}, modules=[])
     assert ["nft", "delete", "table", "inet", "swirlgate"] in cmds
     assert ["nft", "destroy", "table", "bridge", "swirlgate"] in cmds
     assert ["nft", "destroy", "table", "netdev", "swirlgate"] in cmds

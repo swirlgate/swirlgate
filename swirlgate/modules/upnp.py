@@ -46,7 +46,6 @@ from swirlgate import canary, config
 from swirlgate.config import Config, ConfigError, Network
 
 PATH = Path("/run/swirlgate/miniupnpd.conf")
-PID = Path("/run/swirlgate/miniupnpd.pid")
 LEASE_DIR = Path("/var/lib/swirlgate/upnp")      # root only (0700), made by postinst; the unit may write it
 LEASES = LEASE_DIR / "miniupnpd.leases"
 NFT = Path("/run/swirlgate/nftables.nft")

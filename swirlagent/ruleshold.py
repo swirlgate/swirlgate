@@ -155,7 +155,7 @@ def lengthen(dfn, channel, incident, a: dict, minutes: int, now: float, reason: 
             ask = again
             channel.call(TOOL, {"id": a["id"], "minutes": ask, "reason": shorten(reason, defense.REASON_MAX)})
     except ToolRefused as e:
-        return _refused(dfn, channel, incident, a, ask, now, " ".join(str(e).split()))
+        return _refused(channel, incident, a, ask, now, " ".join(str(e).split()))
     at = float(dfn.seen(now))
     a["minutes"], a["hold"] = max(1, math.ceil((at - a["at"]) / 60 + ask)), "lengthened"
     incident.note(at, f"the hold of {_name(a)} was lengthened: {ask} min from now")
@@ -163,7 +163,7 @@ def lengthen(dfn, channel, incident, a: dict, minutes: int, now: float, reason: 
     return f"Done: {_verb(a)} {_name(a)} by the rule's hold, lengthened to {ask} min from now."
 
 
-def _refused(dfn, channel, incident, a: dict, minutes: int, now: float, text: str) -> str:
+def _refused(channel, incident, a: dict, minutes: int, now: float, text: str) -> str:
     log.event("hold_not_lengthened", incident=incident.id, action=a.get("id"), error=text[:100])
     if "already released" in text:
         a["hold"] = "refused"

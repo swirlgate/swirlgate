@@ -124,7 +124,7 @@ def accept(root: Path | str | None, checks: list, name: str, key: str, reason: s
     return {"check": name, "key": found, "detail": c.detail, "by": textclean.clean(who, 64) or "root", "reason": reason}
 
 
-def withdraw(root: Path | str | None, name: str, who: str, audit: Audit | None = None) -> dict:
+def withdraw(root: Path | str | None, name: str, audit: Audit | None = None) -> dict:
     """Take back every acceptance of `name` (there is at most one for a finding that is there now, and older ones)."""
     with _locked(root):
         rows = load(root)

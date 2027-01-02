@@ -213,7 +213,7 @@ def _act(dfn, channel, incident, mode: str, now: float, lease: dict | None, reas
         incident.rule_cause = "no_mac"
         lines.append(f"The MAC of {host} is not known {defense.why_no_mac(listed, host)}, so nothing was isolated. "
                      "A person should isolate it.")
-        dfn.not_doing(incident, defense.no_mac(incident, host, listed, defense.rule_minutes(dfn.ceiling)), rule=True)
+        dfn.not_doing(incident, defense.no_mac(host, listed, defense.rule_minutes(dfn.ceiling)), rule=True)
     elif (claim := defense.other_device(channel, incident, mac, codes=calibration.ATTACK_CODES)) is not None:
         # The evidence is from before another device's isolation began: it is that device's;
         # the one on the address now is not isolated on it

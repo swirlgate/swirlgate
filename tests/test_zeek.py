@@ -50,7 +50,7 @@ def test_files_in_the_subdirectory_are_managed_and_reload(tmp_path):
     assert changed == set(files)
     _, removed = apply.install({}, paths)
     assert removed == set(files)
-    assert ["systemctl", "stop", "swirlgate-zeek.service"] in apply.reload_commands({}, set(), removed, modules=[])
+    assert ["systemctl", "stop", "swirlgate-zeek.service"] in apply.reload_commands(set(), removed, modules=[])
     assert zeek.MODULE.reload({zeek.NODE})[-1] == ["systemctl", "restart", "swirlgate-zeek.service"]
 
 
@@ -155,7 +155,7 @@ def test_switching_off_replaces_the_files_and_removes_only_the_marker(monkeypatc
     apply.install(zeek.MODULE.render(load(ON)[0]), paths)
     changed, removed = apply.install(zeek.MODULE.render(load(OFF)[0]), paths)
     assert removed == {zeek.ON} and changed == {zeek.NODE, zeek.NETWORKS, zeek.LOCAL}
-    assert ["systemctl", "stop", "swirlgate-zeek.service"] in apply.reload_commands({}, changed, removed, modules=[])
+    assert ["systemctl", "stop", "swirlgate-zeek.service"] in apply.reload_commands(changed, removed, modules=[])
     _, removed = apply.install(zeek.MODULE.render(load("")[0]), paths)
     assert removed == set()
 

@@ -55,7 +55,7 @@ def test_reload_daemon_reloads_before_restarting_the_uploader():
 
 def test_the_section_gone_path_restarts_so_the_condition_can_stop_the_uploader():
     from swirlgate.apply import reload_commands
-    cmds = reload_commands({je.UPLOAD_CONF: je.MODULE}, set(), {je.UPLOAD_CONF, je.UNIT_DROP_IN},
+    cmds = reload_commands(set(), {je.UPLOAD_CONF, je.UNIT_DROP_IN},
                            modules=[je.MODULE])
     assert RESTART[0] in cmds and RESTART[1] in cmds
     assert cmds.index(RESTART[0]) < cmds.index(RESTART[1])

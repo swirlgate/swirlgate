@@ -115,7 +115,7 @@ def _doctor_accepting(args) -> int:
             print(f"accepted {out['check']}: {out['detail']}")
             print("it stays listed as ACCEPT and is a warning again when what the check finds changes")
         else:
-            out = accepted.withdraw(None, args.check, "root", audit=row)
+            out = accepted.withdraw(None, args.check, audit=row)
             print(f"withdrawn: {out['check']} is listed as a warning again")
     except (accepted.AcceptError, OSError) as e:
         print(f"swirlgate doctor {args.verb}: {e}", file=sys.stderr)

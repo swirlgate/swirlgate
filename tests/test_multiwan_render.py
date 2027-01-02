@@ -327,8 +327,8 @@ def test_no_unit_an_apply_starts_pulls_the_boot_render_in():
              and re.search(r"^(Wants|Requires|Requisite|BindsTo|Upholds)=.*swirlgate-(render|firewall)\.service", u.read_text(), re.M)}
     assert pulls == {"swirlgate-firewall.service"}
     assert "After=swirlgate-render.service" in (units / "swirlgate-multiwan.service").read_text()     # the order at boot stays
-    files, owner = apply.render(cfg_of(BASE + PPPOE + PPPOE2 + "[multiwan]\n"))
-    commands = [" ".join(c) for c in apply.reload_commands(owner, set(files), set())]
+    files, _ = apply.render(cfg_of(BASE + PPPOE + PPPOE2 + "[multiwan]\n"))
+    commands = [" ".join(c) for c in apply.reload_commands(set(files), set())]
     assert "systemctl restart swirlgate-multiwan.service" in commands
     assert not [c for c in commands if "swirlgate-firewall.service" in c or "swirlgate-render.service" in c]
 

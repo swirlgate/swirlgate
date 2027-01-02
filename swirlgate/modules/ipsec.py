@@ -27,8 +27,6 @@ it is what the pre-shared key is looked up by.
 from __future__ import annotations
 
 import os
-import subprocess
-from collections.abc import Callable
 from pathlib import Path
 
 from swirlgate import fsio, netparse
@@ -50,8 +48,6 @@ PROPOSALS = {
     "compatible": {"ike": "aes256gcm16-prfsha384-ecp384, aes256-sha256-modp2048",
                    "esp": "aes256gcm16-ecp384, aes256-sha256-modp2048"},
 }
-
-Run = Callable[[list[str]], subprocess.CompletedProcess]
 
 
 def installed() -> bool:

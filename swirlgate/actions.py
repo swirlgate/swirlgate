@@ -372,7 +372,7 @@ def _refuse_pair(inside, outside, cfg: config.Config, run: Run) -> None:
                           f"this box, as {_text(inside)} is: a pair closes the path to an address outside")
 
 
-def _refuse_isolate(mac: str, cfg: config.Config, root: Path, conn: sqlite3.Connection, run: Run) -> None:
+def _refuse_isolate(mac: str, cfg: config.Config, root: Path) -> None:
     if int(mac[:2], 16) & 1:
         raise ActionError(f"{mac} is not a unicast address: it is no device")
     if mac == "00:00:00:00:00:00":
@@ -672,7 +672,7 @@ def add(conn: sqlite3.Connection, cfg: config.Config, kind: str, target, minutes
                               "configuration once, then start it again. Nothing was started")
         macs = _macs_of(target.partition(",")[0], cfg, root, run)
     else:
-        _refuse_isolate(target, cfg, root, conn, run)
+        _refuse_isolate(target, cfg, root)
     if not force:
         _refuse_protected(kind, target, cfg, root, run)
         if on_trial is not None:

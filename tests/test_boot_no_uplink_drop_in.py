@@ -90,10 +90,10 @@ def test_an_activation_that_removes_no_unit_file_does_not_reload_systemd(tmp_pat
 
 def test_a_module_that_reloads_systemd_itself_is_not_reloaded_twice():
     gone = {Path("/run/systemd/system/systemd-journal-upload.service.d/swirlgate.conf")}
-    cmds = apply.reload_commands({}, set(), gone, [])
+    cmds = apply.reload_commands(set(), gone, [])
     assert cmds == [["systemctl", "daemon-reload"]]
     from swirlgate.modules import journal_export
-    both = apply.reload_commands({}, set(), gone, [journal_export.MODULE])
+    both = apply.reload_commands(set(), gone, [journal_export.MODULE])
     assert both.count(["systemctl", "daemon-reload"]) == 1
 
 

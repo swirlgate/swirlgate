@@ -361,7 +361,7 @@ def _age(msg: dict, path: Path, t: float, now_given: bool, mono: float | None, b
     return t - (_parse_iso(msg.get("at")) or path.stat().st_mtime)
 
 
-def _fold_silent_back(spool: Path, t: float) -> None:
+def _fold_silent_back(spool: Path) -> None:
     """"The brain is silent since ..." (urgent) and its "The brain is back" (info) both still in the
     spool, neither delivered anywhere (a channel was down through both): one info that says it happened and is over,
     instead of an urgent about a state that ended hours ago, beside its all-clear in the same second."""
@@ -437,7 +437,7 @@ def send(cfg: config.Config, opener: Callable = urllib.request.urlopen, now: flo
         else:
             _new_hour(r, hour)
 
-    _fold_silent_back(spool, t)
+    _fold_silent_back(spool)
     for path in _spool_files(spool):
         try:
             msg = json.loads(path.read_text())

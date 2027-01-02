@@ -640,7 +640,7 @@ def contain_word(host) -> str:
     return "block" if contain_kind(host) == "block_ip" else "isolate"
 
 
-def no_mac(incident, host: str, listed: set[str], minutes: int) -> dict:
+def no_mac(host: str, listed: set[str], minutes: int) -> dict:
     """The not-done entry for a host whose MAC nobody knows, so its message leads with "NOT isolated
     <address>: its MAC is not known (…)" and says plainly why, never "the rule … acted on" it."""
     return {"kind": "isolate_device", "target": norm_target(host) or host, "minutes": minutes,
@@ -1645,7 +1645,7 @@ class Defense:
                         other = ({norm_target(incident.host), tie} - {None}, other_why(claim, tie),
                                  other_record(claim, tie))
                         log.event("evidence_of_another_device", incident=incident.id, action=claim["action"])
-                    props = self._addresses_to_macs(channel, incident, answer, lease, neigh, now) if claim is None \
+                    props = self._addresses_to_macs(incident, answer, lease, neigh, now) if claim is None \
                         else props
                     answer = {**answer, "actions": [{"kind": p.kind, "target": p.target, "minutes": p.minutes,
                                                      "reason": p.reason} for p in props]}
@@ -1719,7 +1719,7 @@ class Defense:
                 return a
         return None
 
-    def _addresses_to_macs(self, channel, incident, answer: dict, lease: dict | None, neigh: set[str],
+    def _addresses_to_macs(self, incident, answer: dict, lease: dict | None, neigh: set[str],
                            now: float) -> list[Proposal]:
         """A model that could not read the leases names its isolate by the incident's address (a static host it saw
         only as an address); the device behind that address is the one the incident saw, once the firewall's tables
@@ -1886,7 +1886,7 @@ class Defense:
             elif mac is None:
                 incident.rule_cause = "no_mac"
                 steps.append(f"the MAC of {host} is not known {why_no_mac(listed, host)}, so nothing was isolated")
-                self.not_doing(incident, no_mac(incident, host, listed, rule_minutes(self.ceiling)), rule=True)
+                self.not_doing(incident, no_mac(host, listed, rule_minutes(self.ceiling)), rule=True)
             elif (claim := fallback_other_device(channel, incident, mac)) is not None:
                 # The evidence is from before another device's isolation began: it is that device's; the one on the address now
                 # is not isolated on it.

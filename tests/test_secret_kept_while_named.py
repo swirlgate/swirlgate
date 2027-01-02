@@ -99,5 +99,5 @@ def test_the_pending_list_and_the_accepted_list_are_changed_under_a_lock(tmp_pat
     root = tmp_path / "root"
     pending_secrets.note(root, "notify", "phone", None)
     with pytest.raises(accepted.AcceptError):
-        accepted.withdraw(root, "nothing", "admin")
+        accepted.withdraw(root, "nothing")
     assert "pending-secrets.lock" in seen and "accepted-warnings.lock" in seen

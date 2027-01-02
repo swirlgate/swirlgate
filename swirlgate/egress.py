@@ -72,7 +72,6 @@ SYS_NET = Path("/sys/class/net")
 BOUND = Path("/run/swirlgate/egress-bound.json")      # device -> the ifindex its chain was attached at
 LOCK = Path("/run/swirlgate/egress.lock")
 Run = Callable[..., subprocess.CompletedProcess]
-STATES = ("missing", "bound", "detached", "elsewhere", "stale")
 GONE = -1          # the record of a device that went away: no ifindex matches it
 LOCK_WAIT_S = 60   # a hung attach must not hold every network event until udev kills it
 
@@ -157,7 +156,7 @@ def bound_record(path: Path = BOUND) -> dict[str, int]:
 
 
 def state(dev: str, listed: dict[str, list[str]], record: dict[str, int], index: int | None) -> str:
-    """One of STATES for the chain of `dev` (a device that exists, with its ifindex now)."""
+    """missing, bound, detached, elsewhere or stale, for the chain of `dev` (a device that exists, with its ifindex now)."""
     if dev not in listed:
         return "missing"
     devs = listed[dev]

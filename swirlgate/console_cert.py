@@ -61,7 +61,6 @@ LOCK = "var/lib/swirlgate/console-cert.lock"
 KEEP_DIR = "var/lib/swirlgate/console-keys"  # root only: the install-time pair that root restores from
 ACME_DIR = "var/lib/swirlgate/acme"          # root only: the CSR and what certbot signed for it
 RENEW_DAYS = 30                              # a certificate with fewer days left is renewed
-PRIV = "/usr/sbin/swirlgate-priv"
 UNIT = "swirlgate-cert.service"
 WEB_UNIT = "swirlgate-web.service"
 WEB_RESTART_UNIT = "swirlgate-web-cert-reload"
@@ -256,7 +255,7 @@ class _Dirs:
         cdir = _p(root, CONSOLE_DIR)
         cdir.mkdir(parents=True, exist_ok=True)
         _own(cdir)
-        self.console_path, self.keep_path = cdir, _p(root, KEEP_DIR)
+        self.keep_path = _p(root, KEEP_DIR)
         self.keep = safefs.open_root_dir(self.keep_path)
         try:
             self.console = safefs.open_dir(cdir)

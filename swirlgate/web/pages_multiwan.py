@@ -123,7 +123,7 @@ def register(app: FastAPI) -> None:
         return edit(request, session, conn, field("csrf"), "multiwan", fn, "/multiwan", fail(request, session))
 
 
-    def rule_of(form, old: MultiwanRule | None = None) -> MultiwanRule:
+    def rule_of(form) -> MultiwanRule:
         """A rule from the add and the edit form; an empty field is unset."""
         def f(name: str) -> str | None:
             v = form.get(name)
