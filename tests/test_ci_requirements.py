@@ -15,7 +15,7 @@ PIN = re.compile(r"^(?P<name>[A-Za-z0-9._-]+)==(?P<version>\S+)(?P<hashes>(?: \\
 
 # What the .deb depends on and no test calls: the tests give each of these programs a stand-in.
 NOT_IN_THE_CHECK = {"dnsmasq-base", "dnscrypt-proxy", "pmacct", "systemd-journal-remote", "wireguard-tools", "chrony", "ppp",
-                    "unattended-upgrades", "console-setup", "miniupnpd-nftables", "conntrack"}
+                    "unattended-upgrades", "console-setup", "miniupnpd-nftables", "conntrack", "adduser"}
 # Every Debian image has it: dpkg will not let it go.
 IN_THE_IMAGE = {"util-linux"}
 

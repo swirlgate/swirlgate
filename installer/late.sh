@@ -165,7 +165,7 @@ in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y -q
 
 # setuid programs nothing on a router uses: a bug in one of them is a way from any account to root. An override and not
 # a chmod: dpkg applies it again at every upgrade of the package. su, sudo, passwd, mount and umount keep theirs. pppd is
-# started by systemd as root; the bit only lets other users dial.
+# started by systemd as a user of its own with the two capabilities it needs; the bit only lets other users dial.
 for f in /usr/bin/chfn /usr/bin/chsh /usr/bin/newgrp /usr/bin/gpasswd /usr/lib/openssh/ssh-keysign /usr/sbin/pppd; do
     [ -f "/target$f" ] || { log "setuid: no $f on this system"; continue; }
     in-target dpkg-statoverride --force-statoverride-add --update --add root root 0755 "$f" \
