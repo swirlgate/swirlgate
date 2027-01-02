@@ -35,7 +35,7 @@ def test_robots_txt_allows_everything_signals_all_three_uses_and_names_the_site_
 
 
 def test_the_404_page_is_under_no_content_security_policy():
-    """The docs' 404 page runs the theme's inline scripts: only `/`, `/index.html` and the tour carry a policy."""
+    """The docs' 404 page runs the theme's inline scripts: only `/` and `/console/` carry a policy."""
     blocks = header_blocks()
     assert not [h for h in blocks.get("/*", []) if h.lower().startswith("content-security-policy")]
     assert "/404.html" not in blocks
@@ -48,10 +48,11 @@ def test_the_docs_404_page_works_from_any_path(built_docs):
     assert refs and all(r.startswith(("/", "https://", "#")) for r in refs)
 
 
-def test_the_build_writes_a_root_sitemap_of_the_landing_page_and_the_docs_pages():
+def test_the_build_writes_a_root_sitemap_of_the_landing_page_the_tour_and_the_docs_pages():
     assert re.search(r"^\} > public/sitemap\.xml$", SCRIPT, re.M)
     assert SCRIPT.index("make docs") < SCRIPT.index("> public/sitemap.xml")
     assert "<loc>https://swirlgate.org/</loc>" in SCRIPT
+    assert "<loc>https://swirlgate.org/console/</loc>" in SCRIPT
     assert "site/sitemap.xml" in SCRIPT
 
 

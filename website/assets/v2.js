@@ -1,4 +1,4 @@
-// swirlgate.org, template 2. No framework: one class for the reveal, one scroll effect, one pointer light.
+// The landing page of swirlgate.org. No framework: one class for the reveal, one scroll effect, one pointer light.
 // Without this file the whole page is visible and still; with "reduce motion" on, nothing moves.
 document.documentElement.classList.add('js');
 document.addEventListener('DOMContentLoaded', function(){

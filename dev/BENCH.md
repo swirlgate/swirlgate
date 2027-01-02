@@ -106,7 +106,7 @@ The header comment of `tests/vm/bench.sh` lists them; `bench.sh` with no argumen
   both back. A run cut off in between leaves them.
 - `brain-drill` prints the **time to action** of its attack: the seconds from the first evidence to the start of the isolation,
   from the incident's line in the agent's `incidents.jsonl`. It fails above `DRILL_ACTION_TARGET`, one variable at the top of
-  `brain_drill_test`, set to 15 seconds. That is a first choice made before anything was measured: set it by what the first runs
+  `brain_drill_test`, set to 15 seconds. That is an estimate, not a measured figure: set it by what the runs
   print. The time is printed in any case, and so is every other time of the drill; report them with the result.
 - `brain-addon` installs a second version of `swirlagent` alone and of `swirlgate` alone, and puts the installed version of
   `swirlgate` back. Its `swirlgate upgrade` runs apt for the whole box, as in production.
@@ -196,4 +196,6 @@ could not fix is reported as it is, not left out.
 
 ## Open bench work
 
-- (none)
+- `acme` against a real zone: it needs a test zone and a DNS token.
+- `brain-drill`: set `DRILL_ACTION_TARGET` from real runs.
+- `brain-host-view` and `brain-score`: how long they take.

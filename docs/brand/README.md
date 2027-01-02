@@ -75,11 +75,16 @@ When you show a logo:
 
 ## For the project: making the files again
 
-`build/build2.py` draws everything (it reuses the text outlining in `build/build.py`) and writes the SVGs, the
-PNG copies, `preview.png` and `swirlgate-brand.zip` to `build/out2/`; copy them here. It needs a venv with
+`build/build.py` draws everything (the lettering and the shield come from `build/outline.py`) and writes the SVGs, the
+PNG copies, `preview.png` and `swirlgate-brand.zip` to `build/out/`; copy them here. It needs a venv with
 `fonttools` and `playwright`, and `Montserrat[wght].ttf` (Google Fonts, `ofl/montserrat`) saved as
-`build/font/Montserrat.ttf`: `python build2.py [chromium]`. Spacing lives in `FULL` / `SMALL` at the top of the
-script; both are the small mark's proportions (gap 13, groove 4.5, border 9). What else swirlgate uses
+`build/font/Montserrat.ttf`: `python build.py [chromium]`. Spacing lives in `FULL` / `SMALL` at the top of the
+script; both are the small mark's proportions (gap 13, groove 4.5, border 9).
+
+The link-preview picture of swirlgate.org, `website/assets/og-cover.png`, is a screenshot of `build/og-cover.html` at
+1200x630, which needs the same font file.
+
+What else swirlgate uses
 from others: `docs/explanation/third-party.md`.
 
 ![every file at a glance](preview.png)

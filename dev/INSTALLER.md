@@ -1,8 +1,7 @@
 # swirlgate — installer
 
-swirlgate is a product, installed from a swirlgate ISO (option B of three:
-A = the owner installs Debian and `apt install swirlgate` — still possible; C = a full A/B disk
-image — only if a non-technical audience ever needs it).
+A swirlgate box is installed from the swirlgate ISO. The other way is `apt install swirlgate` on a Debian 13 the
+owner installed (`docs/install.md`).
 
 ## What it is
 
@@ -34,7 +33,7 @@ is installed), then from snapshot.debian.org if the mirrors have moved on (each 
 `FALLBACKS.txt` in the archive and printed), and every file is checked against the `.dsc`'s sha256 list. A
 source that cannot be fetched is in `MISSING.txt` and the script exits 1. Needs `xorriso dpkg-deb apt-get
 apt-cache curl jq cpio gzip tar`, network access to deb.debian.org and snapshot.debian.org, and room: the
-0.0.60 archive is 1.5 GB, and the working files are as large again until the run ends (`KEEP_WORK=1` keeps them).
+archive is about 1.5 GB, and the working files are as large again until the run ends (`KEEP_WORK=1` keeps them).
 The tar holds `MANIFEST.tsv` (binary, version, source, source version, files, sha256 of the `.dsc`),
 `SOURCES.tsv`, `SHA256SUMS`, and for the packages from non-free, non-free-firmware and contrib `NONFREE.tsv`
 (licences named in the copyright file, firmware file count, whether the Debian source is built from source or
@@ -194,7 +193,7 @@ ISO in about 6 minutes. A release-shaped ISO (no test preseed, the apt key in th
 - The WAN address does not let 8443 and 22 through (zone `wan`, input `drop`: no answer at all, not a refusal);
   `sshd -T` says `passwordauthentication no`, `permitrootlogin no`; the nftables input and forward base chains
   have policy `drop`.
-- Doctor runs 35 checks (0.0.60) with two expected WARNs on a fresh box, `timezone` (UTC) and `snapshots` (none
+- Doctor has two expected WARNs on a fresh box, `timezone` (UTC) and `snapshots` (none
   yet; gone after the first apt run, which takes a pre/post pair).
 
 Upgrading a box installed from an older ISO with `apt install ./swirlgate_<version>_all.deb`: the apt hook takes
@@ -212,12 +211,10 @@ the MBR carries the `GRUB` stage 1). Subvolumes and the snapper `root` config ar
 `timezone`, `snapshots` and `secure-boot` (*booted in legacy BIOS mode*, fix: "reinstall in UEFI mode and turn
 Secure Boot on in the firmware"); `boot-entries` is SKIP (*not booted in UEFI mode*).
 
-**Package diet** (see above): the ISO shrinks 799,342,592 → 655,687,680 bytes and a fresh box has 353 packages
-instead of 381, exactly the 28 listed and nothing else changed (same versions, `openssh-server` now manual,
-nothing left in `rc` state). The wizard, an apply + confirm, an unattended-upgrades dry run, installing and
-removing Suricata and CrowdSec from the console (a pre/post pair each) and a reboot all work: doctor 20 OK / 14
-SKIP, no failed unit. Removing CrowdSec leaves `crowdsec-hubupdate.timer` failed (not-found) until the next
-boot, with or without the diet.
+**Package diet** (see above): a fresh box lacks exactly the packages listed and nothing else differs (same versions,
+`openssh-server` marked manual, nothing left in `rc` state). The wizard, an apply + confirm, an unattended-upgrades dry run, installing and
+removing Suricata and CrowdSec from the console (a pre/post pair each) and a reboot all work, with no failed
+unit.
 
 Pitfalls to keep in mind when changing the installer:
 
@@ -253,13 +250,10 @@ An ISO is not put on a release page until every line here is done:
    Debian's own archives alone is not enough for a medium we hand out ourselves.
 2. The ISO is built with `packaging/apt/swirlgate.gpg` in the tree (else the installed box has no swirlgate apt
    source) and from the release commit.
-3. One install each on UEFI with Secure Boot, on BIOS (done with 0.0.60, see Tested), and on real hardware.
+3. One install each on UEFI with Secure Boot, on BIOS (see Tested), and on real hardware.
 4. The ISO's `.sha256`, and both in the release notes with the archive key's and the release key's fingerprints.
 5. The ISO and the source archive are in the release's signed `SHA256SUMS` (`RELEASE-SIGNING.md`).
 
 ## Open
 
-- Where the ISO is published (and the apt repo for updates: an ISO built without
-  `packaging/apt/swirlgate.gpg` writes no swirlgate source, so the release ISO needs the key in the tree).
-- A real hardware run on a spare multi-NIC box.
 - A serial-console boot entry for headless boxes (`console=ttyS0,115200`).

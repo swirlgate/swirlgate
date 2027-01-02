@@ -42,9 +42,8 @@ and `from .defense import evidence_of` keep working and name the same objects.
 ## Why the split is this one
 
 The three questions are asked from several places (the checks in `defense`, the pipeline's rules, the digest and the
-incident report) and each used to be answered by code that sat between unrelated functions of a 2,000-line module. A
-reader following "why was this device not isolated" had to find the tie, the hold and the evidence reads by searching.
-Each module now starts with the question it answers. The first three import each other in one direction only
+incident report), so each has one home. A reader following "why was this device not isolated" finds the tie, the hold and
+the evidence reads by name, and each module starts with the question it answers. The first three import each other in one direction only
 (`evidence` and `hold` import `device`; none imports `defense`), so any of them can be the first imported. `ruleshold`
 sits above: it imports `defense` and `backstop`, and only the pipeline uses it.
 
@@ -98,5 +97,5 @@ shows both answers side by side. Changing one is a decision about behaviour, not
 With the gate passing and an isolate proposed, the firewall's `actions` ledger is read by `running_targets`,
 `held_isolate` and `claim_of`, each for its own reason. `held_isolate` and `claim_of` accept a `ledger=` argument, so one
 shared read is possible, but it would turn three audit rows into one and the three answers can differ when an
-isolation ends between them. The call-order tests in `test_core_ties.py` pin today's reads; sharing one is a behaviour
+isolation ends between them. The call-order tests in `test_core_ties.py` pin these reads; sharing one is a behaviour
 change with its own tests.

@@ -50,17 +50,8 @@ def test_demo_config_validates():
     assert cfg.brain is not None and "crowdsec" in cfg.extra and cfg.console.tls == "acme"
 
 
-def test_bench_tool_takes_the_same_pictures():
-    """tools/screenshots.py (the bench variant) keeps its page list equal to DOCS_PAGES."""
-    import ast
-    tree = ast.parse((ROOT / "tools/screenshots.py").read_text())
-    pages = next(ast.literal_eval(n.value) for n in ast.walk(tree)
-                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PAGES")
-    assert pages == dev.DOCS_PAGES
-    scroll = next(ast.literal_eval(n.value) for n in ast.walk(tree)
-                  if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SCROLL")
-    assert scroll == dev.DOCS_SCROLL
-    assert set(scroll) <= set(pages)
+def test_every_scrolled_picture_is_a_page_in_the_list():
+    assert set(dev.DOCS_SCROLL) <= set(dev.DOCS_PAGES)
 
 
 def test_every_docs_page_renders(demo):

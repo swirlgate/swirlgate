@@ -1,4 +1,4 @@
-"""The cases of tools/brain-cases-expected: each comes with and without the owner's entry, nothing but the marks differs, and
+"""The cases of tools/brain-cases/expected: each comes with and without the owner's entry, nothing but the marks differs, and
 the marks are where the firewall puts them."""
 import copy
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from swirlagent import score, signals
 
-FOLDER = Path(__file__).resolve().parents[2] / "tools" / "brain-cases-expected"
+FOLDER = Path(__file__).resolve().parents[2] / "tools" / "brain-cases" / "expected"
 
 
 def told(row):

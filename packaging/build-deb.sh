@@ -58,11 +58,11 @@ install -m 644 packaging/systemd/*.service packaging/systemd/*.socket packaging/
 install -d "$ROOT/usr/lib/systemd/system/systemd-journal-upload.service.d"
 install -m 644 packaging/systemd/systemd-journal-upload.service.d/swirlgate.conf \
     "$ROOT/usr/lib/systemd/system/systemd-journal-upload.service.d/"
-# networkd-wait-online: one uplink up is online (modules/network.py, _online)
 for u in apt-daily apt-daily-upgrade; do
     install -d "$ROOT/usr/lib/systemd/system/$u.service.d"
     install -m 644 "packaging/systemd/$u.service.d/50-swirlgate.conf" "$ROOT/usr/lib/systemd/system/$u.service.d/"
 done
+# networkd-wait-online: one uplink up is online (modules/network.py, _online)
 install -d "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d"
 install -m 644 packaging/systemd/systemd-networkd-wait-online.service.d/50-swirlgate.conf \
     "$ROOT/usr/lib/systemd/system/systemd-networkd-wait-online.service.d/"
@@ -150,6 +150,7 @@ printf '/etc/ppp/ip-up.d/swirlgate-forwarding\n/etc/ppp/ip-up.d/swirlgate-uplink
 # Debian's own miniupnpd.service, so installing the package starts nothing.
 # conntrack is a Depends too: the multi-uplink service ends the connections of an uplink that went down with it
 # (swirlgate/multiwan.py), so clients start again at once instead of waiting for a timeout.
+# adduser: the maintainer scripts call adduser and deluser.
 # (no comments inside the control file: dpkg-deb refuses them)
 cat > "$ROOT/DEBIAN/control" <<CTRL
 Package: swirlgate
@@ -159,7 +160,7 @@ Maintainer: Swirlgate maintainers <packages@swirlgate.org>
 Depends: python3 (>= 3.13), python3-fastapi, python3-uvicorn, python3-jinja2, python3-python-multipart,
  python3-tomli-w, nftables, dnsmasq-base, dnscrypt-proxy, pmacct, systemd-journal-remote,
  systemd (>= 256), util-linux (>= 2.41), openssl, gpg, wireguard-tools, chrony, ppp, iproute2, unattended-upgrades, console-setup,
- miniupnpd-nftables, conntrack
+ miniupnpd-nftables, conntrack, adduser
 Section: net
 Priority: optional
 Suggests: avahi-daemon, certbot, python3-certbot-dns-cloudflare

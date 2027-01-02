@@ -1,4 +1,4 @@
-# Sizing: DeskMini H470 (i3-10100)
+# Sizing: Intel Core i3-10100
 
 Runs `i3-10100-0.0.43-2026-11-25T1757Z`, `T1807Z`, `T1821Z`. Test config: management on a USB NIC, no gateway
 for PPPoE scenarios, no WireGuard; Suricata 7.0.10 and Zeek 9.0.1 installed for the run.
@@ -26,6 +26,3 @@ scenario has a 1G ceiling; what the run says is how much of the box that 1G take
   accounting. A clean 1G download needs a 1G sink or a sink shaped to 1G.
 - **I219 TSO hang** (dev/BUGS.md): plain NAT and Zeek uploads hung the NIC until TSO/GSO were
   turned off on `nic0`; T1821Z is with them off.
-- Suricata on a freshly installed box refused its config until `suricata.local.rules` existed —
-  a bug fixed after this run; the file was
-  created by hand.

@@ -1,12 +1,10 @@
 # Suricata without root: what was measured
 
-Measured on the test host (Debian 13, 2 cores) with `suricata` 1:7.0.10-1+deb13u4 (amd64, `LIBCAP_NG`, `PCRE_JIT`,
-hyperscan) and swirlgate 0.0.62, by hand, with drop-ins under `swirlgate-suricata.service.d/`, before any change.
+Measured on Debian 13 (2 cores) with `suricata` 1:7.0.10-1+deb13u4 (amd64, `LIBCAP_NG`, `PCRE_JIT`, hyperscan), by hand,
+with drop-ins under `swirlgate-suricata.service.d/`.
 
-## Before
-
-`systemd-analyze security`: 9.6 UNSAFE for both units. Main process: uid 0, `CapEff`/`CapBnd` `000001ffffffffff`,
-`NoNewPrivs` 0, `Seccomp` 0. Debian's package creates no user; `/var/log/suricata` and `/var/lib/suricata` are root's.
+Debian's package runs the engine as root with every capability and no filter, and creates no user;
+`/var/log/suricata` and `/var/lib/suricata` are root's there. Swirlgate makes the user and hands it the two directories.
 
 ## The shape: systemd `User=` + `AmbientCapabilities=` works in both modes
 
@@ -27,8 +25,8 @@ Suricata's own `run-as` is not needed.
 - `/var/log/suricata` (`eve.json`, `suricata.log`).
 - The command socket, `/var/run/suricata-command.socket` by Debian's config. A non-root engine cannot bind there
   (`unix-manager: Unix socket: UNIX socket bind(/var/run/suricata-command.socket) error: Address already in use`
-  on the file root left) and goes on without it. Moved to `/run/suricata/` with `--set`.
-- `ExecStartPre=touch /etc/swirlgate/suricata.local.rules` needs root; it moved to the preparation step.
+  on a file root left there) and goes on without it. Hence `/run/suricata/`, set with `--set`.
+- `ExecStartPre=touch /etc/swirlgate/suricata.local.rules` needs root, so the preparation step does it.
 - `suricata-update`: `/var/lib/suricata` (rules, update/cache, update/sources).
 
 ## Sandbox
