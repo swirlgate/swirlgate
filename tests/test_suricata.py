@@ -424,7 +424,7 @@ def test_a_hand_written_conf_file_is_left_alone(tmp_path):
 def test_reload_and_removal():
     assert suricata.MODULE.reload({suricata.PATH}) == [["systemctl", "restart", "swirlgate-suricata.service"]]
     assert suricata.MODULE.reload({suricata.ENV}) == [["systemctl", "restart", "swirlgate-suricata.service"]]
-    assert ["systemctl", "stop", "swirlgate-suricata.service"] in apply.reload_commands({}, set(), {suricata.PATH}, modules=[])
+    assert ["systemctl", "stop", "swirlgate-suricata.service"] in apply.reload_commands(set(), {suricata.PATH}, modules=[])
 
 
 def test_apply_refuses_when_suricata_is_missing():
@@ -562,14 +562,14 @@ def test_a_removed_list_file_rebuilds_the_rules_once():
     """The config stopped naming sources: the sweep leaves here, and the helper alone is right — it
     finds no list, clears the enabled set and starts one rules rebuild."""
     assert suricata.MODULE.reload({suricata.SOURCES_LIST}) == [[suricata.HELPER]]
-    cmds = apply.reload_commands({}, set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
+    cmds = apply.reload_commands(set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
     assert cmds.count([suricata.HELPER]) == 1
     assert ["systemctl", "start", suricata.UPDATE_UNIT] not in cmds
 
 
 def test_a_removed_list_file_does_not_stop_the_engine():
     """Only the suricata.yaml going with it stops the engine (the section switched off)."""
-    cmds = apply.reload_commands({}, set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
+    cmds = apply.reload_commands(set(), {suricata.SOURCES_LIST}, modules=[suricata.MODULE])
     assert ["systemctl", "stop", "swirlgate-suricata.service"] not in cmds
 
 

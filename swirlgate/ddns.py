@@ -240,7 +240,7 @@ def update(settings: dict, token: str | None, address: str | None, state: dict, 
                ({"changed_at": state["changed_at"]} if "changed_at" in state else {}))}
 
 
-def status(root: Path | str = "/", run: Run = _run, now: float | None = None) -> dict:
+def status(root: Path | str = "/", run: Run = _run) -> dict:
     """What the console and doctor show: the applied settings, the state, whether a token is stored, and the address on
     the uplink now. `enabled` is false when no [ddns] is applied."""
     root = Path(root)

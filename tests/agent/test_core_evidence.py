@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from pipeline_fakes import Chan, incident
 
-from swirlagent import calibration, defense, device, evidence
+from swirlagent import defense, device, evidence
 from swirlagent.signals import Signal
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,7 +49,6 @@ def test_the_functions_are_defined_in_evidence():
 
 def test_the_codes_are_what_they_were():
     assert evidence.VERDICT_CODES == ("ids.severe", "zeek.scan", "ids.spread", "ids.many", "login.failures", "ban.local")
-    assert defense.FALLBACK_CODES == ("ids.severe", "ids.spread") and defense.FALLBACK_CODES is calibration.FALLBACK_CODES
     assert (evidence.EVIDENCE_MARGIN_S, evidence.OTHER_DEVICE_WHY) == (5, "its evidence is from before ")
 
 

@@ -118,7 +118,7 @@ def _accept(verb: str, paths: apply.Paths) -> int:
             out = accepted.accept(paths.root, doctor.run_all(), req["check"], str(req.get("key") or ""),
                                   str(req.get("reason") or ""), actor, audit=row)
         else:
-            out = accepted.withdraw(paths.root, req["check"], actor, audit=row)
+            out = accepted.withdraw(paths.root, req["check"], audit=row)
     except (accepted.AcceptError, OSError) as e:
         print(json.dumps({"error": str(e)}))
         return 2

@@ -956,7 +956,7 @@ def without_retired_keys(text: str) -> str:
     return tomli_w.dumps(data)
 
 
-RULE_MINUTES = 30        # what the brain's rules and the model's default ask for (swirlagent backstop/defense)
+RULE_MINUTES = 30        # what the brain's rules and the model's default ask for (swirlagent/defense.py DEFAULT_MINUTES)
 
 
 def brain_limit_warnings(cfg: "Config") -> list[str]:

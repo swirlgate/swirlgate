@@ -69,7 +69,6 @@ MODEL_WAIT_KEY = "brain_model_wait"      # settings: since when the watch waits 
 WAKE_FILE = "brain-wake"         # in the console's state directory: the MAC to wake, written by a switch online
 WAKE_PORT = 9                    # UDP "discard": where Wake-on-LAN packets go
 WAKE_SENDS = 3                   # one second apart: a sleeping card can miss one
-STATES = ("offline", "starting", "online", "silent")
 MODES = config.BRAIN_MODES
 SOURCE = "swirlgate-brain"
 

@@ -531,8 +531,7 @@ UNIT_DIRS = ("/run/systemd/system/", "/etc/systemd/system/")
 DAEMON_RELOAD = ["systemctl", "daemon-reload"]
 
 
-def reload_commands(owner: dict[Path, Module], changed: set[Path], removed: set[Path],
-                    modules: list[Module] | None = None) -> list[list[str]]:
+def reload_commands(changed: set[Path], removed: set[Path], modules: list[Module] | None = None) -> list[list[str]]:
     modules = modules if modules is not None else all_modules()
     touched = changed | removed
     cmds: list[list[str]] = []
@@ -620,7 +619,7 @@ def activate(cfg: Config, paths: Paths, run: Run, modules: list[Module] | None =
              checked: bool = False, progress: Callable[..., None] = lambda *a: None,
              keep: frozenset[Path] = frozenset()) -> list[str]:
     """`checked`: the caller (apply) already ran check on the same files — it is not run twice. `keep`: see `install`."""
-    files, owner = render(cfg, modules, paths.root)
+    files, _ = render(cfg, modules, paths.root)
     if not checked:
         check(files, run, stamp=paths.suricata_checked)
     progress("install")
@@ -665,7 +664,7 @@ def activate(cfg: Config, paths: Paths, run: Run, modules: list[Module] | None =
     except OSError as e:
         bl_changed, note = False, f"blocklist rebuild from caches failed: {e}"
     cmds = [["networkctl", "delete", p.stem.split("-swirlgate-", 1)[1]] for p in sorted(recreate)]
-    extra = reload_commands(owner, changed, removed, modules)
+    extra = reload_commands(changed, removed, modules)
     if crowdsec.MARKER in files and not any(c[:3] == ["python3", "-m", "swirlgate.crowdsec_sync"] for c in extra):
         # Nothing CrowdSec reads changed, so its sync does not run: the bouncer's registration is still checked
         # (a box whose bouncer never got its key is repaired by any Apply that leaves [crowdsec] on).
@@ -1365,7 +1364,7 @@ def _boot_id(paths: Paths) -> str:
         return ""
 
 
-def _arm_rollback_timer(paths: Paths, run: Run, seconds: int, unit: str = ROLLBACK_UNIT) -> subprocess.CompletedProcess:
+def _arm_rollback_timer(run: Run, seconds: int, unit: str = ROLLBACK_UNIT) -> subprocess.CompletedProcess:
     """(Re)start the transient timer that calls `rollback-due` after `seconds`."""
     run(["systemctl", "stop", f"{unit}.timer"])
     # A rollback that failed once leaves its transient units loaded in "failed", and systemd-run
@@ -1423,7 +1422,7 @@ def _apply(cfg: Config, text: str, paths: Paths, run: Run, window: int,
     fsio.atomic_write(paths.pending, text, mode=0o600)
     clock = _trial_clock(paths, window)
     # Arm first: if installing cuts us off halfway, the rollback still comes.
-    r = _arm_rollback_timer(paths, run, window)
+    r = _arm_rollback_timer(run, window)
     if r.returncode != 0:
         paths.pending.unlink(missing_ok=True)
         raise ApplyError(f"could not arm the rollback timer, nothing applied:\n{r.stderr.strip()}")
@@ -1833,7 +1832,7 @@ def _retry_rollback(paths: Paths, run: Run) -> None:
             _rollback_stuck(paths, f"the automatic rollback failed {MAX_ROLLBACK_RETRIES} times in a row")
             return
         clock = _trial_clock(paths, RETRY_SECONDS)
-        done = _arm_rollback_timer(paths, run, RETRY_SECONDS, f"{ROLLBACK_UNIT}-retry-{attempts}")
+        done = _arm_rollback_timer(run, RETRY_SECONDS, f"{ROLLBACK_UNIT}-retry-{attempts}")
         if done.returncode != 0:
             _rollback_stuck(paths, "the timer for another try could not be armed: "
                                    f"{(done.stderr or done.stdout or '').strip()[-200:] or 'no reason given'}")
@@ -2235,8 +2234,8 @@ def _finish_confirm(paths: Paths, etc: Probe) -> None:
     lifeline.remember(paths, etc.text)
 
 
-def _settle_confirmed(paths: Paths, trial: tuple[bool, bytes | None], run: Run, modules: list[Module] | None,
-                      booted: int) -> tuple[list[str], bool]:
+def _settle_confirmed(paths: Paths, trial: tuple[bool, bytes | None], run: Run,
+                      modules: list[Module] | None) -> tuple[list[str], bool]:
     """After a boot that rendered /etc: which text counts as the last confirmed one now. Called under the lock, only
     when /etc was rendered (a boot that fell back confirms nothing). Returns (failures, settled); the trial's record
     (pending.toml, state `pending`) is dropped by the caller only when `settled`, so that anything cut short here is
@@ -2404,7 +2403,7 @@ def boot_state(paths: Paths, run: Run = system_run, modules: list[Module] | None
             except OSError as e:
                 failures.append(f"state.json could not be written: {e}")
             try:
-                more, settled = _settle_confirmed(paths, trial, run, modules, booted)
+                more, settled = _settle_confirmed(paths, trial, run, modules)
             except Exception as e:        # noqa: BLE001 — an unexpected failure is a line, never a state that forgets the trial
                 more, settled = [f"settling the confirmed config failed: {type(e).__name__}: {e}"], False
                 _unsettled(paths, more[0])

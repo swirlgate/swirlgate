@@ -126,7 +126,7 @@ def cmd_status(args, term: Terminal, ctl: Callable) -> int:
     if st.get("model_ok") is not None:
         unlisted = f"answers, but does not list the model {st['model_unlisted']}: calls may fail" if st.get("model_unlisted") else "answers"
         term.say(f"Model:           {unlisted if st['model_ok'] else 'does not answer'}")
-    if (line := _level_line(now)) is not None:
+    if (line := _level_line()) is not None:
         term.say(f"Model's level:   {line}")
     if st.get("last_error"):
         at = f" ({_ago(now - failed_at)})" if failed_at is not None else ""
@@ -140,7 +140,7 @@ def cmd_status(args, term: Terminal, ctl: Callable) -> int:
     return 0
 
 
-def _level_line(now: float) -> str | None:
+def _level_line() -> str | None:
     """The model's level (powers.py) and the date of its measurement, None before the agent knew a model."""
     kept = score.load()
     level, last = kept.get("now") or {}, kept.get("last")

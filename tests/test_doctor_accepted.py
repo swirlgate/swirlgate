@@ -165,10 +165,10 @@ def test_accepting_again_replaces_the_row_and_withdraw_takes_it_back_with_a_row(
     accepted.accept(root, CHECKS, "sudo", K("sudo"), "second", "b", now=2)
     assert [(k, v["by"], v["reason"]) for k, v in accepted.load(root).items()] == [(("sudo", SUDO.key), "b", "second")]
     audit = Audit()
-    assert accepted.withdraw(root, "sudo", "b", audit) == {"check": "sudo", "withdrawn": 1}
+    assert accepted.withdraw(root, "sudo", audit) == {"check": "sudo", "withdrawn": 1}
     assert accepted.load(root) == {} and audit.rows == [("doctor.withdraw", "sudo")]
     with pytest.raises(accepted.AcceptError, match="nothing is accepted"):
-        accepted.withdraw(root, "sudo", "b", audit)
+        accepted.withdraw(root, "sudo", audit)
     assert len(audit.rows) == 1
 
 

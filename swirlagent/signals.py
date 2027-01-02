@@ -27,15 +27,17 @@ Design choices:
 * `doctor` is polled less often than the rest, so its baseline is the last doctor result the state saw.
 * `alerts` must be called with minutes <= IDS_WINDOW for the two windowed ids rules: its per-SID counts
   carry no times, so a longer view cannot be cut to 10 minutes. A longer result disables those two rules.
-* The `alerts` tool names no direction and no inside networks, and keeps no source-destination pairs, only
-  per-SID top-3 source and destination addresses. Inside = RFC 1918 + ULA (INSIDE).
-  - `ids.spread` pairs a source with destinations only on rows with a single source (then the pairing is certain)
-    and sees at most three destinations per row: it is a lower bound.
+* Inside = the networks the `alerts` answer names as the firewall's own (`inside_networks`, and `vpn_networks` for the
+  clients of its VPN); the private ranges (INSIDE) stand in while no answer names them.
+* The per-SID rows of `alerts` name no direction and do not pair a source with a destination: each side is a list of
+  top addresses (three; on a severity-1 rule more, so that the inside and protected ones are all there, up to a cap).
+  - `ids.spread` from the rows alone pairs a source with destinations only on rows with a single source (then the
+    pairing is certain) and sees only the listed destinations: it is a lower bound.
   - When the result has `sources` (the firewall's per-source view: distinct destinations and SIDs per source,
-    inside as the firewall's configured non-uplink networks decide it), `ids.spread` counts the union of each
-    inside source's `inside_dst_list` over the polls of the last 10 minutes. The single answer's `inside_dsts`
-    stays a lower bound (the list is capped by the firewall, the count is not); a source without the list gives
-    only the count (largest over the window).
+    inside as the firewall's own networks decide it), `ids.spread` counts the union of each inside source's
+    `inside_dst_list` over the polls of the last 10 minutes. The single answer's `inside_dsts` stays a lower bound
+    (the list is capped by the firewall, the count is not); a source without the list gives only the count
+    (largest over the window).
   - With `sources`, `ids.many` adds each inside source's SIDs to what the per-SID rows say about the destination
     side. An answer without `sources` gets the approximation above.
 * Protocol anomalies: Suricata's own decoder/stream/app-layer event rules (SIDs 2200000-2299999) fire in the

@@ -124,7 +124,7 @@ def test_the_section_gone_path_restarts_so_the_condition_can_stop_the_set():
     # apply hands a module the union of changed and removed, so the same restart covers the section
     # disappearing: the stop happens, the unit's ConditionPathExists skips the start.
     from swirlgate.apply import reload_commands
-    cmds = reload_commands({PATH: netflow.MODULE}, set(), {PATH}, modules=[netflow.MODULE])
+    cmds = reload_commands(set(), {PATH}, modules=[netflow.MODULE])
     assert ["systemctl", "restart", "swirlgate-netflow.service"] in cmds
 
 

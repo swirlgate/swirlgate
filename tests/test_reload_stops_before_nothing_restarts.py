@@ -17,12 +17,12 @@ UNITS = [
 
 @pytest.mark.parametrize("path,unit,module", UNITS)
 def test_a_unit_whose_file_goes_is_stopped_and_not_restarted(path, unit, module):
-    cmds = apply.reload_commands({}, set(), {path}, modules=[module])
+    cmds = apply.reload_commands(set(), {path}, modules=[module])
     assert ["systemctl", "stop", unit] in cmds
     assert not [c for c in cmds if c[:2] in (["systemctl", "restart"], ["systemctl", "try-restart"]) and c[-1] == unit]
 
 
 def test_a_unit_whose_file_changes_is_still_restarted():
-    cmds = apply.reload_commands({}, {Path("/run/swirlgate/dnsmasq.conf")}, set(), modules=[dhcp.MODULE])
+    cmds = apply.reload_commands({Path("/run/swirlgate/dnsmasq.conf")}, set(), modules=[dhcp.MODULE])
     assert ["systemctl", "restart", "swirlgate-dnsmasq.service"] in cmds
     assert ["systemctl", "stop", "swirlgate-dnsmasq.service"] not in cmds

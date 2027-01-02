@@ -128,7 +128,6 @@ def who_of(why: str) -> str:
 
 NOBODY = Owner()
 ATTACK_CODES = ("ids.severe", "zeek.scan")      # exploit or scan traffic at a host
-FALLBACK_CODES = ("ids.severe", "ids.spread")   # the pair the fallback rule acts on
 
 
 def protected_targets(incident, owner: Owner, macs: dict | None = None) -> list[str]:

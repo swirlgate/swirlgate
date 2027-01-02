@@ -4783,7 +4783,7 @@ def test_a_tr_user_reads_the_general_page_in_turkish(env, real_tr, monkeypatch):
     assert "Kutunun kendi ekranındaki ve oturum açma istemindeki klavye dili" in nothing_set
     assert "<label>Makine adı" in nothing_set and "kutu kendi adında kalsın" in nothing_set
     assert "en çok 63 karakter" in nothing_set and "kurulduğu gibi kalsın" in nothing_set
-    assert "Bulunduğunuz saat dilimi" in nothing_set
+    assert "<code>timedatectl list-timezones</code> komutunun yazdığı listenin aynısı" in nothing_set
     assert "<code>layout:variant</code> olarak yazılır" in nothing_set and ">Kaydet<" in nothing_set
     assert ">Kurulum sihirbazını tekrar çalıştır<" in nothing_set
     assert "İlk oturum sihirbazı: bu kutunun adını, saatini ve klavye dilini" in nothing_set

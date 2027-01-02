@@ -699,13 +699,12 @@ def tcp_connect(device: str, target: str, port: int = PROBE_PORT, timeout: float
         s.close()
 
 
-def probe_uplink(device: str, targets: list[str], rotate: int = 0, *, echo=icmp_echo, connect=tcp_connect,
+def probe_uplink(device: str, targets: list[str], *, echo=icmp_echo, connect=tcp_connect,
                  clock=time.monotonic, mark: int | None = None) -> dict:
     """One round for one uplink: every target at once, each by an echo and, when that is silent, by a TCP handshake
     (a provider may filter ICMP), all inside one deadline (ROUND_DEADLINE seconds), so a dead line costs the round
     the same as a live one and a state change takes `down_after` rounds of the cadence, not of the slowest probe.
-    The first answer is a good round; the rest are not waited for. `rotate` is kept for callers and does not matter:
-    every target is asked every time."""
+    The first answer is a good round; the rest are not waited for."""
     deadline = clock() + ROUND_DEADLINE
 
     failed: dict[str, str] = {}          # target -> what each way of asking it did (errno, or no reply)
@@ -877,7 +876,7 @@ class Service:
                  log: Callable[[str], object] | None = None):
         if probe is probe_uplink:
             marks = {u.device: u.mark for u in s.uplinks}
-            probe = lambda dev, targets, rot: probe_uplink(dev, targets, rot, mark=marks.get(dev))      # noqa: E731
+            probe = lambda dev, targets, _round: probe_uplink(dev, targets, mark=marks.get(dev))      # noqa: E731
         self.s, self.run, self.now, self.probe = s, run, now, probe
         self.notify = notify
         self.state_path = state_path
@@ -892,7 +891,6 @@ class Service:
         self.main: dict[str, tuple[str | None, str, int]] = {}
         self.rounds = 0
         self.all_down = False
-        self.since_all_down = 0.0
         self.acc = {u.name: {"new": 0, "rx": 0, "tx": 0} for u in s.uplinks}    # counted before the last reload
         self.errors: list[str] = []
         self.last_addr: dict[str, str] = {}      # the address an uplink last had: its connections are found by it
@@ -1073,7 +1071,7 @@ class Service:
         self.errors = []
         if not up and all(h.up is not None for h in self.health.values()):
             if not self.all_down:
-                self.all_down, self.since_all_down = True, t
+                self.all_down = True
                 self._notice("urgent", "Every uplink is down",
                              "No uplink answers. The last routing and balancing stay in place until one does.")
             self.errors.append("every uplink is down; nothing is changed until one answers")

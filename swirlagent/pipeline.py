@@ -2303,7 +2303,7 @@ class Pipeline:
         if did:
             # The rule's own urgent is told once: not again when it went before the drop.
             if not any(sev == "urgent" for sev, _ in owed.get("sent") or []) and not all(a.get("hold") for a in did):
-                self._tell_rule_done(channel, inc, did, now)
+                self._tell_rule_done(channel, inc, did)
             mode = self._mode_now(channel, mode)
             if self._usable_model() is None:
                 return self._tell_no_model_owed(channel, inc, owed, mode, now)
@@ -2337,7 +2337,7 @@ class Pipeline:
         return verdicts.without_model(channel, inc, mode, notify=True, cause=cause, protected=found,
                                       owner=owner, held=permit.why if permit.status == "person" else None)
 
-    def _tell_rule_done(self, channel, inc, did: list, now: float) -> None:
+    def _tell_rule_done(self, channel, inc, did: list) -> None:
         """The rule acted and the link dropped before its own message went: one message, in fixed words, of what was
         done."""
         done = "; ".join(f"{defense.VERB.get(a['kind'], a['kind'])} {defense.shown(a['target'])} for {a['minutes']} min"

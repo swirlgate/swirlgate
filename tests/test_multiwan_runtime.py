@@ -537,7 +537,7 @@ def test_a_round_asks_every_target_at_once_and_stops_at_the_first_answer():
         asked.append((dev, t))
         gate.wait()                              # sequential asking would never get all three here
         return 0.01 if t == "203.0.113.9" else None
-    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9", "192.0.2.5"], 0, echo=echo,
+    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9", "192.0.2.5"], echo=echo,
                               connect=lambda *a, **kw: None)
     assert r["ok"] and r["target"] == "203.0.113.9" and r["method"] == "icmp"
     assert sorted(asked) == [("up2", "192.0.2.5"), ("up2", "198.51.100.7"), ("up2", "203.0.113.9")]
@@ -545,7 +545,7 @@ def test_a_round_asks_every_target_at_once_and_stops_at_the_first_answer():
 
 def test_a_round_has_one_deadline_whatever_the_number_of_targets():
     seen = []
-    multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"], 0,
+    multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"],
                           echo=lambda d, t, timeout, **k: seen.append(("icmp", timeout)),
                           connect=lambda d, t, port, timeout, **k: seen.append(("tcp", port, timeout)))
     assert all(x[-1] <= multiwan.ROUND_DEADLINE for x in seen) and len(seen) == 4
@@ -553,13 +553,13 @@ def test_a_round_has_one_deadline_whatever_the_number_of_targets():
 
 
 def test_a_provider_that_filters_icmp_is_probed_with_tcp():
-    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"], 0, echo=lambda *a, **k: None,
+    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"], echo=lambda *a, **k: None,
                               connect=lambda d, t, *a, **k: 0.02 if t == "203.0.113.9" else None)
     assert r["ok"] and r["method"] == "tcp" and r["target"] == "203.0.113.9"
 
 
 def test_every_target_silent_is_a_failed_round():
-    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"], 0, echo=lambda *a, **k: None, connect=lambda *a, **k: None)
+    r = multiwan.probe_uplink("up2", ["198.51.100.7", "203.0.113.9"], echo=lambda *a, **k: None, connect=lambda *a, **k: None)
     assert r["ok"] is False and r["tried"] == 2
 
 

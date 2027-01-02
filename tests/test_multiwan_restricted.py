@@ -117,7 +117,7 @@ def test_the_probes_of_an_uplink_carry_its_own_mark_so_the_restriction_lets_them
     multiwan.tcp_connect("up2", "198.51.100.7", sock=FakeSocket, mark=0x20000)
     assert (socket.SOL_SOCKET, socket.SO_MARK, 0x20000) in FakeSocket.made[0].opts
     seen = []
-    multiwan.probe_uplink("up2", ["198.51.100.7"], 0, mark=0x20000,
+    multiwan.probe_uplink("up2", ["198.51.100.7"], mark=0x20000,
                           echo=lambda d, t, timeout, **kw: seen.append(kw.get("mark")) or 0.01, connect=lambda *a, **k: None)
     assert seen == [0x20000]
 
