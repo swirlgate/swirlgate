@@ -21,8 +21,7 @@ from .loop import shorten, when_text
 EVIDENCE_MARGIN_S = 5
 OTHER_DEVICE_WHY = "its evidence is from before "      # the not-done entry's why (person_should, the cause)
 # At the verdict site, the codes whose evidence can be the device's on the address now.
-VERDICT_CODES = tuple(dict.fromkeys(calibration.ATTACK_CODES + calibration.FALLBACK_CODES
-                                    + ("ids.many", "login.failures", "ban.local")))
+VERDICT_CODES = calibration.ATTACK_CODES + ("ids.spread", "ids.many", "login.failures", "ban.local")
 
 
 def claim_of(channel, incident, mac: str | None, ledger=None, unknown_ok: bool = False) -> dict | None:

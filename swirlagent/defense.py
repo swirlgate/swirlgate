@@ -45,7 +45,8 @@ that holds `zeek.scan` alone for it, the one case a rule acts. With `act` (the
 default):
 - below defense, `mode_set` defense with `fallback_reason` (a refusal, `may_enter` below defense, ends it there);
 - then, if `isolate_device` is listed and the host's MAC is known (the host is a MAC, its lease row has one, or the
-  neighbour table has one for it), isolate it for FALLBACK_MINUTES with the same reason;
+  neighbour table has one for it), isolate it for `rule_minutes` (DEFAULT_MINUTES, or the
+  firewall's lower ceiling) with the same reason;
 - one urgent notification says what the rule did and that no model looked.
 With `notify`: only an urgent "a person should isolate <host> (MAC …)". The rule acts at most once per incident. A
 model that answers later neither repeats the action (it is covered) nor undoes it (a false alarm releases only the
@@ -100,8 +101,6 @@ RETRIES_KEPT = 64               # the retries kept (incidents.Book's load keeps 
 RELEASE_HINT = "Release it on the Actions page."
 LIMIT_WHY = "the firewall's hourly action limit was reached: no more actions this hour"
 DEFENSE_SCORE = 5
-FALLBACK_CODES = calibration.FALLBACK_CODES
-FALLBACK_MINUTES = 30
 HOLD_MINUTES = 5                # what a rule isolates for before the model looks (ruleshold.py)
 HOLD_TOOLS = ("isolate_device", "action_extend")        # what a hold needs granted, in the order a refusal names them
 HOLD_HEAD = "a five-minute hold by the rule"    # how its reason begins; the ledger's row is recognised by it
@@ -1404,9 +1403,9 @@ def fallback_codes_of(incident) -> tuple[str, ...]:
 
 
 def fallback_other_device(channel, incident, mac: str | None, unknown_ok: bool = False) -> dict | None:
-    """The claim of another device (`evidence.other_device`) on the evidence the fallback rule fired on. The rule needs a
-    severe alert AND breadth, so the device on the address now is acted on only when its own evidence has both: a
-    severe alert newer than the other device's isolation and at least one breadth code (a spread, a scan) newer too. A
+    """The claim of another device (`evidence.other_device`) on the evidence the fallback rule fired on. Beside a
+    severe alert the rule needs one of FALLBACK_BREADTH, so the device on the address now is acted on only when its own
+    evidence has both: a severe alert newer than the other device's isolation and at least one of those codes newer too. A
     mix with the other device's evidence in it is not one device's attack, and nothing is isolated. A scan alone is
     judged by the scan."""
     seen: dict = {}
@@ -1439,9 +1438,10 @@ def fallback_reason(incident, said: str | None = None) -> str:
 
 
 def fallback_applies(incident) -> bool:
-    """A severe alert (`ids.severe`) together with breadth (`ids.spread` or `zeek.scan`), a run of them (`ids.sustained`) or
-    a target in another network of this firewall (`ids.crossing`), for the same inside host (not the box, not the merged noise
-    incident); or a scan (`zeek.scan`) of that host alone. A severe alert at nobody here that did not go on is not enough."""
+    """A severe alert (`ids.severe`) together with a spread or a scan (`ids.spread`, `zeek.scan`), a run of them
+    (`ids.sustained`) or a target in another network of this firewall (`ids.crossing`), for the same inside host (not the
+    box, not the merged noise incident); or a scan (`zeek.scan`) of that host alone. A severe alert at nobody here that
+    did not go on is not enough."""
     if norm_target(incident.host) is None or breadth_of(incident) is None:
         return False
     if incident.signals:                     # after a restart the signals are gone; the codes are the incident's own

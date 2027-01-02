@@ -1205,16 +1205,14 @@ def _carry_of(raw) -> dict | None:
 
 
 def remaining(conn: sqlite3.Connection, now: float, mono: float | None = None, boot: str | None = None) -> dict[int, int]:
-    """The whole seconds (rounded up, for display and for the sets) each running action has left; `_left_exact` has
-    the unrounded values, which are what a look must write down.
-
-    The seconds each unreleased action of the ledger has left, by a clock that cannot jump.
+    """The whole seconds (rounded up, for display and for the sets) each running action has left, by a clock that
+    cannot jump; `_left_exact` has the unrounded values, which are what a look must write down. `now`, the caller's
+    wall clock, is not read: no value of it changes the answer.
 
     An action's time is counted in what the box measures itself: at every look (an add, a release, the short
     watch, the shutdown) the seconds each one had left are written down with the boot id and the monotonic clock,
-    and later the time since is taken from the monotonic clock of the same boot. The wall clock is read for an action
-    no look has seen yet (a row an older version wrote), as the difference to its end, and never again: a reading far
-    in the future or the past, a time step that is corrected later, changes nothing here.
+    and later the time since is taken from the monotonic clock of the same boot. A wall clock far in the future or the
+    past, a time step that is corrected later, changes nothing here.
 
     After a reboot the monotonic clock starts again, and the time the box was off is not known here: an action comes
     back with the time it had left at the last look. That errs on the side of the protection: counting the wall clock

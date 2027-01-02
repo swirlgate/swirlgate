@@ -4,8 +4,8 @@ present.
 When the verdict for an incident whose host is an inside address, neither protected nor a declared tester, comes
 while that host's `ids.severe` or `zeek.scan` signal (a scan from inside counts the same) names a protected
 destination (its `targets`), and the model said `real` or `unclear` without an action that would isolate it, the
-agent upgrades the answer to severity `urgent` and isolates the host for OVERRIDE_MINUTES: below defense it first
-raises the mode with `mode_set` (a refusal, `may_enter` below defense, ends it there: the urgent notification says
+agent upgrades the answer to severity `urgent` and isolates the host for `defense.rule_minutes`: below defense it
+first raises the mode with `mode_set` (a refusal, `may_enter` below defense, ends it there: the urgent notification says
 a person should isolate the host). The action is recorded `by="calibration"` and logged `calibration_override`; the
 verdict's report and the incident's timeline say "the rule for attacks on protected hosts acted; the model said
 …". `false_alarm` from the model is respected, and so is an action of the model's own that the gate will take (or
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from . import calibration, defense, log, triage, verdicts
 
-OVERRIDE_MINUTES = 30
 OVERRIDE_REASON = "rule: severe IDS alerts at a protected host"
 SCAN_REASON = "rule: an inside scan of a protected host"        # zeek.scan counts like ids.severe
 HEAD = "The rule for attacks on protected hosts acted"
@@ -115,8 +114,8 @@ def run(dfn, channel, incident, answer: dict, mode: str, now: float,
 
 def _act(dfn, channel, incident, mode: str, now: float, lease: dict | None, reason: str,
          hold: str | None = None) -> tuple[str, list[str]]:
-    """Raise to defense (a refusal ends it there) and isolate the host for OVERRIDE_MINUTES. Returns the mode and
-    the lines saying what happened. `hold`: the rule holds first (ruleshold.py), with this reason."""
+    """Raise to defense (a refusal ends it there) and isolate the host for `defense.rule_minutes`. Returns the mode
+    and the lines saying what happened. `hold`: the rule holds first (ruleshold.py), with this reason."""
     host = incident.host
     lines: list[str] = []
     before = mode
