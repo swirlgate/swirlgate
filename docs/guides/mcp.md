@@ -5,7 +5,7 @@ on **Add-ons** (see [Add-ons](addons.md#ai)); until then `/mcp` answers 404 and 
 
 Swirlgate answers the Model Context Protocol at `https://<console address>:8443/mcp` — the console's
 own port and certificate, no new listener (and so a [trusted certificate](certificate.md) for the console is one for this too). Every tool a token can use only **reads**: a model can look at the box,
-never change it. Only a paired [brain](brain.md) has tools that act, inside limits. An AI agent, or the person
+never change it. Only the [brain](brain.md) has tools that act, inside limits. An AI agent, or the person
 setting one up, can start at [For AI agents](agents.md).
 
 ![Add-ons → MCP](../images/console/mcp-tokens.png#gh-light-mode-only)
@@ -13,16 +13,13 @@ setting one up, can start at [For AI agents](agents.md).
 
 ## A token per client
 
-![Add-ons → MCP](../images/console/mcp-tokens.png#gh-light-mode-only)
-![Add-ons → MCP](../images/console/mcp-tokens-dark.png#gh-dark-mode-only)
-
 Add-ons → MCP → *Make token*: a name and a scope. The token is shown once; swirlgate keeps only its
 hash. Revoke it on the same page. Making and revoking a token take effect at once and need no Apply: tokens
 are kept in the console's database, not in `swirlgate.toml`, so they are not part of the staged configuration
 and a configuration rollback does not bring a revoked token back. A token's *Last used* time is accurate to 5 minutes. Calls are in Status → Audit as `mcp:<name>`: a read tool once per hour per token and tool (the first
 call of the hour), any write tool on every call.
 
-A paired [brain](brain.md) polls much more often, so its
+The [brain](brain.md) polls much more often, so its
 read calls are counted instead: one row per tool per hour, `mcp.call.<tool>` with the detail `×N`,
 written when the hour turns or the console stops. Its `report` and `notify` calls, and every refusal, are
 rows of their own. The audit log keeps 180 days and at most 100,000 entries;
@@ -31,7 +28,7 @@ older ones are removed automatically.
 ## Groups
 
 A tool belongs to one **permission group**, and what a client may use is a set of groups. A token's scope
-is a fixed set; the paired [brain](brain.md)'s set comes from its mode.
+is a fixed set; the [brain](brain.md)'s set comes from its mode.
 
 | Group | Tools |
 |---|---|
@@ -42,12 +39,12 @@ is a fixed set; the paired [brain](brain.md)'s set comes from its mode.
 | `devices` | `leases` (DHCP), `neighbours` (the ARP and NDP table) |
 | `dns` | `dns_queries` (with `[dns] log_queries = true`) |
 | `traffic` | `counters` |
-| `notify` | `notify`: the paired brain only |
-| `propose` | `silence_request`, `propose_silence`: the paired brain only |
-| `maintain` | `maintain`: the paired brain only |
-| `block` | `block_ip`, `block_pair`, and `action_extend` and `action_release` for one of these it started: the paired brain only |
-| `isolate` | `isolate_device`, and `action_extend` and `action_release` for an isolation it started: the paired brain only |
-| `brain` | `heartbeat`, `wait`, `mode_get`, `mode_set`, `report`, `brain_config`: the paired brain only |
+| `notify` | `notify`: the brain only |
+| `propose` | `silence_request`, `propose_silence`: the brain only |
+| `maintain` | `maintain`: the brain only |
+| `block` | `block_ip`, `block_pair`, and `action_extend` and `action_release` for one of these it started: the brain only |
+| `isolate` | `isolate_device`, and `action_extend` and `action_release` for an isolation it started: the brain only |
+| `brain` | `heartbeat`, `wait`, `mode_get`, `mode_set`, `report`, `brain_config`: the brain only |
 
 What each tool answers, in one line, and in what shape. Every answer is small: lists are capped and say
 `truncated` when the cap cut them, there are no raw log lines, and numbers come before prose.
@@ -60,10 +57,10 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | `storage` | per filesystem size and used %, and where logs live (`disk` or `ram`) |
 | `services` | Swirlgate's own units and the enabled add-ons: active, failed, restarting, and for how long; with several PPPoE uplinks one row for each session (`swirlgate-pppoe@<network>.service`) |
 | `uplink` | per uplink network: link, address, PPPoE session, default route |
-| `alerts` | `minutes` (1-1440, default 60) and `host`: Suricata counts per rule **by SID** (up to 50) with severity and the top source and destination addresses; CrowdSec decisions by origin and the newest 20; a Zeek summary. `sources` lists, per source address, how many distinct destinations it alerted toward (`dsts`, and `inside_dsts` for those on your own networks; Suricata's own protocol-anomaly rules, SIDs 2200000–2299999, fire in the packet's direction and name no destination there; a severity-3 alert or an anomaly on a server's answer counts for the client that opened the connection, not for the server) and its SIDs (at most 50 sources, inside ones first, those with a severity-1 alert first among them; every inside source with a severity-1 alert is listed up to 200, those past the first 50 with at most 10 SIDs); an inside source also lists which inside destinations (`inside_dst_list`, at most 16), so the brain can count a spread over several polls, and, per severity-1 rule it sent, its own count and the inside destinations that rule hit (`severe`), so two hosts sending the same rule each keep their own victims; a source with a severity-1 rule comes first among the inside ones; each source gives the time of its newest alert in the window (`last_at`) and, when it sent a severity-1 alert, of its newest such alert (`severe_last_at`) and, for an inside source, of the newest one it sent at an inside neighbour with those neighbours (`attack_last_at`, `attacked`: 0 and none when none went there; of those neighbours the ones in another of the firewall's networks than the source, `crossed_last_at`, `crossed`; and the same for the hosts outside, `outside_last_at`, `outside`; an alert at the firewall itself or at a broadcast or multicast address is in neither); only addresses and numbers. The firewall reads the window back from the end of Suricata's log and filters by `host` while it reads (bounded: see the Brain guide's signals section); every cap keeps rows, rules, addresses and sources that involve an inside source or a protected destination before outside noise (within a severity), a severity-1 rule lists every inside and protected address up to 16 with `sources` and `destinations` counting them all; `truncated` is true whenever anything in the window was left out (also an inside or protected address past a severe rule's list, or an inside source past the sources' cap), `cut` says what each cap left out (`rows`, `severe_rows`, `sids`, `severe_sids`, `addresses`, `sources`, `inside_sources`, `severe_sources`: inside sources with severity-1 alerts past the 200, `severe_rows_uncounted`: severity-1 rows the read's cap cut that no per-source count holds; an inside source's cut severity-1 rows are counted for it before that cap) and `cut_hosts` names the inside sources and protected destinations among it (at most 16, `cut_hosts_more` the rest), and `read` says whether the read reached the window's start (`complete`), how many minutes it covered, and whether every severity-1 alert of the window is counted all the same (`severe_complete`); `inside_networks` (beside `suricata`, whether or not Suricata runs) names the prefixes this firewall calls its inside, at most 64: its networks that are not uplinks, the IPv6 prefixes their devices hold now, what a static route reaches through one of them, and the ULA prefix; `vpn_networks` names the prefixes of its own VPN's clients (the own network of a WireGuard interface with a peer that dials in, the OpenVPN server's client network), whose alerts are counted as an inside source's are; the brain takes an address for an inside host when it is in one of them, not by its range; `protected_dsts` names the window's destinations that are protected hosts (an address or prefix of `[actions] protected`, or the address a protected MAC has now: its lease, its `[[host]]` reservation or the neighbour table; at most 64, `protected_dsts_more` the rest; addresses only, never the MAC); an inside source that is a declared tester now (an address or prefix of `[actions] testers`, or the address a tester MAC has now) says `tester: true`, and one that is a protected host now (likewise, `[actions] protected`) says `protected: true`; rules are listed most severe first. `bans_truncated`: the box holds more CrowdSec decisions than the answer could look through |
-| `scans` | per inside address (Zeek's `conn.log`, the last 10 minutes, connections to inside hosts only): distinct `responders`, `ports` and `max_responder_ports` (the most on one responder), `conns`, `failed` (no answer, refused, or reset with no reply), `top_responders` (10), `protected_responders` (the responders that are protected hosts, as in `alerts`' `protected_dsts`: of every responder of the origin in the window, not only the top ten; the file lists at most 65,536 responders in all, the busiest origins first, about 2.8 MB with IPv6 addresses; an origin past that says `responder_list_cut`, keeps the protected hosts the firewall knows first, and its answer says `protected_responders_incomplete` when there are protected hosts: the brain's messages about that scan then say protected hosts may be among those not listed), `failed_minutes` (per minute of the window: its start, the unanswered connections that are scan evidence (not a lookup or a DHCP message at a port the box serves), the first second of the scan's own evidence in it, and the inside hosts it reached in that minute that it had not reached in the hour before), `capped`, `tester: true` for a declared tester and `protected: true` for a protected host as the origin (as in `alerts`' `sources`); at most 50 origins, the busiest first; only addresses and numbers. Without Zeek: `available: false` and *Zeek is not running on any network* |
+| `alerts` | `minutes` (1-1440, default 60) and `host`: counts of Suricata's alerts per rule and per source, CrowdSec's decisions and a Zeek summary ([in detail](#what-alerts-answers)) |
+| `scans` | per inside address, how many inside hosts and ports it reached in the last 10 minutes and how many connections failed ([in detail](#what-scans-answers)) |
 | `host_view` | `address` (one on your inside networks; any other is refused) and `minutes` (1-60, default 15): what the firewall knows about that address, in [one answer](#one-host-in-one-answer) |
-| `events` | audit rows after `since_id` (default the newest 50, at most 200), without the MCP calls themselves; `last_id` is the next call's `since_id`. For the paired brain the firewall first adds the failed SSH logins from inside addresses since its last read, as `login.fail` rows (actor `sshd`, detail the address or `<address> ×<n>`). A console `login.fail` row, or a `login.limited` row (a sign-in try the console's own rate limit refused, detail the address), for a name that is no account on the box carries `unknown_user: true` |
+| `events` | audit rows after `since_id` (default the newest 50, at most 200), without the MCP calls themselves; `last_id` is the next call's `since_id`. For the brain the firewall first adds the failed SSH logins from inside addresses since its last read, as `login.fail` rows (actor `sshd`, detail the address or `<address> ×<n>`). A console `login.fail` row, or a `login.limited` row (a sign-in try the console's own rate limit refused, detail the address), for a name that is no account on the box carries `unknown_user: true` |
 | `actions` | live timed actions with the seconds left, and the last 50 that ended. The `target` of a `block_pair` is `<inside>,<outside>`, and both are given apart as `inside` and `outside` |
 | `neighbours` | `address` (optional): the firewall's IPv4 (ARP) and IPv6 (NDP) entries on the inside networks, each with its address, MAC, network and state (`reachable`, `stale`, `delay`, `probe`, `permanent`, `noarp`); uplink entries are left out; at most 200. A device with a static address has no lease, and its MAC is here. An inside address given in `address` that the table does not hold is probed once (one ARP or NDP request; at most one per address a minute and ten a minute in all), and the answer says `probed`. With `address` also: `isolated` (`action`, `mac`, `since`, `until`) when a running isolation's start removed that address's entry (the isolated device had it then) |
 | `counters` | bytes per network and the 20 busiest devices, as totals since the counters were created, with the sample time: read twice and subtract |
@@ -80,9 +77,76 @@ What each tool answers, in one line, and in what shape. Every answer is small: l
 | `action_release` | `id`, `reason`: ends early an action the brain itself started, never a person's; not read-only, not destructive |
 | `maintain` | `task`: `refresh_dns_blocklists`, `refresh_block_feeds` or `refresh_update_lists`, each once per 10 minutes; not read-only, not destructive |
 
-`report`, `notify`, the two for rules to silence and the six that act are the paired brain's alone: no token scope has them. The
+`report`, `notify`, the two for rules to silence and the six that act are the brain's alone: no token scope has them. The
 `block_ip`, `block_pair` and `isolate_device` count against `[brain] actions_per_hour`; see [What the brain can do, and what it never
 can](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can).
+
+### What `alerts` answers
+
+Only addresses and numbers. The firewall reads the window back from the end of Suricata's log and filters by `host` while it
+reads ([how far back it gets](brain-monitoring.md#the-signals)).
+
+- **Suricata's rules:** counts per rule **by SID** (up to 50), the most severe first, with the severity and the top source and
+  destination addresses. A severity-1 rule lists every inside and protected address up to 16; its `sources` and `destinations`
+  count them all.
+- **`sources`:** per source address, how many distinct destinations it alerted toward (`dsts`, and `inside_dsts` for those on
+  your own networks) and its SIDs. Suricata's own protocol-anomaly rules (SIDs 2200000–2299999) fire in the packet's direction
+  and name no destination there. A severity-3 alert or an anomaly on a server's answer counts for the client that opened the
+  connection, not for the server.
+    - At most 50 sources, inside ones first, those with a severity-1 alert first among them. Every inside source with a
+      severity-1 alert is listed, up to 200; those past the first 50 with at most 10 SIDs.
+    - Each has the time of its newest alert in the window (`last_at`) and, when it sent a severity-1 alert, of the newest
+      such one (`severe_last_at`).
+    - An inside source also lists which inside destinations it reached (`inside_dst_list`, at most 16), so the brain can count
+      a spread over several polls, and for each severity-1 rule it sent its own count and the inside destinations that rule
+      hit (`severe`), so two hosts sending the same rule each keep their own victims.
+    - An inside source also has the time of its newest severity-1 alert at an inside neighbour, with those neighbours
+      (`attack_last_at`, `attacked`: 0 and none when none went there), at those of them in another of the firewall's networks
+      (`crossed_last_at`, `crossed`), and at hosts outside (`outside_last_at`, `outside`). An alert at the firewall itself or
+      at a broadcast or multicast address is in none of them.
+    - `tester: true` marks an inside source that is a declared tester now (an address or prefix of `[actions] testers`, or the
+      address a tester's MAC has now), `protected: true` one that is a protected host now (likewise, `[actions] protected`).
+- **CrowdSec:** decisions by origin and the newest 20. `bans_truncated`: the box holds more of them than the answer could look
+  through.
+- **Zeek:** a summary.
+- **`inside_networks`** (beside `suricata`, whether or not Suricata runs): the prefixes this firewall calls its inside, at most
+  64: its networks that are not uplinks, the IPv6 prefixes their devices hold now, what a static route reaches through one of
+  them, and the ULA prefix. The brain takes an address for an inside host when it is in one of them, not by its range.
+- **`vpn_networks`:** the prefixes of the clients of its own VPN (the own network of a WireGuard interface with a peer that
+  dials in, the OpenVPN server's client network). Their alerts are counted as an inside source's are.
+- **`protected_dsts`:** the window's destinations that are protected hosts: an address or prefix of `[actions] protected`, or
+  the address a protected MAC has now (its lease, its `[[host]]` reservation or the neighbour table). At most 64,
+  `protected_dsts_more` the rest; addresses only, never the MAC.
+
+**What was left out.** Every cap keeps rows, rules, addresses and sources that involve an inside source or a protected
+destination before outside noise (within a severity).
+
+- `truncated` is true whenever anything in the window was left out, also an inside or protected address past a severe rule's
+  list, or an inside source past the sources' cap.
+- `cut` says what each cap left out: `rows`, `severe_rows`, `sids`, `severe_sids`, `addresses`, `sources`, `inside_sources`,
+  `severe_sources` (inside sources with severity-1 alerts past the 200) and `severe_rows_uncounted` (severity-1 rows the read's
+  cap cut that no per-source count holds; an inside source's cut severity-1 rows are counted for it before that cap).
+- `cut_hosts` names the inside sources and protected destinations among it, at most 16, `cut_hosts_more` the rest.
+- `read` says whether the read reached the window's start (`complete`), how many minutes it covered, and whether every
+  severity-1 alert of the window is counted all the same (`severe_complete`).
+
+### What `scans` answers
+
+Zeek's `conn.log` of the last 10 minutes, connections to inside hosts only, per inside address that started them. At most 50
+origins, the busiest first; only addresses and numbers. Without Zeek: `available: false` and *Zeek is not running on any
+network*.
+
+- `responders`, `ports` and `max_responder_ports` (the most on one responder) are counts of distinct ones; `conns` counts
+  connections, `failed` those with no answer, refused, or reset with no reply; `top_responders` are the 10 it reached most.
+- `protected_responders`: the responders that are protected hosts, as in `protected_dsts` above, out of every responder of the
+  origin in the window, not only the top ten. The file lists at most 65,536 responders in all, the busiest origins first,
+  about 2.8 MB with IPv6 addresses. An origin past that says `responder_list_cut` and keeps the protected hosts the firewall
+  knows first; its answer says `protected_responders_incomplete` when there are protected hosts, and the brain's messages about
+  that scan then say that protected hosts may be among those not listed.
+- `failed_minutes`, per minute of the window: its start, the unanswered connections that are scan evidence (not a lookup or a
+  DHCP message at a port the box serves), the first second of the scan's own evidence in it, and the inside hosts it reached
+  in that minute that it had not reached in the hour before.
+- `capped`; `tester: true` for a declared tester and `protected: true` for a protected host as the origin.
 
 ### One host in one answer
 
@@ -93,7 +157,7 @@ with the reason.
 When the owner listed expected flows (`[[actions.expected]]`), `alerts` has `suricata.expected` and `host_view` marks
 alerts and rules `expected: true`; only policy and informational rules are ever marked.
 
-For the paired brain, `[brain] incident_reads = true` adds one thing: while the firewall's own data shows the address as
+For the brain, `[brain] incident_reads = true` adds one thing: while the firewall's own data shows the address as
 triggered, the answer holds every section, whatever the mode grants
 ([`[brain]`](../reference/configuration.md#brain) says what triggers). For any other address the mode's groups decide as
 before, and when they grant no section the call is refused with the reason `not_triggered`. The first such read of an
@@ -142,7 +206,7 @@ not answer, an hourly cap) answers a result with `isError` instead, which carrie
 
 `devices`, `dns` and `traffic` show what the people and devices on your network do: give a scope that has them only to models you run yourself.
 
-A paired [brain](brain.md) is not a token made here: it has a credential of its own kind, made when the brain is
+The [brain](brain.md) is not a token made here: it has a credential of its own kind, made when the brain is
 switched on, which works only for the agent on this box and never over the network.
 
 ## Local first
@@ -175,25 +239,7 @@ The certificate names the box's host name and the addresses its config gives it,
 ([The self-signed certificate](certificate.md#the-self-signed-certificate)). The steps are in
 [the quick start](mcp-quick.md).
 
-To see the endpoint answer without a client, send the three calls by hand, from another computer on the LAN:
-
-```
-curl -sk https://<box>:8443/mcp \
-  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
-
-curl -sk https://<box>:8443/mcp \
-  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
-
-curl -sk https://<box>:8443/mcp \
-  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status","arguments":{}}}'
-```
-
-Each answer is one JSON object. `-k` skips the certificate check, which is fine for a first try on your own
-LAN; a real client should trust the console's certificate instead. The box itself has no `curl`: run these from
-another computer on the LAN.
+To see the endpoint answer without a client, send the three calls by hand ([Try it with curl](mcp-quick.md#try-it-with-curl)).
 
 The endpoint takes `POST` with one JSON-RPC message per request (a batch is refused, and so is a body over 64 KiB);
 `GET` answers 405, because it sends nothing on its own. A request without a valid token gets 401, a request whose
