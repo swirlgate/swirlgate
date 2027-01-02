@@ -1,5 +1,6 @@
 # Cloudflare Pages response headers. The landing page and the console tour run only their own
 # scripts (theme switch, tour) and load nothing from another host; the docs under /docs keep the theme's own inline scripts, so they get no CSP here.
+# /index.html and /console/index.html need no rule: Cloudflare Pages redirects them to / and /console/.
 # font-src 'self' on the landing page is for its one font file (Montserrat for headings, served from this site).
 /*
   X-Content-Type-Options: nosniff
@@ -7,9 +8,6 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 /
-  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-
-/index.html
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 # The agents' index. The docs' markdown pages get a rule each from tools/gen_llms.py at build time (a pattern over
@@ -22,7 +20,4 @@
   Content-Type: text/plain; charset=utf-8
 
 /console/
-  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-
-/console/index.html
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

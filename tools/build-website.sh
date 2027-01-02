@@ -42,10 +42,11 @@ cp website/robots.txt public/robots.txt
 expires=$(date -u -d '+180 days' +%Y-%m-%dT%H:%M:%SZ)
 mkdir -p public/.well-known
 { cat website/security.txt.in; printf 'Expires: %s\n' "$expires"; } > public/.well-known/security.txt
-# /sitemap.xml: the landing page, then every page of the docs' own sitemap (built by zensical from site_url).
+# /sitemap.xml: the landing page and the console tour, then every page of the docs' own sitemap (built by zensical from site_url).
 {
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
   printf '      <url>\n        <loc>https://swirlgate.org/</loc>\n      </url>\n'
+  printf '      <url>\n        <loc>https://swirlgate.org/console/</loc>\n      </url>\n'
   sed -n '/<url>/,/<\/url>/p' site/sitemap.xml
   printf '</urlset>\n'
 } > public/sitemap.xml

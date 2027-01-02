@@ -121,12 +121,14 @@
     </div>
 
     <dl class="all">
-      <div class="reveal"><dt>Routing</dt><dd>Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks; IPv6 with prefix delegation; SQM (cake).</dd></div>
-      <div class="reveal"><dt>DNS and DHCP</dt><dd>Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream, an NTP server.</dd></div>
-      <div class="reveal"><dt>VPN</dt><dd>WireGuard, OpenVPN, IPsec site-to-site.</dd></div>
+      <div class="reveal"><dt>Routing</dt><dd>Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks, one or several (Multi-WAN); IPv6 with prefix delegation; SQM (cake); Dynamic DNS; UPnP and PCP.</dd></div>
+      <div class="reveal"><dt>Firewall</dt><dd>Zones and rules with time windows, port forwarding, quarantine; block feeds from a URL, blocks that end by themselves, a canary that tells you who touched it.</dd></div>
+      <div class="reveal"><dt>DNS and DHCP</dt><dd>Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream or a validating resolver of its own (Unbound, an add-on), an NTP server.</dd></div>
+      <div class="reveal"><dt>VPN</dt><dd>WireGuard is built in; OpenVPN and IPsec site-to-site are add-ons.</dd></div>
       <div class="reveal"><dt>Models and agents</dt><dd>A read-only MCP server with a token per client, for any model or agent (<a href="docs/guides/agents/">for agents</a>); the brain for a local model that may act.</dd></div>
-      <div class="reveal"><dt>Keeping it running</dt><dd>Nightly backups, unattended security updates, <code class="c">swirlgate doctor</code> health checks, a hardened console.</dd></div>
-      <div class="reveal"><dt>Underneath</dt><dd>Debian's signed kernel, Secure Boot, Debian's security updates. Nothing from elsewhere unless you install an add-on.</dd></div>
+      <div class="reveal"><dt>Keeping it running</dt><dd>Nightly backups, unattended security updates, <code class="c">swirlgate doctor</code> health checks, notifications to Telegram or a webhook; a clean shutdown on a UPS and Prometheus metrics as add-ons.</dd></div>
+      <div class="reveal"><dt>Console</dt><dd>A page for every device, a history of confirmed configs, administrators and viewers, English and Turkish, three themes in light and dark.</dd></div>
+      <div class="reveal"><dt>Underneath</dt><dd>Debian's signed kernel, Secure Boot, Debian's security updates. No third-party packages unless you install an add-on.</dd></div>
     </dl>
     <div class="row-cta reveal"><a class="pill ghost" href="docs/features/">Every feature, on one page</a> <a class="pill ghost" href="console/">Tour every page of the console</a></div>
   </div>
@@ -140,7 +142,7 @@
       <p class="reveal d2">The same package and the same file in each of them.</p>
     </div>
     <div class="uses">
-      <div class="use reveal"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M11 12h.01M15 12h2"/></svg></span><h3>On x86 hardware</h3><p>Any x86-64 machine with two or more wired ports. The install takes a few minutes.</p><a href="docs/explanation/hardware/">Hardware →</a></div>
+      <div class="use reveal"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M11 12h.01M15 12h2"/></svg></span><h3>On x86 hardware</h3><p>Any x86-64 machine with two or more wired ports. The install takes about ten minutes.</p><a href="docs/explanation/hardware/">Hardware →</a></div>
       <div class="use reveal d1"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg></span><h3>As a VM</h3><p>On Proxmox, one swirlgate VM routes and filters between your bridges: about 6 Gbit/s through 4 vCPUs, about 1 Gbit/s with Suricata inline.</p><a href="docs/guides/proxmox/">Guide and measurements →</a></div>
       <div class="use reveal d2"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h5l2-6 3 12 2-6h4"/></svg></span><h3>In place of the router you have</h3><p>PPPoE, DHCP or a static uplink, your address plan, your port forwardings, moved step by step.</p><a href="docs/replace-a-router/">Replace a router →</a></div>
       <div class="use reveal d4"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></span><h3>Next to your own inference</h3><p>Keep inference, storage and management apart, and let a model on your LAN read what the firewall sees.</p><a href="docs/guides/brain-overview/">The brain →</a></div>
