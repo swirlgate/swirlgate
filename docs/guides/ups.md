@@ -66,11 +66,11 @@ name = "ups"
 user = "monitor"
 ```
 
-The password is not in the config. From a shell it goes in on standard input, never as an argument; paste it and press
-Enter (an empty line removes it):
+The password is not in the config. From a shell it goes in on standard input, never as an argument; paste it, press
+Enter and then Ctrl+D, which ends the input (an empty line removes it):
 
 ```
-sudo swirlgate-priv ups-secret
+sudo swirlgate priv ups-secret
 ```
 
 It is kept in `/etc/swirlgate/ups/server.secret`, which only root can read, and is never shown again. NUT cannot carry
@@ -93,7 +93,6 @@ The box must be able to reach that machine during a power cut: the switch betwee
   pull its USB cable, or switch the NUT server off, during a power cut.
 - **When another machine's server says so** (it tells its clients to shut down first).
 
-<a id="a-server-that-keeps-saying-shut-down"></a>
 ### A server that keeps saying "shut down"
 
 A NUT server that was not restarted after a power cut goes on telling its clients to shut down, with the power long back.
@@ -109,8 +108,7 @@ apply.
 The shutdown is an ordinary one, as from **System → General**, except that it does not wait for a program that asked
 for a shutdown to be held back, such as a package upgrade: the battery does not wait either.
 
-<a id="after-the-shutdown"></a>
-## What happens afterwards
+## <a id="after-the-shutdown"></a>What happens afterwards
 
 A UPS on this box is told, as the very last step, to switch its outlets off. When the power is back it switches them on
 again, and to the box that looks like a power cut that has ended. So:
@@ -146,8 +144,7 @@ The two `info` messages go to every channel that was sent the problem they end, 
 A message about a power cut needs a way out: when the modem or the provider's equipment has no power, it waits in
 the box and is sent when the line is back, marked as late.
 
-<a id="a-ups-that-keeps-switching"></a>
-**A UPS that keeps switching** back and forth, or is lost and found again and again, sends at most 10 power cuts and 10
+<a id="a-ups-that-keeps-switching"></a>**A UPS that keeps switching** back and forth, or is lost and found again and again, sends at most 10 power cuts and 10
 losses an hour, each with its end. The next one says *The UPS keeps switching between mains and battery* or *The box keeps
 losing the UPS*, and there are no more messages of that kind in this hour: look at **Add-ons → UPS** instead. When the next
 hour begins you are told how it stands. A low battery and a shutdown are told all the same.

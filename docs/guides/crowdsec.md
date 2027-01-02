@@ -27,8 +27,8 @@ Swirlgate writes the config for both; you never edit CrowdSec's own files.
 
 Your inside networks (their IPv4 and IPv6 prefixes, and the WireGuard networks), plus your `allow`
 list, are never banned and never dropped.
-So a device **inside** that brute-forces the box's SSH is never banned here; with a paired
-[brain](brain-monitoring.md#the-signals), the firewall hands those failures to the brain's `login.failures` signal instead
+So a device **inside** that brute-forces the box's SSH is never banned here; with the
+[brain](brain-monitoring.md#the-signals) switched on, the firewall hands those failures to the brain's `login.failures` signal instead
 (CrowdSec's `ban.local` covers outside addresses only).
 
 ## Installing
@@ -75,10 +75,11 @@ community = "share"                        # share | receive | off
 ban = "4h"                                 # how long a ban this box decides on lasts
 sources = ["sshd", "console"]              # "suricata" joins by itself when [suricata] is on
 portscan = []                              # zones whose dropped input is logged for the port scan
-allow = ["198.51.100.7", "203.0.113.0/28"] # never banned, never dropped
+allow = []                                 # never banned, never dropped; e.g. ["198.51.100.7", "203.0.113.0/28"]
 outbound = false                           # also drop inside connections TO a banned address
 remote = []                                # networks whose machines may reach the local API
 blocklists = true                          # the blocklists you subscribed to in the CrowdSec Console
+console_management = false                 # apply the bans the CrowdSec Console sends (paid plans only)
 ```
 
 ### community — what you send, what you get
@@ -301,9 +302,6 @@ card costs nothing per page load; it shows counts, never addresses. The detail i
 
 ## The console page
 
-![Add-ons → CrowdSec](../images/console/crowdsec.png#gh-light-mode-only)
-![Add-ons → CrowdSec](../images/console/crowdsec-dark.png#gh-dark-mode-only)
-
 Add-ons → CrowdSec. The form holds every key above; the *Ban attackers* tick is what creates or removes
 the `[crowdsec]` table. A refused save stages nothing and puts each complaint next to the field it
 belongs to.
@@ -329,11 +327,11 @@ Unban buttons.
 ## Command line
 
 ```
-swirlgate priv crowdsec-status            decisions, alert counts, sources, bouncers, CAPI state (JSON)
-swirlgate priv crowdsec-capi-check        the same, asking the Central API again (at most once a minute)
-swirlgate priv crowdsec-unban 203.0.113.9 lift every decision for one address
-sudo swirlgate crowdsec-enroll            enroll this box in the CrowdSec Console (key asked for, or stdin)
-sudo swirlgate crowdsec-reload            reload crowdsec after the Console accepted the instance
+sudo swirlgate priv crowdsec-status            decisions, alert counts, sources, bouncers, CAPI state (JSON)
+sudo swirlgate priv crowdsec-capi-check        the same, asking the Central API again (at most once a minute)
+sudo swirlgate priv crowdsec-unban 203.0.113.9 lift every decision for one address
+sudo swirlgate crowdsec-enroll                 enroll this box in the CrowdSec Console (key asked for, or stdin)
+sudo swirlgate crowdsec-reload                 reload crowdsec after the Console accepted the instance
 ```
 
 The `priv` verbs go through the root helper, like everything else the console asks for. `crowdsec-unban` checks the
@@ -439,10 +437,9 @@ cscli explain --type syslog --line "…"  # why a log line was (or was not) matc
   instead of waiting for `cscli`, which would retry the Local API for minutes.
 - **`cscli` is not here at all** means the add-on is not installed; the page says so rather than
   showing empty tables.
-- **`Central API: Error … Forbidden (403)` while nothing changed on the box.** CrowdSec's API can refuse
-  a whole public IP — every machine behind it stops being able to register, even a brand-new one. After
-  many registrations from one address the most likely cause is that CrowdSec has
-  blocked the IP rather than anything on the box. To tell where the refusal is, from any machine behind
+- **`Central API: Error … Forbidden (403)` while nothing changed on the box.** What it means, and why to leave it alone for
+  a while, is under [Central API errors](#central-api-errors). When it lasts, the address may be refused for longer: then
+  no machine behind it can register, not even a new one. To tell where the refusal is, from any machine behind
   the same public IP (the firewall itself has no `curl` until you install it):
 
     ```
@@ -451,11 +448,8 @@ cscli explain --type syslog --line "…"  # why a log line was (or was not) matc
     ```
 
     `403` means the IP is refused (the box is not the problem); `400` means the API answers at all, so
-    look at this box's credentials instead. While the IP is refused there is nothing to fix on the box:
-    its bans stay in nftables until they expire, and the engine picks the Console back up by itself once
-    the IP is let in again. Do **not** re-register or re-enroll while it is 403 — that only adds
-    registrations, and more registrations from a refused IP keep it refused. If it keeps refusing,
-    ask CrowdSec; which address and which hosts are involved is yours to keep, not something to post.
+    look at this box's credentials instead. While the IP is refused there is nothing to fix on the box, and
+    each new registration from a refused IP keeps it refused. If it does not end, ask CrowdSec; which address and which hosts are involved is yours to keep, not something to post.
 
 - **The install stops, and `doctor` shows `dpkg has not finished: crowdsec … (half-configured)`.**
   CrowdSec's package runs `cscli hub update` while it is configured. The hub's CDN can refuse a line for a
@@ -503,14 +497,15 @@ And one secret, written by `swirlgate crowdsec-enroll` rather than by an Apply:
   box's backup carries it.
 
 Shipped with the swirlgate package, not rendered: the three `50-swirlgate.conf` drop-ins,
-`/usr/lib/swirlgate/crowdsec-setup` (run once at install: hub update, the `crowdsecurity/sshd`,
-`crowdsecurity/iptables` and `crowdsecurity/suricata` collections, swirlgate's console parser and scenario,
-the bouncer key, the hub's `crowdsecurity/whitelists` parser removed (see [allow](#allow)) — and nothing else. It runs no `cscli` command that talks to the local API: at install time
-the engine's start is skipped, so the local API answers nothing and such a call would wait it out. The
-`swirlgate` allowlist is created by the sync step (`swirlgate/crowdsec_sync.py`) on the first reload, with
-the engine running), and the parser and scenario themselves under
+the setup script `/usr/lib/swirlgate/crowdsec-setup`, and swirlgate's console parser and scenario under
 `/usr/share/swirlgate/crowdsec/`, linked into `/etc/crowdsec/parsers/s01-parse/` and
 `/etc/crowdsec/scenarios/`.
+
+The setup script runs once, at install. It updates the hub, installs the `crowdsecurity/sshd`, `crowdsecurity/iptables` and
+`crowdsecurity/suricata` collections and swirlgate's parser and scenario, makes the bouncer key, and removes the hub's
+`crowdsecurity/whitelists` parser (see [allow](#allow)). It runs no `cscli` command that talks to the local API: the engine is
+not started at install time, so such a call would wait for an answer that does not come. The `swirlgate` allowlist is made by
+the sync step (`swirlgate/crowdsec_sync.py`) on the first reload, with the engine running.
 
 An apply with `[crowdsec]` on and the add-on not installed puts the firewall configuration in as usual, and its
 CrowdSec step answers `the CrowdSec add-on is not installed` with exit status 1, as a reload that failed does;

@@ -17,7 +17,7 @@ network.
   feature is for, what it must never do, and how it is tested.
 - **Models write most of the code, the tests and the documentation** from those requirements. Hosted and local
   models are both used.
-- **The maintainer checks behaviour**, on test machines, on real hardware and on the router of his own
+- **The maintainer checks behaviour**, on test machines, on real hardware and on the router of their own
   network, and runs the checks in the table below. Its last column says when each one runs; not all of them run
   before every release.
 

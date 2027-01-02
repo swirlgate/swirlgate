@@ -70,10 +70,6 @@ name must also be in `clients`: the server keeps an allow-list, one file per cli
 certificate. There is no compression, and no `client-to-client`: clients reach each other only through
 the firewall.
 
-**Upgrading from an older version**, which had no allow-list: the upgrade renders it and restarts the server once by
-itself. The clients connected at that moment are dropped and reconnect on their own within seconds; their
-profiles and certificates stay as they are, and every name in `clients` is let in as before.
-
 ### A change on trial
 
 An Apply is a trial until you confirm it, and a trial revokes no certificate, because a revocation

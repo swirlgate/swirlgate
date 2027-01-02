@@ -197,7 +197,7 @@ the same step (a download that fails keeps the last good copy). Unlike the timed
 kernel's earlier content is carried over: a feed whose copy on disk cannot be read at that moment comes back
 **empty**, and every feed does when the list of feeds rendered with the ruleset cannot be read. The feeds' timer
 refills the sets from the copies every minute, so they are back once the copies can be read again, or after the
-next download that works (`sudo swirlgate-priv blockfeed-update` fetches every feed now). **Firewall → Blocking → Block feeds** shows each feed's
+next download that works (`sudo swirlgate priv blockfeed-update` fetches every feed now). **Firewall → Blocking → Block feeds** shows each feed's
 last update, entries and last error, and marks as *late* one that is on and has not updated for longer than twice its
 `every`; `swirlgate doctor` warns about the same feed in its `sources` line.
 
@@ -315,9 +315,6 @@ whose element the set no longer holds (or whose target a newer action owns) is o
 missing address of such an action as "just started": it reports it. `swirlgate action release` lifts what the kernel's set still holds, whatever the
 ledger counts, unless a running action of the same target owns the element; it answers "already ended by itself" only
 when the set has let go as well.
-
-![Firewall → Actions](../images/console/actions.png#gh-light-mode-only)
-![Firewall → Actions](../images/console/actions-dark.png#gh-dark-mode-only)
 
 **Firewall → Actions** lists what is *Running* (the target, a device name when the address or MAC is a
 lease or a static lease, the time left, who started it and why), adds one (what, address or MAC,

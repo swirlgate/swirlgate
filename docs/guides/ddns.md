@@ -30,6 +30,7 @@ with more than one `A` record is refused: swirlgate does not guess which one is 
 
 ![Network → Names → Dynamic DNS: the applied name and the published address](../images/console/ddns.png#gh-light-mode-only)
 ![Network → Names → Dynamic DNS: the applied name and the published address](../images/console/ddns-dark.png#gh-dark-mode-only)
+
 On **Network → Names → Dynamic DNS**, tick *Keep a name pointed at the uplink's address*, type the name, save, and apply the
 change on the **Changes** page like any other. Then type the token under **API token**. Or in the config:
 
@@ -47,10 +48,10 @@ client. With two uplinks you must say which one; the name follows that one only.
 The token can also be stored from a shell, on standard input (never as an argument):
 
 ```
-sudo swirlgate-priv ddns-secret
+sudo swirlgate priv ddns-secret
 ```
 
-Paste the token and press Enter. An empty line removes it. The token lives in `/etc/swirlgate/ddns.secret`, owned by
+Paste the token, press Enter and then Ctrl+D, which ends the input. An empty line removes it. The token lives in `/etc/swirlgate/ddns.secret`, owned by
 root and readable by root alone (mode 0600), like the ACME token. The updater runs as the `swirlgate` user and gets
 the token from systemd, which copies it into the unit's own credentials directory at each start; the console, which
 runs as the same user, cannot read the file. It is never in `swirlgate.toml`, the config history, the audit log,

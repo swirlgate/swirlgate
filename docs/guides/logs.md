@@ -79,20 +79,15 @@ a dot stay, however old. In `ram` mode the cap is also the size of the
 add-on's tmpfs.
 
 That is the only rotation of `/var/log/suricata`. Debian's own `/etc/logrotate.d/suricata` (from the suricata
-package) copied and emptied the files every night and then signalled the pid file of Debian's `suricata.service`,
-which swirlgate does not run, so `logrotate.service` failed each night and the copy hid alerts from the brain's
+package) would copy and empty the files every night and then signal the pid file of Debian's `suricata.service`,
+which swirlgate does not run: `logrotate.service` would fail, and the copy would hide alerts from the brain's
 reads.
 
 The swirlgate package therefore diverts that file to `/etc/logrotate.d/suricata.swirlgate.disabled`
 (`dpkg-divert --list swirlgate` shows it), a name logrotate skips; dpkg keeps it there through suricata's upgrades.
-`apt remove swirlgate` leaves the diversion in place; `apt purge swirlgate` puts Debian's file back. After the
-upgrade that diverts it, a `logrotate.service` marked failed by the night before clears at its next run, or with
-`sudo systemctl reset-failed logrotate.service`.
+`apt remove swirlgate` leaves the diversion in place; `apt purge swirlgate` puts Debian's file back.
 
 ## Reading the journal in the console
-
-![Status → Logs](../images/console/logs.png#gh-light-mode-only)
-![Status → Logs](../images/console/logs-dark.png#gh-dark-mode-only)
 
 **Status → Logs** (admins only; a viewer sees neither the page nor a menu entry) shows the box's
 journal without SSH — the page to open after a power cut or an unexpected reboot. Three filters,
@@ -162,4 +157,4 @@ sudo swirlgate-priv logs-trim               # trim now, and what it did
 ```
 
 The decision is made at boot and whenever `[system] logs` or an add-on changes
-(`swirlgate-priv logs-tune`).
+(`sudo swirlgate-priv logs-tune`).

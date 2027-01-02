@@ -76,6 +76,7 @@ external interface.
 
 ![Network → UPnP: the settings and the open mappings](../images/console/upnp.png#gh-light-mode-only)
 ![Network → UPnP: the settings and the open mappings](../images/console/upnp-dark.png#gh-dark-mode-only)
+
 **Network → UPnP** has the form and, while the section is on, the list of open mappings: the device (its DHCP name, or
 its MAC), the address and port inside, the protocol and port outside, the time left and the description the device sent.
 The description is the device's own text; the page shows it cut to a short printable line and escaped.

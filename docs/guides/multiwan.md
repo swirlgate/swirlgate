@@ -1,9 +1,9 @@
 # Several uplinks (Multi-WAN)
 
 <div class="admonition note" markdown>
-<p class="admonition-title"><strong>New in 0.0.62</strong></p>
+<p class="admonition-title"><strong>What has been run on hardware</strong></p>
 
-Multi-WAN is new, and it has been run on hardware only so far in these forms. **Run:** a DHCP uplink with a PPPoE uplink,
+Multi-WAN has been run on hardware only in some forms so far. **Run:** a DHCP uplink with a PPPoE uplink,
 in balance and in failover mode; two PPPoE uplinks of two providers in balance mode, the second on a USB network card, each
 with its own shaper; a cable pulled and put back; a reboot; an upgrade in place; rules by destination, by name and
 by device; a restricted uplink (a fibre line marked restricted stood in for a mobile one); a pinned network; removing the section;
@@ -277,6 +277,7 @@ names, how many addresses the set holds. A rule changing state is one line in `j
 
 ![Network → Multi-WAN: two uplinks in balance and the rules table](../images/console/multiwan.png#gh-light-mode-only)
 ![Network → Multi-WAN: two uplinks in balance and the rules table](../images/console/multiwan-dark.png#gh-dark-mode-only)
+
 **Network → Multi-WAN.** The top table is what runs now, read from the service: each uplink's state, since when, its
 address, the share of new connections it takes, the last probe (which target answered, how, how fast), the number of
 connections it was given and the bytes in both directions since the service started. Below it are the settings

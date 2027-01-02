@@ -46,6 +46,9 @@ or endorsed by the Debian project.
 | wireguard-tools | WireGuard | GPL-2.0 |
 | ppp | PPPoE uplink | BSD-style and GPL (per file) |
 | iproute2 | network tools | GPL-2.0 |
+| conntrack | ends the connections of an uplink that went down | GPL-2.0-or-later |
+| util-linux | system tools, such as running a program as another user | GPL-2.0-or-later and others (per file) |
+| console-setup | the keyboard layout of the box's own screen | MIT, GPL-2.0-or-later and others (per file) |
 | pmacct | NetFlow export | GPL-2.0-or-later |
 | miniupnpd (nftables build) | UPnP, NAT-PMP and PCP port mapping, started only by `[upnp]` | BSD-3-Clause |
 | unattended-upgrades | security updates | GPL-2.0-or-later |

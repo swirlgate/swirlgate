@@ -88,7 +88,7 @@ the ISO and restore from a backup ([Backup](backup.md)).
   size, use and free estimate; `btrfs filesystem usage /` says more. snapper's cleanup prunes the
   oldest pairs (with quotas off, its space limit cannot do anything — the number limit still
   does). Deleting an old root you no longer need is the biggest single win: the page's button or
-  `swirlgate priv snapshots-drop-old-root NAME`. Files you delete do not give their space back while a snapshot
+  `sudo swirlgate priv snapshots-drop-old-root NAME`. Files you delete do not give their space back while a snapshot
   that still holds them exists; free space by removing the pairs ([OS updates](updates.md#troubleshooting) has the
   steps for a disk that filled up during an upgrade).
 - **The rolled-back system does not boot.** The system you left is still there under

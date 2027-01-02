@@ -13,13 +13,31 @@ Every message has an **event class** and a **severity**.
 
 | Event class | What |
 |---|---|
-| `system` | the box itself: an apply that rolled back because nobody confirmed it (`warn`), a health check ([doctor](../reference/doctor.md)) that turned to `fail` (`warn`) and the same check recovering (`info`), a [restart nobody asked for](#when-the-box-hangs) (`warn`), a nightly backup that failed (`warn`) and the first good one after it (`info`), timed actions put back into their sets (`warn`), failed SSH logins from inside that cannot be read (`warn`, once a day), the [UPS](ups.md#what-the-messages-mean): power gone (`warn`) and back (`info`), battery low and shutting down (`urgent`) |
+| `system` | the box itself: [the list below](#the-system-messages) |
 | `actions` | a [timed action](firewall.md#timed-actions) that was started (`warn`: "Blocked 203.0.113.9 for 30 min", with who started it and why; `urgent` when the [brain](brain.md) started it, with its reason, and then also sent to a channel that wants only `brain`), that was lengthened (`warn` by the brain, `info` by a person) or that was released early (`info`). One that ran out says nothing |
-| `brain` | the paired [brain](brain.md): paired (`warn`, when it is switched on), unpaired (`warn`, when it is switched off), silent (`urgent`), back (`info`), a model that did not come up after the switch online (`warn`); its mode changes (`urgent` into defense, `warn` to monitoring, `info` to management); and the brain's own messages, whose titles start with `[brain]` |
+| `brain` | the [brain](brain.md): paired (`warn`, when it is switched on), unpaired (`warn`, when it is switched off), silent (`urgent`), back (`info`), a model that did not come up after the switch online (`warn`); its mode changes (`urgent` into defense, `warn` to monitoring, `info` to management); and the brain's own messages, whose titles start with `[brain]` |
 
 Severities are `info`, `warn` and `urgent`. A channel gets a message when its `events` list holds the
 class and the message is at least its `min_severity` (default `warn`, so an `info` that answers no problem
 only reaches a channel set to `info`).
+
+### The `system` messages
+
+| About | Messages | Severity |
+|---|---|---|
+| A change | it was rolled back, because nobody confirmed it or because the box restarted while it was on trial | `warn` |
+| A change that did not settle | a rollback that could not tell what to go back to, a change on trial that no timer will roll back, a box that does not run its confirmed configuration or whose file in `/etc` does not hold it | `urgent` |
+| An upgrade | the new version refuses the configuration in `/etc` ([what happens then](updates.md#what-the-upgrade-does-with-your-config)) | `urgent` |
+| A boot without the configuration in `/etc` | the box runs an earlier configuration, a management network only, or nothing at all | `urgent` |
+| The configuration file | it was edited outside apply and now counts as the confirmed one, or the copy of the confirmed one was unusable and was replaced | `warn` |
+| A health check ([doctor](../reference/doctor.md)) | it turned to `fail`; it recovered | `warn`; `info` |
+| A restart | [nobody asked for it](#when-the-box-hangs) | `warn` |
+| The nightly backup | it failed; the first good one after that | `warn`; `info` |
+| Timed actions | they were put back into their sets | `warn` |
+| The [canary](canary.md) | a device inside touched a decoy | `warn` |
+| [Several uplinks](multiwan.md) | one is down; only the restricted one is left; every one is down; each of these is over | `warn`; `warn`; `urgent`; `info` |
+| SSH logins | failed ones from inside cannot be read, so the brain does not see them (once a day) | `warn` |
+| The [UPS](ups.md#what-the-messages-mean) | the power is gone; it is back; the battery is low or the box shuts down; its page has the others | `warn`; `info`; `urgent` |
 
 **Some recoveries follow their problem.** A message that says a problem is over is an `info`, and it also goes to every
 channel that was sent the problem, whatever the channel's `min_severity`: whoever was told that the power is out is told
@@ -59,9 +77,6 @@ sudo systemctl daemon-reload
 ```
 
 ## Add a channel
-
-![System → Notifications](../images/console/notifications.png#gh-light-mode-only)
-![System → Notifications](../images/console/notifications-dark.png#gh-dark-mode-only)
 
 In the console: **System → Notifications**. Admins add, edit and delete channels (staged like every
 other change: Apply, then Confirm) and see the status of each one: last success, last error and how
@@ -112,10 +127,10 @@ console never shows it again; a new one replaces the stored one at once, and a d
 the old one back) or on the box, with the secret on standard input:
 
 ```
-sudo swirlgate-priv notify-secret phone
+sudo swirlgate priv notify-secret phone
 ```
 
-then paste the token and press Enter. (Not `echo TOKEN | …`: that leaves the token in your shell
+then paste the token, press Enter and then Ctrl+D, which ends the input. (Not `echo TOKEN | …`: that leaves the token in your shell
 history.)
 
 Printable ASCII without spaces, up to 256 characters; an empty line removes it, and no input at all (an empty pipe, `</dev/null`) is refused and changes nothing. The page sets, replaces or removes a secret (**Remove secret**); on the box, send the empty line to the command. Deleting an applied channel
@@ -127,9 +142,9 @@ restore keeps the channels working.
 
 ## Try it
 
-**Send test** on the page, or `sudo swirlgate-priv notify-test phone`, queues one info message to
+**Send test** on the page, or `sudo swirlgate priv notify-test phone`, queues one info message to
 that channel only. It ignores the channel's filters. Status of every channel:
-`sudo swirlgate-priv notify-status`.
+`sudo swirlgate priv notify-status`.
 
 ## How delivery works
 
@@ -203,7 +218,7 @@ Keys: `title`, `text`, `severity`, `event`, `source`, `at` (UTC), `host`.
 ## When it does not work
 
 The doctor check `notify` is `fail` for an enabled Telegram channel with no secret and `warn` when a
-channel's last error is more than an hour old with no success since. Then: `swirlgate-priv
+channel's last error is more than an hour old with no success since. Then: `sudo swirlgate priv
 notify-status` (the error), `journalctl -u swirlgate-notify`, and **Send test**. The units are
 `swirlgate-notify.timer` / `.service` (the sender) and `swirlgate-watch.timer` / `.service` (the
 doctor watch).

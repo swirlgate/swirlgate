@@ -18,7 +18,7 @@ dependencies. Hardening is shipped by the package and checked by `swirlgate doct
 
 **Kernel/network sysctls.** The file sets no redirects and no source routing, a loose rp_filter, martians logged, and kptr, dmesg, BPF, kexec and ptrace locked. Forwarding is networkd's, per interface.
 
-**SSH.** The postinst places the file only when every account that can become root (a member of the group `sudo`, `admin` or `wheel`, other than `root`) has an SSH key, in its own `~/.ssh/authorized_keys` or among the keys the console writes for it, or when the box came from the installer (`/etc/swirlgate/appliance`), or when the file is already there. One administrator's key is not enough: a second one who still signs in with a password would be locked out at the next login. A box with no such account is left alone, and the postinst says which accounts lack a key. That way nobody gets locked out. `DebianBanner no` keeps the package version out of the greeting every client sees on port 22: it says `SSH-2.0-OpenSSH_9.2` and no more.
+**SSH.** The postinst places the file only when every account that can become root (a member of the group `sudo`, `admin` or `wheel`, other than `root`) has an SSH key, in its own `~/.ssh/authorized_keys` or among the keys the console writes for it, or when the box came from the installer (`/etc/swirlgate/appliance`), or when the file is already there. One administrator's key is not enough: a second one who still signs in with a password would be locked out at the next login. A box with no such account is left alone, and the postinst says which accounts lack a key. That way nobody gets locked out. `DebianBanner no` keeps the package version out of the greeting every client sees on port 22: it says `SSH-2.0-OpenSSH_10.0p2` and no more.
 
 ## In place: root helper and sandboxes
 
@@ -535,7 +535,7 @@ A signed-in request that is refused leaves an audit row (`backup.download`, `bac
 
 The verb takes no argument, so nothing the caller sends picks a path. The full helper builds the archive in memory (no temporary file: nothing to clean up if the browser aborts or the run fails), at most 5 MiB, in the one JSON line the socket allows. The read-only socket refuses it (it is not a read verb) and no MCP tool offers it.
 
-**What the password does not do:** it protects against a stolen session cookie and a cross-site request. It does not protect against code running as the `swirlgate` user: the console, the notification sender and the brain-watch service run as that user and can ask the helper for the archive. That user can also read `/etc/swirlgate/notify` (mode 750, group `swirlgate`) and `swirlgate.toml` (644), but not the other secret files (the DNS API tokens of ACME and of dynamic DNS are root-only, mode 0600; the updater gets its token from systemd as a unit credential).
+**What the password does not do:** it protects against a stolen session cookie and a cross-site request. It does not protect against code running as the `swirlgate` user: the console, the notification sender and the brain-watch service run as that user and can ask the helper for the archive. That user can also read `/etc/swirlgate/notify` (mode 750, group `swirlgate`) `swirlgate.toml` (0640, group `swirlgate`) and the feeds' credentials under `/etc/swirlgate/sources` (0640, the same group), but not the other secret files (the DNS API tokens of ACME and of dynamic DNS are root-only, mode 0600; the updater gets its token from systemd as a unit credential).
 
 The unit tests check each of these (`tests/test_backup_download.py`).
 

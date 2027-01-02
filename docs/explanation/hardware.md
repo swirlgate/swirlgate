@@ -195,11 +195,11 @@ Run files: [`dev/sizing/runs/vm-2vcpu-0.0.60~rc53-2026-12-06T2216Z.json`](https:
 |---|---|---|---|---|---|---|---|
 | routed | 13630.1 | 13604.4 | 0.9 / 1.1 % | 44.9 / 46.4 % | 21.0 / 23.8 % | 83.1 / 83.2 % | unknown / unknown |
 
-  Run files: [`dev/sizing/runs/vm-4vcpu-tso-0.0.60~rc53-2026-12-07T0036Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-tso-0.0.60~rc53-2026-12-07T0036Z.json), `…T0037Z.json`, `…T0038Z.json`. The setting
-  is lost at the next reboot. Suricata and Zeek were not measured with it on.
-  What this means for a VM: a port whose NIC is a virtio network device keeps the offloads at the NIC's own
-  (on) setting, so a VM no longer needs the manual `ethtool` step, unless Suricata or Zeek is on, when every port stays
-  off. A physical NIC keeps them off, as on the I219-V above. The numbers on this page were measured with them off on every port.
+Run files: [`dev/sizing/runs/vm-4vcpu-tso-0.0.60~rc53-2026-12-07T0036Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-tso-0.0.60~rc53-2026-12-07T0036Z.json), `…T0037Z.json`, `…T0038Z.json`. The setting
+is lost at the next reboot. Suricata and Zeek were not measured with it on.
+What this means for a VM: a port whose NIC is a virtio network device keeps the offloads at the NIC's own
+(on) setting, so a VM no longer needs the manual `ethtool` step, unless Suricata or Zeek is on, when every port stays
+off. A physical NIC keeps them off, as on the I219-V above. The numbers on this page were measured with them off on every port.
 
 - **Multiqueue** (`queues=4` on the firewall VM's NICs, `queues=2` on the generator's and the sink's, and the guests' channels
   set with `ethtool -L`) raised `routed` by about 20 % and lowered `routed_ips` by about a third:
@@ -209,8 +209,8 @@ Run files: [`dev/sizing/runs/vm-2vcpu-0.0.60~rc53-2026-12-06T2216Z.json`](https:
 | routed | 7386.8 | 7790.1 | 4.3 / 5.4 % | 50.6 / 51.2 % | 25.4 / 34.8 % | 75.1 / 79.9 % | unknown / unknown |
 | routed_ips | 655.9 | 648.1 | 2.4 / 3.9 % | 54.6 / 56.4 % | 52.9 / 54.8 % | 62.7 / 62.6 % | unknown / unknown |
 
-  Run files: [`dev/sizing/runs/vm-4vcpu-mq-0.0.60~rc53-2026-12-06T2337Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-mq-0.0.60~rc53-2026-12-06T2337Z.json), `…T2342Z.json`, `…T2352Z.json`. Why `routed_ips`
-  fell was not found.
+Run files: [`dev/sizing/runs/vm-4vcpu-mq-0.0.60~rc53-2026-12-06T2337Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-mq-0.0.60~rc53-2026-12-06T2337Z.json), `…T2342Z.json`, `…T2352Z.json`. Why `routed_ips`
+fell was not found.
 
 - **One trunk NIC with a VLAN per segment**, against one NIC per segment (the 4 vCPU VM, no multiqueue): `routed` was about
   4 to 6 % lower and `routed_ips` about 40 % lower:
@@ -220,7 +220,7 @@ Run files: [`dev/sizing/runs/vm-2vcpu-0.0.60~rc53-2026-12-06T2216Z.json`](https:
 | routed_trunk | 5934.0 | 5977.4 | 1.5 / 2.9 % | 21.6 / 20.0 % | 8.7 / 7.6 % | 54.3 / 53.7 % | unknown / unknown |
 | routed_trunk_ips | 578.1 | 603.7 | 7.6 / 4.7 % | 61.7 / 63.5 % | 47.2 / 49.8 % | 58.9 / 59.7 % | unknown / unknown |
 
-  Run files: [`dev/sizing/runs/vm-4vcpu-trunk-0.0.60~rc53-2026-12-07T0002Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-trunk-0.0.60~rc53-2026-12-07T0002Z.json), `…T0007Z.json`, `…T0017Z.json`.
+Run files: [`dev/sizing/runs/vm-4vcpu-trunk-0.0.60~rc53-2026-12-07T0002Z.json`](https://github.com/swirlgate/swirlgate/blob/main/dev/sizing/runs/vm-4vcpu-trunk-0.0.60~rc53-2026-12-07T0002Z.json), `…T0007Z.json`, `…T0017Z.json`.
 
 ### The limits of this measurement
 

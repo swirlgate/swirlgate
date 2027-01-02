@@ -74,7 +74,8 @@ Going back is the same choice: IDS keeps your lists.
 | **Add-ons → Suricata** | *Alerts by rule*, *Turned-off rules*, *Rules marked Drop*, *Recent alerts* (a rule's SID opens its alerts) |
 | an alert's **Block 30 min** | a [timed action](firewall.md#timed-actions) on its outside address |
 
-Any share of missed packets above 0 means Suricata did not keep up with the traffic.
+A share of missed packets of a tenth or two of a percent is normal. Above 0.5% Suricata does not keep up with the traffic, and
+`swirlgate doctor` warns ([See the numbers](suricata.md#see-the-numbers)).
 
 ## When something is not as described
 

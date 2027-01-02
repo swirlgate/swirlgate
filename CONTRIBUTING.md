@@ -166,8 +166,8 @@ declined even when it works: every feature is something to keep working on every
 
 ## Conduct
 
-Be kind and stay on the subject. Disagree about the idea, not the person. The maintainer may hide, lock or
-remove what does not keep to that.
+Be kind and stay on the subject. Disagree about the idea, not the person. The [code of conduct](CODE_OF_CONDUCT.md) has
+the rest, and where to write when something happens.
 
 ## Licence of your contribution
 
