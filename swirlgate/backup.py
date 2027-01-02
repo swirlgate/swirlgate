@@ -1,8 +1,9 @@
 """The box's own state in one archive: `swirlgate backup` (root), nightly with `[backup]`.
 
 What goes in, with owners and modes kept (restore with `tar --numeric-owner -xpzf … -C /`):
-  etc/swirlgate/                     swirlgate.toml and the secrets: WireGuard keys, the PPPoE password,
-                                 the notification channels' secrets (notify/*.secret), the brain's model key,
+  etc/swirlgate/                     swirlgate.toml and every secret kept there: WireGuard keys, the PPPoE password,
+                                 the IPsec keys, the notification channels' secrets (notify/*.secret), the
+                                 credentials of feeds, DDNS, ACME and the UPS, the brain's model key,
                                  port-drivers.json, initramfs-links and appliance (small state files kept there)
   var/lib/swirlgate/history/         the confirmed configs
   var/lib/swirlgate/confirmed.toml   the last confirmed config, what a rollback goes back to
