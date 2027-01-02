@@ -427,7 +427,7 @@ ledger both load before `network-pre.target`), so an isolated device is never fo
 after a reboot. The box may boot with its clock far in the past (no battery, no time sync yet), so the ledger keeps
 the time each running action had left at the last look (see above): an action that had ended is never put back, and
 one that was still running comes back for the time it had left then, at most. On a boot that could not use the config
-in `/etc` (the [boot fallback](updates.md#a-config-from-an-earlier-release)) the ruleset is locked until the fallback
+in `/etc` (the [boot fallback](updates-config.md#what-the-boot-does-with-a-config-it-cannot-read)) the ruleset is locked until the fallback
 config is activated, which loads the sets from the ledger in the same step: the running actions are in force there too. The first look of the boot is made right after that step, so
 `swirlgate action list` counts down from the start of that boot and agrees with the kernel's sets. When the box is
 locked (no config could be activated, nothing is enforced), `swirlgate action list` says so in its first line: the

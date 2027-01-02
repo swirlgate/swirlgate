@@ -96,6 +96,7 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 |---|---|---|
 | [Snapshots](guides/snapshots.md) | A btrfs snapshot around every package change; the whole system can go back to an earlier one; on a box installed from the ISO (btrfs root) | Built in |
 | [OS updates](guides/updates.md) | Debian's security updates every night; swirlgate's own releases from a signed repository, on a console page | Built in |
+| [A config the box cannot read](guides/updates-config.md) | The next boot runs an earlier confirmed config, or a management network alone, and the box says so | Built in |
 | [Backup](guides/backup.md) | A nightly archive of the config, its history and the secrets, to a directory, a USB disk or an NFS share (the share needs the NFS client add-on) | Built in |
 | [Notifications](guides/notifications.md) | What the box has to tell you, sent to Telegram or a webhook | Built in |
 | [Health checks](reference/doctor.md) | `swirlgate doctor` and its console page: what is wrong and how to fix it | Built in |

@@ -14,7 +14,7 @@ break or another control character: the files swirlgate writes are one setting t
 
 A file written by an earlier release can hold a few forms that those rules would refuse. They have one obvious
 meaning, so they are read as the plain form and written back that way at the next confirm (the list is in the
-[upgrade guide](../guides/updates.md#a-config-from-an-earlier-release)): a line break or tab around a value, a tab
+[upgrade guide](../guides/updates-config.md#a-config-from-an-earlier-release)): a line break or tab around a value, a tab
 inside `quarantine.note` (read as a space), a whole number written with a decimal point (`9.0`), a true/false key
 written as `0` or `1`, `true` or `false` in the DHCP `start` and `limit` (read as 1 and 0), and a
 `[dns] doh_fallback` that holds anything but `none` or `plain` while no `[[dns.doh]]` server is set (dropped: it was

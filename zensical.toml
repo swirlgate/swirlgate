@@ -64,7 +64,11 @@ nav = [
     { "A trusted console certificate" = "guides/certificate.md" },
     { "Snapshots" = "guides/snapshots.md" },
     { "Logs and disk writes" = "guides/logs.md" },
-    { "OS updates" = "guides/updates.md" },
+    { "OS updates" = [
+      { "Daily use" = "guides/updates.md" },
+      { "Your config after an upgrade" = "guides/updates-config.md" },
+      { "Going back to an older version" = "guides/updates-downgrade.md" },
+    ] },
     { "Models and agents (MCP)" = [
       { "For AI agents" = "guides/agents.md" },
       { "Quick start" = "guides/mcp-quick.md" },
