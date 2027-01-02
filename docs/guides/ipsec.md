@@ -39,8 +39,9 @@ proposals = "modern"            # "modern" | "compatible"
   (`src = "home"`, `dest = "vpn"` and back).
 - **The two identities must match across the ends.** What this box sends as `local_id` is what the peer has to
   expect as its `remote_id`, and the other way round; the key is looked up by the peer's identity too. With neither
-  key set, each end sends its own address and expects the other's `remote`, which is what the examples on this page
-  use. Set `local_id` here and the peer needs the same value as its `remote_id`.
+  key set, each end sends its own address and expects the value of its own `remote`, which is what the examples on
+  this page use. That works when `remote` is the peer's address; when it is a DNS name, or the peer is behind NAT,
+  set the ids.
 - **A dynamic uplink** (DHCP or PPPoE) works: with no `local_id` strongSwan uses this box's current
   address, and the firewall opens IKE/ESP on the uplink without naming a source.
 - `proposals`: `modern` is IKE `aes256gcm16-prfsha384-ecp384` and ESP `aes256gcm16-ecp384`.
@@ -126,8 +127,14 @@ connections {
         proposals = aes256gcm16-prfsha384-ecp384
         local_addrs = 203.0.113.9
         remote_addrs = 198.51.100.9
-        local  { auth = psk, id = 203.0.113.9 }
-        remote { auth = psk, id = 198.51.100.9 }
+        local {
+            auth = psk
+            id = 203.0.113.9
+        }
+        remote {
+            auth = psk
+            id = 198.51.100.9
+        }
         children {
             home {
                 local_ts  = 10.20.0.0/24
@@ -139,7 +146,10 @@ connections {
     }
 }
 secrets {
-    ike-home { id = 198.51.100.9, secret = "the-same-key" }
+    ike-home {
+        id = 198.51.100.9
+        secret = "the-same-key"
+    }
 }
 ```
 

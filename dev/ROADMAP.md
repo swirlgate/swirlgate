@@ -54,7 +54,7 @@ FreeRADIUS (WPA-Enterprise and a VLAN per user or device); an IGMP proxy for an 
   [Not planned](#not-planned)).
 - **Multi-WAN, what is left.** Several uplinks are built (balance or failover, per-network pins, a probe per uplink,
   IPv4). To build: IPv6 across uplinks (a delegated prefix per uplink and routing by source prefix, no NAT66); a 4G/5G modem as an uplink (the modem's own management network, a data cap, a metered line that is
-  used only when the others are down); stickiness for a time window instead of by hash. The limit of eight uplinks stays, and the wizard sets up one uplink: a second
+  used only when the others are down); stickiness for a time window instead of by hash; an uplink key for an OpenVPN or IPsec tunnel the box dials (a WireGuard peer has one). The limit of eight uplinks stays, and the wizard sets up one uplink: a second
   one is added on the Networks page.
   Not yet run on hardware: two PPPoE uplinks in failover mode, and a mobile modem as the restricted
   uplink.

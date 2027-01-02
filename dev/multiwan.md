@@ -9,7 +9,7 @@ the documentation and no bench run has been recorded for them here.
 
 ## Without the section
 
-A box with several default-route networks and **no `[multiwan]` section** renders as a box with one uplink does
+A box with several default-route networks and **no `[multiwan]` section** renders as it would if the feature did not exist
 (a golden test over every example and golden config, plus synthetic two-uplink configs): the first default wins,
 there is no failover, and replies of connections that arrived on the second uplink are dropped by antispoof. The
 feature switches on only with the section.
