@@ -93,13 +93,16 @@ ADDON_TABLES = {"zeek": [("zeek.intel", "array", config.IntelFeed)]}
 # the legacy spelling the loader turns into [[dns.feed]] and never writes back.
 NOT_KEYS = {"dns.feed", "dns.doh", "dns.policy", "dns.blocklists", "brain.grants", "brain.model", "brain.thresholds"}
 
-TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "list[str]": "list of strings", "dict": "table"}
+TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "list[str]": "list of strings", "dict": "table",
+         "str | list[str]": "string or list of strings"}
 
 
 def type_name(annotation: str) -> tuple[str, bool]:
     """('string', optional?) from a dataclass annotation such as 'str | None'."""
     optional = annotation.endswith("| None")
     base = annotation.removesuffix("| None").strip()
+    if base.startswith("list[") and base not in TYPES:          # a list of the tables documented as their own section
+        return "list of tables", optional
     return TYPES.get(base, base), optional
 
 
@@ -256,6 +259,8 @@ def cli_sections(ap: argparse.ArgumentParser, prefix: str = "") -> list[str]:
             for a in args:
                 flag = ", ".join(a.option_strings) or a.dest
                 h = cell(a.help or "")
+                if h and a.option_strings and type(a.default) in (int, float) and "default" not in h:
+                    h += f" (default {a.default})"
                 out.append(f"- `{flag}`: {sentence(h, values)}" if h else f"- `{flag}`")
         out.append("")
     return out
@@ -269,7 +274,7 @@ def cli_page() -> str:
     out += cli_sections(cli.build_parser())
     out += ["# The agent's command line", "",
             "`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Brain → "
-            "Status). `checkup` needs `sudo`; `status` runs as any user in "
+            "Status). `checkup` and `score` need `sudo` (`score --url` does not); `status` runs as any user in "
             "the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.", ""]
     out += cli_sections(agent_cli.build_parser(), "swirlagent ")
     return "\n".join(out).rstrip() + "\n"

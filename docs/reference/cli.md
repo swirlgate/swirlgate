@@ -43,7 +43,7 @@ swirlgate apply [-h] [--window WINDOW] [--allow-unmatched-ports] file
 ```
 
 - `file`: The config to apply
-- `--window`: Seconds to confirm
+- `--window`: Seconds to confirm (default 90)
 - `--allow-unmatched-ports`: Apply even when no [[port]] of the file is a wired NIC of this machine (without it that is refused: the file was made for another machine); a port that is missing while others are here only warns
 
 ## `confirm`
@@ -328,7 +328,7 @@ swirlgate upgrade [-h]
 
 # The agent's command line
 
-`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Brain → Status). `checkup` needs `sudo`; `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
+`swirlagent` is the agent of the [brain](../guides/brain.md), on the box while the brain is switched on (Brain → Status). `checkup` and `score` need `sudo` (`score --url` does not); `status` runs as any user in the group `swirlagent` (`sudo adduser <you> swirlagent`, effective at the next login) or with `sudo`; `run` is what the systemd unit starts.
 
 ## `swirlagent status`
 

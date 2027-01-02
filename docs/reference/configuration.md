@@ -237,7 +237,7 @@ directions; `mac` feeds join the quarantine.
 ## `[[notify]]`
 
 A channel the box sends its messages through: Telegram or a webhook. The secret (the bot token, or
-the webhook's bearer token) is not here: set it with `swirlgate-priv notify-secret NAME` or on the
+the webhook's bearer token) is not here: set it with `sudo swirlgate priv notify-secret NAME` or on the
 System → Notifications page.
 
 | Key | Type | Default | Meaning |
@@ -269,7 +269,7 @@ the console (**Firewall → Actions**) or the command line (`swirlgate action`) 
 |---|---|---|---|
 | `protected` | list of strings | `[]` | Addresses, prefixes and MACs (a device's own: not multicast, broadcast or zero) no timed action may ever target (at most 64). An address inside a protected prefix is protected too. An action already running against a target you add is released when you confirm the change. Edited on **Firewall → Actions** (one value per line) or in the file. |
 | `testers` | list of strings | `[]` | The hosts you allow to test this network (a scanner, a penetration-testing machine): addresses, MACs, or prefixes of at most /24 (IPv6: /120), at most 64. The brain still reports their alerts and never blocks or isolates them; nothing else, a host's name least of all, tells the brain that a test is authorised (the brain guide, *Testers and attacks on protected hosts*). Edited on **Firewall → Actions** beside the protected list. |
-| `expected` | list[ExpectedFlow] | `[]` | `[[actions.expected]]` tables (their own section below): the flows you expect. |
+| `expected` | list of tables | `[]` | `[[actions.expected]]` tables (their own section below): the flows you expect. |
 
 ## <a id="actions-expected"></a>`[[actions.expected]]`
 
@@ -367,7 +367,7 @@ a little under the line's real speed.
 | `download` | integer | required | Download rate, Mbit/s. |
 | `upload` | integer | required | Upload rate, Mbit/s. |
 | `overhead` | integer | — | Bytes per packet the line adds; unset is cake's `conservative`. |
-| `also` | list[SqmLine] | `[]` | With `[multiwan]`: one `[[sqm.also]]` table per further uplink (its own section below), each with that line's rates. Refused without `[multiwan]`. |
+| `also` | list of tables | `[]` | With `[multiwan]`: one `[[sqm.also]]` table per further uplink (its own section below), each with that line's rates. Refused without `[multiwan]`. |
 
 ## <a id="sqm-also"></a>`[[sqm.also]]`
 
@@ -405,7 +405,7 @@ A peer of a WireGuard interface: a phone, a laptop, another site.
 | `allowed_ips` | list of strings | required | The addresses the peer may use inside the tunnel (and that are routed to it). |
 | `endpoint` | string | — | `host:port` the box dials; unset waits for the peer to connect. An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal. |
 | `keepalive` | integer | — | Seconds between keepalives, for a peer behind NAT. |
-| `uplink` | str | list[str] | — | Only with `[multiwan]` and an `endpoint`: the uplink the tunnel to this peer leaves by, or a list of uplinks (the first that is up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic. Refused when a `[[multiwan.rule]]` without a source sends the same endpoint by other uplinks. |
+| `uplink` | string or list of strings | — | Only with `[multiwan]` and an `endpoint`: the uplink the tunnel to this peer leaves by, or a list of uplinks (the first that is up). While none of them is up the tunnel is down. Unset, the tunnel follows the box's own traffic. Refused when a `[[multiwan.rule]]` without a source sends the same endpoint by other uplinks. |
 | `preshared_key` | boolean | `false` | `true` adds a preshared key (made on apply; `sudo swirlgate wg-psk` prints it for the peer). |
 
 ## `[[ipsec]]`
@@ -557,7 +557,7 @@ Without the section a box with several uplinks behaves as it always did.
 | `down_after` | integer | `3` | Failed rounds in a row before an uplink is marked down, 1 to 20. |
 | `up_after` | integer | `5` | Good rounds in a row before a down uplink is marked up again, 1 to 20. |
 | `restricted_probe_interval` | integer | `30` | Seconds between probe rounds of a restricted uplink while another uplink carries (3 to 3600; unset 30). While no ordinary uplink is up it is probed every `probe_interval`. |
-| `rule` | list[MultiwanRule] | `[]` | `[[multiwan.rule]]` tables (their own section below): which uplink a new connection takes by who starts it, where it goes and what it is. Tried in file order, after the networks' pins. |
+| `rule` | list of tables | `[]` | `[[multiwan.rule]]` tables (their own section below): which uplink a new connection takes by who starts it, where it goes and what it is. Tried in file order, after the networks' pins. |
 
 ## <a id="multiwan-rule"></a>`[[multiwan.rule]]`
 
@@ -570,7 +570,7 @@ does not apply to them.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | required | The rule's name: 1 to 24 characters, `a-z`, `0-9` and `_`, starting with a letter. Used in the counters and the status table. |
-| `uplink` | str | list[str] | required | The uplink the rule gives a new connection: one name, or a list of names, the first that is up (the rest are its backups). A restricted uplink carries only what a rule or a pin names. |
+| `uplink` | string or list of strings | required | The uplink the rule gives a new connection: one name, or a list of names, the first that is up (the rest are its backups). A restricted uplink carries only what a rule or a pin names. |
 | `fallback` | string | — | What happens to a connection the rule matches while its uplink is down: `any` (the next rule, then the weights, decide) or `block` (refused at once with an unreachable answer). Unset: `block` for a rule with a destination (an address that accepts one exit address is of no use from another) and `any` for the others. |
 | `network` | string | — | Source: an inside network, by name. |
 | `host` | string | — | Source: a `[[host]]` by name. The rule matches its MAC address, so a new lease changes nothing. |
@@ -591,7 +591,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 |---|---|---|---|
 | `may_enter` | string | `"defense"` | The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Brain > Status. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time. |
 | `defense_minutes` | integer | `60` | How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set. |
-| `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the two clearest cases (a severe alert together with a spreading pattern or a scan, and an attack on a protected host) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told. |
+| `fallback` | string | `"act"` | `act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the cases these rules cover (a scan, severe alerts that spread, go on or cross into another of your networks, and an attack on a protected host: [the exact list](../guides/brain-defense.md#when-the-model-does-not-answer)) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told. |
 | `digest_hour` | integer | `7` | The hour of the day, 0-23 in this box's local time (default 7), at which the brain writes its daily digest report. It only runs when a `[brain.model]` is set and answering. |
 | `poll_management` | integer | `30` | Seconds between the brain's polls of this box while the mode is `management` (default 30, 5-3600). A change takes effect at the brain's next heartbeat after the apply: the next poll then comes this long after the last one, not after the interval it was waiting for. In every mode a Suricata alert of the highest severity about an inside address, or a failed console sign-in, brings the next poll forward. |
 | `poll_monitoring` | integer | `30` | Seconds between the brain's polls while the mode is `monitoring` (default 30, 5-3600). |
@@ -615,7 +615,7 @@ The permission groups the brain has in each mode. A mode is nothing but this lis
 
 ## <a id="brain-model"></a>`[brain.model]`
 
-The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
+The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `sudo swirlgate priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -684,9 +684,9 @@ Suricata (add-on): inspects the traffic of the networks you name.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `disable` | list | `[]` | Rules left out, same matchers. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here. |
+| `disable` | list | `[]` | Rules left out: SIDs, `group:<file>` or `re:<text>`. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here. |
 | `drop` | list | `[]` | Rules turned from alert into drop (ips mode): SIDs, `group:<file>` or `re:<text>`. The Suricata page adds a SID with Drop. |
-| `enable` | list | `[]` | Rules a source ships off that are turned on, same matchers; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused. |
+| `enable` | list | `[]` | Rules a source ships off that are turned on, named the same way; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused. |
 | `enabled` | boolean | `false` | Run Suricata. |
 | `mode` | string | `"ids"` | `ids` (a copy of the traffic: alerts only) or `ips` (in the path: can drop; fail-open). The Suricata page sets it (Mode). |
 | `networks` | list of strings | `[]` | The networks whose traffic it inspects. |
@@ -725,7 +725,7 @@ Watch a UPS and shut the box down in time (add-on, NUT). Either `driver` (a UPS 
 | `port` | string | `"auto"` | `auto` for a USB driver; with `dummy-ups` the full path of the `.dev` or `.seq` file it reads. |
 | `server` | string | — | The address or name of the machine whose NUT server has the UPS (port 3493). An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal. |
 | `name` | string | `"ups"` | What that server calls the UPS. |
-| `user` | string | — | The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `swirlgate-priv ups-secret`, never here. |
+| `user` | string | — | The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `sudo swirlgate priv ups-secret`, never here. |
 | `shutdown_after` | integer | — | Shut down after this many minutes on battery (1-1440). Unset: only when the UPS says that its battery is low. |
 
 ## `[unbound]`

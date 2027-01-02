@@ -162,7 +162,7 @@ With `[netflow]` configured, the exporter is installed and its unit runs.
 
 **Why it matters:** Flow records stop with no error anywhere else.
 
-**Usual fix:** Install pmacct (the NetFlow add-on), then look at `journalctl -u swirlgate-netflow`.
+**Usual fix:** Put pmacct back if it is missing (`sudo apt install --reinstall pmacct`; it comes with swirlgate), then look at `journalctl -u swirlgate-netflow`.
 
 ## `sandbox`
 
@@ -218,7 +218,7 @@ With a brain configured: the console's last read of sshd's journal for failed SS
 
 **Why it matters:** Those logins reach the brain only through this read (CrowdSec never bans an inside address). A read that fails is silent towards the brain by design, so an inside device brute-forcing the box's SSH would go unseen with nothing else saying so.
 
-**Usual fix:** `journalctl -u 'swirlgate-priv-ro@*' -n 20` names a refusal; `sudo swirlgate-priv ssh-failures </dev/null` must print JSON. Reinstall the swirlgate package if the verb is missing.
+**Usual fix:** `journalctl -u 'swirlgate-priv-ro@*' -n 20` names a refusal; `sudo swirlgate priv ssh-failures </dev/null` must print JSON. Reinstall the swirlgate package if the verb is missing.
 
 ## `suricata-drops`
 
@@ -418,7 +418,7 @@ With `[brain.model]` configured: where the model is, and whether what holds the 
 
 **Why it matters:** The agent reads text an attacker chooses and acts on a model's answer, so the box treats it as taken over: the one place it may connect is the model. If either layer is missing the other still holds, but a single mistake then opens the firewall's own loopback services or the internet to it. A hosted model receives whatever the brain is shown: your device names, the names your devices look up, your traffic totals. That is a choice, and the check keeps it visible. A model with no key cannot answer, so the brain would run on its rules alone.
 
-**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Brain > Model > Set key (or `swirlgate-priv brain-model-key`).
+**Usual fix:** For a layer that is not in place: apply the configuration again (Changes > Apply), then look at `systemctl status swirlgate-firewall`. For a name without an address: `systemctl status swirlgate-brain-model`, and check that this box resolves the name. For what leaves: run the model on a machine of your network and give its address, or take the activity groups out of the modes and untick the sharing of a triggered device's logs. For a missing key, use Brain > Model > Set key (or `sudo swirlgate priv brain-model-key`).
 
 ## `brain-limits`
 
@@ -450,7 +450,7 @@ That the console's certificate files are a matching pair (a failure otherwise: t
 
 **Why it matters:** An expired certificate makes every browser refuse the console, and a renewal that quietly keeps failing ends there in about two months. The console keeps serving its previous certificate meanwhile, so nothing else shows it. A self-signed certificate that does not name an address is refused there by every client that checks, one that trusts the certificate included.
 
-**Usual fix:** For an address that is not named, `sudo swirlgate-priv cert-renew` makes the self-signed certificate again and says why it could not. Otherwise System → Certificate: set the token, then Renew now; `journalctl -u swirlgate-cert` says what the DNS provider or Let's Encrypt answered. In file mode, renew the file you gave: it is read again every day.
+**Usual fix:** For an address that is not named, `sudo swirlgate priv cert-renew` makes the self-signed certificate again and says why it could not. Otherwise System → Certificate: set the token, then Renew now; `journalctl -u swirlgate-cert` says what the DNS provider or Let's Encrypt answered. In file mode, renew the file you gave: it is read again every day.
 
 ## `console-name`
 
