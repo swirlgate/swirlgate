@@ -20,7 +20,7 @@ We recommend a machine that only serves the model, connected to the firewall by 
 [network and a zone](networks.md) for that one link, with no forwarding to or from your other zones. Then no device on your
 LAN can reach the model server or put itself between it and the firewall, what the brain is shown stays on that cable, and an
 agent that was taken over can talk to that one machine and to nothing behind it. A model server on your LAN works too; a
-hosted model is the weakest of the three ([what leaves your network](brain-overview.md)).
+hosted model is the weakest of the three ([what leaves your network](brain-overview.md#where-the-model-runs)).
 
 **What has been tested.** Every attack scenario the project has run so far used one model: the one of
 [the reference setup](#the-reference-setup). The longest of those runs took 36 hours on real hardware, with 47
@@ -141,10 +141,10 @@ root alone. Set it in the model's form, or on **Brain → Model → Set key** (f
 box:
 
 ```
-sudo swirlgate-priv brain-model-key       # the key on stdin; an empty line removes it
+sudo swirlgate priv brain-model-key       # the key on stdin; an empty line removes it
 ```
 
-`sudo swirlgate priv brain-model-key` takes the key on stdin the same way. Without any input either refuses and changes
+Paste the key, press Enter and then Ctrl+D, which ends the input. Without any input it refuses and changes
 nothing; `echo | sudo swirlgate priv brain-model-key` (an empty line) removes the key.
 
 It is never an argument, never in a log line or an audit row, and no page shows it. It travels in

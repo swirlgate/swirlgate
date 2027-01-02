@@ -167,7 +167,7 @@ no summary and no reason the model wrote: those are only in the reports you can 
 
 ## What it says back
 
-- **`report`** (always available to a paired brain): a checkup, an incident, a digest or a note, with a
+- **`report`** (always available to the brain): a checkup, an incident, a digest or a note, with a
   severity, a title and a body of plain text (8000 characters). The newest 20 are on **Brain → Reports**;
   the newest 200 are kept; at most 30 an hour, and 10 more for the report of an incident the brain
   acted for (an action of this brain started, or asked for and refused, whose reason carries the incident's id: the
