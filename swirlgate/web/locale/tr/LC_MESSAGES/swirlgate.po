@@ -6726,7 +6726,7 @@ msgid "Setup code"
 msgstr "Kurulum kodu"
 
 msgid "Password again"
-msgstr "Şifre (yeniden)"
+msgstr "Şifre, tekrar"
 
 msgid "Create administrator"
 msgstr "Yöneticiyi oluştur"

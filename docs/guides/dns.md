@@ -93,7 +93,8 @@ who sees what.
 2. Pick a provider in the list, or give a name, a URL and the server's IPv4 address, and press **Add**. The address is there
    so that reaching the server needs no DNS first. Add a second server if you want a spare.
 3. Choose what happens **when DoH cannot reach any server**: *None* (the default: no name resolves) or *Plain* (the box asks
-   the upstream servers, unencrypted; it needs at least one under **Upstream servers**).
+   the upstream servers, unencrypted; it needs at least one under **Upstream servers**), and press
+   **Save** under it.
 4. **Changes → Apply**, then **Confirm**.
 
 ```toml
@@ -121,7 +122,7 @@ every network that is in no [policy](#block-ai-services-on-one-network).
 
 1. Open **Network → Names → Adblock**. Under **Feeds**, pick a list in the preset list, or give a name and an `https://`
    URL (hosts, plain domain or `||domain^` format), and press **Add**. Two or three are usually enough: they overlap.
-2. Names that must never be blocked go under **Never block**, each with everything below it.
+2. Names that must never be blocked go under **Never block**, each with everything below it; press **Save** under it.
 3. **Changes → Apply**, then **Confirm**.
 4. Press **Update now**. An apply does not go online, so a new feed blocks nothing until it is fetched: now, or at the next
    daily run.

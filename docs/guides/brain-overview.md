@@ -71,7 +71,7 @@ monitoring by itself unless it is renewed. A brain that was just switched on sta
 - **An attack only the model can judge** (none of the cases above): the brain waits
   for the model's verdict. The model starts with what the firewall knows about the device. It works on one thing at a time, so
   this **can take minutes** when several incidents come together. One answer took 9 seconds in the median and 33 at most
-  with one model on our own network; yours may be slower.
+  with one model in our tests; yours may be slower.
 - **How much the model may decide** depends on how it did on made-up incidents whose right answer is known. One that does
   poorly only explains, and the rules act alone; only one that does well closes a single path instead of isolating a device
   ([What the model may decide](brain-model.md#what-the-model-may-decide)).
