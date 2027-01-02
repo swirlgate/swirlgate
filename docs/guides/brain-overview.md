@@ -92,7 +92,7 @@ Set these before you allow `block` or `isolate`:
 | `[brain] fallback = "notify"` | Nothing is isolated before a verdict; without one you are only told. |
 
 The firewall refuses a protected or tester target itself, whatever the brain asks, by address or by MAC (it ties the two through its leases, `[[host]]` entries and neighbour table).
-[Testers and attacks on protected hosts](brain-defense.md#testers-and-attacks-on-protected-hosts) has the rest.
+[Testers and attacks on protected hosts](brain-testers.md) has the rest.
 
 ## Where the model runs
 

@@ -27,7 +27,7 @@ only reaches a channel set to `info`).
 |---|---|---|
 | A change | it was rolled back, because nobody confirmed it or because the box restarted while it was on trial | `warn` |
 | A change that did not settle | a rollback that could not tell what to go back to, a change on trial that no timer will roll back, a box that does not run its confirmed configuration or whose file in `/etc` does not hold it | `urgent` |
-| An upgrade | the new version refuses the configuration in `/etc` ([what happens then](updates.md#what-the-upgrade-does-with-your-config)) | `urgent` |
+| An upgrade | the new version refuses the configuration in `/etc` ([what happens then](updates-config.md#what-the-upgrade-does-with-your-config)) | `urgent` |
 | A boot without the configuration in `/etc` | the box runs an earlier configuration, a management network only, or nothing at all | `urgent` |
 | The configuration file | it was edited outside apply and now counts as the confirmed one, or the copy of the confirmed one was unusable and was replaced | `warn` |
 | A health check ([doctor](../reference/doctor.md)) | it turned to `fail`; it recovered | `warn`; `info` |

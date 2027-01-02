@@ -64,7 +64,11 @@ nav = [
     { "A trusted console certificate" = "guides/certificate.md" },
     { "Snapshots" = "guides/snapshots.md" },
     { "Logs and disk writes" = "guides/logs.md" },
-    { "OS updates" = "guides/updates.md" },
+    { "OS updates" = [
+      { "Daily use" = "guides/updates.md" },
+      { "Your config after an upgrade" = "guides/updates-config.md" },
+      { "Going back to an older version" = "guides/updates-downgrade.md" },
+    ] },
     { "Models and agents (MCP)" = [
       { "For AI agents" = "guides/agents.md" },
       { "Quick start" = "guides/mcp-quick.md" },
@@ -80,6 +84,7 @@ nav = [
       { "The model" = "guides/brain-model.md" },
       { "What it watches" = "guides/brain-monitoring.md" },
       { "Defense" = "guides/brain-defense.md" },
+      { "Testers and protected hosts" = "guides/brain-testers.md" },
       { "Limits, checks, files" = "guides/brain-troubleshooting.md" },
     ] },
   ] },
@@ -90,6 +95,13 @@ nav = [
   ] },
   { "How it works" = [
     { "Apply and rollback" = "explanation/how-it-works.md" },
+    { "Rollback, boot and power cut: every case" = "explanation/rollback-cases.md" },
+    { "How timed actions hold" = "explanation/timed-actions.md" },
+    { "The brain in detail" = [
+      { "How an action is carried out" = "explanation/brain-actions.md" },
+      { "Old and new evidence" = "explanation/brain-evidence.md" },
+      { "Alert reads and repeats" = "explanation/brain-signals.md" },
+    ] },
     { "Hardening" = "explanation/hardening.md" },
     { "Security test: 0.0.60 release candidate" = "explanation/security-tests/lan-0.0.60.md" },
     { "Security test: 0.0.61 development build" = "explanation/security-tests/lan-0.0.61.md" },

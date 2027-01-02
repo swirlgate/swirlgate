@@ -1,5 +1,8 @@
 # OS updates
 
+What updates itself, where a new swirlgate comes from, and what the Updates page shows. Two neighbours have pages of their
+own: [Your config after an upgrade](updates-config.md) and [Going back to an older version](updates-downgrade.md).
+
 ## What runs at night, and what does not
 
 `unattended-upgrades` runs every day (Debian's own timer) with swirlgate's settings in
@@ -295,185 +298,19 @@ command above. It is skipped while apt or dpkg is busy.
 
 ## A config from an earlier release
 
-A release can check a config more strictly than the one before it. A box that was running a config the older release
-accepted must not lose its network because of that, so swirlgate reads a few forms of a value as the plain value
-they stand for, and says so:
+<a id="what-the-upgrade-does-with-your-config"></a><a id="what-the-boot-does-with-a-config-it-cannot-read"></a>The
+upgrade reads your config with the new version's checks. A few forms an earlier release accepted are rewritten as the plain
+value they stand for, and the upgrade says so. A config it cannot read does not stop the upgrade and does not touch the
+running network, but the next boot runs an earlier confirmed config instead, or a management network alone, until you
+correct the value and run `sudo swirlgate config repair`.
 
-| What the file holds | Read as |
-|---|---|
-| a line break, tab or carriage return before or after any text value, list element or table name (an SSH key pasted into the console with its line break, a name with a trailing newline) | the value without it |
-| a tab inside `quarantine.note` | a space |
-| a whole number written with a decimal point (`netflow.version = 9.0`) | the whole number (`9`) |
-| `0` or `1` where a key takes true or false (`console.staging = 0`) | `false` or `true` |
-| `true` or `false` in `start` or `limit` of a `[dhcp.<network>]` | `1` or `0`, what the earlier release made of them |
-| a `[dns] doh_fallback` other than `none` or `plain` while no `[[dns.doh]]` server is set | removed: the key was never read |
-
-The file in `/etc/swirlgate` is rewritten in the plain form by the upgrade (the old file stays in the history, and
-`swirlgate config repair` does the same by hand), or at the next confirm. Everything else the stricter checks refuse
-stays refused: a line break or a tab in the middle of a value, a NUL or any other control character, a number or
-`true` where an address is expected, a fraction where a whole number is expected. What you see when a running config
-holds one is below.
-
-### What the upgrade does with your config
-
-After the new files are unpacked and before anything can reboot into them, the package reads the config in
-`/etc/swirlgate/swirlgate.toml` with the new code and prints what it found:
-
-1. **It loads, in its plain form already.** Nothing changes.
-2. **It loads after the forms above were read as their plain value.** The upgrade prints one line for each, keeps the
-   file as it was in the history (the console's **History** page), writes the plain form as the running config and as
-   the newest history entry, and goes on. Comments in the file do not survive the rewrite; the copy in the history
-   has them. A change that waits for confirmation is left alone: the rewrite happens at the next confirm or with
-   `sudo swirlgate config repair`. The lines the upgrade prints about the rewritten values are also part of the
-   record of the run that installed the new version: the **Updates** page shows *The configuration was rewritten in
-   its plain form: …* with the name of the history entry that keeps the file as it was, and `swirlgate updates` prints
-   the same sentence. That includes an upgrade whose running upgrade script is older than the line and does not write it
-   into the record: the page and `swirlgate updates` then read it from the config check's note when the note was
-   written during that run. The sentence stays until the next run of **Install now** replaces the record.
-3. **It does not load.** The upgrade finishes, and then: it prints each refused key with its **line in the file**
-   and the value found there, and the way out; it sends an urgent notification; `swirlgate doctor` fails its
-   `boot-config` check with the same text; and every console page shows a banner. The running network is untouched
-   until the next boot, which then runs the newest confirmed config of the history that does load (the banner and
-   the doctor say which), and when none does, a **management network** alone: the network of the config's documents
-   that sits in a zone letting the console in (a fixed address and no gateway, or a DHCP client), with its ports,
-   one zone that accepts input and forwards nothing, no routing, no DHCP or DNS service, no add-on. The console and
-   SSH answer there. Where that network comes from, in this order: the documents; the record the last confirm kept of
-   the management network (its address and ports), for when the value that cannot be read is the address itself; a
-   DHCP client on the port of a network the documents still describe as the management network, when only its address
-   is unreadable (a client never serves addresses, so it is safe on any network). The ports are named for what the
-   network cards carry now (a card is found by the address it was made with, so one that kept a cloned address across a
-   warm reboot is found too), so the network is up on the first boot, not the second; the box's own screen and the
-   journal say which source was used. When nothing names such a network, the box comes up with no network and the
-   doctor, the screen and the notification say so; the way back is `swirlgate factory-config` from its console.
-   From the moment the boot knows it cannot render the config, a ruleset that drops everything except the loopback is
-   loaded before the network comes up; the ruleset of the config that runs instead replaces it, and when none does it
-   stays. The order is fixed: the newest confirmed config of the history that renders, but only if the checks of its
-   files accept it (`nft -c` on the ruleset, `dnsmasq --test`, `dnscrypt-proxy -check`, the PPPoE module, the packages
-   the console's certificate needs) before anything is changed on the box; a config they refuse gives way to the next
-   older one, **at most five** are tried (a few short processes each, seconds in all, inside the boot unit's five
-   minutes); then the management network, checked the same way; and when that is refused as well, nothing else: the
-   box stays on the locked ruleset, which the box's own screen, `swirlgate doctor` and the notification say in so many
-   words (`locked`), with each refusal and its reason in `boot_fallback.refused` of
-   `/var/lib/swirlgate/state.json`. The record never says a config runs that does not. That last case needs the
-   keyboard and screen: nothing answers on the network, and the screen shows no console address in that state, only
-   that you sign in there (or on the serial console). A boot that runs an earlier config instead renames the network cards to that config's port names before it
-   brings the network up. The management network as a DHCP client takes an address and no router from the server (no
-   default route, so the box has no way out it would not otherwise have). A boot that runs a management network only,
-   or none, has no uplink by design and does not wait for one (`systemd-networkd-wait-online` is turned into a no-op
-   for that boot), so the boot does not sit at "starting" for minutes. Each of the three boots (an earlier config, a
-   management network only, none) sends one **urgent** notification. The boot starts the sender once it has handed the
-   network to `systemd-networkd`, and the sender tries again a few times over about 20 seconds while the address is
-   still coming up, so the message goes out within seconds of the address when the channel is reachable from that
-   network. A management network often has no route to the internet (and a DHCP last resort takes no default route on
-   purpose): then the message stays queued and is tried again every minute, and it goes out only once the
-   configuration is repaired and the box can reach the channel. The failed tries leave one line in the journal and
-   do not mark the sender's unit as failed.
-
-The way out of case 3 is the same each time: correct the value at the line named (`sudoedit
-/etc/swirlgate/swirlgate.toml`), then `sudo swirlgate config repair`. It writes the plain form of what can be
-rewritten, names what is left (nothing is guessed, and `--check` writes nothing), ends the fallback and the banner
-once the file loads, and activates the confirmed config at once: the network cards get their port names and the
-addresses come up without a reboot. There is no confirm window, because it is the config you confirmed before, in
-its plain form, and a rollback would only go back to the fallback being left; if you are connected through the
-management network of the fallback, that address goes away, so reconnect at the address of your usual network. The old version is always the other way: installing it
-ends the fallback too.
-
-Both steps (the repair and the package's own) check every file the config renders first (the ruleset, the DNS and DHCP
-servers, the add-ons' configs) and only then rename a network card or write a file. If a check refuses, nothing has
-changed: the network cards keep their names, the box still runs its fallback, the banner and the doctor still say so,
-the command names the refusal and exits with 2, and the next run does the whole of it again. If the activation fails
-after the cards were renamed, they are given back the names of the boot and the fallback keeps running.
+[Your config after an upgrade](updates-config.md) has the forms, what the upgrade and the boot do, and the way out.
 
 ## Going back to an older version
 
-The supported way back is the snapshot ([Snapshots](snapshots.md)): it takes the package and `/etc`, the config
-included, back together. Installing an older package by hand (`sudo apt install swirlgate=<version>`) leaves the
-config as it is, and a config that was confirmed under a newer version can carry settings the older one does not
-know. Such a file is refused, as every change that names an unknown setting is.
-
-**The older version says that the console's database is newer.** After such an install, its commands and the
-console's log print *the console database is at schema version N, newer than the M this version knows … reinstall
-that version or newer*. It is a warning and nothing is broken: a newer version only adds to the database, so the
-older one opens it and works with the part it knows, and your accounts, history and actions are there. Something
-only the newer version knows can still be listed without the older one being able to act on it; the release note
-of the version you left says which. The line stops when that version, or a newer one, is installed again.
-
-**With a PPPoE uplink,** restart the session after installing 0.0.62 or a lower version: `sudo systemctl restart
-swirlgate-pppoe.service` (`swirlgate-pppoe@<network>.service` for each with several). The session that is up keeps the
-limits it was started with, and the older version's hooks cannot work inside them. Until the restart, a redial
-does not change `/etc/resolv.conf`, does not restart the port-mapping engine and does not tell chrony; traffic passes as before.
-The same command is needed after installing any older version that runs `pppd` as root, and the package says so while the
-older version is installed: that version believes only root's notes, so after the next redial of the session that is up the
-box would not know the provider's DNS servers.
-
-**Going back to 0.0.60 needs one step first.** 0.0.60 has no fallback: it refuses a config that names a setting it does
-not know, renders nothing at the boot, and the box comes up **without a network** (reachable only from its own console).
-These settings are new in 0.0.61, so take them out of the config **before** installing 0.0.60, apply the change and
-confirm it:
-
-- `[dns]`: `rebind_localhost_ok`
-- `[console]`: `docs_public`, `allowed_hosts`
-- `[brain.model]`: `temperature`
-- the whole `[brain.thresholds]` table (`scan_hosts`, `scan_ports`, `scan_unanswered_percent`, `login_failures`,
-  `login_probes`, `login_window_minutes`, `alert_rules`, `alert_targets`, `brain_refusals`,
-  `dns_queries_per_round`)
-
-`sudo grep -nE 'rebind_localhost_ok|docs_public|allowed_hosts|temperature|brain.thresholds' /etc/swirlgate/swirlgate.toml`
-shows which of them the file has; the console writes none of them while they hold their defaults. A box that was
-already installed with 0.0.60 over such a config and has no network is repaired from its own console: remove the lines
-from `/etc/swirlgate/swirlgate.toml` and reboot, or write a first config with `swirlgate factory-config`.
-
-After going back to 0.0.60, `swirlgate action list` of 0.0.60 can show an action as running with an absurd time left:
-its row is dated in the future, made while the clock was set ahead. It is not in force (the kernel's set does not hold
-it), and `swirlgate action release <id>` clears the line.
-
-The package takes its timer that looks at timed actions out of the way when 0.0.60 replaces it. A box that was taken
-back by a version without that step shows `swirlgate-actions-look.timer` as failed;
-`sudo systemctl disable swirlgate-actions-look.timer && sudo systemctl reset-failed swirlgate-actions-look.timer`
-clears it.
-
-## What the boot does with a config it cannot read
-
-This is how 0.0.61 and every later version behaves; 0.0.60 has no such fallback. What the box runs instead, and in which
-order it tries (an earlier confirmed config, then a management network alone), is under
-[What the upgrade does with your config](#what-the-upgrade-does-with-your-config), case 3. This section adds how the boot
-does it and what it leaves alone.
-
-The early boot step renders nothing, because it cannot tell which config
-is right before `/var/lib/swirlgate` is mounted. The choice is made once it is. The box says so three ways: the
-`swirlgate-boot-state` unit ends red in the journal with the reason and the file it used (it is the only unit that
-fails for this: `swirlgate-render` ends normally and notes the reason, so `systemctl --failed` lists one unit that names
-the problem, not two; it goes away from the list when the fallback ends, or after a rollback or a confirm that leaves the box on its confirmed config with nothing unsettled), a notification goes out
-on the channels you set up, and every console page carries a banner. `swirlgate doctor` has a `boot-config` check
-that names the key that is refused and what a reboot runs.
-
-The history is ordered by the order in which entries were written (an index next to them), not by their names, which
-are the clock at the confirm: a confirm made while the clock was behind is still the newest. The fallback is bounded
-so that it fits the boot: the record is written first, then the ports, the firewall, DNS and DHCP, the clock, the SSH
-keys and the console's certificate are brought up inside the `swirlgate-boot-state` unit, and the rest of that config
-(Suricata, Zeek, CrowdSec, OpenVPN, IPsec and the other add-ons, the log tuning) is started by a unit of its own,
-`swirlgate-boot-fallback-rest`, which no start timeout of the boot reaches. The same unit rebuilds the initramfs
-when the fallback changed the port-naming files (a rebuild takes several seconds), so the console and the login screen
-do not wait for it.
-
-The console's own database (users, sessions, the audit log) is not rolled back by a package downgrade. One written by
-a newer version still opens, so that you can sign in, and the journal (`journalctl -u swirlgate-web`) carries a
-warning that its schema is newer than the installed version knows. Install the newer version again if a page misbehaves.
-
-What it does **not** do:
-
-- It never changes `/etc/swirlgate/swirlgate.toml` or the history. The file you wrote stays, so installing the
-  version that reads it brings it back; the install's own step renders it again and ends the fallback. When that step is refused (a check of a file
-  fails, or the file still cannot be read), the install prints the reason and writes it to the journal, the box stays
-  on its fallback, and `swirlgate doctor` repeats the last reason.
-- It is for the boot only. A change you apply and confirm from the console ends it (the confirmed file replaces the
-  one in `/etc`); until then a change on trial starts from the earlier config, and a roll back goes back to the last confirmed config (the earlier one, as the file in `/etc` is left alone while the fallback lasts).
-- It does not fall back when you staged or applied a change on purpose and did not confirm it: such a change is
-  gone after a reboot, as always, and `/etc` is read as before.
-- It does not guess. When nothing in the history renders, the box comes up with the management network alone, and with no
-  network at all when nothing names one. In that last case, from the box's own screen, `swirlgate factory-config --mgmt <port> > /etc/swirlgate/swirlgate.toml` writes a
-  first config (restore yours from a [backup](backup.md) afterwards), or install the version that wrote the
-  file.
+The supported way back is the [snapshot](snapshots.md): it takes the package and `/etc`, the config included, back together.
+Installing an older package by hand leaves the config as it is, and the older version refuses a setting it does not know.
+[Going back to an older version](updates-downgrade.md) says what to do first, above all for 0.0.60 and with a PPPoE uplink.
 
 ## From a shell
 
