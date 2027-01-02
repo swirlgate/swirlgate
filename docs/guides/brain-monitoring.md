@@ -522,8 +522,9 @@ What the evidence cannot show:
   there yet. The answer says so, and the model is told that missing data is not an all-clear.
 - **A quiet peer on a busy host.** The outside peers are the 20 with the most bytes. A regular one with few bytes can be left
   out; the answer then says that the list was cut, not what is missing.
-- **An address the firewall does not count as inside.** Only the networks in your configuration are. An IPv6 address from a
-  prefix your provider delegates is not among them, and a host with a public inside address gets no evidence either.
+- **An address the firewall does not count as inside.** Inside is what [the signals](#the-signals) name: the firewall's
+  networks with the IPv6 prefixes their devices hold now, and the clients of its own VPN. An address in none of them, such as
+  the far side of a site-to-site tunnel, gets no evidence.
 
 A model with a small `context_tokens` gets a shortened list, and the packet says what was left out.
 

@@ -1,29 +1,18 @@
-# Multi-WAN: design notes
+# Multi-WAN: how it is built
 
 Two or more uplinks on one box: **per-connection** balancing by weight, or failover by priority, with return
 traffic always leaving the way it came. One connection uses one line; the capacity adds up across
 connections, never within one. Everything below is IPv4. Statements about kernel, networkd or pppd
 behaviour are either quoted from the man pages on the build machine (`ip-rule(8)`, `ip-route(8)`, `nft(8)`,
-`systemd.network(5)`, `pppd(8)`, `dnsmasq(8)`) or marked **inferred, verify on the bench**.
+`systemd.network(5)`, `pppd(8)`, `dnsmasq(8)`) or marked **inferred, verify on the bench**: those were reasoned from
+the documentation and no bench run has been recorded for them here.
 
-## What exists today, and what breaks with two uplinks
+## Without the section
 
-| Place | Today | With two uplinks |
-|---|---|---|
-| `config.uplink_networks` | defined twice (identical); returns the networks with a gateway or PPPoE, and DHCP networks only when none of those exist | a PPPoE plus a DHCP uplink reports one; replaced by one definition and `config.uplinks` (all of them) |
-| `pppoe.py` | exactly one PPPoE network, one `pppoe.options`, `defaultroute replacedefaultroute` | several sessions need one options file and one unit each; pppd must not touch the main table's default |
-| `network.py` | DHCP/static default route goes to the main table (metric 1024 each), so two uplinks give two defaults of equal metric: the first one wins and the second is never used | per-uplink table, main default owned by the runtime service |
-| `firewall.py` | masquerade/MSS/dstnat/antispoof are by device and already work for several devices; the **antispoof** rule (`fib saddr . iif oif missing`) drops replies that arrive on the non-default uplink | `fib saddr . mark . iif oif` and a mark per connection |
-| `sqm.py` | one `[sqm]` for one network | one shaper per uplink |
-| uplink DNS | one merged list in `uplink-resolv.conf` | per-uplink list, each server queried through its own uplink |
-| `[upnp]` | refuses more than one uplink (via `uplink_networks`) | needs a named uplink |
-| `[ddns]` | already takes `network` | unchanged; refuses an unnamed uplink among several |
-| doctor | judges "the uplink" | judges each uplink |
-
-A box with several default-route networks and **no `[multiwan]` section** renders byte-identically to today
-(a golden test over every example and golden config, plus synthetic two-uplink configs). The feature switches
-on only with the section. Today's two-default-route behaviour (first default wins, no failover, replies of
-connections that arrived on the second uplink dropped by antispoof) is kept for those configs.
+A box with several default-route networks and **no `[multiwan]` section** renders as it would if the feature did not exist
+(a golden test over every example and golden config, plus synthetic two-uplink configs): the first default wins,
+there is no failover, and replies of connections that arrived on the second uplink are dropped by antispoof. The
+feature switches on only with the section.
 
 ## Config shape
 
@@ -234,7 +223,8 @@ and DDNS' API call follow the main default (the best healthy line) and move on f
 publishes the named uplink's own address, read from its device. A WireGuard/IPsec **client** tunnel to an outside
 endpoint stays on the best healthy line and moves with it. WireGuard caches the source address it used for a peer;
 if the line fails without its address vanishing the tunnel can need its next handshake to pick a new source
-address: **inferred, verify on the bench**; no per-tunnel `uplink` key now. Rule 170/171 (`from <address>`) covers
+address: **inferred, verify on the bench**. A WireGuard peer the box dials can name its line instead (`uplink` on
+the peer, see the guide's "A tunnel on one line"). Rule 170/171 (`from <address>`) covers
 sockets bound to an uplink's address (a daemon with `bind` to it): they leave by that uplink.
 
 **(e) A WireGuard / OpenVPN / IPsec server reached on uplink 2.** The first packet from the peer arrives on `ppp-wan2`
@@ -391,7 +381,7 @@ stopped).
 The policy rule `lookup main suppress_prefixlength 0` skips every default route in main, the box's own included, so a
 default the administrator has in main would be ignored. The config can express one (`[[route]]` with target `0.0.0.0/0`);
 `[multiwan]` with such a route is refused, naming both. A VPN client's full-tunnel default cannot be expressed by the config
-today (networkd does not install a WireGuard peer's routes without `RouteTable=`, which swirlgate does not set).
+(networkd does not install a WireGuard peer's routes without `RouteTable=`, which swirlgate does not set).
 
 ### Boot, apply, rollback, reconnect
 
@@ -596,11 +586,11 @@ connections open at that apply are cut (their replies would be routed by another
 
 ## Per-uplink DNS
 
-`uplink_dns` keeps writing `uplink-resolv.conf` as today. With `[multiwan]` it also writes `uplink-servers.conf`
+`uplink_dns` writes `uplink-resolv.conf` with or without the section. With `[multiwan]` it also writes `uplink-servers.conf`
 (`server=<addr>@<device>` per server learned on each uplink) which dnsmasq reads with `servers-file=` in place of
 `resolv-file=` (`dnsmasq(8)`: `--servers-file` is re-read on SIGHUP; the uplink-dns service sends it). DHCP servers are
 read from networkd's per-link state files, which carry the link; PPPoE servers from the ip-up hook files named by
-device. Used only while `[dns] upstream` is empty and DoH is off, exactly as today. With `[dns] upstream` set the
+device. Used only while `[dns] upstream` is empty and DoH is off, as the single-uplink file is. With `[dns] upstream` set the
 queries are box-originated and follow the main default.
 
 ## Every place that says "the uplink"
@@ -614,8 +604,3 @@ delegated prefix comes from one uplink named by its `ipv6` key (refused on two),
 uplink and stops with it; a pinned network, a rule (including `fallback = "block"` and `domains`) and a restricted uplink do not
 cover IPv6, so a client with an IPv6 address from one uplink reaches the internet over it whatever they say; doctor judges each uplink; the Status page shows one card per uplink; the first-login wizard
 stays single-uplink.
-
-## Order of work
-
-Design → config and validation → rendering (network, pppoe, firewall, settings) → runtime (state machine, probe, rules,
-nft, conntrack, status) → per-uplink DNS → doctor and CLI → docs → console page → pinning UI → status cards.

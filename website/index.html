@@ -58,7 +58,7 @@
     </div>
     <div class="facts">
       <div class="fact reveal d3"><b>3 <i>questions</i></b><span>The install asks three, then the box is a router.</span></div>
-      <div class="fact reveal d4"><b>40 <i>seconds</i><sup>*</sup></b><span>An attack on a protected device, first packet to isolation: a fixed rule that works with or without a model (measured). Where the model has to judge: 1.5 to 3.5 minutes.</span></div>
+      <div class="fact reveal d4"><b>40 <i>seconds</i><sup>*</sup></b><span>An attack on a protected device, first packet to isolation: a fixed rule that works with or without a model (measured). Where the model has to judge, it can take minutes.</span></div>
       <div class="fact reveal d5"><b>1 <i>file</i></b><span>Every setting lives in <code class="c">swirlgate.toml</code>.</span></div>
     </div>
   </div>
@@ -219,7 +219,7 @@
       <details><summary>What does the brain need?</summary><p>A model you choose. The agent is a small add-on on the firewall itself and needs no machine of its own. The model never runs on the firewall: it can be on another machine of your network, such as an inference server you already run, or hosted. With a hosted model, what the brain reads leaves your network; the console shows you what before you confirm.</p></details>
       <details><summary>What if a change locks me out?</summary><p>A change is applied and then waits for your confirm. Without one within 90 seconds it rolls itself back, so the box returns to the settings that let you in.</p></details>
       <details><summary>What can an agent do through MCP?</summary><p>Read. Each client has its own token, and no tool of the MCP server changes the box. Only a paired brain can act, and only within the limits you set.</p></details>
-      <details><summary>Does anything leave my network?</summary><p>Swirlgate ships no model and calls none. The brain uses the model you point it at; run it on your LAN and what it reads stays there.</p></details>
+      <details><summary>Does anything leave my network?</summary><p>Swirlgate ships no model and calls none. The brain uses the model you point it at; run it on your LAN and what it reads stays there. The box itself fetches its updates and the lists you switch on. What you add sends what it is for: a DNS-over-HTTPS resolver gets your lookups, Dynamic DNS your address, a notification channel its messages, and CrowdSec, when sharing is on, the attacks it saw.</p></details>
       <details><summary>Can I install it on a Debian I already run?</summary><p>Yes, on Debian 13. The install guide has the steps, next to the ISO route.</p></details>
       <details><summary>How do upgrades work, and can I go back?</summary><p>Security updates install by themselves. On a box installed from the ISO, a btrfs snapshot is taken around every upgrade, and the box can boot back to the one before.</p></details>
     </div>

@@ -1,5 +1,6 @@
 """The PPPoE password: /etc/swirlgate/pppoe.secret, root 0600, one line `password "<pw>"` that the rendered
-pppd options pull in with `file`. Never in swirlgate.toml, the history, a backup or the console's pages.
+pppd options pull in with `file`. Never in swirlgate.toml, the history or the console's pages (the box's backup
+does hold it).
 
 set() takes the password from the caller (swirlgate-priv reads it from stdin, never argv, so it is not
 in `ps` or the sudo log) and refuses what could break out of pppd's quoted string.

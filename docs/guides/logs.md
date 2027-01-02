@@ -108,7 +108,8 @@ The table shows the newest 2000 entries that match, newest first: time (the box'
 level, unit, PID and message. When there were more, the count line says "N entries, cut at 2000" —
 narrow the level or the source. **Download** serves the same selection as a plain-text file.
 
-- **Uplink** is the PPPoE session's service, `swirlgate-pppoe`, which includes pppd's own lines.
+- **Uplink** is the PPPoE session's service, `swirlgate-pppoe` (one for each session when several uplinks use PPPoE),
+  which includes pppd's own lines.
   systemd-networkd's lines for the uplink are not included: networkd is one service for every
   link, so they cannot be picked out by service. Choose Everything (and look for the interface
   name in the message) to see them.

@@ -27,8 +27,8 @@ local_subnets = ["192.168.40.0/24"]    # what this side offers into the tunnel
 remote_subnets = ["10.20.0.0/24"]      # what is behind the peer
 initiate = true                 # true: this box dials; false: wait for the peer
 proposals = "modern"            # "modern" | "compatible"
-local_id = "office-gw.example"  # optional; default: this box's address
-remote_id = "203.0.113.9"       # optional; default: remote
+# local_id = "office-gw.example"   # optional; default: this box's address
+# remote_id = "peer-gw.example"    # optional; default: remote
 ```
 
 - **Both ends must be named.** `local_subnets` and `remote_subnets` are the tunnel's two sides: they
@@ -37,6 +37,11 @@ remote_id = "203.0.113.9"       # optional; default: remote
 - **The tunnel needs a zone.** A tunnel in `wan` would be an interface in the zone the internet lives
   in. Make a `[[zone]] name = "vpn"`, put the tunnel there, and write the forwardings you want
   (`src = "home"`, `dest = "vpn"` and back).
+- **The two identities must match across the ends.** What this box sends as `local_id` is what the peer has to
+  expect as its `remote_id`, and the other way round; the key is looked up by the peer's identity too. With neither
+  key set, each end sends its own address and expects the value of its own `remote`, which is what the examples on
+  this page use. That works when `remote` is the peer's address; when it is a DNS name, or the peer is behind NAT,
+  set the ids.
 - **A dynamic uplink** (DHCP or PPPoE) works: with no `local_id` strongSwan uses this box's current
   address, and the firewall opens IKE/ESP on the uplink without naming a source.
 - `proposals`: `modern` is IKE `aes256gcm16-prfsha384-ecp384` and ESP `aes256gcm16-ecp384`.
@@ -66,8 +71,8 @@ key** field, and an empty field keeps the stored key. A key stored for a tunnel 
 before it was ever applied is removed with it ([how this works](../explanation/how-it-works.md#a-secret-typed-with-its-record)).
 
 At apply swirlgate writes `/etc/swanctl/conf.d/swirlgate-secrets.conf` (root 0600) from those files.
-It is never part of the console's preview or diff, never in the config history, never in a config
-backup. `/etc/swanctl/conf.d/swirlgate.conf` — the connections — carries no secret at all.
+It is never part of the console's preview or diff and never in the config history. The key files under
+`/etc/swirlgate/ipsec/` are in the box's [backup](backup.md), like every secret there. `/etc/swanctl/conf.d/swirlgate.conf` — the connections — carries no secret at all.
 
 ## The console page
 
@@ -120,10 +125,16 @@ connections {
     home {
         version = 2
         proposals = aes256gcm16-prfsha384-ecp384
-        local_addrs = 10.20.0.1
+        local_addrs = 203.0.113.9
         remote_addrs = 198.51.100.9
-        local  { auth = psk, id = 10.20.0.1 }
-        remote { auth = psk, id = 198.51.100.9 }
+        local {
+            auth = psk
+            id = 203.0.113.9
+        }
+        remote {
+            auth = psk
+            id = 198.51.100.9
+        }
         children {
             home {
                 local_ts  = 10.20.0.0/24
@@ -135,7 +146,10 @@ connections {
     }
 }
 secrets {
-    ike-home { id = 198.51.100.9, secret = "the-same-key" }
+    ike-home {
+        id = 198.51.100.9
+        secret = "the-same-key"
+    }
 }
 ```
 

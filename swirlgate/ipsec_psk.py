@@ -1,8 +1,8 @@
 """The pre-shared key of an IPsec tunnel: /etc/swirlgate/ipsec/<name>.psk, root 0600.
 
 Like the WireGuard keys and the PPPoE password, the key is not configuration: it never goes in
-swirlgate.toml, so it is not in the history, not in the console's staged config and not in a config
-backup. `swirlgate ipsec-psk NAME` reads it from stdin (or asks with no echo), never an argument,
+swirlgate.toml, so it is not in the history and not in the console's staged config (the box's backup
+does hold it). `swirlgate ipsec-psk NAME` reads it from stdin (or asks with no echo), never an argument,
 so it is not in `ps` or the sudo log, and nothing here prints a stored key back.
 
 --generate makes a random key (32 bytes, base64 on one line) and prints it once: the other end needs
