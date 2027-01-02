@@ -44,10 +44,10 @@ What it does not do is on one page too: [what swirlgate lacks](explanation/compa
 |---|---|---|
 | [A resolver for every network with DHCP](guides/dns.md) | Device names answered on each of them, rebind protection, an optional log of queries per device | Built in |
 | [Local records](guides/dns.md#local-records) | Names the box answers itself, and names it answers "does not exist" | Built in |
-| Block lists | Ad and tracker lists in hosts, domain or adblock format, kept when a fetch fails ([`[[dns.feed]]`](reference/configuration.md#dns-feed)) | Built in |
+| [Block lists](guides/dns.md#block-ads-and-trackers) | Ad and tracker lists in hosts, domain or adblock format, kept when a fetch fails ([`[[dns.feed]]`](reference/configuration.md#dns-feed)) | Built in |
 | DNS policies per network | Other block lists for chosen networks, such as a children's or a guest network ([`[[dns.policy]]`](reference/configuration.md#dns-policy)) | Built in |
 | [Block AI services on one network](guides/dns.md#block-ai-services-on-one-network) | A curated list of AI service names, refused where you choose | Built in |
-| DNS over HTTPS upstream | The box's own questions leave encrypted ([`[[dns.doh]]`](reference/configuration.md#dns-doh)) | Built in |
+| [DNS over HTTPS upstream](guides/dns.md#send-the-boxs-questions-over-https) | The box's own questions leave encrypted ([`[[dns.doh]]`](reference/configuration.md#dns-doh)) | Built in |
 | [Unbound](guides/unbound.md) | The box resolves names itself, from the root servers down, and checks DNSSEC; no DNS provider in between | Add-on |
 
 ## VPN
