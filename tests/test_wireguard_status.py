@@ -13,7 +13,7 @@ PSK = "S" * 43 + "="
 PUB = "Q" * 42 + "E="
 PEER = "R" * 43 + "="
 DUMP = (f"{PRIV}\t{PUB}\t51820\toff\n"
-        f"{PEER}\t{PSK}\t203.0.113.9:40000\t10.13.14.2/32\t1795100000\t2048\t4096\t25\n")
+        f"{PEER}\t{PSK}\t203.0.113.9:40000\t10.44.14.2/32\t1795100000\t2048\t4096\t25\n")
 
 CFG = """
 [[zone]]
@@ -24,7 +24,7 @@ forward = "reject"
 
 [[wireguard]]
 name = "wg0"
-address = "10.13.14.1/24"
+address = "10.44.14.1/24"
 zone = "vpn"
 listen_port = 51820
 """
@@ -45,7 +45,7 @@ def test_parse_dump():
     d = wireguard_status.parse_dump(DUMP)
     assert d == {"listen_port": 51820, "peers": {PEER: {"endpoint": "203.0.113.9:40000",
                                                         "latest_handshake": 1795100000, "rx": 2048, "tx": 4096}}}
-    none = wireguard_status.parse_dump(f"{PRIV}\t{PUB}\t0\toff\n{PEER}\t(none)\t(none)\t10.13.14.2/32\t0\t0\t0\toff\n")
+    none = wireguard_status.parse_dump(f"{PRIV}\t{PUB}\t0\toff\n{PEER}\t(none)\t(none)\t10.44.14.2/32\t0\t0\t0\toff\n")
     assert none["listen_port"] is None and none["peers"][PEER]["endpoint"] is None
     assert none["peers"][PEER]["latest_handshake"] is None
     assert wireguard_status.parse_dump("") == {"listen_port": None, "peers": {}}
@@ -89,7 +89,7 @@ def test_priv_verb(tmp_path, capsys, monkeypatch):
 
 
 PSK_CFG = CFG + ('[[wireguard_peer]]\ninterface = "wg0"\nname = "phone"\npublic_key = "' + PEER + '"\n'
-                 'allowed_ips = ["10.13.14.2/32"]\npreshared_key = true\n')
+                 'allowed_ips = ["10.44.14.2/32"]\npreshared_key = true\n')
 PSK_FILE = "T" * 43 + "="
 
 

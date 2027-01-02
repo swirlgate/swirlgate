@@ -67,11 +67,12 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 
 | | |
 |---|---|
-| **Routing** | Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks; IPv6 with prefix delegation; SQM (cake) |
-| **Firewall** | Zones and rules with time windows, port forwarding, device quarantine, anti-spoofing, country blocking |
+| **Routing** | Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks, several of them together ([Multi-WAN](docs/guides/multiwan.md): shared by weight, or one as a spare); IPv6 with prefix delegation; SQM (cake); Dynamic DNS; UPnP, NAT-PMP and PCP for the networks you name |
+| **Firewall** | Zones and rules with time windows, port forwarding, device quarantine, anti-spoofing, country blocking, block feeds (lists of addresses or MACs fetched from a URL), a [canary](docs/guides/canary.md) (a decoy address and ports nothing has a reason to touch) |
 | **DNS and DHCP** | Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream or a validating resolver of its own (Unbound, [add-on](docs/guides/addons.md)), an NTP server |
 | **VPN** | WireGuard, OpenVPN, IPsec site-to-site |
-| **Inspection** ([add-ons](docs/guides/addons.md)) | Suricata (IDS/IPS), Zeek (connection logs), CrowdSec (shared ban lists), NetFlow/IPFIX export, Prometheus metrics |
+| **Inspection** ([add-ons](docs/guides/addons.md)) | Suricata (IDS/IPS), Zeek (connection logs), CrowdSec (shared ban lists), Prometheus metrics |
+| **Seeing what happens** | A page for [each device](docs/guides/devices.md) on your networks, traffic counters, NetFlow/IPFIX export, [notifications](docs/guides/notifications.md) to Telegram or a webhook |
 | **Models and agents** | A read-only MCP server with a token per client, for any model or agent ([for agents](docs/guides/agents.md)); the [brain](docs/guides/brain-overview.md) for a local model that may act |
 | **Keeping it running** | A clean shutdown on a [UPS](docs/guides/ups.md) (add-on), nightly backups, unattended security updates, `swirlgate doctor` health checks, a [hardened](docs/explanation/hardening.md) console |
 
@@ -145,12 +146,12 @@ in [`docs/`](docs/index.md) (`make docs` builds it).
 | | |
 |---|---|
 | **Get started** | [Install](docs/install-quick.md) · [Install, the full guide](docs/install.md) · [First setup](docs/first-setup.md) · [Replace a router](docs/replace-a-router.md) · [Videos](docs/videos.md) |
-| **Network** | [Uplink](docs/guides/uplink.md) · [Networks and VLANs](docs/guides/networks.md) · [DNS](docs/guides/dns.md) · [Unbound](docs/guides/unbound.md) · [IPv6](docs/guides/ipv6.md) |
-| **Firewall** | [Firewall](docs/guides/firewall.md) · [Block countries](docs/guides/geoip.md) |
+| **Network** | [Uplink](docs/guides/uplink.md) · [Several uplinks](docs/guides/multiwan.md) · [Networks and VLANs](docs/guides/networks.md) · [Devices](docs/guides/devices.md) · [Dynamic DNS](docs/guides/ddns.md) · [UPnP](docs/guides/upnp.md) · [DNS](docs/guides/dns.md) · [Unbound](docs/guides/unbound.md) · [IPv6](docs/guides/ipv6.md) |
+| **Firewall** | [Firewall](docs/guides/firewall.md) · [Block countries](docs/guides/geoip.md) · [Canary](docs/guides/canary.md) |
 | **VPN** | [WireGuard](docs/guides/wireguard.md) · [OpenVPN](docs/guides/openvpn.md) · [IPsec](docs/guides/ipsec.md) |
 | **Inspection** | [Add-ons](docs/guides/addons.md) · [Suricata](docs/guides/suricata.md) · [Zeek](docs/guides/zeek.md) · [CrowdSec](docs/guides/crowdsec.md) · [Prometheus metrics](docs/guides/metrics.md) |
 | **Models and agents** | [MCP](docs/guides/mcp.md) · [For AI agents](docs/guides/agents.md) · [The brain](docs/guides/brain-overview.md) · [Notifications](docs/guides/notifications.md) |
-| **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) · [UPS](docs/guides/ups.md) |
+| **Keeping it running** | [Backup](docs/guides/backup.md) · [Snapshots](docs/guides/snapshots.md) · [OS updates](docs/guides/updates.md) · [Logs and disk writes](docs/guides/logs.md) · [UPS](docs/guides/ups.md) · [Certificate](docs/guides/certificate.md) · [On Proxmox](docs/guides/proxmox.md) |
 | **Reference** | [Configuration](docs/reference/configuration.md) · [Command line](docs/reference/cli.md) · [Health checks](docs/reference/doctor.md) · [Release notes](docs/releases/0.0.69.md) |
 | **How it works** | [Apply and rollback](docs/explanation/how-it-works.md) · [Hardening](docs/explanation/hardening.md) · [Hardware](docs/explanation/hardware.md) |
 | **Before you trust it** | [How it is built and tested](docs/explanation/how-it-is-built.md) · [Threat model: prompt injection](docs/explanation/threat-model.md) · [Compared with OPNsense, VyOS and OpenWrt](docs/explanation/compared.md) |

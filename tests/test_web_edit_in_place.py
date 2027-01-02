@@ -296,27 +296,27 @@ def post(client, csrf, url, **data):
 def wg(env):
     """The reference box plus two interfaces and three peers (one with a preshared key)."""
     client, csrf, stage, *rest = env
-    post(client, csrf, "/wireguard/add", name="wg0", address="10.13.14.1/24", zone="lab", listen_port="51820")
-    post(client, csrf, "/wireguard/add", name="wg1", address="10.13.15.1/24", zone="srv", listen_port="")
+    post(client, csrf, "/wireguard/add", name="wg0", address="10.44.14.1/24", zone="lab", listen_port="51820")
+    post(client, csrf, "/wireguard/add", name="wg1", address="10.44.15.1/24", zone="srv", listen_port="")
     post(client, csrf, "/wireguard/wg0/peers/add", peer="phone", public_key=KEY_A,
-         allowed_ips="10.13.14.2/32", endpoint="vpn.example.net:51820", keepalive="25")
+         allowed_ips="10.44.14.2/32", endpoint="vpn.example.net:51820", keepalive="25")
     post(client, csrf, "/wireguard/wg0/peers/add", peer="laptop", public_key=KEY_B,
-         allowed_ips="10.13.14.3/32", preshared_key="on")
+         allowed_ips="10.44.14.3/32", preshared_key="on")
     post(client, csrf, "/wireguard/wg0/peers/add", peer="tablet", public_key=KEY_C,
-         allowed_ips="10.13.14.4/32")
+         allowed_ips="10.44.14.4/32")
     return env
 
 
 def wg_edit(client, csrf, old="wg0", was=None, **over):
     was = was if was is not None else was_of(client, f"{WG}?edit={old}")
-    data = {"address": "10.13.14.1/24", "zone": "lab", "listen_port": "51820", **over}
+    data = {"address": "10.44.14.1/24", "zone": "lab", "listen_port": "51820", **over}
     return post(client, csrf, f"{WG}/{old}/edit", was=was, **data)
 
 
 def peer_edit(client, csrf, old="phone", iface="wg0", was=None, **over):
     was = was if was is not None else was_of(client, f"{WG}?edit={iface}&peer={old}")
     data = {"peer": old, "public_key": {"phone": KEY_A, "laptop": KEY_B, "tablet": KEY_C}[old],
-            "allowed_ips": {"phone": "10.13.14.2/32", "laptop": "10.13.14.3/32", "tablet": "10.13.14.4/32"}[old],
+            "allowed_ips": {"phone": "10.44.14.2/32", "laptop": "10.44.14.3/32", "tablet": "10.44.14.4/32"}[old],
             "endpoint": "vpn.example.net:51820" if old == "phone" else "",
             "keepalive": "25" if old == "phone" else "", **over}
     return post(client, csrf, f"{WG}/{iface}/peers/{old}/edit", was=was, **data)
@@ -335,14 +335,14 @@ def test_the_interface_and_peer_names_are_links_to_their_forms(wg):
     page = client.get(WG).text
     assert f'href="{WG}?edit=wg0"' in page and f'href="{WG}?edit=wg0&amp;peer=phone"' in page
     form = client.get(f"{WG}?edit=wg0").text
-    assert f'action="{WG}/wg0/edit"' in form and 'value="10.13.14.1/24"' in form and 'value="51820"' in form
+    assert f'action="{WG}/wg0/edit"' in form and 'value="10.44.14.1/24"' in form and 'value="51820"' in form
     peer = client.get(f"{WG}?edit=wg0&peer=phone").text
     assert f'action="{WG}/wg0/peers/phone/edit"' in peer
     assert f'value="{KEY_A}"' in peer and 'value="vpn.example.net:51820"' in peer and 'value="25"' in peer
 
 
 @pytest.mark.parametrize("field,value,attr,expected", [
-    ("address", "10.13.16.1/24", "address", "10.13.16.1/24"),
+    ("address", "10.44.16.1/24", "address", "10.44.16.1/24"),
     ("zone", "srv", "zone", "srv"),
     ("listen_port", "51821", "listen_port", 51821),
     ("listen_port", "", "listen_port", None),
@@ -383,12 +383,12 @@ def test_a_bad_interface_value_says_what_the_add_form_says(wg):
 def test_a_stale_or_vanished_interface_edit_is_refused(wg):
     client, csrf, stage, *_ = wg
     was = was_of(client, f"{WG}?edit=wg1")
-    wg_edit(client, csrf, "wg1", was=was, address="10.13.15.1/24", zone="srv", listen_port="51900")
-    r = wg_edit(client, csrf, "wg1", was=was, address="10.13.15.1/24", zone="srv", listen_port="51901")
+    wg_edit(client, csrf, "wg1", was=was, address="10.44.15.1/24", zone="srv", listen_port="51900")
+    r = wg_edit(client, csrf, "wg1", was=was, address="10.44.15.1/24", zone="srv", listen_port="51901")
     assert r.status_code == 400 and "was changed since the page was loaded" in r.text
     assert wg_of(stage, "wg1").listen_port == 51900
     post(client, csrf, "/wireguard/wg1/delete")
-    r = wg_edit(client, csrf, "wg1", was=was, address="10.13.15.1/24", zone="srv", listen_port="51902")
+    r = wg_edit(client, csrf, "wg1", was=was, address="10.44.15.1/24", zone="srv", listen_port="51902")
     assert r.status_code == 400 and "removed or renamed" in r.text
     assert client.get(f"{WG}?edit=wg1").status_code == 404
 
@@ -401,7 +401,7 @@ def test_an_interface_edit_writes_one_audit_row(wg):
 
 @pytest.mark.parametrize("field,value,attr,expected", [
     ("public_key", "D" * 42 + "E=", "public_key", "D" * 42 + "E="),
-    ("allowed_ips", "10.13.14.2/32, 192.0.2.0/24", "allowed_ips", ["10.13.14.2/32", "192.0.2.0/24"]),
+    ("allowed_ips", "10.44.14.2/32, 192.0.2.0/24", "allowed_ips", ["10.44.14.2/32", "192.0.2.0/24"]),
     ("endpoint", "", "endpoint", None),
     ("endpoint", "203.0.113.5:51820", "endpoint", "203.0.113.5:51820"),
     ("keepalive", "", "keepalive", None),
@@ -418,7 +418,7 @@ def test_each_peer_field_can_be_changed(wg, field, value, attr, expected):
 
 def test_a_peer_keeps_its_place(wg):
     client, csrf, stage, *_ = wg
-    peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.13.14.9/32"})
+    peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.44.14.9/32"})
     assert [p.name for p in stage.load()[0].wireguard_peers] == ["phone", "laptop", "tablet"]
 
 
@@ -427,7 +427,7 @@ def test_a_preshared_key_is_not_shown_and_an_edit_keeps_it(wg):
     page = client.get(f"{WG}?edit=wg0&peer=laptop").text
     form = page[page.index("/peers/laptop/edit"):].split("</form>")[0]
     assert "preshared key: on (kept)" in form and 'name="preshared_key"' not in form
-    r = peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.13.14.9/32"})      # no preshared_key posted
+    r = peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.44.14.9/32"})      # no preshared_key posted
     assert r.status_code == 303
     assert peer_of(stage, "laptop").preshared_key is True
     peer_edit(client, csrf, "laptop", **{"preshared_key": ""})
@@ -460,9 +460,9 @@ def test_a_peer_cannot_take_another_peers_name_or_key(wg):
 def test_a_peer_name_may_repeat_on_another_interface(wg):
     client, csrf, stage, *_ = wg
     post(client, csrf, "/wireguard/wg1/peers/add", peer="other", public_key="D" * 42 + "E=",
-         allowed_ips="10.13.15.2/32")
+         allowed_ips="10.44.15.2/32")
     r = post(client, csrf, f"{WG}/wg1/peers/other/edit", was=was_of(client, f"{WG}?edit=wg1&peer=other"),
-             peer="phone", public_key="D" * 42 + "E=", allowed_ips="10.13.15.2/32", endpoint="", keepalive="")
+             peer="phone", public_key="D" * 42 + "E=", allowed_ips="10.44.15.2/32", endpoint="", keepalive="")
     assert r.status_code == 303
 
 
@@ -495,7 +495,7 @@ def test_a_stale_or_vanished_peer_edit_is_refused(wg):
 
 def test_a_peer_edit_writes_one_audit_row_without_a_key(wg):
     client, csrf, *_ = wg
-    peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.13.14.9/32"})
+    peer_edit(client, csrf, "laptop", **{"allowed_ips": "10.44.14.9/32"})
     page = client.get("/audit").text
     assert page.count("staged.wireguard.peers.edit") == 1
     assert KEY_B not in page

@@ -12,7 +12,7 @@ decides.
 ```toml
 [[wireguard]]
 name = "wg0"
-address = "10.13.14.1/24"
+address = "10.8.0.1/24"
 zone = "vpn"
 listen_port = 51822          # a listen port also needs a [[rule]] letting the upstream zone
                              # reach this box on that UDP port
@@ -21,7 +21,7 @@ listen_port = 51822          # a listen port also needs a [[rule]] letting the u
 interface = "wg0"
 name = "phone"
 public_key = "…"             # the peer's own public key; make it on the peer
-allowed_ips = ["10.13.14.2/32"]
+allowed_ips = ["10.8.0.2/32"]
 preshared_key = true         # optional: a second secret for this peer
 ```
 

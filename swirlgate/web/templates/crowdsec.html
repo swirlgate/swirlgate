@@ -12,8 +12,7 @@
 </div>
 
 {% if not installed %}
-<p>CrowdSec is an add-on, and it is not on this box yet.
-<a href="/addons">Install the CrowdSec add-on first</a>; its settings appear here once it is installed.</p>
+<p>{% trans %}CrowdSec is an add-on, and it is not on this box yet. <a href="/addons">Install the CrowdSec add-on first</a>; its settings appear here once it is installed.{% endtrans %}</p>
 {% else %}
 <p class="muted">{% trans %}CrowdSec reads this box's logs and CrowdSec's community blocklist and drops banned addresses, at the box itself and behind its port forwards.{% endtrans %}</p>
 

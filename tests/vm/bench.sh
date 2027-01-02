@@ -3129,7 +3129,7 @@ target = "accept"
 
 [[wireguard]]
 name = "wg0"
-address = "10.13.14.1/24"
+address = "10.44.14.1/24"
 zone = "vpn"
 listen_port = 51822
 
@@ -3137,7 +3137,7 @@ listen_port = 51822
 interface = "wg0"
 name = "bench-up"
 public_key = "$(cat $BENCH/up.pub)"
-allowed_ips = ["10.13.14.2/32"]
+allowed_ips = ["10.44.14.2/32"]
 TOML
     } > $BENCH/builtins.toml
     grep -q "force_dns = true" $BENCH/builtins.toml || echo "WARN: force_dns not set"
@@ -3160,14 +3160,14 @@ TOML
     no "other ports stay closed" "in_ up nc -z -w2 -s 198.51.100.1 100.64.0.2 8081"
     echo "-- WireGuard (up netns ↔ swirlgate wg0)"
     eq "swirlgate made a private key, 640 root:systemd-network" "stat -c '%a %U:%G' /etc/swirlgate/wireguard/wg0.key" "640 root:systemd-network"
-    ok "wg0 is up with its address" "ip -4 addr show wg0 | grep -q 10.13.14.1/24"
+    ok "wg0 is up with its address" "ip -4 addr show wg0 | grep -q 10.44.14.1/24"
     HPUB=$(wg pubkey < /etc/swirlgate/wireguard/wg0.key)
     in_ up ip link add wgup type wireguard
-    in_ up wg set wgup private-key $BENCH/up.key peer "$HPUB" endpoint 100.64.0.2:51822 allowed-ips 10.13.14.0/24,192.168.50.0/24
-    in_ up ip addr add 10.13.14.2/24 dev wgup; in_ up ip link set wgup up
+    in_ up wg set wgup private-key $BENCH/up.key peer "$HPUB" endpoint 100.64.0.2:51822 allowed-ips 10.44.14.0/24,192.168.50.0/24
+    in_ up ip addr add 10.44.14.2/24 dev wgup; in_ up ip link set wgup up
     in_ up ip route replace 192.168.50.0/24 dev wgup
-    ok "tunnel up: ping swirlgate over wg0" "in_ up ping -c1 -W3 10.13.14.1"
-    ok "vpn zone reaches srv through the tunnel" "in_ up nc -z -w3 -s 10.13.14.2 192.168.50.6 443"
+    ok "tunnel up: ping swirlgate over wg0" "in_ up ping -c1 -W3 10.44.14.1"
+    ok "vpn zone reaches srv through the tunnel" "in_ up nc -z -w3 -s 10.44.14.2 192.168.50.6 443"
     in_ up ip route replace 192.168.0.0/16 via 100.64.0.2
     echo "passed $PASS, failed $FAILS"; [ $FAILS -eq 0 ]
 }
@@ -4126,9 +4126,9 @@ module_lock_test() {   # [system] module_lock: the box is left with a locked ker
 
     echo "-- a feature used for the first time with the lock closed"
     { cat $BENCH/lock.toml
-      printf '\n[[zone]]\nname = "vpn"\ninput = "accept"\n\n[[wireguard]]\nname = "wg0"\naddress = "10.13.14.1/24"\nzone = "vpn"\nlisten_port = 51822\n'; } > $BENCH/lock-wg.toml
+      printf '\n[[zone]]\nname = "vpn"\ninput = "accept"\n\n[[wireguard]]\nname = "wg0"\naddress = "10.44.14.1/24"\nzone = "vpn"\nlisten_port = 51822\n'; } > $BENCH/lock-wg.toml
     ok "a WireGuard interface is applied" "$CTL apply --window 300 $BENCH/lock-wg.toml >/dev/null && $CTL confirm >/dev/null"
-    ok "it comes up with its address" "wait_for 15 'ip -4 addr show wg0 | grep -q 10.13.14.1/24'"
+    ok "it comes up with its address" "wait_for 15 'ip -4 addr show wg0 | grep -q 10.44.14.1/24'"
     ok "and the kernel listens on its port" "wait_for 10 'wg show wg0 listen-port | grep -qx 51822'"
 
     echo "-- switched off"
@@ -6054,7 +6054,7 @@ target = "accept"
 
 [[wireguard]]
 name = "wg0"
-address = "10.13.14.1/24"
+address = "10.44.14.1/24"
 zone = "vpn"
 listen_port = 51822
 
@@ -6062,28 +6062,28 @@ listen_port = 51822
 interface = "wg0"
 name = "bench-up"
 public_key = "$(cat $BENCH/up.pub)"
-allowed_ips = ["10.13.14.2/32"]
+allowed_ips = ["10.44.14.2/32"]
 preshared_key = true
 
 [[wireguard_peer]]
 interface = "wg0"
 name = "bench-bad"
 public_key = "$(cat $BENCH/bad.pub)"
-allowed_ips = ["10.13.14.3/32"]
+allowed_ips = ["10.44.14.3/32"]
 preshared_key = true
 
 [[wireguard_peer]]
 interface = "wg0"
 name = "bench-plain"
 public_key = "$(cat $BENCH/plain.pub)"
-allowed_ips = ["10.13.14.4/32"]
+allowed_ips = ["10.44.14.4/32"]
 TOML
     } > $BENCH/wg.toml
     $CTL apply --window 300 $BENCH/wg.toml >/dev/null && $CTL confirm >/dev/null \
         || { echo "apply refused"; $CTL validate $BENCH/wg.toml; return 1; }
     sleep 3
     echo "-- the files"
-    ok "wg0 is up with its address" "ip -4 addr show wg0 | grep -q 10.13.14.1/24"
+    ok "wg0 is up with its address" "ip -4 addr show wg0 | grep -q 10.44.14.1/24"
     eq "swirlgate made the missing .psk, 640 root:systemd-network" \
        "stat -c '%a %U:%G' /etc/swirlgate/wireguard/wg0.bench-up.psk" "640 root:systemd-network"
     eq "the .psk written by hand before the apply is kept as it is" \
@@ -6112,19 +6112,19 @@ TOML
     in_ up ip link add wgup type wireguard
     in_ up wg set wgup private-key $BENCH/up.key peer "$HPUB" \
         preshared-key /etc/swirlgate/wireguard/wg0.bench-up.psk endpoint 100.64.0.2:51822 \
-        allowed-ips 10.13.14.0/24,192.168.50.0/24
-    in_ up ip addr add 10.13.14.2/24 dev wgup; in_ up ip link set wgup up
+        allowed-ips 10.44.14.0/24,192.168.50.0/24
+    in_ up ip addr add 10.44.14.2/24 dev wgup; in_ up ip link set wgup up
     in_ up ip route replace 192.168.50.0/24 dev wgup
-    ok "the same psk on both ends: tunnel up, ping swirlgate" "in_ up ping -c1 -W3 10.13.14.1"
-    ok "and srv through the tunnel" "in_ up nc -z -w3 -s 10.13.14.2 192.168.50.6 443"
+    ok "the same psk on both ends: tunnel up, ping swirlgate" "in_ up ping -c1 -W3 10.44.14.1"
+    ok "and srv through the tunnel" "in_ up nc -z -w3 -s 10.44.14.2 192.168.50.6 443"
     in_ up ip link add wgbad type wireguard
     in_ up wg set wgbad private-key $BENCH/bad.key peer "$HPUB" \
-        preshared-key $BENCH/wrong.psk endpoint 100.64.0.2:51822 allowed-ips 10.13.14.0/24
-    in_ up ip addr add 10.13.14.3/24 dev wgbad; in_ up ip link set wgbad up
-    no "a wrong psk: no tunnel" "in_ up ping -c2 -W3 -I wgbad 10.13.14.1"
+        preshared-key $BENCH/wrong.psk endpoint 100.64.0.2:51822 allowed-ips 10.44.14.0/24
+    in_ up ip addr add 10.44.14.3/24 dev wgbad; in_ up ip link set wgbad up
+    no "a wrong psk: no tunnel" "in_ up ping -c2 -W3 -I wgbad 10.44.14.1"
     in_ up wg set wgbad peer "$HPUB" preshared-key $BENCH/hand.psk
     ok "the hand-written key works: the file apply kept is the one networkd uses" \
-       "in_ up ping -c1 -W3 -I wgbad 10.13.14.1"
+       "in_ up ping -c1 -W3 -I wgbad 10.44.14.1"
     echo "-- removing the peer leaves the key alone"
     python3 - "$BENCH/wg.toml" > $BENCH/wg2.toml <<'PY'
 import pathlib, sys

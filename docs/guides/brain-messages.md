@@ -8,7 +8,7 @@ All through your [notification](notifications.md) channels, with `[brain]` in fr
 
 - the mode change to defense (urgent, from the firewall);
 - **one urgent message per action**, from the firewall itself (`actions` class, and to a channel that wants only `brain`
-  too; without `[brain]`): what was blocked or isolated, named as you find the device (*Isolated aa:b3:06:63:a0:c6 (address
+  too; without `[brain]`): what was blocked or isolated, named as you find the device (*Isolated 02:00:00:00:40:22 (address
   192.0.2.180) for 30 min*: a MAC with its address from the leases and static hosts, or an address with its MAC; for a
   closed path *Blocked traffic between 192.0.2.10 (MAC …) and 203.0.113.9 for 30 min*), that it ends by itself after that
   time (no clock time: a box that has not set its clock yet would print a wrong one), the brain's reason (it starts with the
@@ -30,11 +30,11 @@ All through your [notification](notifications.md) channels, with `[brain]` in fr
     - the firewall refused to lengthen it: an **urgent**, *Incident …: &lt;MAC&gt; NOT isolated for longer — a person should
       isolate it*;
 - **when an action the brain wanted was not taken**, an urgent message whose title and first line say so,
-  before anything the model wrote: *NOT isolated aa:b3:06:63:a0:c6 (address 192.0.2.180): the firewall refused it
+  before anything the model wrote: *NOT isolated 02:00:00:00:40:22 (address 192.0.2.180): the firewall refused it
   (limit) — a person should isolate it*. It comes for a refusal you can act on (the hourly limit, the lifetime,
   the cut-off, the engine, the tool not granted in defense), not for a first verdict in monitoring that the second
   look under defense carries out. The firewall refuses a protected host or a declared tester itself, and the message
-  then says the list worked as set: *NOT isolated aa:b3:06:63:a0:c6 (address 192.0.2.180): it is on your protected list
+  then says the list worked as set: *NOT isolated 02:00:00:00:40:22 (address 192.0.2.180): it is on your protected list
   (`[actions] protected`), so the firewall refused it — the list is working as set, not a fault; nothing is done
   against it and nothing is asked of you*. When the evidence points at the protected device itself (a real verdict or
   a rule about the incident's own host), it says *… refused it on purpose (the list is working as set) — but the

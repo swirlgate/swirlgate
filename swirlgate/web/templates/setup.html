@@ -1,23 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Set up swirlgate{% endblock %}
+{% block title %}{% trans %}Set up swirlgate{% endtrans %}{% endblock %}
 {% block main %}
 <section class="narrow">
   <p class="mark"><img src="/static/brand/swirlgate-mark.svg" alt="{% trans %}Swirlgate{% endtrans %}" width="64" height="75"></p>
-  <h1>Set up this box</h1>
-  <p>The account you create now is the administrator. To prove you are at this box, enter the
-    setup code shown on its console — or run <code>swirlgate setup-code</code> there.</p>
-  <p>This is an account of the web console only. It is not the box's Linux account: that one is
-    <code>swirlgateadmin</code> on a box installed from the swirlgate ISO, with the password you gave the
-    installer. That password works on the box's screen and for sudo, not over SSH: SSH takes keys only.
-    Add a key later under System → SSH keys.</p>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <h1>{% trans %}Set up this box{% endtrans %}</h1>
+  <p>{% trans %}The account you create now is the administrator. To prove you are at this box, enter the setup code shown on its console — or run <code>swirlgate setup-code</code> there.{% endtrans %}</p>
+  <p>{% trans %}This is an account of the web console only. It is not the box's Linux account: that one is <code>swirlgateadmin</code> on a box installed from the swirlgate ISO, with the password you gave the installer. That password works on the box's screen and for sudo, not over SSH: SSH takes keys only. Add a key later under System → SSH keys.{% endtrans %}</p>
+  {% if error %}<p class="error">{{ _(error) }}</p>{% endif %}
   <form method="post" action="/setup">
-    <label>Setup code <input name="code" autocomplete="off" autocapitalize="characters"
+    <label>{% trans %}Setup code{% endtrans %} <input name="code" autocomplete="off" autocapitalize="characters"
       placeholder="ABCD-EFGH-JKMN-PQRS" required></label>
-    <label>Username <input name="username" value="{{ username }}" autocomplete="username" required></label>
-    <label>Password <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
-    <label>Password again <input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
-    <button>Create administrator</button>
+    <label>{% trans %}Username{% endtrans %} <input name="username" value="{{ username }}" autocomplete="username" required></label>
+    <label>{% trans %}Password{% endtrans %} <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+    <label>{% trans %}Password again{% endtrans %} <input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
+    <button>{% trans %}Create administrator{% endtrans %}</button>
   </form>
 </section>
 {% endblock %}
