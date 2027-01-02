@@ -30,8 +30,7 @@ The script finds the trust anchor next to itself: it must run as `<dir>/tools/ap
 `<dir>/packaging/apt/swirlgate.gpg` in place (`SWIRLGATE_APT_PUBKEY` names another path). A git checkout gives
 that, and so does the repository's source archive of the commit being released, which needs no git. Take it
 from the repository itself, not from the build machine: the archive key and the script that signs are what the
-split keeps out of the build machine's reach. `<dir>` below is `~/swirlgate-apt-src`. While the repository is private the URL needs a token; use a
-checkout, or `gh api repos/swirlgate/swirlgate/tarball/<commit>` in its place.
+split keeps out of the build machine's reach. `<dir>` below is `~/swirlgate-apt-src`.
 
 ```
 mkdir -p ~/swirlgate-apt-src && curl -fsSL https://github.com/swirlgate/swirlgate/archive/<commit>.tar.gz \
@@ -95,7 +94,7 @@ bring the signing machine's copy of the repository up to that commit before the 
    https://developers.cloudflare.com/rules/url-forwarding/ and …/single-redirects/settings/); `ssl` is
    "whether the connection from the client to Cloudflare is encrypted"
    (https://developers.cloudflare.com/ruleset-engine/rules-language/fields/). The combined filter is ours,
-   not a documented example: the go-live checks below are what proves it. Free plan: 10 such rules per zone.
+   not a documented example: the checks after an upload, below, are what proves it. Free plan: 10 such rules per zone.
 4. Only when HSTS is to come from the website's hosts alone (the zone's HSTS in step 2 then stays off):
    Rules → Transform Rules → Modify Response Header → Create, name `hsts website`: when
    `(ssl and http.host in {"swirlgate.org" "www.swirlgate.org"})`, **Set static**
@@ -115,9 +114,9 @@ bring the signing machine's copy of the repository up to that commit before the 
    already there. rclone 1.61 stopped asking (https://rclone.org/changelog/#v1-61-0-2022-12-20). Each file still goes out with its
    MD5, which R2 checks. A copy by hand with this rclone needs the same flag.
 
-**O3. A release candidate into `testing`** (~30 min; again for every candidate):
+**O3. A version into `testing`** (~30 min; every release candidate, and every release before O4):
 ```
-# build machine, on the rc commit
+# build machine, on the commit being published
 make deb
 tools/apt-repo.sh sums dist/swirlgate_<v>_all.deb dist/swirlagent_<v>_all.deb      # writes dist/SHA256SUMS
 
@@ -144,20 +143,18 @@ Under a failed release the script prints the end of that release's log, and `--l
 in a directory you name (the daily check uploads them when it fails). A step that fetches from the
 distribution's own mirrors gets a second try after ten seconds; a release that needed one says so in its line.
 
-**O4. A second release candidate** in `testing` (for an upgrade test between candidates): O3 again with the next candidate.
-
-**O5. The launch release**: O3 with `0.0.60` (built from the release commit — never a
+**O4. A release into `stable`**: O3 with the release's version (built from the release commit — never a
 renamed release candidate), then on the signing machine:
 ```
-tools/apt-repo.sh promote 0.0.60          # the same files testing lists, into stable; older candidates leave testing
+tools/apt-repo.sh promote <version>       # the same files testing lists, into stable; older candidates leave testing
 tools/apt-repo.sh upload
 tools/apt-repo.sh verify http && tools/apt-repo.sh verify https
 ```
-and `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version 0.0.60` (stable is the default suite).
-Attach both `.deb`s, the ISO and its `.sha256` to the GitHub release `v0.0.60` with the key fingerprint in
+and `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version <version>` (stable is the default suite).
+Attach both `.deb`s, the ISO and its `.sha256` to the GitHub release `v<version>` with the key fingerprint in
 the notes, and the signed list of them (`SHA256SUMS`, `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
 
-**O6. Re-sign at least every 14 days** (a calendar reminder; CI fails at 10 days left):
+**O5. Re-sign at least every 14 days** (a calendar reminder; CI fails at 10 days left):
 ```
 tools/apt-repo.sh refresh && tools/apt-repo.sh upload
 ```
@@ -165,13 +162,9 @@ tools/apt-repo.sh refresh && tools/apt-repo.sh upload
 30 days on). A box whose apt sees nothing newer for 30 days refuses the source (`E: Release file … is
 expired`, `apt-get update` exits 100 — measured on Debian 12/13, Ubuntu 22.04/24.04).
 
-**O7. A box that still takes the packages from a private registry:** add the source file and key as in
-`docs/guides/updates.md`, run `apt update`, check that `apt-cache policy swirlgate` shows `apt.swirlgate.org`, and
-remove the private-registry source after one release taken from the public one. `tools/publish-deb.sh` is the
-uploader for such a registry.
-
-**Go-live switch for CI:** GitHub → Settings → Secrets and variables → Actions → Variables:
-`SWIRLGATE_APT_LIVE` = `true`. Until then the daily `apt-repo` workflow is skipped.
+**The daily check.** The `apt-repo` workflow verifies the published repository from outside every day and installs from
+it. Its scheduled run needs the repository variable `SWIRLGATE_APT_LIVE` = `true` (GitHub → Settings → Secrets and
+variables → Actions → Variables); without it, as in a fork, the run is skipped.
 
 ## What the suites hold
 
@@ -216,7 +209,9 @@ needs a rewrite rule at the CDN, once. Rules → Transform Rules → Rewrite URL
 `/index.html`. Check it with `curl -sI https://apt.swirlgate.org/` → `200`, `content-type: text/html`; the rule must
 not touch `/dists/` or `/pool/`.
 
-## Go-live checklist (in order)
+## After an upload
+
+`upload` and the two `verify` runs check the repository itself. By hand, and always after a change to the Cloudflare rules of O2:
 
 1. `curl -sI http://apt.swirlgate.org/dists/stable/InRelease` → `200`, no `Location:`, no
    `Strict-Transport-Security:`.
@@ -229,12 +224,8 @@ not touch `/dists/` or `/pool/`.
    `Swirlgate`, `stable`, a date at least 20 days away.
 5. `curl -s https://apt.swirlgate.org/swirlgate.gpg | gpg --show-keys` → the published fingerprint.
 6. `tools/apt-repo.sh verify http` and `verify https` → `all checks passed`.
-7. `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version 0.0.60` → four releases `ok`.
-8. `SWIRLGATE_APT_LIVE=true` set; the `apt-repo` workflow run by hand once, green.
-9. The release page `v0.0.60` public, with both `.deb`s, the ISO and its `.sha256` (and, for a release that is
-   signed, `SHA256SUMS` and `SHA256SUMS.asc`: `RELEASE-SIGNING.md`).
-10. A box on `stable`: switching the brain on installs the `swirlagent` that `stable` offers.
-11. `swirlgate.org/docs`: the install and updates guides show `apt.swirlgate.org` and the fingerprint.
+7. `tools/apt-repo-matrix.sh http://apt.swirlgate.org --version <version>` → four releases `ok`.
+8. A box on `stable`: switching the brain on installs the `swirlagent` that `stable` offers.
 
 ## Rollback
 
