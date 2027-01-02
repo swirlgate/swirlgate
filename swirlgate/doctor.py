@@ -1968,10 +1968,10 @@ def check_ups(root: Path, run: Run) -> Check:
         found("battery", "the UPS asks for a new battery", "replace the battery of the UPS")
     if not st["on_box"] and not st["secret_set"]:
         found("no-password", "no password is stored for the NUT server: the box is not signed in, and the server does not "
-                             "wait for it before it switches the UPS off", "Add-ons -> UPS, or: swirlgate-priv ups-secret")
+                             "wait for it before it switches the UPS off", "Add-ons → UPS, or: swirlgate-priv ups-secret")
     elif st["refused"]:
         found("refused", "the NUT server refused the monitor's user or password: the server does not wait for this box "
-                         "before it switches the UPS off", "check [ups] user, then Add-ons -> UPS, or: swirlgate-priv ups-secret")
+                         "before it switches the UPS off", "check [ups] user, then Add-ons → UPS, or: swirlgate-priv ups-secret")
     if problems:
         return Check("ups", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)), key="ups:" + ",".join(keys))
     figures = [{"online": "on mains power", "battery": "on battery", "battery-low": "on battery, which is low",
@@ -2222,7 +2222,7 @@ def check_upnp_engine(root: Path, run: Run) -> Check:
     addr = _ipv4_of(run, up.device) if up is not None else None
     if up is None or addr is None:
         return Check("upnp-engine", "warn", "the uplink has no IPv4 address now: a mapping cannot be reached",
-                     "networkctl status; journalctl -u swirlgate-pppoe.service")
+                     "networkctl status; journalctl -u swirlgate-pppoe -u 'swirlgate-pppoe@*'")
     if any(addr in n for n in NOT_PUBLIC):
         return Check("upnp-engine", "warn", f"the uplink's address {addr} is not a public one: mappings cannot be "
                                             "reached from the internet",
@@ -2284,7 +2284,7 @@ def check_multiwan(root: Path, run: Run | None = None, now: float | None = None)
     if ups and len(down) == len(ups):
         return Check("multiwan", "fail", "every uplink is down: " + "; ".join(f"{u['name']} ({u['reason']})" for u in down),
                      "Check the cables and the modems, then the uplinks one by one: swirlgate uplinks; "
-                     "journalctl -u swirlgate-pppoe -u swirlgate-multiwan")
+                     "journalctl -u swirlgate-pppoe -u 'swirlgate-pppoe@*' -u swirlgate-multiwan")
     if down:
         problems.append("down: " + "; ".join(f"{u['name']} ({u['reason']})" for u in down) + ": new connections use the others")
         fixes.append("swirlgate uplinks shows the probe results; journalctl -u swirlgate-multiwan")
@@ -2417,7 +2417,7 @@ def check_dns_servers(root: Path, run: Run | None = None) -> Check:
     return Check("dns-servers", "warn", "[dns] upstream is empty and the uplink has learnt no DNS server: "
                                         "names outside the box do not resolve",
                  "set [dns] upstream (the DNS page), or bring the uplink up: networkctl status, "
-                 "journalctl -u swirlgate-pppoe.service")
+                 "journalctl -u swirlgate-pppoe -u 'swirlgate-pppoe@*'")
 
 
 def _check_uplink_servers(cfg, root: Path, uplink_dns) -> Check:
@@ -2455,7 +2455,8 @@ def _check_uplink_servers(cfg, root: Path, uplink_dns) -> Check:
     if none:
         return Check("dns-servers", "warn", "[dns] upstream is empty and " + ", ".join(none) + " learnt no DNS server: "
                      "its names are asked of the other uplinks' servers, which may refuse the query from another provider",
-                     "set [dns] upstream (the DNS page), or bring the uplink up: swirlgate uplinks, journalctl -u swirlgate-pppoe.service")
+                     "set [dns] upstream (the DNS page), or bring the uplink up: swirlgate uplinks, "
+                     "journalctl -u swirlgate-pppoe -u 'swirlgate-pppoe@*'")
     return Check("dns-servers", "ok", "learnt from the uplinks, each asked through its own: "
                  + "; ".join(f"{names[d]}: {' '.join(a)}" for d, a in by_dev.items() if d in names))
 
@@ -2498,7 +2499,7 @@ def check_notify(root: Path, now: float | None = None) -> Check:
     missing = [c.name for c in cfg.notify if c.enabled and c.kind == "telegram" and not st[c.name]["secret"]]
     if missing:
         return Check("notify", "fail", "Telegram channel(s) without a bot token: " + ", ".join(missing),
-                     "System -> Notifications -> Set secret, or: swirlgate-priv notify-secret NAME")
+                     "System → Notifications → Set secret, or: swirlgate-priv notify-secret NAME")
     t = time.time() if now is None else now
     stuck = []
     for c in cfg.notify:
@@ -2564,7 +2565,7 @@ def check_brain_model(root: Path, run: Run | None = None, is_root: bool = False)
     host, port, _ = config.model_endpoint(m.url)
     if m.api == "anthropic" and not brain_model.is_set(root):
         return Check("brain-model", "fail", f"the model at {host} is an anthropic endpoint and has no API key",
-                     "Brain → Model -> Set key, or: swirlgate-priv brain-model-key")
+                     "Brain → Model → Set key, or: swirlgate-priv brain-model-key")
     wrong = _agent_egress(root, run, cfg, is_root) if run is not None else []
     if wrong:
         return Check("brain-model", "fail", "what holds the brain's agent to its model is not in place: " + "; ".join(wrong),
@@ -2792,7 +2793,7 @@ def _console_unnamed(root: Path, run: Run, now: float | None = None) -> tuple[li
         problems.append(f"the config gives this box {len(own)} addresses and the console's self-signed certificate names "
                         f"the first {len(wanted)} of them: not {_some(left_out)}")
         fixes.append("open the console at an address the certificate names, or give it a certificate for a name "
-                     "(System -> Certificate)")
+                     "(System → Certificate)")
     return problems, fixes
 
 
@@ -2834,15 +2835,15 @@ def check_console_cert(root: Path, run: Run, now: float | None = None) -> Check:
         if not st["secret_set"] or st["secret_provider"] != c.provider:
             problems.append("the DNS API token is not stored" if not st["secret_set"]
                             else f"the stored token is not for {c.provider}")
-            fixes.append("System -> Certificate -> Set token, or: swirlgate-priv acme-secret " + c.provider)
+            fixes.append("System → Certificate → Set token, or: swirlgate-priv acme-secret " + c.provider)
         last = st["last"] or {}
         if last.get("ok") is False:
             problems.append("the last attempt to get a certificate failed: " + str(last.get("error") or "no reason recorded"))
-            fixes.append("System -> Certificate -> Renew now, and journalctl -u swirlgate-cert")
+            fixes.append("System → Certificate → Renew now, and journalctl -u swirlgate-cert")
     info = st["cert"]
     if info is None:
         problems.append("the console has no readable certificate")
-        fixes.append("reinstall the swirlgate package, or System -> Certificate")
+        fixes.append("reinstall the swirlgate package, or System → Certificate")
     else:
         days = info.get("days_left")
         if days is not None and days < console_cert.DAYS_WARN:
@@ -2852,7 +2853,7 @@ def check_console_cert(root: Path, run: Run, now: float | None = None) -> Check:
         if c.name and not console_cert.name_matches(c.name, info["names"]):
             problems.append(f"the served certificate is not valid for {c.name} (it says: "
                             f"{', '.join(info['names']) or info['subject'] or 'nothing'})")
-            fixes.append("it is still the old certificate until the first one is issued: System -> Certificate -> Renew now"
+            fixes.append("it is still the old certificate until the first one is issued: System → Certificate → Renew now"
                          if c.tls == "acme" else "use a certificate that lists the name, or change [console] name")
     if problems:
         return Check("console-cert", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
@@ -2904,7 +2905,7 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
     fixes: list[str] = []
     if not st["secret_set"]:
         problems.append("no API token is stored")
-        fixes.append("Network -> Names -> Dynamic DNS -> Set token, or: swirlgate-priv ddns-secret")
+        fixes.append("Network → Names → Dynamic DNS → Set token, or: swirlgate-priv ddns-secret")
     if st["problem"]:
         problems.append(f"{st['name']} cannot be kept: {st['problem']}")
         fixes.append("publish the name from a box that has the public address, or ask the ISP for a public address")
@@ -2912,11 +2913,11 @@ def check_ddns(root: Path, run: Run, now: float | None = None) -> Check:
         problems.append("the uplink has no IPv4 address to publish")
     elif last.get("ok") is False and last.get("error") and not st["problem"]:
         problems.append("the last update failed: " + str(last["error"]))
-        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network → Names → Dynamic DNS → Update now, and journalctl -u swirlgate-ddns")
     elif (last.get("address") and last["address"] != st["local"]
           and t - float(last.get("attempt_at") or last.get("checked_at") or 0) > 900):
         problems.append(f"{st['name']} was last set to {last['address']}, the uplink has {st['local']}")
-        fixes.append("Network -> Names -> Dynamic DNS -> Update now, and journalctl -u swirlgate-ddns")
+        fixes.append("Network → Names → Dynamic DNS → Update now, and journalctl -u swirlgate-ddns")
     if problems:
         return Check("ddns", "warn", "; ".join(problems), "; ".join(dict.fromkeys(fixes)))
     if not last.get("address"):

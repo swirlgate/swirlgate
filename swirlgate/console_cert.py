@@ -578,7 +578,7 @@ def _renew(root: Path | str, run: Run) -> dict:
     if missing:
         return _fail(root, "install " + " ".join(missing) + " (apt install " + " ".join(missing) + ")", st)
     if not acme_secret.is_set(root):
-        return _fail(root, "the DNS API token is not set: store it first (System -> Certificate)", st)
+        return _fail(root, "the DNS API token is not set: store it first (System → Certificate)", st)
     if acme_secret.provider_of(root) != st["provider"]:
         return _fail(root, "the stored token is for another provider than "
                                      f"{st['provider']}: store the token again", st)
