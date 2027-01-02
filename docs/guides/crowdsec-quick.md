@@ -39,8 +39,9 @@ Console, letting other machines reach the local API, and the files swirlgate wri
 | `ban` | `4h` | how long a ban this box decides on lasts; at least `1m` |
 | `sources` | `sshd`, `console` | failed SSH and console logins; `suricata` joins when Suricata runs |
 | `portscan` | `[]` | zones whose dropped input is read for port scans; empty reads nothing |
-| `allow` | your list | addresses or networks never banned and never dropped |
+| `allow` | `[]` | addresses or networks never banned and never dropped |
 | `outbound` | `false` | `true` also stops inside machines connecting **to** a banned address; not together with `[canary] wan_tcp_ports` |
+| `remote` | `[]` | networks whose machines may reach CrowdSec's local API ([remote](crowdsec.md#remote)) |
 | `blocklists` | `true` | pull the lists you subscribed to in the CrowdSec Console |
 | `console_management` | `false` | apply bans the CrowdSec Console sends (paid plans only) |
 

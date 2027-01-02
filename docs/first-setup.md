@@ -133,7 +133,7 @@ The sun and moon button in the header switches between Light and Dark with one c
 The theme and Auto are chosen on **System → Users**.
 
 The sign-in page has no user to ask, so it shows the look the last person who signed in from this browser
-had; the browser keeps that in a cookie that names the theme and the mode and nothing else. A browser
+had; the browser keeps that in a cookie that names the theme, the mode and the language and nothing else. A browser
 that has not signed in yet gets Swirlgate in Auto.
 
 ## 6. Finding a page

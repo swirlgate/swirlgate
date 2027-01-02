@@ -11,12 +11,23 @@ What this version does not do, or does in a way you may not expect. Each is desc
   device. Alerts get the second look in defense and are isolated
   ([What the brain does in an attack](brain-defense.md#what-the-brain-does-in-an-attack-in-order)).
 - **`management` reacts later than the other modes** to what the model has to judge: the brain sees less there and acts only
-  once a verdict has raised the mode. A severe alert is noticed within seconds in every mode, and the two clearest cases are
+  once a verdict has raised the mode. A severe alert is noticed within seconds in every mode, and what [the fixed rules cover](brain-defense.md#when-the-model-does-not-answer) is
   [held at once](brain-defense.md#the-five-minute-hold); everything else waits for `poll_management` (30 seconds by default).
 - **A false alarm can cost a device up to five minutes.** The fixed rules hold a device before the model has looked. The
   model's `false_alarm` ends the hold at once, but not when a protected host was the target. Release it on **Firewall → Actions**,
   list what must never be cut off in `[actions] protected` (a device that is held right now is let out when you confirm that
   change) and your own scanners in `[actions] testers`, or set `[brain] fallback = "notify"` ([The five-minute hold](brain-defense.md#the-five-minute-hold)).
+- **The brain has one model at a time.** While it finishes one judgement, a second look at an older incident included, the
+  next attack that only the model can judge waits.
+- **The daily digest is the model's writing.** The model writes it from the firewall's records, without the brain's own
+  incident notes. It can describe an isolation the brain declined on purpose as a failure, or misstate the state of updates.
+  **The message sent at the time of the incident is the one to trust.**
+- **A verdict that names only a device the incident did not see is not carried out.** The report says *Suggested, not
+  done … not a device this incident saw*; the rules still act on their own conditions.
+- **Two devices claiming one address:** the model's words in the first report can name the quiet device (the one the address
+  belongs to) as the sender. The brain's own lines in the same report are the ones to trust (*NOT isolated …: another device
+  holds the address now*); the quiet device is not acted on. The same can happen when a second device takes the address of an
+  isolated one and then misbehaves itself.
 - **A closed path is tied to an address.** A device that takes another address, uses IPv6 beside IPv4, or turns to another
   outside address is not covered by it. When that matters, isolate the device ([The three
   actions](brain-defense.md#the-three-actions)).

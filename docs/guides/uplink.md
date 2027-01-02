@@ -94,30 +94,19 @@ Several changes can end in one run, and a change during a run starts no other, s
 (`test -e /run/swirlgate/uplink-dns/ppp-wan`, `ip -4 addr show ppp-wan`) and not count its starts. The files are written from
 inside the sandbox: test for them, and do not run or trust what they contain.
 
-### What changed for your own ppp scripts and `/etc/resolv.conf`
+### <a id="what-changed-for-your-own-ppp-scripts-and-etcresolvconf"></a>Your own ppp files and `/etc/resolv.conf`
 
-This concerns a box that ran 0.0.62 or a lower version. Two things changed with the sandbox around the session:
-
-- **A script of yours in `/etc/ppp/ip-up.d` or `/etc/ppp/ip-down.d` may stop working, and not at the upgrade.** The upgrade
-  leaves the session running with its old limits. From the next restart of the session, which may be a reboot weeks later, the
-  script runs inside the sandbox: `/run` is empty but for swirlgate's notes, `systemctl` cannot reach systemd, `/etc` is
-  read-only and terminals cannot be opened. **Do:** if you have such a script, run `sudo systemctl restart swirlgate-pppoe.service`
-  after the upgrade, at a time when a short outage is fine, and look whether it still does its work. If not, move the work to
-  a path unit as [above](#something-of-your-own-when-the-session-comes-up).
-- **`/etc/resolv.conf` is written at every change of an uplink while a session is up,** not only when the session comes up.
-  A line you edit by hand during a session is overwritten sooner than before: the servers are always the session's, your other
-  lines stay, and the file from before comes back when the session ends. **Do:** nothing, unless you edit that file by hand: edit it
-  while the session is down. A `/etc/resolv.conf` that is a link into `/run` (another program's file) is left as it is.
-
-Older versions also ran these scripts as root. The session's service is no longer root, so:
-
-- **What only root may read or run in `/etc/ppp` is passed over** from the next restart of the session's service, not from
-  the upgrade: a script in `ip-up.d`, `ip-down.d`, `ip-pre-up.d`, `ipv6-up.d` or `ipv6-down.d`, an `ip-up.local` or another `*.local`, and
-  options of your own in `/etc/ppp/options`. The session still comes up. The upgrade prints the names of such files, and
-  `swirlgate doctor` ([`ppp-hooks`](../reference/doctor.md#ppp-hooks)) keeps naming them. **Do:** `sudo chmod 755 <script>`, `sudo chmod 644
-  /etc/ppp/options`, after a look that no password is in them.
-- **A script that reads a file of root's or changes something other than the network stops working.** **Do:** move it to a
-  path unit as [above](#something-of-your-own-when-the-session-comes-up).
+- **What only root may read or run in `/etc/ppp` is passed over:** a script in `ip-up.d`, `ip-down.d`, `ip-pre-up.d`,
+  `ipv6-up.d` or `ipv6-down.d`, an `ip-up.local` or another `*.local`, and options of your own in `/etc/ppp/options`. The
+  session still comes up, and `swirlgate doctor` ([`ppp-hooks`](../reference/doctor.md#ppp-hooks)) names such files. Make
+  them readable with `sudo chmod 755 <script>` and `sudo chmod 644 /etc/ppp/options`, after a look that no password is in them.
+- **`/etc/resolv.conf` is written at every change of an uplink while a session is up.** The servers are always the session's,
+  your other lines stay, and the file from before comes back when the session ends. To edit it by hand, do it while the
+  session is down. A `/etc/resolv.conf` that is a link into `/run` (another program's file) is left as it is.
+- **An upgrade that changes the sandbox does not restart the session.** The one that is up keeps its old limits until it
+  restarts, which may be a reboot weeks later. If you have files of your own in `/etc/ppp`, run `sudo systemctl restart swirlgate-pppoe.service` at a time
+  when a short outage is fine, and look whether they still do their work.
+  The sandbox came with [0.0.63](../releases/0.0.63.md), and the session's own user with [0.0.66](../releases/0.0.66.md).
 
 ## A fixed address
 

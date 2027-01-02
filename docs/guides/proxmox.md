@@ -123,7 +123,7 @@ so these are the steps that were tested, on Proxmox's Debian 13 cloud image (`ge
    `printf '[Resolve]\nDNS=<server>\n' | sudo tee /etc/systemd/resolved.conf.d/dns.conf`, then
    `sudo systemctl restart systemd-resolved`. Without it `apt` and the add-on installs fail with *Temporary failure
    resolving*.
-7. Suricata and Zeek are add-ons: **Add-ons** in the console, or `sudo swirlgate-priv addon-install suricata`.
+7. Suricata and Zeek are add-ons: **Add-ons** in the console, or `sudo swirlgate priv addon-install suricata`.
 
 
 ## The config

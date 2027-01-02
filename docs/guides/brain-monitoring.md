@@ -51,8 +51,9 @@ Set `poll_management` to
 `300` for a slower pace. A value that equals the default is not written to the file, so a box whose file has no
 `poll_management` line polls every 30 seconds.
 
-**How quickly it reacts depends on the attack.** In the clearest cases, a scan of your networks, a severe alert together with a spreading pattern,
-and an attack on a [protected host](brain-defense.md#testers-and-attacks-on-protected-hosts), a fixed rule
+**How quickly it reacts depends on the attack.** In [the cases the fixed rules cover](brain-defense.md#when-the-model-does-not-answer)
+(a scan of your networks, a severe alert together with a spreading pattern, severe alerts that go on or that cross into
+another of your networks, and an attack on a [protected host](brain-defense.md#testers-and-attacks-on-protected-hosts)) a rule
 isolates the device [for five minutes at once](brain-defense.md#the-five-minute-hold) in the round that sees it, in any mode
 and without waiting for the model. Anything else waits for the model's verdict. There the mode matters: from `management`
 the brain sees less and has to raise the mode before it acts, and a signal that does not start a round by itself waits for
@@ -143,7 +144,7 @@ login_window_minutes = 5       # the window (default 5)
 login_probes = 8               # tries for a name that is no account, failed or refused by the limit (default 8)
 alert_rules = 5                # different Suricata rules for one inside host in 10 minutes (default 5)
 alert_targets = 10             # inside hosts one inside host sent alerts toward in 10 minutes (default 10)
-alert_repeat_seconds = 30      # seconds a host's severe alerts at inside hosts went on (default 30)
+alert_repeat_seconds = 30      # seconds a host's severe alerts at other hosts went on (default 30)
 brain_refusals = 3             # calls of the brain the firewall refused in 10 minutes (default 3)
 dns_queries_per_round = 500    # names one client asked in one poll round (default 500)
 ```
@@ -228,7 +229,7 @@ nothing is read.
 A cursor the journal no longer knows (vacuumed past it) is read from the nearest entry journald
 finds, so the failures of the last minutes may be counted once more then (up to the last 10 minutes again);
 nothing is lost. To see what such a read finds, without moving the brain's cursor,
-`sudo swirlgate-priv ssh-failures </dev/null` prints the last 10 minutes; the cursor goes on its standard input.
+`sudo swirlgate priv ssh-failures </dev/null` prints the last 10 minutes; the cursor goes on its standard input.
 
 A read that fails stays silent
 towards the brain (its `events` answer is the same), but not towards you: the console keeps the outcome of the last
@@ -254,7 +255,6 @@ newest round has alerts from that host. Old evidence opens no incident and
 does not move an incident's *last signal*, which is what renewing defense and "quiet" count from (see
 [Defense](brain-defense.md#defense)).
 
-<a id="a-rules-class-weighs-too"></a>
 #### A rule's class weighs too
 
 Suricata gives some informational and policy rules the highest priority (the class "Potential Corporate Privacy
@@ -312,7 +312,7 @@ or past 20,000 per-minute rows of severe alerts in a day (the oldest go).
 Counts from the index are per minute, so a
 row at the window's start may count up to a minute before it. "Inside" means an address on one of your own networks that is not an uplink.
 
-The read is the root helper's: `sudo swirlgate-priv suricata-window 10 any` prints the counted rows the brain's
+The read is the root helper's: `sudo swirlgate priv suricata-window 10 any` prints the counted rows the brain's
 `alerts` is built from for the last 10 minutes (an address in place of `any` for one host), with what the read
 reached (`complete`, `severe_complete`) and what it cut (`rows_cut`, `severe_rows_cut`, `cut_hosts`).
 
@@ -442,8 +442,7 @@ watching and never hold it, and defense is renewed (or left on quiet) while a tr
 slot, and a triage that waits for it goes first: a report, a digest or a checkup gives the slot to it between two of
 its own steps and goes on afterwards.
 
-<a id="the-same-evidence-again"></a>
-**The same evidence again.** An incident closes 15 minutes after its last signal. When the same host does the same
+<a id="the-same-evidence-again"></a>**The same evidence again.** An incident closes 15 minutes after its last signal. When the same host does the same
 thing again after that, the brain does not open a new incident and ask the model again, whose answer could differ
 with nothing new in front of it. Instead the closed incident takes the repeat when all of this holds:
 
@@ -500,8 +499,7 @@ At most 20 incidents are open at a
 time; beyond that the lowest ones are merged into one "noise" incident, so a flood of small alarms is one
 question, not two hundred. At most 12 triage runs happen in an hour.
 
-<a id="what-the-model-starts-with"></a>
-**What the model starts with.** The model gets the incident's signals and their facts, the current mode, the timed actions
+<a id="what-the-model-starts-with"></a>**What the model starts with.** The model gets the incident's signals and their facts, the current mode, the timed actions
 running now (a rule's [hold](brain-defense.md#the-five-minute-hold) of this device is marked as such)
 and, when you granted `devices`, the host's lease row (its name is device-chosen text, fenced as
 untrusted); a host with a static address and no lease gets its neighbour-table row instead (`neighbour`: its
@@ -588,7 +586,7 @@ How to read it:
   and notified with its signals and *no model verdict* (and the protected hosts it was aimed at, if any); with
   a score of 5 or more the mode is raised to `monitoring` (not for a tester's incident, or one whose evidence a
   person's or the firewall's mode change already decided about; for one a person's change holds, the message
-  says so: *Nothing is done for it: a person set the mode to … after this incident's last evidence …*). Nothing else is done, except in the two cases of
+  says so: *Nothing is done for it: a person set the mode to … after this incident's last evidence …*). Nothing else is done, except in the cases of
   [the rules that act without a model](brain-defense.md#when-the-model-does-not-answer).
 - These choices start from the firewall's mode at that moment: a round with incidents to decide on asks
   `mode_get` first, so a mode you changed a few seconds earlier (before the next heartbeat told the brain) is

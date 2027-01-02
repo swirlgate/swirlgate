@@ -70,7 +70,7 @@ Debian-based | x86 | console for you | optional read-only MCP for agents$`\color
 | **Routing** | Ports pinned by MAC, bridges, VLANs; DHCP, PPPoE or static uplinks, several of them together ([Multi-WAN](docs/guides/multiwan.md): shared by weight, or one as a spare); IPv6 with prefix delegation; SQM (cake); Dynamic DNS; UPnP, NAT-PMP and PCP for the networks you name |
 | **Firewall** | Zones and rules with time windows, port forwarding, device quarantine, anti-spoofing, country blocking, block feeds (lists of addresses or MACs fetched from a URL), a [canary](docs/guides/canary.md) (a decoy address and ports nothing has a reason to touch) |
 | **DNS and DHCP** | Leases and static hosts, local records, block lists, DNS-over-HTTPS upstream or a validating resolver of its own (Unbound, [add-on](docs/guides/addons.md)), an NTP server |
-| **VPN** | WireGuard, OpenVPN, IPsec site-to-site |
+| **VPN** | WireGuard; OpenVPN and IPsec site-to-site as [add-ons](docs/guides/addons.md) |
 | **Inspection** ([add-ons](docs/guides/addons.md)) | Suricata (IDS/IPS), Zeek (connection logs), CrowdSec (shared ban lists), Prometheus metrics |
 | **Seeing what happens** | A page for [each device](docs/guides/devices.md) on your networks, traffic counters, NetFlow/IPFIX export, [notifications](docs/guides/notifications.md) to Telegram or a webhook |
 | **Models and agents** | A read-only MCP server with a token per client, for any model or agent ([for agents](docs/guides/agents.md)); the [brain](docs/guides/brain-overview.md) for a local model that may act |

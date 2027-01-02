@@ -13,7 +13,7 @@ strongSwan is an add-on, from Debian main (`charon-systemd`, `strongswan-swanctl
 `[[ipsec]]` is refused until it is installed: *install the IPsec add-on first*.
 
 ```
-sudo swirlgate-priv addon-install ipsec       # or the console's Add-ons page
+sudo swirlgate priv addon-install ipsec       # or the console's Add-ons page
 ```
 
 ## The config
@@ -118,6 +118,8 @@ proposals = "modern"
 
 and the same key: `sudo swirlgate ipsec-psk home` (or `--replace`, with the generated one).
 
+One end has to dial: with `initiate = false` on both, no tunnel comes up, whatever the peer is.
+
 By hand, on a plain strongSwan box, the matching `swanctl.conf` is:
 
 ```
@@ -155,8 +157,7 @@ secrets {
 
 A peer that does not know XFRM interfaces (most appliances) does not need `if_id_*`: it negotiates a
 **policy-based** SA. That works as long as the traffic selectors match exactly — its local_ts is this
-box's remote_subnets and the other way round — and it is the one case where `initiate = false` on both
-ends is the wrong setting: one side has to dial. With a policy-based peer the traffic is matched by
+box's remote_subnets and the other way round. With a policy-based peer the traffic is matched by
 the kernel's SPs rather than the interface, so swirlgate's zone rules see it as it enters and leaves
 the xfrm interface; the routes and the firewall behave the same way.
 

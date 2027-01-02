@@ -12,7 +12,7 @@ did at once, and to step back when it is over.
 <div class="admonition warning" markdown>
 <p class="admonition-title"><strong>It can be wrong</strong></p>
 
-The brain acts on a model's judgement, or in two cases on a fixed rule that does not wait for the model
+The brain acts on a model's judgement, or on a fixed rule that does not wait for the model
 ([the five-minute hold](#the-five-minute-hold)), and either can be wrong: a
 backup job that touches many machines, a scanner you run yourself. **Every action ends by itself**
 (the kernel removes it when its time is up, whatever happens to the agent or the console), and you can end one early
@@ -95,9 +95,10 @@ The sections below give every detail. This is the whole picture in a few lines.
   isolation began (plus 5 seconds). You are told once: *NOT isolated &lt;address&gt;: its evidence is from before
   &lt;MAC&gt; was isolated by action N; another device (&lt;MAC&gt;) holds the address now and was not isolated — a person
   should look at it*. Evidence of an attack that the new device sends after that is its own, and it is acted on as
-  any device is. The rule that acts without a verdict needs a severe alert and breadth (a spread of alerts or a scan)
-  or a run of severe alerts, so it acts on the new device only when both are newer than that isolation: a severe alert from before it, or
-  breadth from before it, is the isolated device's, and nothing is isolated.
+  any device is. The same holds for the [fallback rule](#when-the-model-does-not-answer). Where it needs a severe alert
+  together with a second signal (a spread, a scan, a run or a target in another of your networks), both have to be newer than
+  that isolation; for an incident with a scan and no severe alert, the scan has to be. What is from before it is the isolated device's, and
+  nothing is isolated.
   The brain tells its model whose the evidence is (`evidence_of` in the first look's packet, a look again, the
   incident report and the digest): when all of it is the isolated device's, that the device on the address now sent
   nothing that counted; when part of it is older than the isolation and part newer, which signals are whose (*Part of
@@ -336,10 +337,10 @@ The sections below give every detail. This is the whole picture in a few lines.
 
 ### The five-minute hold
 
-In the two clearest cases the brain does not wait for the model. A fixed rule **isolates the attacking device for five
-minutes at once**, and the model's verdict decides how that ends. The two cases are the fallback rule's and the rule's for
-attacks on protected hosts, described in [the next section](#when-the-model-does-not-answer). An attack that is neither
-still waits for the verdict.
+In the cases that the fixed rules cover the brain does not wait for the model. A rule **isolates the attacking device for five
+minutes at once**, and the model's verdict decides how that ends. There are two such rules, the fallback rule and the rule for
+attacks on protected hosts; [the next section](#when-the-model-does-not-answer) lists what each acts on. An attack that is
+neither's still waits for the verdict.
 
 It works in **any mode**. Below defense the rule raises the mode first, as far as `may_enter` allows, so with the default
 settings a device can be isolated out of `management` before any model has seen the incident.
@@ -393,7 +394,7 @@ of the call, or when the verdict did nothing about the attack, for 30 minutes (o
 
 ### When the model does not answer
 
-There are two cases in which a rule acts without a model:
+Two rules act without a model:
 
 - **the fallback rule**, for an incident that has `ids.severe` **and** one of `ids.spread`, `zeek.scan`,
   `ids.sustained` or `ids.crossing` for the same inside host — a severe alert and a host spreading towards others,

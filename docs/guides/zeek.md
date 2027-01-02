@@ -66,7 +66,7 @@ page says so. Zeek keeps every indicator in memory, in its manager and again in 
 
 ### What a feed may look like
 
-swirlgate looks at the content, not at who made it. Two forms are read:
+Swirlgate looks at the content, not at who made it. Two forms are read:
 
 - **Zeek's own intel format**: tabs between the columns and a `#fields` line that names `indicator` and `indicator_type`.
   Read are the types `Intel::ADDR`, `SUBNET`, `DOMAIN`, `URL`, `FILE_HASH`, `CERT_HASH`, `PUBKEY_HASH` and `EMAIL`. The
@@ -95,7 +95,7 @@ form.
 - The **Zeek** page: each feed's matches in the last 24 hours, its last update, its entries, its last error and the lines that
   were skipped. *At least* before a number says that the logs of the day were too large to read in full.
 
-Matches go to Zeek's logs and to the page. swirlgate sends no message for a Zeek notice.
+Matches go to Zeek's logs and to the page. Swirlgate sends no message for a Zeek notice.
 
 ### A feed behind a sign-in
 
@@ -130,7 +130,7 @@ added to `conn.log` and `known_hosts.log`; the card shows counts, never addresse
 
 ## What the brain uses
 
-With a [brain](brain.md) paired and its `alerts` group granted, the same minute timer also keeps, per
+With the [brain](brain.md) switched on and its `alerts` group granted, the same minute timer also keeps, per
 inside address that starts connections, what it did to **other inside hosts** in the last 10 minutes:
 how many distinct hosts and ports it reached, how many connections, and how many of them failed (no
 answer, refused, or reset before the other side sent anything). Connections to the internet are not
@@ -162,8 +162,6 @@ Zeek's own files under `/opt/zeek` (`etc/node.cfg`, `etc/networks.cfg` and `shar
 to files swirlgate renders in `/run/swirlgate/zeek/`. While Zeek is installed but `[zeek]` is absent or off, those
 files hold a comment saying so and nothing else, and the service does not start; the links never point at nothing,
 so upgrading or reinstalling Zeek's packages works whether Zeek is on or not.
-A box whose Zeek packages an earlier update left half-configured is finished by hand once, before the next update:
-`sudo install -d /run/swirlgate/zeek && sudo touch /run/swirlgate/zeek/{node.cfg,networks.cfg,local.zeek} && sudo dpkg --configure -a`.
 zeekctl picks those control and broker ports itself, so `swirlgate doctor`'s `listen` check accepts any
 loopback socket owned by `zeek` while the add-on is installed; a `zeek` socket on any other address
 still warns.

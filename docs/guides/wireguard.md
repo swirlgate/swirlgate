@@ -71,7 +71,7 @@ backup. The first apply that adds an interface makes its private key:
 Both are 0640, `root:systemd-network`, in a 0750 directory: networkd reads them through
 `PrivateKeyFile` / `PresharedKeyFile` in the interface's `.netdev`, and nothing else on the box has a
 reason to. The console shows only the interface's *public* key and, for a peer, whether a preshared
-key is on or off — it never displays or prints a secret. `swirlgate-priv wg-status` reports handshakes
+key is on or off — it never displays or prints a secret. `sudo swirlgate priv wg-status` reports handshakes
 and traffic without either key.
 
 **A key is never rewritten.** Regenerating an interface's private key would lock out every peer at

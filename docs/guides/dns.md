@@ -83,6 +83,64 @@ On the DNS page the record's name opens its form, filled in, for the name, the a
 box; **Save** changes the record where it stands, staged like any other change. A name another record already
 has is refused, and so is a save from a form that is out of date.
 
+## Send the box's questions over HTTPS
+
+With a DNS-over-HTTPS server set, the names the box does not know leave it encrypted, to a provider you choose. Your
+devices change nothing: they go on asking the box. [DNS over HTTPS or Unbound](unbound.md#dns-over-https-or-unbound) says
+who sees what.
+
+1. Open **Network → Names → DNS**, **DNS over HTTPS**.
+2. Pick a provider in the list, or give a name, a URL and the server's IPv4 address, and press **Add**. The address is there
+   so that reaching the server needs no DNS first. Add a second server if you want a spare.
+3. Choose what happens **when DoH cannot reach any server**: *None* (the default: no name resolves) or *Plain* (the box asks
+   the upstream servers, unencrypted; it needs at least one under **Upstream servers**), and press
+   **Save** under it.
+4. **Changes → Apply**, then **Confirm**.
+
+```toml
+[dns]
+doh_fallback = "none"             # or "plain", with upstream set
+
+[[dns.doh]]
+name = "example"
+url = "https://dns.example.org/dns-query"
+ip = "198.51.100.9"
+```
+
+**Check it:** the same page says *DoH is answering in … ms*, and `sudo swirlgate doctor` has the line
+[`dns-servers`](../reference/doctor.md#dns-servers). When nothing answers:
+[DNS over HTTPS that reaches no server](#dns-over-https-that-reaches-no-server). To keep a device from using a DoH server of
+its own, past the box: [Blocking encrypted DNS](firewall.md#blocking-encrypted-dns-doh).
+
+## Block ads and trackers
+
+A feed is a list of names the box answers "no such name" for, each with everything below it. A feed that is on holds for
+every network that is in no [policy](#block-ai-services-on-one-network).
+
+![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock.png#gh-light-mode-only)
+![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock-dark.png#gh-dark-mode-only)
+
+1. Open **Network → Names → Adblock**. Under **Feeds**, pick a list in the preset list, or give a name and an `https://`
+   URL (hosts, plain domain or `||domain^` format), and press **Add**. Two or three are usually enough: they overlap.
+2. Names that must never be blocked go under **Never block**, each with everything below it; press **Save** under it.
+3. **Changes → Apply**, then **Confirm**.
+4. Press **Update now**. An apply does not go online, so a new feed blocks nothing until it is fetched: now, or at the next
+   daily run.
+
+```toml
+[dns]
+allow = ["cdn.example.com"]       # never blocked
+
+[[dns.feed]]
+name = "ads"
+url = "https://lists.example.org/hosts.txt"
+```
+
+**Check it:** **Build status** on the page shows each feed's last update, its number of names and its last error. Then ask for
+a name of the list from a device (`nslookup ads.example.net`): the answer is NXDOMAIN. A feed that cannot be fetched keeps
+its last good copy. A device that uses an encrypted DNS of its own goes around the lists
+([Blocking encrypted DNS](firewall.md#blocking-encrypted-dns-doh)).
+
 ## Names answered NXDOMAIN
 
 ```toml
@@ -97,12 +155,9 @@ discovers an encrypted resolver (DoH/DoT) and starts asking that directly — pa
 blocklists and its query log, without anyone deciding that. Answering it NXDOMAIN keeps every query
 on the box. Any other name you want dead works the same way.
 
-This is not a blocklist. The blocklists (`[dns] feed`, the Adblock page) are downloaded feeds with a
+This is not a blocklist. The [blocklists](#block-ads-and-trackers) (`[[dns.feed]]`, the Adblock page) are downloaded feeds with a
 last-good cache and an allow list, and they can hold tens of thousands of names. `nxdomain` is the
 short list you write yourself, and it is part of the config's history like the rest of it.
-
-![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock.png#gh-light-mode-only)
-![Network → Names → Adblock: the feeds and the per-network policies](../images/console/adblock-dark.png#gh-dark-mode-only)
 
 The answer comes from the config every dnsmasq instance shares, so a `[[dns.policy]]` instance
 answers these names the same way its networks would expect. A name in `nxdomain` cannot also be a

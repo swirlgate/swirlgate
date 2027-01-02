@@ -436,14 +436,20 @@ back by a version without that step shows `swirlgate-actions-look.timer` as fail
 `sudo systemctl disable swirlgate-actions-look.timer && sudo systemctl reset-failed swirlgate-actions-look.timer`
 clears it.
 
-What the box does then, at its next boot: the early boot step renders nothing, because it cannot tell which config
-is right before `/var/lib/swirlgate` is mounted. Once it is, swirlgate takes the **newest confirmed config in the
-history (System → Maintenance → History) that the installed version can render** and activates it. It says so three ways: the
+## What the boot does with a config it cannot read
+
+This is how 0.0.61 and every later version behaves; 0.0.60 has no such fallback. What the box runs instead, and in which
+order it tries (an earlier confirmed config, then a management network alone), is under
+[What the upgrade does with your config](#what-the-upgrade-does-with-your-config), case 3. This section adds how the boot
+does it and what it leaves alone.
+
+The early boot step renders nothing, because it cannot tell which config
+is right before `/var/lib/swirlgate` is mounted. The choice is made once it is. The box says so three ways: the
 `swirlgate-boot-state` unit ends red in the journal with the reason and the file it used (it is the only unit that
 fails for this: `swirlgate-render` ends normally and notes the reason, so `systemctl --failed` lists one unit that names
 the problem, not two; it goes away from the list when the fallback ends, or after a rollback or a confirm that leaves the box on its confirmed config with nothing unsettled), a notification goes out
 on the channels you set up, and every console page carries a banner. `swirlgate doctor` has a `boot-config` check
-that warns for as long as it lasts (and fails when no config in the history can be rendered either).
+that names the key that is refused and what a reboot runs.
 
 The history is ordered by the order in which entries were written (an index next to them), not by their names, which
 are the clock at the confirm: a confirm made while the clock was behind is still the newest. The fallback is bounded
@@ -468,10 +474,8 @@ What it does **not** do:
   one in `/etc`); until then a change on trial starts from the earlier config, and a roll back goes back to the last confirmed config (the earlier one, as the file in `/etc` is left alone while the fallback lasts).
 - It does not fall back when you staged or applied a change on purpose and did not confirm it: such a change is
   gone after a reboot, as always, and `/etc` is read as before.
-- It does not run a config whose files the box's tools refuse (for example a ruleset `nft` rejects, or a DNS
-  proxy that is not installed): it goes to the next older config, then to the management network, as above.
-- It does not guess when nothing in the history renders: the box then comes up without a network configuration.
-  From the box's own screen, `swirlgate factory-config --mgmt <port> > /etc/swirlgate/swirlgate.toml` writes a
+- It does not guess. When nothing in the history renders, the box comes up with the management network alone, and with no
+  network at all when nothing names one. In that last case, from the box's own screen, `swirlgate factory-config --mgmt <port> > /etc/swirlgate/swirlgate.toml` writes a
   first config (restore yours from a [backup](backup.md) afterwards), or install the version that wrote the
   file.
 
@@ -546,7 +550,7 @@ After a run that changed packages the script asks `dpkg --audit` what is left un
   with, so space that was freed does not come back while a snapshot that still holds the files exists. The apt
   hook takes a pair around every run, including the one that failed for lack of space. Free the space where it is held:
   `sudo swirlgate snapshots` shows the pairs, the space and the old roots a rollback left; **Delete old root** on
-  System → Maintenance → Snapshots (or `swirlgate priv snapshots-drop-old-root NAME`) is the biggest single gain, and snapper's own
+  System → Maintenance → Snapshots (or `sudo swirlgate priv snapshots-drop-old-root NAME`) is the biggest single gain, and snapper's own
   `sudo snapper -c root delete <number>` removes a pair you no longer need. Then `sudo dpkg --configure -a` and
   the run again. [Snapshots](snapshots.md#when-it-goes-wrong) has the rest.
 - **The run itself**: `journalctl -u swirlgate-upgrade` while it runs; after it, `last.log` holds the

@@ -157,7 +157,7 @@ auth = "How the box signs in to the server: `basic` (a user and a password) or `
 
 [notify]
 _ = """A channel the box sends its messages through: Telegram or a webhook. The secret (the bot token, or
-the webhook's bearer token) is not here: set it with `swirlgate-priv notify-secret NAME` or on the
+the webhook's bearer token) is not here: set it with `sudo swirlgate priv notify-secret NAME` or on the
 System → Notifications page."""
 name = "The channel's name (lower case letters, digits, `-`; not starting with `-`)."
 kind = "`telegram` or `webhook`."
@@ -399,7 +399,7 @@ staging = "`acme` only: use Let's Encrypt's staging CA (its certificates are not
 email = "`acme` only: a contact address Let's Encrypt may write to about problems with the certificate. Optional."
 cert = "`file` only: the certificate chain, PEM, as an absolute path. Read at apply and again every day, so a certificate you renew yourself is picked up."
 key = "`file` only: its private key, PEM, as an absolute path. Must belong to `cert`."
-docs_public = "`false` (default): the documentation under `/docs` is served only to a signed-in console user, of any role; anyone else is sent to the sign-in page and, after signing in, back to the page they asked for. `true` serves it to every client that can reach the console, as before. It has no effect on the certificate and applies with the next apply (the console reads the running config)."
+docs_public = "`false` (default): the documentation under `/docs` is served only to a signed-in console user, of any role; anyone else is sent to the sign-in page and, after signing in, back to the page they asked for. `true` serves it to every client that can reach the console, signed in or not. It has no effect on the certificate and applies with the next apply (the console reads the running config)."
 allowed_hosts = "Names the console answers to besides its own: a reverse proxy's name, an alias. The console refuses (421) a request whose `Host` is none of: an IP address, `localhost`, the box's host name (also with `.local`), `name` above, a `[[dns_record]]` name, a domain of `[dns] rebind_domains`, or one of these; list a name here when it is none of those. Lower-case host names without a port, at most 32. Applies with the next apply (the console reads the running config and the staged one). See [Hardening](../explanation/hardening.md#the-host-header)."
 
 [brain]
@@ -408,7 +408,7 @@ empty `[brain]` is valid. The section needs the AI add-on (install it on Add-ons
 `[brain]` is refused."""
 may_enter = "The highest mode the brain may switch itself to: `management`, `monitoring` or `defense`. Going down is always allowed; an admin can set any mode from Brain > Status. An apply that lowers it below the running mode lowers the mode to it at once (told once); the brain's running timed actions keep their time."
 defense_minutes = "How long `defense` lasts before it falls back to `monitoring`, 10-1440 minutes, unless the brain renews it (setting `defense` again restarts the clock). It also ends a defense an admin set."
-fallback = "`act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the two clearest cases (a severe alert together with a spreading pattern or a scan, and an attack on a protected host) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told."
+fallback = "`act` (default) or `notify`: what the brain's fixed rules may do without waiting for the model. `act`: in the cases these rules cover (a scan, severe alerts that spread, go on or cross into another of your networks, and an attack on a protected host: [the exact list](../guides/brain-defense.md#when-the-model-does-not-answer)) the attacking device is isolated for five minutes at once, before the model has looked, in any mode (the mode is raised to `defense` first, if `may_enter` allows). The verdict lengthens that to 30 minutes, lets it run out, or releases the device at once when it is a false alarm and no protected host was the target; with no verdict it is lengthened. `notify`: nothing is isolated without a verdict, you are only told."
 poll_management = "Seconds between the brain's polls of this box while the mode is `management` (default 30, 5-3600). A change takes effect at the brain's next heartbeat after the apply: the next poll then comes this long after the last one, not after the interval it was waiting for. In every mode a Suricata alert of the highest severity about an inside address, or a failed console sign-in, brings the next poll forward."
 poll_monitoring = "Seconds between the brain's polls while the mode is `monitoring` (default 30, 5-3600)."
 poll_defense = "Seconds between the brain's polls while the mode is `defense` (default 10, 5-3600)."
@@ -421,7 +421,7 @@ wake_mac = "The network card of the machine the model runs on, a unicast MAC lik
 incident_reads = "`false` (default) or `true`: while a device is triggered, its logs are shared with the model whatever the mode grants. The brain's `host_view` of that address then holds every section: its alerts, its connections, the DNS names it asked for, its lease and the timed actions on it. No other tool and no other address is opened by it. The firewall decides from its own data what is triggered, for an address on an inside network that is not the box's own: a Suricata alert of severity 1 to or from it in the last 15 minutes, a scan of inside hosts in Zeek's summary of the last 10 minutes, or a run of failed sign-ins to this box in the last 15 minutes (the last two by the numbers of `[brain.thresholds]`). The Brain page has it as a checkbox."
 
 ["brain.model"]
-_ = """The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `swirlgate-priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave."""
+_ = """The model the brain uses, chosen by you. It runs on another machine, never on this box. The API key is not in this file: set it on Brain > Model, or with `sudo swirlgate priv brain-model-key`. Where the endpoint is is decided from the URL's host: a literal private address (10/8, 172.16/12, 192.168/16, 198.18/15, fc00::/7) is on your network; anything else, **every host name included**, is outside it. A model outside your network gets what the firewall tells the brain, so it needs `allow_external = true` and `https://`; the console sets that only after showing what would leave."""
 api = "`openai` (any OpenAI-compatible `/chat/completions` endpoint: Ollama, llama.cpp, vLLM, Strata and the like) or `anthropic`."
 url = "The endpoint's base URL, e.g. `http://192.0.2.20:8081/v1`: an address, or a full host name such as `api.example.net`. `http://` is for your own network; anything else needs `https://`. Refused: `localhost`, loopback addresses, `0.0.0.0` and this box's own addresses (they are the firewall's own services), and multicast and link-local addresses. The brain's agent can connect to this one address and port and to nothing else; a host name is resolved by the box, every few minutes."
 model = "The model's name as the endpoint knows it: 1-128 printable characters, no spaces."
@@ -470,7 +470,7 @@ driver = { text = "A UPS on this box's USB port: NUT's driver for it. `usbhid-up
 port = { text = "`auto` for a USB driver; with `dummy-ups` the full path of the `.dev` or `.seq` file it reads.", type = "string", default = "`\"auto\"`" }
 server = { text = "The address or name of the machine whose NUT server has the UPS (port 3493). An address with a leading zero in a part (`192.0.2.010`) is refused: it would be read as octal.", type = "string" }
 name = { text = "What that server calls the UPS.", type = "string", default = "`\"ups\"`" }
-user = { text = "The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `swirlgate-priv ups-secret`, never here.", type = "string" }
+user = { text = "The box's account at that server, with the role `secondary`; needed with `server`. Its password is stored with `sudo swirlgate priv ups-secret`, never here.", type = "string" }
 shutdown_after = { text = "Shut down after this many minutes on battery (1-1440). Unset: only when the UPS says that its battery is low.", type = "integer" }
 
 [crowdsec]
@@ -492,8 +492,8 @@ networks = { text = "The networks whose traffic it inspects.", type = "list of s
 mode = { text = "`ids` (a copy of the traffic: alerts only) or `ips` (in the path: can drop; fail-open). The Suricata page sets it (Mode).", type = "string", default = "`\"ids\"`" }
 sources = { text = "Rule sources as `suricata-update list-sources` names them; unset is ET Open alone.", type = "list of strings" }
 drop = { text = "Rules turned from alert into drop (ips mode): SIDs, `group:<file>` or `re:<text>`. The Suricata page adds a SID with Drop.", type = "list", default = "`[]`" }
-disable = { text = "Rules left out, same matchers. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here.", type = "list", default = "`[]`" }
-enable = { text = "Rules a source ships off that are turned on, same matchers; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused.", type = "list", default = "`[]`" }
+disable = { text = "Rules left out: SIDs, `group:<file>` or `re:<text>`. Suricata's stream-engine event rules (`group:stream-events.rules`) are off by default without being listed here.", type = "list", default = "`[]`" }
+enable = { text = "Rules a source ships off that are turned on, named the same way; also how the rules that are off by default (`group:stream-events.rules`) come back. A matcher in both `enable` and `disable` is refused.", type = "list", default = "`[]`" }
 
 [unbound]
 _ = "Unbound (add-on): the box resolves names itself, from the root servers down, and checks their DNSSEC signatures. dnsmasq stays in front and asks nobody else."

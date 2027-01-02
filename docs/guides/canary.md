@@ -16,6 +16,7 @@ the zone says and an address nobody holds stays silent.
 
 ![Firewall → Blocking → Canary: the decoy address and ports](../images/console/canary.png#gh-light-mode-only)
 ![Firewall → Blocking → Canary: the decoy address and ports](../images/console/canary-dark.png#gh-dark-mode-only)
+
 In the console, open **Firewall → Blocking → Canary**. The form has the decoy address, the TCP and UDP ports (`23,5000-5010`) and the networks that carry the
 ports; the networks that have devices behind them are listed with their range, DHCP pool and static leases, so you can
 pick an address outside them. Save stages the section like any other change: it shows on **Changes** and is applied

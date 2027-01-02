@@ -99,20 +99,6 @@ def test_the_vars_block_takes_a_network_of_either_family_verbatim():
     assert '    HOME_NET: "[192.0.2.0/24,2001:db8:30::/64]"' in block
 
 
-def test_the_drop_in_for_the_released_unit_still_matches_the_unit():
-    """The hand-made drop-in the guide gives (for a box on an older version) is the unit's ExecStart plus the
-    three options, so it stays in step with the unit's own command line. It leaves out the command socket's
-    path: the older unit runs as root and has no /run/suricata."""
-    unit = next(l for l in (REPO / "packaging/systemd/swirlgate-suricata.service").read_text().splitlines()
-                if l.startswith("ExecStart="))
-    guide = (REPO / "docs/guides/suricata.md").read_text()
-    drop_in = next(l for l in guide.splitlines() if l.startswith("ExecStart=/usr/bin/suricata"))
-    socket = "--set unix-command.filename=/run/suricata/command.socket "
-    assert socket in unit
-    assert drop_in == unit.replace(socket, "").removesuffix("$EXCEPTIONS") + " ".join(
-        f"--set {k}={v}" for k, v in suricata.EXCEPTIONS)
-
-
 def test_bridge_is_captured_on_its_bridge_device():
     text = suricata.MODULE.render(load(ON)[0])[suricata.PATH]
     assert "  - interface: br-srv\n    cluster-id: 97\n" in text

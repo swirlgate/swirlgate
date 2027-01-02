@@ -58,8 +58,9 @@ monitoring by itself unless it is renewed. A brain that was just switched on sta
 
 ## What happens in an attack
 
-- **The three clearest cases:** an attack on a device you protect, a device that sends severe alerts and also spreads or
-  scans, and a device that sends a severe alert at another inside device, or keeps sending them at a host outside for half a minute. A fixed rule isolates the attacking inside device **for five minutes at once, before the model has looked**, in any
+- **The cases the fixed rules cover:** an attack on a device you protect, a scan of your networks, and severe alerts from a
+  device that also reaches for many others, aims one at a device in another of your networks, or keeps sending them at another
+  host for half a minute ([the exact list](brain-defense.md#when-the-model-does-not-answer)). A fixed rule isolates the attacking inside device **for five minutes at once, before the model has looked**, in any
   mode. The model's verdict then lengthens that to 30 minutes, lets it run out, or releases the device when it was a false
   alarm; without a verdict it is lengthened. Where a protected device was the target no verdict ends it
   early, you can ([the five-minute hold](brain-defense.md#the-five-minute-hold)).
@@ -67,9 +68,10 @@ monitoring by itself unless it is renewed. A brain that was just switched on sta
   is counted by a timer that runs once a minute, and the brain reads that count every 30 seconds by default
   ([how soon a scan reaches the brain](brain-monitoring.md#how-soon-a-scan-reaches-the-brain)). How long an
   incident really took is [measured](brain-monitoring.md#time-to-action).
-- **An attack only the model can judge** (no protected device involved, no spreading pattern, no other inside device as the target, over within half a minute): the brain waits
+- **An attack only the model can judge** (none of the cases above): the brain waits
   for the model's verdict. The model starts with what the firewall knows about the device. It works on one thing at a time, so
-  this **can take minutes** (1.5 to 3.5 in tests before the model was given that evidence; not measured since).
+  this **can take minutes** when several incidents come together. One answer took 9 seconds in the median and 33 at most
+  with one model in our tests; yours may be slower.
 - **How much the model may decide** depends on how it did on made-up incidents whose right answer is known. One that does
   poorly only explains, and the rules act alone; only one that does well closes a single path instead of isolating a device
   ([What the model may decide](brain-model.md#what-the-model-may-decide)).
@@ -125,34 +127,13 @@ no other device can reach that machine, and what the brain is shown never crosse
 
 ## Known limits
 
-- **The daily digest is the model's writing.** The model writes it from the firewall's records, without the
-  brain's own incident notes. It can describe an isolation the brain declined on purpose as a failure, or
-  misstate the state of updates. **The message sent at the time of the incident is the one to trust.**
-- **Attacks only the model can judge wait for the model**, which can take minutes. The two clearest cases do not wait.
+The three to know before you switch it on:
+
 - **A false alarm can cut a device off until the model has answered**, when a fixed rule held it first; for the full five
   minutes when a protected device was the target. You can release it at once.
-- **A connection that is still open is not in the evidence** the model starts with: Zeek logs a connection when it ends.
 - **Isolation cuts only what passes the box.** Split devices into separate networks or VLANs, or use the box's
   own ports, if you want the box between them.
-- **Notifications go out once a minute**, so an urgent message can wait up to about a minute.
-- **`management` reacts later** than the other modes to what the model has to judge.
-- **Failed logins alone in `management` are not isolated:** the message asks a person to isolate the device.
-- **The brain has one model at a time.** While it finishes one judgement, including a second look at an older
-  incident, the next attack that only the model can judge waits (see above).
-- **Two devices claiming one address:** the model's quoted words in the first report can name the quiet device
-  (the one the address belongs to) as the sender. The brain's own lines in the same report are the ones to
-  trust ("NOT isolated …: another device holds the address now"); the quiet device is not acted on. The same
-  can happen when a second device takes the address of an isolated one and then misbehaves itself.
-- **A verdict that names only a device the incident did not see is not carried out.** The report says
-  "Suggested, not done … not a device this incident saw"; the rules still act on their own conditions.
-- **A scan below the scan signal's threshold you set is not caught** (by default 10 hosts, or 50 ports of one host, in 10 minutes).
-- **An attacker that never stops is isolated again every 30 minutes**, not for longer.
-- **Below defense, one step up can come before the brain sees** that the evidence belongs to an isolated
-  device. Only 4 entries into defense an hour are told; later ones are in the audit trail only.
-- **Without a model, the fallback rule acts on a scan, or on a severe alert together with a spreading pattern, a run or
-  a target in another of your networks,** not on one severe alert alone.
-- **The brain orders events by the box's clock:** keep NTP on.
-- **The model's machine is a device like any other.** The brain can isolate it, and then goes on by its rules without a model.
+- **Attacks only the model can judge wait for the model**, which can take minutes. It judges one incident at a time.
 
 The [full guide](brain-troubleshooting.md#known-limits) lists every limit of this version.
 

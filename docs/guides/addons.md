@@ -138,11 +138,6 @@ With it off, MCP and the brain do nothing:
 applied configuration. The message says which, so you revoke the tokens, switch the brain off and remove
 the section (then apply) on purpose. Removing never deletes tokens or the brain's reports.
 
-**Upgrading a box from before the add-on existed:** the package turns AI on only where it is in use — an
-MCP token, a paired brain, or `[brain]` in the applied configuration. Any other box comes up with AI off.
-This is decided once (`swirlgate-priv ai-upgrade`, run by the package); later upgrades leave your choice
-alone.
-
 ## Brain
 
 **Brain** is the agent of [the brain](brain.md), a small program on this box (package `swirlagent`) that watches the

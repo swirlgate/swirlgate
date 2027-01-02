@@ -90,10 +90,10 @@ settings wait for **Apply**; while the console does not yet use Let's Encrypt, a
 removes it again), or store it later with **Set token**, or on the box with the token on standard input:
 
 ```
-sudo swirlgate-priv acme-secret cloudflare
+sudo swirlgate priv acme-secret cloudflare
 ```
 
-then paste the token and press Enter. An empty line removes it; no input at all is refused and changes nothing. The token lives in
+then paste the token, press Enter and then Ctrl+D, which ends the input. An empty line removes it; no input at all is refused and changes nothing. The token lives in
 `/etc/swirlgate/acme.secret`, readable by root only. It is never in `swirlgate.toml`, the config
 history, the audit log, a log line or a page, and the console only ever learns whether it is set.
 The [backup](backup.md) carries it with the other secrets of `/etc/swirlgate`. An empty field keeps the stored token; a new

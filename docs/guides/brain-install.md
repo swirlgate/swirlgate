@@ -90,9 +90,8 @@ The [nightly run](updates.md) takes Debian's packages only, so it upgrades neith
 other, and neither is blocked by it.
 
 The two versions may differ. Each side ignores what it does not know from the other, so a newer firewall works with an older
-agent and the other way round; a fix is in effect once the side it was made for has it. The tools `block_pair`,
-`action_extend` and `wait` are given only to an agent of version 0.0.67 or newer, because an older one would hand them to its
-model.
+agent and the other way round; a fix is in effect once the side it was made for has it. A few tools are
+given only to an agent new enough to know them ([which](brain-permissions.md#what-the-brain-can-do-and-what-it-never-can)).
 `swirlgate doctor` ([`brain-agent`](../reference/doctor.md#brain-agent)) names both versions.
 
 ## <a id="removing-it"></a>Switching it off
@@ -126,12 +125,5 @@ needs nothing.
 
 ## If you ran the agent on another machine
 
-Version 0.0.64 and earlier ran the agent on a second machine. The upgrade ends that pairing, and nothing is carried over from
-that machine: switch the brain on here as described above, then take the agent off the other machine, there:
-
-```
-sudo apt purge swirlagent
-```
-
-On a machine without swirlgate the package does nothing, and says so when it is installed there. The [release
-note](../releases/0.0.65.md) lists the settings to look at after the upgrade, the model's address first.
+Version 0.0.64 and earlier ran the agent on a second machine. The upgrade ends that pairing: switch the brain on here as
+described above and take the agent off the other machine. The [release note of 0.0.65](../releases/0.0.65.md) has the steps.

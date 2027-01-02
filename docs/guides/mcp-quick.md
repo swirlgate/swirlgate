@@ -66,7 +66,7 @@ curl -sk https://<box>:8443/mcp \
 ```
 
 Each answer is one JSON object. `-k` skips the certificate check, which is fine for a first try on your own
-LAN; a real client should trust the console's certificate instead. Run these from
+LAN; a real client should trust the console's certificate instead. The box itself has no `curl`: run these from
 another computer on the LAN.
 
 The tools your token can use are in the `tools/list` answer. The `tools/call` here runs `status`: the box's version,
@@ -91,10 +91,10 @@ DNS lookups appear only with `[dns] log_queries = true`.
 
 | Group | Who has it |
 |---|---|
-| `notify`, `propose`, `maintain`, `block`, `isolate` | only a paired [brain](brain-overview.md), inside limits |
-| `brain` | only a paired brain |
+| `notify`, `propose`, `maintain`, `block`, `isolate` | only the [brain](brain-overview.md), inside limits |
+| `brain` | only the brain |
 
-A paired brain is not a token: it has a credential of its own kind, made by pairing, which works only on the box itself.
+The brain is not a token: it has a credential of its own kind, made when it is switched on, which works only on the box itself.
 
 ## Where to see it
 

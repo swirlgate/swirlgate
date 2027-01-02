@@ -68,7 +68,7 @@ These are real, and they are the price of letting a model act at all.
   most `actions_per_hour` times an hour. An attacker can also get there without the model, by sending traffic
   under another device's address so that the evidence points at it. This is a denial of service against your
   own devices. It is announced at once, it ends by itself, and you end it early on **Firewall → Actions**.
-- **Call a real attack a false alarm.** In the two clearest cases a fixed rule isolates the attacker for five minutes before
+- **Call a real attack a false alarm.** In the cases [the fixed rules cover](../guides/brain-defense.md#when-the-model-does-not-answer) a rule isolates the attacker for five minutes before
   the model has read anything ([the five-minute hold](../guides/brain-defense.md#the-five-minute-hold)). A steered model can
   still call it a false alarm. When a host on your protected list was the target, the isolation is then only not lengthened:
   the device is back after the five minutes, and you have those minutes to step in. Otherwise the device is released at once,

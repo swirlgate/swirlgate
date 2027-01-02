@@ -18,14 +18,14 @@ purpose: each section links to the page that has the detail.
 Swirlgate is a firewall for an x86 box with several network ports, built on Debian stable. One file,
 `/etc/swirlgate/swirlgate.toml`, describes the whole box; a web console edits it. The AI add-on, off on a new box,
 adds an MCP endpoint and the brain ([Add-ons: AI](addons.md#ai)). These docs are the product's manual; the
-[start page](../index.md) says what the box does.
+[feature list](../features.md) says what the box does.
 
 ## Two ways an agent meets a box
 
 | | MCP client | The brain |
 |---|---|---|
 | What it is | Any model or agent harness with an MCP client, on any machine that can reach the console | `swirlagent`, a package that runs on the firewall box |
-| Credential | A token, made on **Add-ons → MCP**, with a scope | A credential of its own kind, made by pairing, which works only on the box itself |
+| Credential | A token, made on **Add-ons → MCP**, with a scope | A credential of its own kind, made when the brain is switched on, which works only on the box itself |
 | Can it change anything | **No.** Every tool it can call only reads | Inside limits: block an address, close one path of a device or isolate a device for a limited time, refresh block lists, send a message, leave a report |
 | Who sets its limits | The scope of the token | The firewall: the mode and the ceilings the owner set |
 

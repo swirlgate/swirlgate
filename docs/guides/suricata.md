@@ -1,7 +1,7 @@
 # Suricata
 
 Suricata is an add-on: `swirlgate` installs it through the root helper (the Add-ons page, or
-`swirlgate-priv addon-install suricata`), masks Debian's own `suricata.service` (it would sniff the
+`sudo swirlgate priv addon-install suricata`), masks Debian's own `suricata.service` (it would sniff the
 uplink with stock settings), and runs `swirlgate-suricata.service` on the one config swirlgate
 renders under `/run/swirlgate/`. Rules: a nightly timer runs `suricata-update`, which pulls ET Open into
 `/var/lib/suricata/rules/suricata.rules`, and `/etc/swirlgate/suricata.local.rules` is yours — it is
@@ -44,7 +44,7 @@ the details of its own connection, and [Zeek](zeek.md) keeps that metadata for e
 
 With Suricata on, **Status** has an *Inspection* card for it: the alerts of the last 24 hours by
 severity, when the newest came, the rules loaded and the share of packets the capture missed
-(anything above 0 means Suricata did not keep up with the traffic). A timer reads only what was
+(a tenth or two of a percent is normal; [the doctor warns above 0.5%](#see-the-numbers)). A timer reads only what was
 added to `eve.json` since its last run, once a minute, so the card costs nothing per page load. The
 card shows counts only; the alerts themselves are on the Suricata page.
 
@@ -109,7 +109,7 @@ continue — in ips mode exactly as in ids mode. So switching `mode` to `"ips"` 
 Open loaded blocks *no packet by a rule*; it only puts the packets where a `drop` rule could reach them.
 Suricata's own stream engine can still drop packets that no rule asked for
 ([What ips mode drops](#what-ips-mode-drops) below).
-That is on purpose: turning ten thousand community rules into blocks on a live network is a good way to
+That is on purpose: turning tens of thousands of community rules into blocks on a live network is a good way to
 break it on the first afternoon. What turns them into drops is the **Drop** button on the
 Suricata page ([From ids to ips](#from-ids-to-ips-on-the-console) below), the Tuning section's `drop`
 list it writes, or the rules you write yourself, in `/etc/swirlgate/suricata.local.rules`:
@@ -179,25 +179,6 @@ What triggers a restart of Suricata on a box:
 | A crash | rare | Yes, after 10 seconds |
 | A reboot | | Yes; every connection ends with it anyway |
 
-The upgrade to a swirlgate that sets these policies restarts Suricata once (the upgrade renders the config
-again, and the settings only take effect when Suricata starts), so connections that are open during the
-upgrade need one reconnect.
-
-**An older version, until you upgrade.** A box that runs an older swirlgate in ips mode can be given the same
-settings by hand. Put a drop-in under `/etc/systemd/system/swirlgate-suricata.service.d/` that appends the
-`--set` options to the command line:
-
-```
-[Service]
-ExecStart=
-ExecStart=/usr/bin/suricata -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml --set vars.address-groups.HOME_NET=${HOME_NET} $CAPTURE --set stream.midstream-policy=pass-flow --set stream.memcap-policy=pass-flow --set stream.reassembly.memcap-policy=pass-flow
-```
-
-Then `sudo systemctl daemon-reload && sudo systemctl restart swirlgate-suricata.service`. That restart is itself
-the last one that cuts the open connections. Remove the drop-in after you upgrade. Whether your Suricata version
-accepts these keys: `suricata -T -c /etc/suricata/suricata.yaml --set stream.midstream-policy=pass-flow` ends
-with "configuration provided was successfully loaded".
-
 To see which options the running Suricata was started with: `sudo tr '\0' ' ' < /proc/$(systemctl show -p MainPID --value swirlgate-suricata.service)/cmdline; echo`
 (the unit's own `ExecStart` only reads `$CAPTURE $EXCEPTIONS`; the values are in
 `cat /run/swirlgate/suricata.env`, which is also what the next start will use).
@@ -218,16 +199,6 @@ or `sources` and `sudo systemctl start swirlgate-suricata-update.service` do), s
 restart. To read what Suricata will load, without asking the running process:
 `suricata --dump-config -c /etc/suricata/suricata.yaml --include /run/swirlgate/suricata.yaml | grep -E 'HOME_NET|EXTERNAL_NET'`.
 The unit also still passes `HOME_NET` on its command line, with the same value.
-
-**The version before this one** gave `HOME_NET` on the command line only. Measured on a box, the first reload of
-the rules after a start replaced it with the three private ranges (`192.168.0.0/16`, `10.0.0.0/8`,
-`172.16.0.0/12`) of Debian's own file, until the next restart: a rule that needs the destination to be
-`$EXTERNAL_NET` then no longer matched a flow to a private address that is not one of your networks, and a rule
-that needs the source to be outside `$HOME_NET` no longer matched one from there. Traffic to and from public
-addresses was judged as before, and so was every rule that does not name the variables. A box whose traffic
-stays between its own networks and the internet is not affected in practice. Until you upgrade, restart after
-a reload that matters to you (`sudo systemctl restart swirlgate-suricata.service`; in ips mode that lets the
-connections open at that moment pass uninspected, see above).
 
 ### See the numbers
 
@@ -312,11 +283,13 @@ sudo swirlgate suricata-source-secret et/pro
 
 One file per source under `/etc/swirlgate/sources/suricata/` (`et_pro.secret`), 0600. Where the code goes
 after that, plainly:
+
 - the helper above pipes it to `suricata-update enable-source <name>`, which asks for the code and reads
   it from stdin — never on a command line, so it is not in `ps` while the command runs;
 - `suricata-update` keeps it in its own state, `/var/lib/suricata/update/sources/<name>.yaml`, in a
   directory only root and the user `suricata` can enter;
 - `swirlgate backup` carries `/etc/swirlgate`, so the code is in the backup archive too ([Backup](backup.md)).
+
 It is never in `swirlgate.toml`, the apply history, the audit log or the console.
 
 A paid source with no code stored is left out of what gets enabled, and `swirlgate doctor` says so:
@@ -367,7 +340,7 @@ fix is [Block DoH](firewall.md#blocking-encrypted-dns-doh) on the zone.
 
 ### Ask the brain for rules to silence
 
-With a paired [brain](brain.md) that is online, the page has a button under the table: **Ask the brain for rules to
+With the [brain](brain.md) switched on and online, the page has a button under the table: **Ask the brain for rules to
 silence**. The brain's model reads the table and names the rules it takes for noise, each with a reason. You tick the
 ones you agree with, press **Stage the picked rules**, look at the difference on **Changes** and apply it like any other
 edit. The brain changes nothing on this path, in any mode.
@@ -582,7 +555,7 @@ has what that user may do). What you can notice:
 | `/run/swirlgate/suricata.yaml` | Swirlgate's include: the capture (af-packet in ids, nfq in ips), the rule files, the eve-log, the address and port variables (`HOME_NET` among them) |
 | `/run/swirlgate/suricata.env` | `HOME_NET` (the inside networks' subnets, through `--set`; the include holds the same value) and `$CAPTURE` (`--af-packet`, or one `-q` per queue) and, in ips mode, `$EXCEPTIONS` (the `--set` options above) |
 | `/etc/swirlgate/suricata.local.rules` | your rules; swirlgate creates the empty file and never writes it |
-| `/etc/suricata/drop.conf`, `disable.conf`, `enable.conf` | the tuning lists, read by `suricata-update` when it builds `suricata.rules`; swirlgate writes them only when `[suricata]` names the list |
+| `/etc/suricata/drop.conf`, `disable.conf`, `enable.conf` | the tuning lists, read by `suricata-update` when it builds `suricata.rules`. Swirlgate always writes `disable.conf` (it holds the rules that are off by default, then your `disable` list), so one written by hand is replaced; it writes the other two only when `[suricata]` names the list |
 | `/run/swirlgate/suricata-sources.list` | the sources to enable, one name per line; written only when `[suricata]` names `sources`, read by `/usr/lib/swirlgate/suricata-sources` |
 | `/etc/swirlgate/sources/suricata/<vendor>_<name>.secret` | a paid source's code, root 0600, written by `swirlgate suricata-source-secret`; never in the config |
 | `/var/log/suricata/eve.json` | what it saw; the Suricata page and CrowdSec's `suricata` source read it |

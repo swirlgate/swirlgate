@@ -9,12 +9,19 @@ One `tar.gz` with owners and modes kept:
 
 | Path | What |
 |---|---|
-| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and the secrets: WireGuard private keys, the PPPoE password, the Suricata source codes (`sources/suricata/`), the block feeds' credentials (`sources/block_feed/`), the Zeek intel feeds' (`sources/zeek_intel/`), the notification tokens (`notify/`), the brain's model key (`brain-model.secret`); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
+| `etc/swirlgate/` (without `brain-agent/`, the brain's token) | `swirlgate.toml` and [every secret kept beside it](#the-secrets-in-it); also `port-drivers.json` (the driver each port's network card showed, kept so the early boot names ports before `/var/lib` is mounted), `initramfs-links` (the stamp of the port-naming files in the initramfs) and `appliance` (the marker of a box the installer made) |
 | `var/lib/swirlgate/history/` | every confirmed config (System → Maintenance → History) |
 | `var/lib/swirlgate/confirmed.toml` | the last confirmed config, the copy a rollback goes back to |
 | `var/lib/swirlgate/console/swirlgate.db` | console accounts, MCP tokens, the audit log, the names you gave devices (copied with SQLite's backup API) |
 | `var/lib/swirlgate/console/tls.crt`, `tls.key`, `var/lib/swirlgate/console-keys/selfsigned.crt`, `selfsigned.key` | the console's certificate and its private key (and the first, self-signed pair, when another has replaced it) |
 | `swirlgate-backup.json` | when and on which host it was made |
+
+<a id="the-secrets-in-it"></a>**The secrets in it:** the WireGuard private and preshared keys (`wireguard/`), the IPsec pre-shared
+keys (`ipsec/`), the OpenVPN certificate authority and the server's keys (`openvpn/`), the PPPoE passwords (`pppoe.secret`,
+`pppoe-<network>.secret`), the DNS providers' tokens for the console's certificate and for Dynamic DNS (`acme.secret`,
+`ddns.secret`), the notification tokens (`notify/`), the UPS passwords (`ups/`), the brain's model key
+(`brain-model.secret`), and under `sources/` the Suricata source codes, the credentials of the block feeds and the Zeek intel
+feeds, and the CrowdSec Console enrollment key.
 
 Not in it: anything under `/run` (rendered from `swirlgate.toml` again), blocklist caches (downloaded again), DHCP
 leases, and the token of the [brain](#restore)'s agent. **The archive holds secrets** — it is written `0600`; protect
@@ -36,8 +43,7 @@ where it goes.
 <div class="admonition warning" markdown>
 <p class="admonition-title"><strong>The file holds every secret on the box</strong></p>
 
-The WireGuard private keys, the PPPoE password, the console's accounts and its TLS private key, the
-notification tokens and the brain's model key are all in it. Anyone who has the file has them. Keep it where only you can read it, never in
+[Every key, password and token](#the-secrets-in-it) the box keeps is in it, with the console's accounts and its TLS private key. Anyone who has the file has them. Keep it where only you can read it, never in
 a mail or a shared folder, and delete it when you no longer need it. If it gets out, treat the keys as lost:
 set new ones.
 

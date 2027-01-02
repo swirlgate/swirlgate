@@ -17,7 +17,7 @@ are one `× N more in that minute` row (see [What the brain can do](#what-the-br
 ![Brain → Permissions](../images/console/brain-permissions.png#gh-light-mode-only)
 ![Brain → Permissions](../images/console/brain-permissions-dark.png#gh-dark-mode-only)
 
-Whatever is ticked, a paired brain always has its own six tools: `heartbeat`, `wait`, `mode_get`, `mode_set`,
+Whatever is ticked, the brain always has its own six tools: `heartbeat`, `wait`, `mode_get`, `mode_set`,
 `report` and `brain_config` (its settings, without the model's key, see [The API key](brain-model.md#the-api-key)).
 `wait` is how the agent hears that there is something to look at: it answers *that* something changed, never what, the
 agent does not offer it to the model, and it is in no audit row.

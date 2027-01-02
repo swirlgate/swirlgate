@@ -193,9 +193,10 @@ port 5355) and `timezone` (UTC until you set a zone). Each names its fix, and no
 
 ## Removing swirlgate
 
-`sudo apt remove swirlgate` keeps the network up. It disables the console (`swirlgate-web`), its root helper's
-sockets and two path units; everything else keeps running until the next reboot: the ruleset and forwarding,
-the DHCP and DNS server, the PPPoE session, the timers (they fail from then on, the code they run is gone). The
+`sudo apt remove swirlgate` keeps the network up. It disables the console (`swirlgate-web`) with its root helper
+and the brain's agent, so the brain stops, and a provider's DNS servers that change are no longer taken over. The rest keeps
+running until the next reboot: the ruleset and forwarding, the DHCP and DNS server, the PPPoE session, the timers (they fail
+from then on, the code they run is gone). The
 config, its history and the console's accounts stay; installing the package again brings the console back and
 starts every enabled timer of the package again, an add-on's too (Suricata's rule update).
 
