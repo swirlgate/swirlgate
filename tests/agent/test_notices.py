@@ -1,4 +1,4 @@
-"""The agent's notify calls carry the class the firewall can check, and survive an older firewall."""
+"""The agent's notify calls carry the class the firewall can check."""
 from swirlagent import defense, notices
 from swirlagent.channel import ToolRefused
 
@@ -26,12 +26,6 @@ def test_about_and_class_go_with_the_call():
     ch = Chan()
     assert notices.send(ch, ARGS, "e", routine=True)
     assert ch.calls == [("notify", {**ARGS, "class": "routine"})]
-
-
-def test_an_older_firewall_gets_the_call_again_without_them():
-    ch = Chan(refuse=["unknown arguments", None])
-    assert notices.send(ch, ARGS, "e", routine=True)
-    assert ch.calls == [("notify", {**ARGS, "class": "routine"}), ("notify", ARGS)]
 
 
 def test_an_about_the_firewall_does_not_accept_goes_as_an_ordinary_message():

@@ -426,57 +426,34 @@ def _rewritten(value) -> dict | None:
 def read_record(doc: dict | None) -> dict | None:
     """What `packaging/lib/upgrade` left in last.json, the same for every version that wrote it.
 
-    The first six fields (started, finished, outcome, packages, reboot_required, apt_exit) are in every
-    record; the rest (result, upgraded, held, kept_back, refresh_ok, refresh_error, error, failed_packages, not_fetched,
-    restarted, left_unconfigured, configure_tried) came later. A record
-    without them is read as far as it goes: `legacy` is true, `upgraded` holds the package names with no versions,
-    and a run that set up nothing is `result: "finished"`, not "nothing to do": an older script also said ok for a
-    run whose package lists failed to refresh, so the record cannot tell. Every field a newer script might add or
-    change is optional here, and a value of the wrong type reads as absent. The original fields stay as they were.
+    The record is written by the script that was installed before the run, so every field is optional here, and a value
+    of the wrong type reads as absent. A record without a `result` says "other": its `outcome` is all there is to go by.
     """
     if doc is None:
         return None
     rec = dict(doc)
     outcome = rec.get("outcome") if isinstance(rec.get("outcome"), str) else ""
-    legacy = "result" not in rec
     rec["started"], rec["finished"] = _epoch(rec.get("started")), _epoch(rec.get("finished"))
     rec["packages"] = _names(rec.get("packages"))
     rec["reboot_required"] = rec.get("reboot_required") is True
     rec["apt_exit"] = rec["apt_exit"] if isinstance(rec.get("apt_exit"), int) and not isinstance(rec["apt_exit"], bool) else 0
-    if legacy:
-        packages = _names(rec.get("packages"))
-        if outcome.startswith("failed"):
-            result = "failed"
-        elif outcome == "ok":
-            result = "upgraded" if packages else "finished"
-        else:
-            result = "other"
-        rec["upgraded"] = [{"name": n, "from": None, "to": None} for n in packages]
-        rec["held"], rec["kept_back"] = [], []
-        rec["failed_packages"], rec["not_fetched"], rec["restarted"], rec["left_unconfigured"] = [], [], [], []
-        rec["config_rewritten"] = None
-        rec["refresh_ok"], rec["refresh_error"], rec["error"] = None, "", ""
-        rec["versions_known"] = False
-        rec["result"] = result
-    else:
-        rec["result"] = rec["result"] if isinstance(rec["result"], str) else "other"
-        up = rec.get("upgraded")
-        rec["upgraded"] = [{"name": u["name"], "from": u.get("from") if isinstance(u.get("from"), str) else None,
-                            "to": u.get("to") if isinstance(u.get("to"), str) else None}
-                           for u in (up if isinstance(up, list) else [])
-                           if isinstance(u, dict) and isinstance(u.get("name"), str)]
-        rec["held"], rec["kept_back"] = _names(rec.get("held")), _names(rec.get("kept_back"))
-        rec["failed_packages"], rec["not_fetched"] = _names(rec.get("failed_packages")), _names(rec.get("not_fetched"))
-        rec["restarted"] = _names(rec.get("restarted"))
-        rec["left_unconfigured"] = _names(rec.get("left_unconfigured"))
-        rec["config_rewritten"] = _rewritten(rec.get("config_rewritten"))
-        rec["refresh_ok"] = rec["refresh_ok"] if isinstance(rec.get("refresh_ok"), bool) else None
-        rec["versions_known"] = rec.get("versions_known") is not False
-        for key in ("refresh_error", "error"):
-            rec[key] = _line(rec[key]) if isinstance(rec.get(key), str) else ""
+    rec["result"] = rec["result"] if isinstance(rec.get("result"), str) else "other"
+    up = rec.get("upgraded")
+    rec["upgraded"] = [{"name": u["name"], "from": u.get("from") if isinstance(u.get("from"), str) else None,
+                        "to": u.get("to") if isinstance(u.get("to"), str) else None}
+                       for u in (up if isinstance(up, list) else [])
+                       if isinstance(u, dict) and isinstance(u.get("name"), str)]
+    rec["held"], rec["kept_back"] = _names(rec.get("held")), _names(rec.get("kept_back"))
+    rec["failed_packages"], rec["not_fetched"] = _names(rec.get("failed_packages")), _names(rec.get("not_fetched"))
+    rec["restarted"] = _names(rec.get("restarted"))
+    rec["left_unconfigured"] = _names(rec.get("left_unconfigured"))
+    rec["config_rewritten"] = _rewritten(rec.get("config_rewritten"))
+    rec["refresh_ok"] = rec["refresh_ok"] if isinstance(rec.get("refresh_ok"), bool) else None
+    rec["versions_known"] = rec.get("versions_known") is not False
+    for key in ("refresh_error", "error"):
+        rec[key] = _line(rec[key]) if isinstance(rec.get(key), str) else ""
     rec["run"] = rec["run"] if isinstance(rec.get("run"), str) and RUN_ID.match(rec["run"]) else None
     rec["outcome"] = outcome
-    rec["legacy"] = legacy
     return rec
 
 
@@ -530,11 +507,10 @@ def run_succeeded(rec: dict) -> bool:
     upgraded (also with something held, or a source that failed: the warning is printed), when there was nothing
     to do, or when only a hold (the administrator's own) stood in the way; 1 when the lists could not be refreshed
     and nothing was upgraded, when the run failed, and, for a result this version does not
-    know (a later script may add one), whatever its `outcome` says: ok is success. A record of the older script has no
-    `result`: its ok is success too."""
+    know (a later script may add one) or a record without one, whatever its `outcome` says: ok is success."""
     result = rec.get("result")
     if result in ("upgraded", "nothing", "held"):
-        return not rec.get("legacy") or rec.get("outcome") == "ok"
+        return True
     if result in ("refresh_failed", "failed"):
         return False
     return rec.get("outcome") == "ok"
@@ -565,8 +541,7 @@ def describe_run(rec: dict) -> list[str]:
     up, result = rec.get("upgraded", []), rec.get("result")
     lines: list[str] = []
     if result == "upgraded":
-        lines.append(f"upgraded {len(up)} package{'s' if len(up) != 1 else ''} at {when}"
-                     + (" (an older record: versions not recorded)" if rec.get("legacy") else ""))
+        lines.append(f"upgraded {len(up)} package{'s' if len(up) != 1 else ''} at {when}")
         lines += [f"  {u['name']}: {u['from'] or '-'} -> {u['to']}" if u["to"] else f"  {u['name']}" for u in up]
     elif result == "nothing":
         lines.append(f"nothing to do at {when}: everything was up to date")
@@ -579,9 +554,6 @@ def describe_run(rec: dict) -> list[str]:
         if up:
             lines.append("  the run stopped with an error, but these packages were upgraded:")
             lines += [f"  {u['name']}: {u['from'] or '-'} -> {u['to']}" if u["to"] else f"  {u['name']}" for u in up]
-    elif result == "finished":
-        lines.append(f"finished at {when}; no package was set up (an older record: it does not say whether the "
-                     "package lists were refreshed or something was held back)")
     else:
         lines.append(f"{rec.get('outcome') or 'ended'} at {when}")
     if rec.get("held"):

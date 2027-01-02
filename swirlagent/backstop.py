@@ -251,7 +251,7 @@ def _act(dfn, channel, incident, mode: str, now: float, lease: dict | None, reas
         else:
             short = d.short or d.why
             if before != "defense" and defense.firewall_spared({"why": short}) is not None:
-                # The agent could not tell (the firewall's mark missing, an older firewall): the firewall
+                # The agent could not tell (the firewall's mark missing): the firewall
                 # did. The rule raised defense for nothing: the mode goes back, and the incident is the spared kind
                 mode = _put_back(channel, incident, before, now, short)
                 dfn.not_doing(incident, {"kind": "isolate_device", "target": mac, "minutes": minutes, "why": short},

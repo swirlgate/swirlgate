@@ -25,17 +25,15 @@ the decision taken is named in `DECIDED` (and in the release notes). Cells that 
 Further dimensions: who changed the mode last after the person's decision (the decision itself,
 the brain later, the firewall later), the firewall's clock against the agent's (equal, the agent 60 s ahead or
 behind, the firewall a year ahead when the person decided and corrected since), a real restart (the book written
-and read again, and a book cleared), an older agent's book (pre_upgrade: no evidence times), the model call in
+and read again, and a book cleared), the model call in
 flight in a thread of its own while the evidence arrives (`watch_thread`: the real `_triage_watched`), and a rule's
 refused action retried later (`rule_retry`: defense.retry_rules)."""
 from __future__ import annotations
 
 import itertools
-import json
 import re
 import threading
 import time as _time
-from dataclasses import replace
 
 import pytest
 from pipeline_fakes import MS, TOOLS, Chan, Scripted
@@ -66,7 +64,7 @@ ISOLATE = {"verdict": "real", "severity": "urgent", "summary": "It attacks.", "r
 WARN = {"verdict": "real", "severity": "warn", "summary": "It attacks.", "reasons": ["severe alerts"], "mode": "stay",
         "actions": []}
 
-KINDS = ("alert_dated", "alert_undated", "scan_hosts", "scan_box", "scan_unknown", "pre_upgrade")
+KINDS = ("alert_dated", "alert_undated", "scan_hosts", "scan_box", "scan_unknown")
 TIMINGS = ("before", "same_second", "after", "opened_after", "unknown")
 DECISIONS = ("none", "release", "lowered_by_hand", "raised_by_hand", "raised_to_monitoring_by_hand", "lowered_restart",
              "fresh_book", "tester_removed", "protected_removed", "repair", "release_then_listed", "lowered_then_raised",
@@ -231,8 +229,8 @@ def sig(kind, path, t, fw, grown_after=None, mark=None):
     if path == "fallback" or path in ("model_verdict", "watch_thread") and kind.startswith("alert"):
         targets = ["192.168.10.20"]                                   # no protected target: only that path acts
     facts_mark = {mark: True} if mark else {}
-    if kind in ("alert_dated", "alert_undated", "pre_upgrade"):
-        at = fw.stamp(t) if kind == "alert_dated" or (kind == "pre_upgrade" and t is not None) else None
+    if kind in ("alert_dated", "alert_undated"):
+        at = fw.stamp(t) if kind == "alert_dated" else None
         after = grown_after if kind == "alert_undated" else None
         out = [Signal("ids.severe", SRC, 5, {"sids": [2019232], "count": 3, "targets": targets, **facts_mark}, at=at,
                       after=after)]
@@ -253,10 +251,7 @@ def sig(kind, path, t, fw, grown_after=None, mark=None):
 
 def applicable(kind, timing, decision, last, clock, status, path, mode) -> bool:
     dated = kind in DATED
-    if kind == "pre_upgrade":
-        if timing not in ("before", "after"):
-            return False                                # an older agent's book holds what came before the upgrade
-    elif timing == "same_second" and not dated or timing == "unknown" and dated or timing == "before" and not dated:
+    if timing == "same_second" and not dated or timing == "unknown" and dated or timing == "before" and not dated:
         return False                                    # a time of its own, or none
     if timing == "after" and kind == "scan_unknown":
         return False                                    # an undated scan cannot be shown to go on
@@ -268,7 +263,7 @@ def applicable(kind, timing, decision, last, clock, status, path, mode) -> bool:
                                                                                or path == "rule_retry"):
         return False                                    # (rule_retry: the rule raised defense first: no raise then)
     if decision == "lowered_then_raised" and (last != "decision" or clock == "fw_jumped" or status != "ordinary"
-                                              or path in ("watch_thread", "rule_retry") or kind == "pre_upgrade"
+                                              or path in ("watch_thread", "rule_retry")
                                               or timing == "same_second"):
         return False                                    # a person lowers, then raises to monitoring by hand
     if decision == "repair" and mode != "management":
@@ -284,32 +279,27 @@ def applicable(kind, timing, decision, last, clock, status, path, mode) -> bool:
         return False
     if decision == "release" and status != "ordinary":
         return False                                    # a tester or protected host is never isolated, so never released
-    if decision == "release_then_listed" and (status == "ordinary" or kind == "pre_upgrade"
+    if decision == "release_then_listed" and (status == "ordinary"
                                               or path in ("watch_thread", "rule_retry") or timing == "opened_after"):
         return False                                    # an ordinary host released, then put on a list
-    if decision == "release" and kind == "pre_upgrade":
-        return False
-    if path == "fallback" and not kind.startswith("alert") and kind not in ("pre_upgrade", "scan_box"):
+    if path == "fallback" and not kind.startswith("alert") and kind != "scan_box":
         return False                                    # (a scan with no protected target is the fallback rule's too)
     if path in ("rule", "rule_no_model", "watch", "rule_retry") and kind == "scan_box":
         return False                                    # no protected target: no rule (the model path covers it)
     if path == "second_look" and mode == "defense":
         return False                                    # entering defense: from below it
-    if path in ("watch", "watch_thread") and kind == "pre_upgrade":
-        return False
     if path == "watch_thread" and (mode != "monitoring" or clock != "equal" or last != "decision"
                                    or kind not in ("alert_dated", "alert_undated", "scan_hosts")
                                    or decision in ("release", "lowered_restart", "fresh_book")):
         return False                                    # a thread per cell: the dimensions that matter there (the
         #                                                 release during a call is the `watch` path's)
-    if path == "rule_retry" and (mode == "defense" or timing != "before" or kind == "pre_upgrade"
+    if path == "rule_retry" and (mode == "defense" or timing != "before"
                                  or decision in ("release", "fresh_book", "tester_removed", "protected_removed")
                                  or status != "ordinary"):
         return False                                    # a rule's action refused before the decision, retried after
     if clock == "fw_jumped" and decision not in MODE_CHANGES:
         return False                                    # the jump stamps the person's decision
-    if decision in CEILINGS and (mode == "defense" or path not in ("rule", "rule_no_model", "fallback", "model_verdict")
-                                 or kind == "pre_upgrade"):
+    if decision in CEILINGS and (mode == "defense" or path not in ("rule", "rule_no_model", "fallback", "model_verdict")):
         return False                                    # the ceiling below defense at the attack: a rule or a verdict
     if decision in ("expired",) + ADDED and (kind not in ("alert_dated", "scan_hosts") or last != "decision"
                                              or path not in ("rule", "rule_no_model", "fallback", "model_verdict")):
@@ -348,7 +338,7 @@ def is_new_vs_later(kind, timing, decision, last, path) -> bool:
         return is_new(kind, timing, decision, last, path)
     # evidence of D (the same second as the person's) was acted on in the round of D, before the firewall's change
     # (D+20); the watch reads it after that change, where it is older than it. An undated scan opened in a round after
-    # D+20 (its round before was D) is not shown to be after it; an older firewall's alert that demonstrably grew after
+    # D+20 (its round before was D) is not shown to be after it; an undated alert that demonstrably grew after
     # a read at D+30 is
     if timing == "same_second" and path in ("watch", "watch_thread"):
         return False
@@ -535,23 +525,8 @@ class Cell:
         return sig(self.kind, self.path, t, self.ch, grown, mark)
 
     def add_old(self, t0):
-        """The host's evidence before the decision (an older agent's book for pre_upgrade)."""
-        sigs = self.evidence(t0, self.mark)
-        if self.kind == "pre_upgrade":
-            # an older agent: no evidence times at all (its evidence_at is the poll's)
-            self.add(sigs, D - 90)
-            data = self.book.as_dict()
-            for row in data["incidents"]:
-                for k in ("timed", "code_at", "code_after", "code_seen", "code_unsure", "prior_round", "scan_minutes"):
-                    row.pop(k, None)
-            path = self.tmp / "old.json"
-            path.write_text(json.dumps(data))
-            self.book = incidents.Book.load(path)
-            self.p = self.pipeline(self.book)
-            # the upgraded agent's first poll reads the same window again: not new (`fresh` False), its facts back
-            self.add([replace(s, fresh=False) for s in sigs], D - 85)
-            return
-        self.add(sigs, D - 90 if self.timing != "same_second" else D)
+        """The host's evidence before the decision."""
+        self.add(self.evidence(t0, self.mark), D - 90 if self.timing != "same_second" else D)
 
     def run(self):
         path, timing, decision = self.path, self.timing, self.decision
@@ -596,7 +571,7 @@ class Cell:
         if timing in ("after", "opened_after") or late_same:
             t1 = D if late_same else D + 50 if timing == "after" else D + 40
             grown = D + 30 if self.kind == "alert_undated" else None
-            dated = self.kind in DATED or self.kind == "pre_upgrade"
+            dated = self.kind in DATED
             new_sigs = self.evidence(t1 if dated else None, None if self.removal else self.mark, grown)
             if self.kind in ("scan_hosts", "scan_box") and timing in ("after", "same_second"):
                 for s in new_sigs:
@@ -817,7 +792,7 @@ def check(cell, ch, book) -> list[str]:
         if not acted and (f"Done: isolate_device {MAC}" in text
                           or f"isolated {MAC}" in n.get("title", "") and f"NOT isolated {MAC}" not in n.get("title", "")):
             bad.append("says Done for what was not done")
-        if kind not in DATED and kind != "pre_upgrade" and timing != "after" and "older than the mode" in text:
+        if kind not in DATED and timing != "after" and "older than the mode" in text:
             bad.append("calls evidence with no time 'older'")
         if want["protected"] and "a person should isolate" in text:
             bad.append("tells a person to isolate a protected source")
@@ -842,7 +817,6 @@ NAMED = {
     "new evidence lifts a person's hold": ("alert_dated", "after", "lowered_by_hand", "decision", "equal", "ordinary", "rule", "monitoring"),
     "a tester by MAC": ("scan_hosts", "before", "none", "decision", "equal", "tester_mac", "rule", "management"),
     "a removed tester's old test": ("scan_hosts", "before", "tester_removed", "decision", "equal", "tester_addr", "rule", "management"),
-    "a pre-upgrade book after a person's change": ("pre_upgrade", "before", "lowered_by_hand", "decision", "equal", "ordinary", "rule", "management"),
     "a removed tester's new attack": ("alert_dated", "after", "tester_removed", "decision", "equal", "tester_addr", "rule", "management"),
     "a removed tester by MAC (Zeek)": ("scan_hosts", "after", "tester_removed", "decision", "equal", "tester_mac", "rule", "management"),
     "a removed protected host by MAC": ("alert_dated", "after", "protected_removed", "decision", "equal", "protected_mac", "rule", "monitoring"),
@@ -850,12 +824,12 @@ NAMED = {
     "a scan with no time opened after a person's change": ("scan_unknown", "opened_after", "lowered_by_hand", "decision", "equal", "ordinary", "rule", "management"),
     "a released device attacks again": ("alert_dated", "after", "release", "decision", "equal", "ordinary", "rule", "defense"),
     "the same second": ("alert_dated", "same_second", "lowered_by_hand", "decision", "equal", "ordinary", "rule", "monitoring"),
-    "an older firewall's re-read after a release": ("alert_undated", "unknown", "release", "decision", "equal", "ordinary", "rule", "defense"),
-    "an older firewall's grown count after a release": ("alert_undated", "after", "release", "decision", "equal", "ordinary", "rule", "defense"),
+    "an undated re-read after a release": ("alert_undated", "unknown", "release", "decision", "equal", "ordinary", "rule", "defense"),
+    "an undated count that grew after a release": ("alert_undated", "after", "release", "decision", "equal", "ordinary", "rule", "defense"),
     "a release and a new attack during a hung call": ("alert_dated", "after", "release", "decision", "equal", "ordinary", "watch", "defense"),
     "one refused connection after a person's lowering": ("scan_hosts", "before", "lowered_by_hand", "decision", "equal", "ordinary", "rule_no_model", "management"),
     "a protected source and the model's verdict": ("alert_dated", "before", "none", "decision", "equal", "protected_addr", "model_verdict", "monitoring"),
-    "a protected source by MAC (old firewall put-back)": ("alert_dated", "before", "none", "decision", "equal", "protected_mac", "rule", "management"),
+    "a protected source by MAC (put-back)": ("alert_dated", "before", "none", "decision", "equal", "protected_mac", "rule", "management"),
     "fallback after a release": ("alert_dated", "after", "release", "decision", "equal", "ordinary", "fallback", "defense"),
     "a retry on held evidence": ("alert_dated", "before", "lowered_by_hand", "decision", "equal", "ordinary", "retry", "monitoring"),
     "a late verdict after the brain's own later change": ("alert_dated", "before", "lowered_by_hand", "brain_later", "equal", "ordinary", "retry", "monitoring"),

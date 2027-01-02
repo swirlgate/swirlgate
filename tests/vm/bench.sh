@@ -3079,9 +3079,6 @@ PY
     # the Depends field wraps in the control file: cut it out before looking
     ok "the package pulls in the exporter" "dpkg -s swirlgate | sed -n '/^Depends:/,/^Description:/p' | grep -q pmacct"
     no "and not softflowd" "dpkg -s swirlgate | sed -n '/^Depends:/,/^Description:/p' | grep -q softflowd"
-    if dpkg -s softflowd >/dev/null 2>&1; then
-        no "a mask of Debian's softflowd units left by an older swirlgate is undone" "systemctl is-enabled softflowd.service 2>/dev/null | grep -qx masked"
-    fi
     for u in pmacctd nfacctd sfacctd uacctd; do
         ok "Debian's $u.service is masked, so nothing reads /etc/pmacct" "systemctl is-enabled $u.service 2>/dev/null | grep -qx masked"
     done
@@ -3937,7 +3934,7 @@ priv_test() {   # the console reaches root only through /run/swirlgate-priv.sock
     $CTL apply --window 300 $BENCH/bench.toml >/dev/null && $CTL confirm >/dev/null
     rm -f "$F" $BENCH/modes.toml
     echo "-- no sudo"
-    no "the old sudoers file is gone" "test -e /etc/sudoers.d/swirlgate"
+    no "the package leaves no sudoers file" "test -e /etc/sudoers.d/swirlgate"
     no "the console user cannot sudo" "sudo -u swirlgate sudo -n true"
     echo "-- the console's sandbox"
     # The unit counts as started before the console listens (about 3 s later, more on a busy box): wait for its answer

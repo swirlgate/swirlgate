@@ -24,7 +24,7 @@ def state(tmp_path, monkeypatch):
 def origin(addr, responders, max_ports, conns, failed, top=()):
     return {"origin": addr, "responders": responders, "ports": max_ports, "max_responder_ports": max_ports,
             "conns": conns, "failed": failed, "top_responders": list(top), "capped": False, "window_s": 600,
-            "updated": int(NOW)}
+            "updated": int(NOW), "last_at": int(NOW)}
 
 
 def scans(*rows, available=True):
@@ -163,7 +163,7 @@ def test_the_poll_reads_scans_in_every_mode_when_the_firewall_lists_it():
         ch = PollChan(("alerts", "events", "uplink", "doctor", "scans"))
         p = monitor.Poller().poll_once(ch, mode, NOW)
         assert p.results["scans"]["origins"][0]["origin"] == SCANNER
-    ch = PollChan(("alerts", "events", "uplink", "doctor"))           # an older firewall: not asked, not refused
+    ch = PollChan(("alerts", "events", "uplink", "doctor"))           # not listed: not asked, not refused
     p = monitor.Poller().poll_once(ch, "management", NOW)
     assert "scans" not in [t for t, _ in ch.calls] and "scans" not in p.results and p.refused == frozenset()
 
@@ -198,12 +198,32 @@ def test_a_scan_is_fresh_only_while_its_newest_minute_moves_on():
     assert [s.fresh for s in left] == [False]                                  # it stopped; the window still holds it
 
 
-def test_an_older_firewall_without_last_at_counts_growth():
+def untimed_poll(at, conns=354, **extra):
+    """A `scans` answer whose row has no `last_at` key."""
+    row = {k: v for k, v in SWEEP_ORIGIN.items() if k != "last_at"}
+    return Poll(at, "defense", {"scans": scans({**row, "conns": conns, **extra})})
+
+
+def fresh_of(p, st):
+    return [s.fresh for s in evaluate(None, p, st) if s.code == "zeek.scan"]
+
+
+def test_a_scan_row_without_last_at_is_new_at_first_and_then_counts_growth():
     st = signals.SignalState()
-    evaluate(None, scan_poll(NOW), st)
-    assert [s.fresh for s in evaluate(None, scan_poll(NOW + 10, conns=360), st) if s.code == "zeek.scan"] == [True]
-    assert [s.fresh for s in evaluate(None, scan_poll(NOW + 20, conns=360), st) if s.code == "zeek.scan"] == [False]
-    assert [s.fresh for s in evaluate(None, scan_poll(NOW + 30, conns=340), st) if s.code == "zeek.scan"] == [False]
+    assert fresh_of(untimed_poll(NOW), st) == [True]
+    assert fresh_of(untimed_poll(NOW + 10, conns=360), st) == [True]
+    assert fresh_of(untimed_poll(NOW + 20, conns=360), st) == [False]
+    assert fresh_of(untimed_poll(NOW + 30, conns=340), st) == [False]
+
+
+def test_a_scan_row_whose_last_at_is_none_is_not_new():
+    assert fresh_of(untimed_poll(NOW, last_at=None), signals.SignalState()) == [False]
+
+
+def test_scan_minutes_of_two_or_three_numbers_are_filled_up():
+    rows = [[60, 5], [120, 6, 121], [180, 7, None], [240, 8, 241, 2], [300], ["x", 1]]
+    [s] = [s for s in evaluate(None, untimed_poll(NOW, failed_minutes=rows)) if s.code == "zeek.scan"]
+    assert s.facts["failed_minutes"] == [[60, 5, None, 0], [120, 6, 121, 0], [180, 7, None, 0], [240, 8, 241, 2]]
 
 
 def test_a_stale_signal_keeps_the_incidents_last_time_and_opens_none():

@@ -116,7 +116,7 @@ def test_an_alert_after_the_apply_in_a_band_is_acted_on_a_round_later(monkeypatc
 
 def _undatable(prior):
     inc = incidents.Incident("x", SRC, NOW, NOW)
-    inc.codes, inc.timed, inc.code_unsure, inc.prior_round = {"ids.many": 3}, True, ["ids.many"], prior
+    inc.codes, inc.code_unsure, inc.prior_round = {"ids.many": 3}, ["ids.many"], prior
     return inc
 
 

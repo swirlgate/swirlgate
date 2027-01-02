@@ -385,28 +385,6 @@ def test_the_prompt_says_windows_reach_past_an_action():
     assert "`away`" in text and "newer than the newest action" in text and "still attacking" in text
 
 
-def test_a_marker_with_the_day_only_does_not_catch_up_its_online_period_again(box, packets):
-    """An older agent wrote digest.json with the day only (its period lived in memory)."""
-    ch, m = Chan({}), Scripted()
-    st = state(m)
-    digest.marker().write_text('{"day": "2026-11-02"}')
-    aw, period = away(at(1), at(5))                              # offline 01:05, back 05:05: before this process
-    aw = digest.Away(lambda: period, started_at=at(5) + 60)
-    digest.run(ch, st, now=lambda: at(5) + 120, away=aw)
-    assert packets == [] and digest.stored_period() == iso(at(5))     # adopted, and written for the next restart
-    period.update(online_since=iso(at(6)), offline_at=iso(at(5) + 900))   # offline and back after the upgrade
-    digest.run(ch, st, now=lambda: at(6), away=aw)
-    assert len(packets) == 1
-
-
-def test_an_agent_catches_up_a_period_that_began_after_it_started(box, packets):
-    digest.marker().write_text('{"day": "2026-11-02"}')
-    aw, period = away(at(1), at(5))
-    aw = digest.Away(lambda: period, started_at=at(4))           # started offline; the period began after it
-    digest.run(Chan({}), state(Scripted()), now=lambda: at(5), away=aw)
-    assert len(packets) == 1
-
-
 # --- the catch-up never re-reports what was told, and a quiet break is no message ---------------
 
 SWEEPER, OTHER = "192.168.10.187", "192.168.10.66"

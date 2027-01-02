@@ -105,7 +105,6 @@
 {%- elif m.result == "held" %}<b>{% trans when=when %}{{ when }} — held back: nothing was upgraded{% endtrans %}</b>
 {%- elif m.result == "refresh_failed" %}<b class="error">{% trans when=when %}{{ when }} — nothing was upgraded: the package lists could not be refreshed{% endtrans %}</b>
 {%- elif m.result == "failed" %}<b class="error">{% if m.outcome.startswith("failed: ") %}{% trans when=when, what=m.outcome[8:] %}{{ when }} — failed: {{ what }}{% endtrans %}{% else %}{% trans when=when, outcome=m.outcome %}{{ when }} — {{ outcome }}{% endtrans %}{% endif %}</b>
-{%- elif m.result == "finished" %}<b>{% trans when=when %}{{ when }} — finished; no package was set up{% endtrans %}</b>
 {%- else %}<b>{% trans when=when, outcome=m.outcome %}{{ when }} — {{ outcome }}{% endtrans %}</b>{% endif %}
   {%- if actor %} <span class="muted">{% trans who=actor %}(started by {{ who }}){% endtrans %}</span>{% endif %}</p>
 {% if m.result == "failed" and n_up %}<p class="muted">{% trans %}The run stopped with an error, but these packages were upgraded:{% endtrans %}</p>{% endif %}
@@ -119,8 +118,7 @@
   </tbody>
 </table></div>
 {% endif %}
-{% if not m.legacy and m.versions_known == false and m.upgraded %}<p class="muted">{% trans %}dpkg's package lists could not be compared, so these are the packages apt set up; their versions are not known.{% endtrans %}</p>{% endif %}
-{% if m.legacy %}<p class="muted">{% trans %}This record was written by an older version: it names the packages that were set up but not their versions, and does not say whether the package lists were refreshed or something was held back.{% endtrans %}</p>{% endif %}
+{% if m.versions_known == false and m.upgraded %}<p class="muted">{% trans %}dpkg's package lists could not be compared, so these are the packages apt set up; their versions are not known.{% endtrans %}</p>{% endif %}
 {% if m.held %}<p>{% trans names=m.held | join(", ") %}Held back by you (<code>apt-mark hold</code>): {{ names }}{% endtrans %}</p>{% endif %}
 {% if m.kept_back %}<p>{% trans names=m.kept_back | join(", ") %}Kept back (apt would have to remove something to touch them): {{ names }}{% endtrans %}</p>{% endif %}
 {% if m.refresh_ok == false %}<p class="error">{% trans why=m.refresh_error or "apt-get update failed" %}The package lists could not be refreshed: {{ why }}{% endtrans %}</p>{% endif %}

@@ -1,8 +1,7 @@
-"""The firewall's refusal words are pinned. A refusal names its mode in `error.data.mode` and in its words, for an
-agent that reads only the words, so that a refusal taken in one mode is not carried into another. This test fails
-when the words change (tests/fixtures/refusal_wording.json, which
-tests/agent/test_agent_refusal_wording.py reads for the agent's side). `dns_queries` with query
-logging off says `structuredContent.reason` "feature_off"."""
+"""The firewall's refusal words are pinned (tests/fixtures/refusal_wording.json): they go into the audit log and the
+agent's journal. What an agent acts on is beside them: `error.data` (`reason`, and for "not_granted" the `mode`), and
+`structuredContent.reason` "feature_off" for `dns_queries` with query logging off. Only the "still on trial" mark of a
+protected target is read from the words."""
 import json
 from pathlib import Path
 

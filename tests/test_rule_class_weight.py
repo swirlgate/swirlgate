@@ -36,7 +36,7 @@ def read(eve: Path, now: float):
     return next(t for t in mcp.TOOLS if t.name == "alerts").run(ctx, {"minutes": 1})
 
 
-def found(tmp_path, lines, older_firewall=False):
+def found(tmp_path, lines, bare=False):
     """The signals of the second of two polls, the alerts arriving between them."""
     now = time.time()
     eve = tmp_path / "eve.json"
@@ -45,7 +45,7 @@ def found(tmp_path, lines, older_firewall=False):
     first = read(eve, now - 10)
     eve.write_text("\n".join(l(now - 2) for l in lines) + "\n")
     second = read(eve, now)
-    if older_firewall:
+    if bare:
         for r in (first, second):
             r["suricata"].pop("sources", None)
     prev = signals.Poll(now - 10, "management", {"alerts": first})
@@ -63,26 +63,26 @@ ATTACK = lambda at: line(at, 2019232, "ET EXPLOIT shell command in a header", AD
 UNKNOWN = lambda at: line(at, 2019233, "ET TEST some rule", "c")                                  # noqa: E731
 
 
-@pytest.mark.parametrize("older", [False, True], ids=["per-source view", "older firewall"])
+@pytest.mark.parametrize("bare", [False, True], ids=["per-source view", "without it"])
 @pytest.mark.parametrize("rule", [POLICY_RULE, INFO_RULE], ids=["policy class", "info prefix without a class"])
-def test_an_informational_rule_at_severity_1_is_no_severe_signal_and_opens_nothing(tmp_path, rule, older):
-    sigs, now = found(tmp_path, [rule], older)
+def test_an_informational_rule_at_severity_1_is_no_severe_signal_and_opens_nothing(tmp_path, rule, bare):
+    sigs, now = found(tmp_path, [rule], bare)
     assert severe(sigs) == []
     assert incidents.Book().add(sigs, now) == []
 
 
-@pytest.mark.parametrize("older", [False, True], ids=["per-source view", "older firewall"])
+@pytest.mark.parametrize("bare", [False, True], ids=["per-source view", "without it"])
 @pytest.mark.parametrize("rule", [ATTACK, UNKNOWN], ids=["attack class", "unknown class"])
-def test_an_attack_class_and_an_unknown_class_weigh_as_they_did(tmp_path, rule, older):
-    sigs, now = found(tmp_path, [rule], older)
+def test_an_attack_class_and_an_unknown_class_weigh_as_they_did(tmp_path, rule, bare):
+    sigs, now = found(tmp_path, [rule], bare)
     [s] = severe(sigs)
     assert s.weight == 5 and s.host == HOST
     assert [i.score for i in incidents.Book().add(sigs, now)] == [5]
 
 
-@pytest.mark.parametrize("older", [False, True], ids=["per-source view", "older firewall"])
-def test_the_weak_rule_beside_an_attack_rule_leaves_only_the_attack_in_the_signal(tmp_path, older):
-    sigs, _ = found(tmp_path, [POLICY_RULE, ATTACK], older)
+@pytest.mark.parametrize("bare", [False, True], ids=["per-source view", "without it"])
+def test_the_weak_rule_beside_an_attack_rule_leaves_only_the_attack_in_the_signal(tmp_path, bare):
+    sigs, _ = found(tmp_path, [POLICY_RULE, ATTACK], bare)
     [s] = severe(sigs)
     assert s.facts["sids"] == [2019232] and s.facts["count"] == 1
 

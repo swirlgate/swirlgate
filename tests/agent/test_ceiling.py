@@ -48,7 +48,7 @@ def test_the_rules_and_the_default_ask_for_the_ceiling_when_it_is_below_30():
 
 
 def test_a_longer_ask_is_refused_then_asked_once_more_at_the_ceiling_and_the_report_says_both():
-    """Also without the ceiling from brain_config (an older firewall): the refusal names it."""
+    """Also without the ceiling from brain_config: the refusal names it."""
     i, ch, d = inc(), Firewall(10), defense.Defense()
     ans = {**ANSWER, "mode": "stay",
            "actions": [{"kind": "isolate_device", "target": MAC, "minutes": 30, "reason": "probing"}]}

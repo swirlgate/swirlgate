@@ -6,8 +6,7 @@ action) or about a host a person should isolate (`{"isolate": target}`, once per
 hour; the rest share 20, of which `class = "routine"` (digests, checkups) may take 8. The per-action urgent
 message itself comes from the firewall, not from here.
 
-An older firewall knows neither argument and answers "unknown arguments": the call goes again without them. An
-`about.action` the firewall does not accept as news (too old, ended) goes again as an ordinary message, under the
+An `about.action` the firewall does not accept as news (too old, ended) goes again as an ordinary message, under the
 shared budget; one already announced (the action's message, a host this hour) is not sent again. Nothing here
 raises for a refusal: it is logged as `refused`."""
 from __future__ import annotations
@@ -24,8 +23,7 @@ def send(channel, args: dict, refused: str, *, about: dict | None = None, routin
     not take the `about` (a NOT-done message must not be lost to a budget that decoys can fill); never
     when the firewall's dedupe says that host had its message this hour (the owner was told; the report keeps the
     verdict). `device`: the MAC or address the message asks a person to act on; the firewall adds what its own
-    tables know of it for the owner (the brain may not read them in every mode). It stays on a plain resend; an
-    older firewall that does not know it gets the message without it."""
+    tables know of it for the owner (the brain may not read them in every mode). It stays on a plain resend."""
     LAST_REFUSAL[0] = None
     cls = "routine" if routine else "busy" if busy else None
     extra = {**({"about": about} if about else {}), **({"class": cls} if cls else {})}
@@ -35,18 +33,17 @@ def send(channel, args: dict, refused: str, *, about: dict | None = None, routin
         return True
     except ToolRefused as e:
         text = str(e)
-        # an older firewall, or an action the firewall no longer counts as news (too old): send it plainly. Not a
-        # refusal that IS the dedupe ("has had its message", "in the last hour"): that would send it twice
-        old = "unknown arguments" in text
+        # An action the firewall no longer counts as news (too old): send it plainly. Not a refusal that IS the dedupe
+        # ("has had its message", "in the last hour"): that would send it twice.
         # The dedupe ("has had its message", "has had such a message in the last hour") is the firewall's one message per
         # device: never sent again plainly. A full budget or an `about` it does not take still goes as an ordinary message.
         dedupe = "has had" in text
-        retry = old or (about and text.startswith("about.action") and "is not one" in text) \
+        retry = (about and text.startswith("about.action") and "is not one" in text) \
             or (plain_on_dup and about and not dedupe
                 and (text.startswith("about.") or "notifications an hour about" in text))
-        if (extra or (old and device)) and retry:
+        if retry:
             try:
-                channel.call("notify", args if old else base)
+                channel.call("notify", base)
                 return True
             except ToolRefused as again:
                 text = str(again)

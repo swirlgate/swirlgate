@@ -1,4 +1,4 @@
-"""The `alerts` tool's `suricata.inline`: the inline counters of ips mode, optional for an older agent."""
+"""The `alerts` tool's `suricata.inline`: the inline counters of ips mode."""
 import json
 
 from tests.test_mcp_tools import CS, Priv, alert, call, ctx, rows

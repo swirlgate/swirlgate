@@ -90,7 +90,7 @@ ADDONS = [
 # Tables inside an add-on's section, each documented below it as a section of its own.
 ADDON_TABLES = {"zeek": [("zeek.intel", "array", config.IntelFeed)]}
 # Fields that are not keys of their own section: sub-tables documented as their own sections, and
-# the legacy spelling the loader turns into [[dns.feed]] and never writes back.
+# `dns.blocklists`, an older spelling the loader still accepts, turns into [[dns.feed]] and never writes back.
 NOT_KEYS = {"dns.feed", "dns.doh", "dns.policy", "dns.blocklists", "brain.grants", "brain.model", "brain.thresholds"}
 
 TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean", "list[str]": "list of strings", "dict": "table",

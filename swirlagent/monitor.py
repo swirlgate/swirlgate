@@ -40,7 +40,7 @@ import time
 from collections.abc import Callable
 
 from . import boxclock, log
-from .channel import NOT_GRANTED_IN, Channel, ChannelDown, ToolRefused
+from .channel import Channel, ChannelDown, ToolRefused
 from .daemon import Job
 from .signals import IDS_WINDOW, Poll
 
@@ -56,7 +56,6 @@ EXPIRE_EVERY_S = 310          # ... and at most one expires per this time: each 
 # "feature_off" is kept too (`dns_queries` with `[dns] log_queries = false`); a configuration change (the stamp)
 # forgets it like the others.
 KEPT_REASONS = frozenset({"not_granted", "unknown_tool", "feature_off"})
-EXTRA_READS = ("counters", "dns_queries")          # monitoring and defense only
 
 
 def interval(mode: str | None, poll_cfg: dict | None) -> int:
@@ -128,9 +127,6 @@ class Poller:
             self._reason = reason
             refused.add(tool)
             said = getattr(e, "mode", None)
-            if said is None:
-                m = NOT_GRANTED_IN.search(str(e))
-                said = m.group(1) if m is not None else None
             if reason in KEPT_REASONS and (said is None or said == mode):
                 self._refused[tool] = now
             elif reason in KEPT_REASONS:
@@ -168,7 +164,7 @@ class Poller:
             if since is None:                      # the first round sets the mark only
                 results["events"] = {**results["events"], "events": []}
         self._read(channel, "uplink", None, mode, results, refused, now)
-        if self._listed(channel, "scans"):                 # an older firewall has no such tool
+        if self._listed(channel, "scans"):                 # not listed: the mode or the grants do not allow it
             self._read(channel, "scans", None, mode, results, refused, now)
         doctor = self._doctor
         if "doctor" in self._refused:

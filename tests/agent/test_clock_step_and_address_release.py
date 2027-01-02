@@ -122,9 +122,8 @@ def test_the_owner_is_told_when_a_scan_was_too_large_to_list_every_host(monkeypa
     assert any(defense.PROTECTED_UNKNOWN_NOTE in t for t in texts)
 
 
-
-def test_an_older_firewall_without_scan_times_keeps_count_growth_as_fresh():
-    """A firewall that never gives scans' times (no `last_at` at all): growth of its counts (connections,
+def test_scans_without_times_keep_count_growth_as_fresh():
+    """Answers that never give scans' times (no `last_at` at all): growth of its counts (connections,
     responders, ports) is what is new."""
     st = signals.SignalState()
 

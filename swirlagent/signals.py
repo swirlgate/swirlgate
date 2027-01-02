@@ -34,10 +34,10 @@ Design choices:
   - When the result has `sources` (the firewall's per-source view: distinct destinations and SIDs per source,
     inside as the firewall's configured non-uplink networks decide it), `ids.spread` counts the union of each
     inside source's `inside_dst_list` over the polls of the last 10 minutes. The single answer's `inside_dsts`
-    stays a lower bound (the list is capped by the firewall, the count is not); a firewall without the list gives
+    stays a lower bound (the list is capped by the firewall, the count is not); a source without the list gives
     only the count (largest over the window).
   - With `sources`, `ids.many` adds each inside source's SIDs to what the per-SID rows say about the destination
-    side. A firewall without `sources` gets the approximation above.
+    side. An answer without `sources` gets the approximation above.
 * Protocol anomalies: Suricata's own decoder/stream/app-layer event rules (SIDs 2200000-2299999) fire in the
   packet's direction, so a flood makes the answering servers their "source".
   - They count towards `ids.many` only for a host that also sent another rule in the window, never towards
@@ -53,8 +53,8 @@ Design choices:
   victims in `targets`:
   - from the firewall's per-source view (`sources[].severe`: each inside source's own severity-1 rules and the
     inside destinations each hit, so two hosts sending the same rule each keep their own victims);
-  - from an older firewall, the inside destinations of its new severe rows whose only source is the host (then the
-    pairing is certain), only when there is one.
+  - from an answer without `sources`, the inside destinations of its new severe rows whose only source is the host
+    (then the pairing is certain), only when there is one.
 * `ids.crossing`: one inside host sent a severe alert at a host in another network of this firewall. An attack on one
   host touches no second host and trips no scan threshold, so neither `ids.spread` nor `zeek.scan` ever sees it, and one
   request that works is enough. Only traffic from one network into another: the firewall carries it whatever is cabled
@@ -122,12 +122,12 @@ class Signal:
     # only stays in Zeek's 10-minute window): it changes no incident's last-signal time and opens no incident
     fresh: bool = True
     # When the evidence happened, on the firewall's clock (UTC seconds), when the firewall says (the
-    # newest alert of the source, the scan's newest connection — the end of its minute from an older firewall);
+    # newest alert of the source, the scan's newest unanswered connection);
     # None: not known, the poll's time stands for it
     at: float | None = None
-    # For a windowed signal with no firewall time (an older firewall), the agent-clock time of an earlier
-    # poll with the same window after which the evidence demonstrably grew (a count above that poll's, or a row it did
-    # not have); None: not demonstrably newer than anything (a re-read, or a window of another size)
+    # For a windowed signal with no firewall time (a source whose rows the read's cap cut), the agent-clock time of
+    # an earlier poll with the same window after which the evidence demonstrably grew (a count above that poll's, or a
+    # row it did not have); None: not demonstrably newer than anything (a re-read, or a window of another size)
     after: float | None = None
 
 
@@ -351,7 +351,7 @@ class SignalState:
         # Origin -> the poll at which its zeek.scan last met the thresholds (the signal goes on
         # below them for SCAN_CONTINUE_S, so a scan that turns to hosts that answer still brings its minutes)
         self.scan_up: dict[str, float] = {}
-        # The firewall gives scans' times (decided once), and per origin the newest time seen (and
+        # The answers give scans' times (decided once), and per origin the newest time seen (and
         # when), for an hour
         self.scan_timed = False
         self.scan_last: dict[str, tuple] = {}
@@ -413,7 +413,7 @@ IDS_CODES = ("ids.severe", "ids.crossing", "ids.sustained", "ids.many", "ids.spr
 
 def _read_cut(poll: Poll | None) -> bool:
     """The firewall's `alerts` answer for this poll left something out (`truncated`, a read that did
-    not reach the window's start, or an older firewall's full sample): its severity-1 rows are still acted on, and
+    not reach the window's start, or a full sample): its severity-1 rows are still acted on, and
     the signals say the picture is cut."""
     suri = _suricata(poll)
     if suri is None:
@@ -502,10 +502,10 @@ def _severe(prev: Poll | None, cur: Poll, state: SignalState) -> list[Signal]:
     paired = _severe_pairs(now)
     if paired is not None:
         # The firewall pairs each inside source with its own severe destinations, so a second host
-        # sending the same rule no longer leaves both without `targets` (and the protected-host rule silent)
+        # sending the same rule does not leave both without `targets` (and the protected-host rule silent)
         for (sid, src), (n, dsts) in paired.items():
             victims[(sid, src)] = set(dsts)
-    else:                                               # an older firewall: rows with a single source only
+    else:                                               # no `sources`: rows with a single source only
         for sid, r in _sid_rows(now):
             src = _row_addrs(r, "top_src")
             if r.get("severity") == 1 and not informational(r) and len(src) == 1 and _inside(src[0]):
@@ -525,7 +525,7 @@ def _severe(prev: Poll | None, cur: Poll, state: SignalState) -> list[Signal]:
         if (sid, host) not in old or n > old[(sid, host)] or moved:
             # Or its newest SEVERE alert is newer than any read before (a steady rate keeps the window's
             # count); that time only (`severe_last_at`), never its newest alert of any severity (an
-            # ordinary low alert re-armed a release); a firewall that does not give it: count growth only
+            # ordinary low alert re-armed a release); a source without it: count growth only
             per_host.setdefault(host, {})[sid] = n
     for host, t in severe_times.items():
         last = state.sev_last.get(host, (None, 0.0))[0]
@@ -624,9 +624,9 @@ def _sustained(state: SignalState, host: str, ev: float, aimed: bool, poll_at: f
 
 
 def _grew_after(state: SignalState, at: float, minutes: int | None, now: dict, keys: list) -> float | None:
-    """An older firewall gives no alert times, and a re-read of the same window (or a wider one after a mode
-    change) looks like new evidence at the poll's time. The newest earlier read with the same window size Q: when a
-    count is above Q's (a row Q did not have: 0), at least one alert came after Q was read (a window of the same
+    """A source whose rows the read's cap cut has no alert time, and a re-read of the same window (or a wider one
+    after a mode change) looks like new evidence at the poll's time. The newest earlier read with the same window size
+    Q: when a count is above Q's (a row Q did not have: 0), at least one alert came after Q was read (a window of the same
     size loses at its old end what it gains at its new one). Returns Q's time (the agent's clock), else None."""
     if minutes is None:
         return None
@@ -638,7 +638,7 @@ def _grew_after(state: SignalState, at: float, minutes: int | None, now: dict, k
 
 def _source_times(suri: dict | None, key: str = "last_at") -> dict[str, float]:
     """Inside source -> the time of its newest alert in the window (`sources[].last_at`); with `key`
-    "severe_last_at", of its newest severity-1 alert; empty from an older firewall."""
+    "severe_last_at", of its newest severity-1 alert. A source whose rows the read's cap cut has none."""
     out: dict[str, float] = {}
     if suri is None or not isinstance(suri.get("sources"), list):
         return out
@@ -651,14 +651,13 @@ def _source_times(suri: dict | None, key: str = "last_at") -> dict[str, float]:
 
 def _protected_listed(value) -> set[str]:
     """The addresses the firewall says are protected hosts (`protected_dsts`, `protected_responders`): a host
-    protected by its MAC alone, which the agent cannot match itself without the leases (`devices`). An older
-    firewall sends none: the agent's own match only."""
+    protected by its MAC alone, which the agent cannot match itself without the leases (`devices`)."""
     return {a for a in (_ip(x) for x in (value if isinstance(value, list) else [])[:64]) if a}
 
 
 def _severe_pairs(suri: dict | None) -> dict[tuple[int, str], tuple[int, list[str]]] | None:
     """From the firewall's per-source view, (sid, inside source) -> (its count, the inside destinations
-    of its severity-1 alerts); None when the answer has no `sources` (an older firewall)."""
+    of its severity-1 alerts); None when the answer has no `sources`."""
     if suri is None or not isinstance(suri.get("sources"), list):
         return None
     out: dict[tuple[int, str], tuple[int, list[str]]] = {}
@@ -717,7 +716,7 @@ def _observe_ids(cur: Poll, state: SignalState) -> bool:
                 if _inside(d) and d != src[0]:
                     pairs.setdefault(src[0], set()).add(d)
     counts: dict[str, int] | None = None
-    if isinstance(suri.get("sources"), list):       # the firewall's own per-source view (an older one has none)
+    if isinstance(suri.get("sources"), list):       # the firewall's own per-source view (not in every answer)
         counts, pairs = {}, {}                      # exact counts replace the single-source-row approximation
         for e in _rows(suri, "sources"):
             a, n = _ip(e.get("src")), _int(e.get("inside_dsts"))
@@ -740,9 +739,9 @@ def _observe_ids(cur: Poll, state: SignalState) -> bool:
 
 
 def _ids_grew_after(state: SignalState, host: str) -> float | None:
-    """For ids.many/ids.spread from an older firewall (no alert times): the newest earlier read with the
-    same window Q; a SID or an inside destination of the host's that Q did not have, or a larger count, proves an
-    alert after Q was read. Returns Q's time, else None."""
+    """For ids.many/ids.spread of a host with no alert time (a source whose rows the read's cap cut, an inside
+    destination of an outside source): the newest earlier read with the same window Q; a SID or an
+    inside destination of the host's that Q did not have, or a larger count, proves an alert after Q was read. Returns Q's time, else None."""
     if not state.ids:
         return None
     at, now = state.ids[-1]
@@ -829,9 +828,9 @@ def scan_over(responders: int, ports: int, conns: int, failed: int, th: Threshol
 
 
 def _scan_grew(before: tuple | None, now: tuple) -> bool:
-    """Is this poll's view of a scan new evidence, for a firewall that sends no scan times: it has more
+    """Is this poll's view of a scan new evidence, for an answer without scan times: it has more
     connections, responders or ports than the last poll saw. The view's first number, the scan's newest
-    connection time, is not compared here: a firewall that sends it is judged by that time alone, in
+    connection time, is not compared here: an answer that has it is judged by that time alone, in
     `_zeek_scan`, and never reaches this function."""
     if before is None:
         return True
@@ -898,8 +897,8 @@ def _zeek_scan(cur: Poll, state: SignalState | None = None) -> list[Signal]:
             facts["targets"] = (sorted(flagged) + [t for t in targets if t not in flagged])[:MAX_SIDS_IN_FACTS]
         fm = r.get("failed_minutes")
         if isinstance(fm, list):            # the scan's unanswered connections per minute (firewall clock)
-            # [start, unanswered, first second, inside hosts first reached]: an older firewall sends 2 or 3
-            # numbers (no hosts: 0)
+            # [start, unanswered, first second, inside hosts first reached]; a row of 2 or 3 numbers
+            # is filled up (no first second, no hosts: 0)
             facts["failed_minutes"] = [(list(x) + [None, 0][len(x) - 2:])[:4] for x in fm[-12:]
                                        if isinstance(x, list) and len(x) in (2, 3, 4)
                                        and all(isinstance(v, int) and not isinstance(v, bool) for v in x[:2])
@@ -1134,7 +1133,7 @@ def _multiplicity(action: str, detail) -> int:
 def _audit_at(state: SignalState, kind: str) -> float | None:
     """The firewall's time of the newest row the signal counts, so the signal is dated by the
     firewall's own stamps (`Book.add` -> `code_at`), compared by the second with a person's decision (the same
-    second counts as after it). None when a row of the window has no readable time (an older firewall): then the
+    second counts as after it). None when a row of the window has no readable time: then the
     signal is dated by the poll that read it, and only a poll that brought a new row is news (`fresh`)."""
     rows = state.audit[kind]
     times = [state.audit_fw.get(r) for r in rows]

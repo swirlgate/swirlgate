@@ -485,7 +485,7 @@ def test_the_default_model_step_settles_on_no_model_or_a_probe_that_is_not_false
 
 
 def test_a_state_file_without_refused_periods_has_none(tmp_path):
-    """A state.json without `refused_periods` (an older agent's): none, and the daemon starts."""
+    """A state.json without `refused_periods`: none, and the daemon starts."""
     from swirlagent import daemon
     (tmp_path / "state.json").write_text(json.dumps({
         "agent_version": "0.0.1", "last_ok": 1_000_000, "last_error": None, "last_error_at": None,

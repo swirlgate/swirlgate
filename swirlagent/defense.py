@@ -770,7 +770,7 @@ def rearm_after_release(incidents_, now: float, person: tuple | None = None) -> 
             continue
         rel = [a for a in inc.acted if a.get("person") and a.get("released") and not a.get("rearmed")
                and isinstance(a.get("released_at"), (int, float)) and not isinstance(a.get("released_at"), bool)]
-        # Newer by the firewall's times, or demonstrably (an older firewall gives none); undecidable is not newer: the
+        # Newer by the firewall's times, or demonstrably (no time came with it); undecidable is not newer: the
         # person's release stands, said once in the journal. "Newer" is incidents.judge_new here too.
         answers = [(a, incidents.judge_new(inc, a["released_at"], _release_seen(a))) for a in rel]
         if person and person[0] is not None and any(ok for _, ok in answers):
@@ -812,7 +812,7 @@ def rearm_after_release(incidents_, now: float, person: tuple | None = None) -> 
 
 
 def _release_seen(action: dict) -> float | None:
-    """When the agent learnt of this release (its own clock); an older book has none: None (no agent-clock proof)."""
+    """When the agent learnt of this release (its own clock), None when the record does not say (no agent-clock proof)."""
     v = action.get("released_seen")
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
@@ -897,8 +897,7 @@ SPARED_POINTS_WHY = ("it is on your protected list ([actions] protected), so the
 SPARED_POINTS_TAIL = ("but the evidence points at this protected device itself, and looking at it is up to you: "
                       "the brain will not touch it")
 # What a firewall that knows a change on trial adds to the refusal when only that change protects the target. The
-# firewall's own constant has the same text (tests/fixtures/refusal_wording.json pins both); an older firewall adds
-# nothing and gets the plain wording.
+# firewall's own constant has the same text (tests/fixtures/refusal_wording.json pins both).
 ON_TRIAL_MARK = "(the protection is in a change that is still on trial)"
 SPARED_ON_TRIAL_WHY = ("it is on your protected list in a change that is applied but not confirmed yet "
                        "([actions] protected), so the firewall refused it")
@@ -1103,7 +1102,7 @@ def device_releases(incidents_, now: float) -> list[tuple]:
             if a.get("person") and not a.get("rearmed") and now < a["at"] + a["minutes"] * 60:
                 names = set(a.get("device") or [norm_target(a["target"]) or a["target"]])
                 if a["kind"] == "isolate_device" and norm_addr(inc.host):
-                    names.add(norm_addr(inc.host))       # an older book: the isolate's own incident host
+                    names.add(norm_addr(inc.host))       # the isolate's own incident host
                 out.append((inc, a, names))
     return out
 
@@ -1160,7 +1159,6 @@ def who(channel, host: str) -> str:
     return f"{host} (MAC {mac})" if mac else host
 
 
-RULE_CAUSES = ("ceiling", "hold", "release", "not_granted", "no_mac", "refused", "other_device")
 # The owner reads words, never the cause's internal name.
 CAUSE_WORDS = {"ceiling": "[brain] may_enter kept the mode below defense", "hold": "a person's decision held it",
                "release": "a person had released the device", "not_granted": "isolate_device was not granted",
@@ -1193,23 +1191,22 @@ def by_person(by) -> bool:
 
 
 def spared_why(incident) -> str | None:
-    """"tester" / "protected" from the incident's `fw_spared` (a dict {"why", "target"}, or an older
-    book's bare string)."""
+    """"tester" / "protected" from the incident's `fw_spared` ({"why", "target"})."""
     v = getattr(incident, "fw_spared", None)
-    return v.get("why") if isinstance(v, dict) else v
+    return v.get("why") if isinstance(v, dict) else None
 
 
 def spared_holds(incident, tie_mac: str | None) -> str | None:
     """The firewall's tester / protected mark counts only while it is about this host now: its target is the host's
     address, or the MAC the host is tied to now (lease, or the only neighbour MAC); while no tie can be read at all
-    the mark holds (with a target or an older book's bare string). Returns its why, or None."""
+    the mark holds. Returns its why, or None."""
     v = getattr(incident, "fw_spared", None)
-    if v is None:
+    if not isinstance(v, dict):
         return None
-    why, target = (v.get("why"), v.get("target")) if isinstance(v, dict) else (v, None)
+    why, target = v.get("why"), v.get("target")
     if tie_mac is None:
         # No tie can be read now (management: no leases, no neighbour row): nothing says the mark is about another
-        # device, so it holds; a bare string holds only then.
+        # device, so it holds.
         return why
     if target is not None and (norm_target(target) == norm_target(incident.host) or norm_target(target) == tie_mac):
         return why
@@ -1240,7 +1237,7 @@ def undone_cause(entries, device_mac=None, limit: bool = False) -> str | None:
 
 def raise_cause(refusal: str) -> str:
     """Why a rule's (or a verdict's) raise of the mode was not done: `ceiling` ([brain] may_enter, held by the agent
-    itself or refused by the firewall: an older one that does not say `may_enter`), `hold` (the incident's permit
+    itself or refused by the firewall: the agent had not read the ceiling), `hold` (the incident's permit
     held it), `refused` (any other refusal)."""
     text = refusal[len(verdicts.HELD):] if verdicts.held(refusal) else str(refusal)
     if text.startswith(CEILING_HELD) or MAY_ENTER_REFUSED in text:
@@ -1485,11 +1482,6 @@ def person_mode_now(channel) -> str | None:
     return mode if mode in MODE_ORDER and mode != "defense" and by_person(by) else None
 
 
-def _firewall_mode(channel) -> str | None:
-    """The mode the firewall holds right now (`mode_get`), or None when it cannot say."""
-    mode = _firewall_info(channel).get("mode")
-    return mode if isinstance(mode, str) else None
-
 class Defense:
     """The agent's side of defense for the daemon's life: the hourly stop after a `limit` refusal, and the mode
     as the last round left it, when defense began and when it was last renewed."""
@@ -1581,8 +1573,7 @@ class Defense:
                     return now_mode
                 newest = max(active, key=lambda i: (i.last_at, i.id))
                 # A renewal only when the firewall's defense clock would run out before this side leaves on quiet (no new
-                # evidence: it leaves QUIET_S after the last one anyway). An older firewall that does not say when defense ends:
-                # renewed regardless.
+                # evidence: it leaves QUIET_S after the last one anyway). No readable end: renewed regardless.
                 from .digest import parse_iso
                 ends = self.to_agent(parse_iso(info.get("defense_ends_at")))
                 # And only when the next renewal tick still falls inside defense (new evidence before then must find defense

@@ -162,7 +162,7 @@ def test_same_second_rule_a_new_row_in_the_release_second_counts_as_after(tmp_pa
     assert a.ch.isolated(mark) == ([MAC] if acts else [])
 
 
-# --- dating, clock bands, an older firewall --------------------------------------------------------------------------
+# --- dating, clock bands, rows without a time --------------------------------------------------------------------------
 
 def _book_with_rows(at, fresh=True):
     book = incidents.Book()
@@ -194,7 +194,7 @@ def test_inside_a_clock_band_the_rows_are_not_late_arrivals(monkeypatch):
     assert incidents.judge_new(inc, T0 + 33, T0 + 33, arrived=T0 + 33) is True
 
 
-def test_an_older_firewall_without_row_times_falls_back_to_new_rows_only(tmp_path, quiet):
+def test_rows_without_a_readable_time_fall_back_to_new_rows_only(tmp_path, quiet):
     """No readable `time`: no `at`; the signal is dated by the poll, and only a poll that brought a new row is news:
     re-read rows stay old, a new row acts."""
     fw, a = _agent(tmp_path)

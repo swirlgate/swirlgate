@@ -88,15 +88,6 @@ def test_the_time_a_task_gives_way_to_a_triage_counts_as_waiting(state, monkeypa
     assert line["wait_seconds"] == 40.0 and line["run_seconds"] == 4.0 and line["seconds"] == 44.0
 
 
-def test_an_older_line_without_the_parts_is_still_one_line_of_json(state):
-    (state / "runs.jsonl").write_text(json.dumps({"at": 1, "task": "digest", "ok": True, "seconds": 180.0}) + "\n")
-    clock = Clock()
-    loop.run("checkup", {"findings": []}, channel=FakeChannel(), clock=clock,
-             model=SlowModel(clock, 1, reply(call("finish", GOOD))))
-    old, new = lines(state)
-    assert "wait_seconds" not in old and old["seconds"] == 180.0 and new["run_seconds"] == 1.0
-
-
 def test_the_budget_counts_the_tasks_own_time_not_its_wait_for_the_slot(state, monkeypatch):
     """A report that waited longer than its whole budget for the slot still gets its own time: the run's line says
     both, and the answer is not cut off as "time"."""

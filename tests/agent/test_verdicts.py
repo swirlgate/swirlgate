@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from model_fakes import FAKE_KEY, fake_model, fixture  # noqa: F401  (the fixture)
-from pipeline_fakes import ANSWER, Chan, Scripted, incident
+from pipeline_fakes import ANSWER, Chan, Scripted, incident, sources
 
 from swirlagent import incidents, modelcfg, monitor, pipeline, verdicts
 from swirlagent.channel import ToolRefused
@@ -157,6 +157,7 @@ def spread_alerts(n):
     a["suricata"]["by_sid"] = [{"sid": 100 + i, "count": 1, "severity": 2, "signature": "ET TEST", "category": "x",
                                 "top_src": [{"address": "192.168.10.9", "count": 1}],
                                 "top_dst": [{"address": f"192.168.10.{20 + i}", "count": 1}]} for i in range(n)]
+    a["suricata"]["sources"] = sources(a["suricata"]["by_sid"])
     return a
 
 

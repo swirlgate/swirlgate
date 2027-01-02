@@ -72,7 +72,7 @@ def test_nine_phantom_bands_never_push_out_the_real_wide_band():
 
 def _undatable(prior):
     inc = incidents.Incident("x", "192.168.10.140", NOW, NOW)
-    inc.codes, inc.timed, inc.code_unsure, inc.prior_round = {"ids.many": 3}, True, ["ids.many"], prior
+    inc.codes, inc.code_unsure, inc.prior_round = {"ids.many": 3}, ["ids.many"], prior
     return inc
 
 

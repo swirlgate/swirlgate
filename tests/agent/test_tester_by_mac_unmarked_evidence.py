@@ -1,5 +1,5 @@
 """A tester or protected host listed by MAC, management (no leases), evidence the firewall did not mark
-(failed logins from an older firewall, rows first read before the declaration, ban.local, any unmarked code),
+(failed logins with no mark, rows first read before the declaration, ban.local, any unmarked code),
 and a raise of defense that no action of the agent's own held: the verdict proposing no action (with_verdict raised
 it), a rule's raise. Once in defense the ties can be read: the incident is judged again (pipeline `_Told`), marked as
 the firewall's refusal marks it, and the raise is put back. The real Pipeline and signals. Addresses and MACs are
@@ -117,7 +117,7 @@ def test_a_protected_source_unmarked_rows_put_back_then_monitoring_told_as_a_war
 
 
 def test_via_ban_local_and_unmarked_rows(quiet):
-    """CrowdSec bans the tester's laptop after its failed logins (rows of an older firewall)."""
+    """CrowdSec bans the tester's laptop after its failed logins (rows with no mark)."""
     ch, p = run(TESTER, evs=first, ban=True)
     inc = next(iter(p.book.incidents.values()))
     assert "ban.local" in inc.codes

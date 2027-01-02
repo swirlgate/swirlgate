@@ -122,11 +122,7 @@ def mark(day: str) -> None:
 def stored_period() -> object:
     """The online period (`online_since`) the catch-up has been dealt with for, from the last
     process; _NOT_YET when none is stored. A string, or None for a period the firewall gave no start for."""
-    data = _stored()
-    if "period" not in data:
-        # A day mark with no period at all is an agent from before the day mark file existed
-        return _OLDER if isinstance(data.get("day"), str) else _NOT_YET
-    value = data["period"]
+    value = _stored().get("period", _NOT_YET)
     return value if value is None or isinstance(value, str) else _NOT_YET
 
 
@@ -148,21 +144,17 @@ def due(state, now: float) -> str | None:
 
 MODEL_WAIT_S = 3600     # how long a catch-up waits for the model: the most [brain] start_minutes can be
 _NOT_YET = object()
-_OLDER = object()       # digest.json was written by an agent that kept the period in memory only
 
 
 class Away:
     """The catch-up's memory: the online period (its `online_since`) it has been dealt with for, kept in
     digest.json, so an agent restart within the same online period (an upgrade, a plain restart) does not send the
     catch-up again; the daemon's start steps still run for the new process. `period()` answers the daemon's state
-    (`online`, `online_since`, `offline_at` from the last heartbeat). A digest.json with a day mark but no period
-    comes from an agent that kept the period in memory only: the online period that began before this process
-    started was that agent's and is not caught up again; a period that begins later is."""
+    (`online`, `online_since`, `offline_at` from the last heartbeat)."""
 
-    def __init__(self, period: Callable[[], dict], started_at: float | None = None) -> None:
+    def __init__(self, period: Callable[[], dict]) -> None:
         self.period = period
         self.done: object = stored_period()
-        self.started_at = time.time() if started_at is None else started_at
 
     def dealt(self, key) -> None:
         self.done = key
@@ -359,7 +351,7 @@ def away_news(channel, since: float, now: float, told: list[dict], th=None) -> b
 def accepted_warnings(channel) -> list[dict]:
     """The doctor warnings the owner accepted ({check, by, since, reason}, the box's local time), for the daily
     digest's one line about them: they are known states, not news and not something to act on. [] when the doctor
-    is not readable or the firewall does not say which are accepted (an older one)."""
+    is not readable or the firewall does not say which are accepted."""
     from .checkup import accepted_of
     try:
         out = channel.call("doctor")
@@ -417,15 +409,6 @@ def catch_up(channel, state, away: Away, now: float) -> bool:
     if p.get("online") is False:
         return False
     key = p.get("online_since")
-    if away.done is _OLDER:
-        # Upgraded from an agent that kept the period in memory: a period that began before this process
-        # started was the older agent's, which ran its catch-up then; one that began later is new
-        began = parse_iso(key)
-        if began is not None and began < away.started_at:
-            away.dealt(key)
-            log.event("digest_catch_up_kept", reason="the older agent's online period")
-            return False
-        away.done = _NOT_YET
     if away.done is not _NOT_YET and away.done == key:
         return False
     offline_at = parse_iso(p.get("offline_at"))

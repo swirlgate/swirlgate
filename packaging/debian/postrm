@@ -1,6 +1,5 @@
 #!/bin/sh
 set -e
-dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
 # See postinst.
 for hook in ip-up.d/swirlgate-resolv ip-down.d/swirlgate-resolv ip-up.d/swirlgate-upnp ip-up.d/swirlgate-chrony ip-down.d/swirlgate-chrony; do
     dpkg-maintscript-helper rm_conffile "/etc/ppp/$hook" 0.0.63 -- "$@"
@@ -250,7 +249,6 @@ os.setxattr(path, name, raw[:4] + b"".join(struct.pack("<HHI", *e) for e in left
         fi
     fi
     systemctl unmask dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service >/dev/null 2>&1 || true
-    systemctl unmask softflowd.service softflowd@.service >/dev/null 2>&1 || true
     # same for pmacct: swirlgate masked Debian's units, an admin who installed pmacct for other reasons
     # gets them back.
     systemctl unmask pmacctd.service nfacctd.service sfacctd.service uacctd.service >/dev/null 2>&1 || true

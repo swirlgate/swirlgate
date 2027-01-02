@@ -85,8 +85,8 @@ def held_line(a: dict) -> str:
     """The report's words for a device a running isolation holds."""
     who = f" by {a['actor']}" if a.get("actor") else ""
     exp, left = a.get("expires_at"), a.get("seconds_left")
-    # The time left, when the firewall says it (its wall clock can be wrong while the action still ends on time); an
-    # older firewall gives only the end as a clock time.
+    # The time left, when the firewall says it (its wall clock can be wrong while the action still ends on time); else the
+    # end as a clock time.
     if isinstance(left, (int, float)) and not isinstance(left, bool):
         until = f", {max(1, -(-int(left) // 60))} min left"
     elif isinstance(exp, (int, float)) and not isinstance(exp, bool):

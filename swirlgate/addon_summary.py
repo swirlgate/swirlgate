@@ -557,7 +557,6 @@ def zeek(state: dict, now: float, logs: Path = ZEEK_LOGS, root: Path = Path("/")
             saw(ev.get("host"), _ts(ev.get("ts")))
     seen = {h: t for h, t in seen.items() if t > now - DAY}
     state["seen"] = seen                 # root-only cursor file; the summary carries the count only
-    state.pop("hosts", None), state.pop("day", None)      # an older per-day form
     try:
         fd = safefs.descend(logs)
         try:
@@ -854,14 +853,11 @@ def scans(state: dict, now: float, own: frozenset = frozenset(), protected: list
         top = sorted(per, key=lambda r: (-per[r][0], r))[:SCAN_TOP]
         # When the origin's newest connection was, so a reader can tell a scan that goes on from one
         # that only stays in the window. It is that connection's own second (a person's change a few
-        # seconds after the scan stopped is after it); the end of its minute only for a minute written
-        # by an older version (no "t"), which is the later of the two and so never makes new evidence
-        # look old. Of the scan itself: its newest unanswered connection to an inside host, the box's
-        # own addresses on ports it does not serve included (bucket key "s", "v": 2); none: no time.
-        # A minute written by an older version (no "v") gives no time either: it may hold ordinary
-        # traffic, and a time it does not have must not make old evidence look newer than a person's
-        # decision (the agent then cannot tell, and the decision stands).
-        times = [b["s"] for m, b in buckets.items() if str(m).lstrip("-").isdigit() and b.get("v") in (2, 3)
+        # seconds after the scan stopped is after it). Of the scan itself: its newest unanswered
+        # connection to an inside host, the box's own addresses on ports it does not serve included
+        # (bucket key "s"; "v" is the record's format); none: no time, and the agent then cannot tell
+        # whether the evidence is newer than a person's decision, so the decision stands.
+        times = [b["s"] for m, b in buckets.items() if str(m).lstrip("-").isdigit() and b.get("v") == 3
                  and isinstance(b.get("s"), int) and not isinstance(b.get("s"), bool)]
         last = int(min(max(times), now)) if times else None
         rows.append((sum(len(e[1]) for e in per.values()), {
@@ -878,8 +874,7 @@ def scans(state: dict, now: float, own: frozenset = frozenset(), protected: list
             # [minute start, unanswered connections that are scan evidence (not a lookup or a DHCP
             # message at the box's served ports), the first such second or None, the inside hosts first
             # reached in that minute (a sweep of hosts that answer grows too; the box's own addresses
-            # not counted)]. Minutes an older version wrote (no "sf") are left out: their count may hold
-            # lookups at the box.
+            # not counted)].
             "failed_minutes": _scan_minutes(buckets, own)}))
     rows.sort(key=lambda r: (-r[0], -r[1]["conns"], r[1]["origin"]))
     origins, budget = [r for _, r in rows[:SCAN_FILE_ORIGINS]], SCAN_LIST_TOTAL
@@ -903,8 +898,7 @@ def _scan_minutes(buckets: dict, own: frozenset) -> list:
     for m in sorted((m for m in buckets if str(m).lstrip("-").isdigit()), key=int):
         b = buckets[m]
         if b.get("v") == 3:
-            # Hosts first reached in an hour (`n`, counted when the connection came); a minute an older
-            # timer wrote has none (0: never more than the window could prove).
+            # `n`: hosts first reached in an hour, counted when the connection came.
             out.append([int(m) * 60, int(b.get("sf", 0)), b.get("fs"), int(b.get("n", 0))])
     return out
 

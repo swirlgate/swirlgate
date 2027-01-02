@@ -1109,7 +1109,7 @@ def test_a_protected_mac_is_refused_by_the_engine_itself(rig, conn, sent):
 
 
 def test_a_target_only_the_change_on_trial_protects_is_refused_with_the_plain_text_and_a_note(rig, conn, sent):
-    """The refusal starts as every protected refusal does (an older agent reads it so) and says the protection is
+    """The refusal starts as every protected refusal does (the agent reads it by that start) and says the protection is
     not confirmed yet; it never names the entry."""
     from dataclasses import replace
     cfg, clock, engine, ctx = rig

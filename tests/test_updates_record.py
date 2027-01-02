@@ -157,32 +157,20 @@ def test_script_record_keeps_every_field_an_older_reader_uses(tmp_path):
 
 # ------------------------------------------------------------------------------ reading it (read_record)
 
-def test_an_old_record_is_read_as_far_as_it_goes():
+def test_a_record_without_a_result_is_read_by_its_outcome():
     rec = updates.read_record(OLD_RECORD)
-    assert rec["legacy"] is True and rec["result"] == "upgraded"
-    assert rec["upgraded"] == [{"name": "openssh-client", "from": None, "to": None}]
-    assert rec["outcome"] == "ok" and rec["packages"] == ["openssh-client"]        # what was there stays
-    assert rec["refresh_ok"] is None and rec["held"] == [] and rec["kept_back"] == []
-
-
-def test_an_old_ok_with_no_package_is_not_called_nothing_to_do():
-    """The older script said ok for a run whose lists failed to refresh: the record cannot tell."""
-    rec = updates.read_record(dict(OLD_RECORD, packages=[]))
-    assert rec["result"] == "finished" and rec["upgraded"] == []
-    assert not any("nothing to do" in line for line in updates.describe_run(rec))
-    assert any("does not say whether" in line for line in updates.describe_run(rec))
-
-
-def test_an_old_failed_and_an_unknown_outcome():
-    assert updates.read_record(dict(OLD_RECORD, outcome="failed: 00-snapshot"))["result"] == "failed"
-    assert updates.read_record(dict(OLD_RECORD, outcome="something else"))["result"] == "other"
+    assert rec["result"] == "other" and rec["upgraded"] == [] and rec["refresh_ok"] is None
+    assert rec["held"] == [] and rec["kept_back"] == [] and rec["packages"] == ["openssh-client"]
+    assert updates.describe_run(rec)[0].startswith("ok at ") and updates.run_succeeded(rec)
+    failed = updates.read_record(dict(OLD_RECORD, outcome="failed: 00-snapshot"))
+    assert updates.describe_run(failed)[0].startswith("failed: 00-snapshot at ") and not updates.run_succeeded(failed)
 
 
 def test_a_new_record_is_read_back_the_same():
     new = {**OLD_RECORD, "outcome": "held back", "result": "held", "upgraded": [], "held": ["swirlgate"],
            "kept_back": ["x"], "refresh_ok": True, "refresh_error": "", "error": ""}
     rec = updates.read_record(new)
-    assert rec["legacy"] is False and rec["result"] == "held" and rec["held"] == ["swirlgate"]
+    assert rec["result"] == "held" and rec["held"] == ["swirlgate"]
     assert {k: rec[k] for k in new} == new
 
 
@@ -224,9 +212,9 @@ def test_run_succeeded_follows_the_result():
 
 
 def test_status_hands_over_the_read_record(tmp_path):
-    put(tmp_path, "var/lib/swirlgate/upgrade/last.json", json.dumps(OLD_RECORD))
+    put(tmp_path, "var/lib/swirlgate/upgrade/last.json", json.dumps({**OLD_RECORD, "result": "nothing"}))
     st = updates.status(Runner(), tmp_path)
-    assert st["last_manual"]["result"] == "upgraded" and st["last_manual"]["legacy"] is True
+    assert st["last_manual"]["result"] == "nothing" and st["last_manual"]["held"] == []
 
 
 def test_cli_updates_prints_the_last_run_as_words(tmp_path, monkeypatch, capsys):

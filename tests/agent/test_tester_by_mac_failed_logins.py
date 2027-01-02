@@ -98,8 +98,7 @@ def _marked(a, key):
 @pytest.mark.parametrize("during", [False, True])
 @pytest.mark.parametrize("model", [True, False])
 def test_marked_rows_of_a_tester_raise_nothing_at_all(tmp_path, quiet, during, model):
-    """The firewall marks the tester's login.fail rows (it reads its own leases): no raise, no message, nothing done.
-    An older agent ignores the field (it reads id, time, action and detail only): then the agent's own hold above."""
+    """The firewall marks the tester's login.fail rows (it reads its own leases): no raise, no message, nothing done."""
     fw = Firewall(tmp_path)
     start = Owner.from_config({"protected": [DST], "testers": []}) if during else TESTER_MAC
     a = Agent(fw, model=None, mode="management", owner=start)

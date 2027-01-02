@@ -441,7 +441,6 @@ class Pipeline:
         self._confirmed = False                         # the last _mode_now had the firewall's answer
         self._mode_info: dict | None = None             # the last confirmed mode_get answer
         self._unsure_said: set[str] = set()             # incidents whose evidence time was undecidable
-        self._last_round: float | None = None
         self._future_held = False                       # the last poll's future-dated evidence was read again
         self._not_isolated_held: list = []              # "NOT isolated" urgents kept to the round's end
         self._held_seen: dict = {}                      # incident id -> the evidence a held look already saw
@@ -520,8 +519,8 @@ class Pipeline:
     def _restore_defense(self, channel, mode: str, now: float) -> None:
         """At the first round after a start, the defense record the book kept: when the firewall still holds defense
         and the record is younger than a renewal period, this is no entering (no second look) and the clock goes on
-        where it was. Anything else is a fresh start. A book with no record while the firewall holds defense came
-        from an older agent: the record is seeded from the firewall (_seed_defense)."""
+        where it was. Anything else is a fresh start. A book with no record while the firewall holds defense (a lost or
+        damaged book): the record is seeded from the firewall (_seed_defense)."""
         self._restored = True
         rec = self.book.defense
         if mode == "defense" and not rec:
@@ -760,7 +759,7 @@ class Pipeline:
                     or inc.needs_triage(now)):          # (due anyway: its look runs the rules as a first look)
                 continue
             view, seen = self._rule_view(inc), inc.rule_seen
-            if seen is None:                            # an older book: from now on
+            if seen is None:                            # none kept: from now on
                 inc.rule_seen, self.dirty = view, True
                 continue
             new = set(view["protected"]) - set(seen.get("protected") or [])
@@ -920,14 +919,13 @@ class Pipeline:
         if now not in ("management", "monitoring", "defense"):
             return mode
         self._confirmed = True
-        before = (self._mode_info or {}).get("mode") if isinstance(self._mode_info, dict) else None
         self._mode_info = out                       # who set it, and since when
         clock = out.get("clock")
         if isinstance(clock, (int, float)) and not isinstance(clock, bool):
             self.fwclock.observe(float(clock), sent, received, whole_seconds=False)
         else:
             self.fwclock.observe(parse_iso(out.get("now")), sent, received)
-        self._note_decision(out, before)
+        self._note_decision(out)
         self._last_mode_read = self._fw(received)
         if now != mode:
             log.event("round_mode_stale", round=mode, firewall=now)
@@ -1058,8 +1056,6 @@ class Pipeline:
         if old is not None:
             return Permit("old", old, False, False, False, True, "all", released)
         return Permit("ok", None, True, True, True, True, "all", released)
-
-    _mark_tester = _judge
 
     def _released_for(self, inc, now: float) -> set:
         """The device names a person's release holds for this incident: the released device's MAC and addresses (both
@@ -1266,7 +1262,7 @@ class Pipeline:
             if gone_p and inc.protected_src and inc.protected_until is None:
                 inc.protected_until, self.dirty = self._removal_time(at, now), True
 
-    def _note_decision(self, out: dict, before: str | None = None) -> None:
+    def _note_decision(self, out: dict) -> None:
         """The book's record of the decisions evidence is compared with, from a `mode_get` answer. Not the brain's own
         change (`by` "brain:…"); the firewall's own (`by` "swirlgate": a lowered may_enter, "defense time is up", a
         pairing) and a person's are recorded apart, on the agent's clock. A new decision is one whose (by, since,
@@ -1301,17 +1297,12 @@ class Pipeline:
             return
         if key == b.person_key:
             return
-        if b.person_key is None and b.person_mode_at is not None and abs(b.person_mode_at - at) < 1 \
-                and mode != "defense":
-            b.person_key, b.person_mode, self.dirty = key, mode, True       # an older book: the same decision
-            return
         b.person_key, b.person_mode, self.dirty = key, mode, True
         # Only a person's LOWERING holds the evidence before it. A raise by hand (management -> monitoring, or to defense)
         # asks for a closer look: it holds nothing and ends an earlier hold. Setting the mode that runs again holds nothing
-        # new and an earlier hold stays. The direction is the firewall's `from`; an older firewall says none: then the mode
-        # this agent last read, and when it never read one, the change is taken as a lowering (a person's decision is not
-        # overruled on a guess).
-        frm = out.get("from") if "from" in out else before
+        # new and an earlier hold stays. The direction is the firewall's `from`; when it names none, the change is
+        # taken as a lowering (a person's decision is not overruled on a guess).
+        frm = out.get("from")
         frm = frm if frm in defense.MODE_ORDER else None
         order = defense.MODE_ORDER
         if mode == "defense" or (frm in order and order.index(mode) > order.index(frm)):
@@ -1618,7 +1609,7 @@ class Pipeline:
         if not found:
             return None
         since, seen, mode, who = max(found, key=lambda x: x[0])
-        # The same second is new. With an older firewall (no alert times) only evidence that demonstrably grew after
+        # The same second is new. Of evidence with no firewall time, only what demonstrably grew after
         # this agent saw the change is new; undecidable holds (the person's decision wins).
         newer = incidents.newer_than(inc, since, arrived=seen)       # its arrival too
         if newer is None:
@@ -1660,8 +1651,7 @@ class Pipeline:
             up = defense.MODE_ORDER.index(want) > defense.MODE_ORDER.index(now)
             if up and limit in defense.MODE_ORDER and defense.MODE_ORDER.index(want) > defense.MODE_ORDER.index(limit):
                 # The ceiling is known here (`mode_get` says it): held by the agent itself, with no call and no refusal row at the
-                # firewall (an older firewall that does not say it refuses it). Only for a raise: above the running mode and
-                # the ceiling.
+                # firewall. Only for a raise: above the running mode and the ceiling.
                 return f"{defense.CEILING_HELD}{limit}: the brain may not enter {want} on its own"
             if not up:
                 by = (self._mode_info or {}).get("by") if isinstance(self._mode_info, dict) else None

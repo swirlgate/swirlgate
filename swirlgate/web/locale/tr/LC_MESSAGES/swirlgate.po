@@ -3561,12 +3561,6 @@ msgstr "%(when)s — hiçbir şey yükseltilmedi: paket listeleri yenilenemedi"
 msgid "%(when)s — %(outcome)s"
 msgstr "%(when)s — %(outcome)s"
 
-msgid "%(when)s — finished; no package was set up"
-msgstr "%(when)s — bitti; hiçbir paket kurulmadı"
-
-msgid "This record was written by an older version: it names the packages that were set up but not their versions, and does not say whether the package lists were refreshed or something was held back."
-msgstr "Bu kaydı eski bir sürüm yazdı: kurulan paketlerin adlarını verir, sürümlerini vermez; paket listelerinin yenilenip yenilenmediğini ya da bir şeyin tutulup tutulmadığını da söylemez."
-
 msgid "%(when)s — failed: %(what)s"
 msgstr "%(when)s — başarısız: %(what)s"
 

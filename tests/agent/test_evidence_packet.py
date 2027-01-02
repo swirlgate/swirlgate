@@ -80,7 +80,7 @@ def test_a_firewall_without_the_tool_gets_the_packet_it_always_got():
 
 def not_triggered():
     result = {"isError": True, "structuredContent": {"reason": "not_triggered"}}
-    return ToolRefused(WORDS["message"], channel.tool_refusal_reason(result, WORDS["message"]))
+    return ToolRefused(WORDS["message"], channel.tool_refusal_reason(result))
 
 
 @pytest.mark.parametrize("answer,why", [

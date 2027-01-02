@@ -8,7 +8,7 @@ device that could have sent it" (see `defense.claim_of`).
 
 The harness is the `Box` of test_flushed_static_address (the real Pipeline; the firewall's real notify, isolate,
 ledger and neighbour reader), with the agent's `neighbours` read going through the firewall's real `_neighbours`
-where the mode grants it. `old_fw`: an older firewall, whose answer has no `isolated` field."""
+where the mode grants it. `no_field`: the answer has no `isolated` field."""
 import sys
 from pathlib import Path
 
@@ -33,8 +33,8 @@ MODELS = {"no_model": None, "model_warn": WARN, "model_isolate": ISO_ADDR}
 
 class NeighbourFw(RealFw):
     """RealFw whose `neighbours` (where the mode grants it) is the firewall's own reader; no leases (a static device).
-    `old_fw`: the answer as an older firewall gives it (no `isolated`)."""
-    old_fw = False
+    `no_field`: the answer without `isolated`."""
+    no_field = False
 
     def call(self, tool, args=None):
         if tool == "neighbours" and any(t["name"] == "neighbours" for t in self.tools()):
@@ -43,7 +43,7 @@ class NeighbourFw(RealFw):
                 out = run_tool("neighbours", self.ctx, **(args or {}))
             except mcp.ToolError as e:
                 raise ToolRefused(str(e)) from None
-            if self.old_fw:
+            if self.no_field:
                 out.pop("isolated", None)
             return out
         if tool == "leases":
@@ -53,10 +53,10 @@ class NeighbourFw(RealFw):
 
 
 class HeldBox(Box):
-    def __init__(self, conn, tmp_path, monkeypatch, mode, answer, old_fw=False):  # noqa: F811
+    def __init__(self, conn, tmp_path, monkeypatch, mode, answer, no_field=False):  # noqa: F811
         super().__init__(conn, tmp_path, monkeypatch, mode, answer)
         ch = NeighbourFw(mode, "brain:test", self.ch.since)
-        ch.ceiling, ch.ctx, ch.conn_, ch.leases_known, ch.old_fw = self.ch.ceiling, self.ctx, conn, True, old_fw
+        ch.ceiling, ch.ctx, ch.conn_, ch.leases_known, ch.no_field = self.ch.ceiling, self.ctx, conn, True, no_field
         self.ch = ch
 
     def look(self, t, dated, count=8):
@@ -115,8 +115,8 @@ def outcome(b, sent, k=0, m=0):
     return b.isolated(k), msgs
 
 
-def skew(conn, sent, tmp_path, monkeypatch, case, mode, model, old_fw):  # noqa: F811
-    b = HeldBox(conn, tmp_path, monkeypatch, mode, MODELS[model], old_fw=old_fw)
+def skew(conn, sent, tmp_path, monkeypatch, case, mode, model, no_field):  # noqa: F811
+    b = HeldBox(conn, tmp_path, monkeypatch, mode, MODELS[model], no_field=no_field)
     b.clock.now = D - 3
     b.isolate()
     if case == "other_device":
@@ -130,24 +130,11 @@ def skew(conn, sent, tmp_path, monkeypatch, case, mode, model, old_fw):  # noqa:
 @pytest.mark.parametrize("model", list(MODELS))
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("case", ["held", "other_device"])
-def test_version_skew_an_answer_without_the_field_behaves_as_before(conn, sent, tmp_path, monkeypatch, case, mode, model):  # noqa: F811
-    """An older firewall (no `isolated`): the address question behaves as if nothing were held: a held device isolates nothing, and
+def test_an_answer_without_the_field_behaves_as_before(conn, sent, tmp_path, monkeypatch, case, mode, model):  # noqa: F811
+    """No `isolated` in the answer: the address question behaves as if nothing were held: a held device isolates nothing, and
     another device on the address (evidence from before the isolation) is isolated."""
-    iso, _ = skew(conn, sent, tmp_path, monkeypatch, case, mode, model, old_fw=True)
+    iso, _ = skew(conn, sent, tmp_path, monkeypatch, case, mode, model, no_field=True)
     assert iso == ([] if case == "held" else [MAC_B]), iso
-
-
-@pytest.mark.parametrize("model", list(MODELS))
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", ["held", "other_device"])
-def test_an_older_agent_reads_the_new_answer_as_before(conn, sent, tmp_path, monkeypatch, case, mode, model):  # noqa: F811
-    """An older agent with the new firewall: the same isolates as with the old one (the new field is one more key it does
-    not read). The agent reads it: an agent that does not (`_noted_of` answering None) stands for the older one."""
-    from swirlagent import device
-    monkeypatch.setattr(device, "_noted_of", lambda v: None)
-    iso, msgs = skew(conn, sent, tmp_path, monkeypatch, case, mode, model, old_fw=False)
-    assert iso == ([] if case == "held" else [MAC_B]), iso
-    assert not [m for m in msgs if "isolated\":" in m[1]]
 
 
 # --- the held static device: no "MAC not known … nothing was isolated" --------------------------------
@@ -244,8 +231,8 @@ MODELS_B = {**MODELS, "model_names_b": ISO_B}
 BEFORE, AFTER = D - 5, D + 30           # A's isolate starts at D - 3: before it, and well after it (+ the 5 s margin)
 
 
-def other_device(conn, sent, tmp_path, monkeypatch, mode, model, dated, rounds=3, old_fw=False):  # noqa: F811
-    b = HeldBox(conn, tmp_path, monkeypatch, mode, MODELS_B[model], old_fw=old_fw)
+def other_device(conn, sent, tmp_path, monkeypatch, mode, model, dated, rounds=3, no_field=False):  # noqa: F811
+    b = HeldBox(conn, tmp_path, monkeypatch, mode, MODELS_B[model], no_field=no_field)
     b.clock.now = D - 3
     b.isolate()                                               # the person isolates A; its entry flushed and noted
     b.table[SRC] = MAC_B                                      # B answers on the address now
@@ -299,7 +286,7 @@ def test_evidence_up_to_5_s_after_the_isolate_began_is_the_isolated_devices(conn
 
 @pytest.mark.parametrize("model", ["no_model", "model_isolate"])
 def test_an_older_firewall_without_the_field_isolates_the_other_device(conn, sent, tmp_path, monkeypatch, model):  # noqa: F811
-    b, k, m = other_device(conn, sent, tmp_path, monkeypatch, "defense", model, BEFORE, old_fw=True)
+    b, k, m = other_device(conn, sent, tmp_path, monkeypatch, "defense", model, BEFORE, no_field=True)
     assert b.isolated(k) == [MAC_B]
 
 
@@ -320,14 +307,14 @@ def test_the_no_mac_retry(conn, sent, tmp_path, monkeypatch, dated, iso):  # noq
     """The first look had no tie (the note not seen, the address flushed): the firewall's held refusal
     leaves no no_mac retry, and the rule is not latched; B appears and newer evidence comes: the rule runs again on
     it, and B is isolated only on evidence after A's isolation began."""
-    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, old_fw=True)
+    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, no_field=True)
     b.clock.now = D - 3
     b.isolate()
-    b.look(1, D - 5)                                          # no tie: no_mac (no note seen: an older firewall)
+    b.look(1, D - 5)                                          # no tie: no_mac (no note seen)
     inc = next(iter(b.p.book.incidents.values()))
     # the firewall refused its message as held: no no_mac cause stays (no retry armed for a held device)
     assert inc.rule_pending is None and not inc.protected_rule
-    b.ch.old_fw = False
+    b.ch.no_field = False
     b.table[SRC] = MAC_B
     k = len(b.ch.calls)
     from swirlagent.signals import Signal
@@ -445,8 +432,8 @@ def test_the_untell_helper_restores_only_on_a_held_refusal(monkeypatch):
 @pytest.mark.parametrize("can", [True, False], ids=["acted", "could_not"])
 def test_the_no_verdict_rule_notes_what_it_did(conn, sent, tmp_path, monkeypatch, can):  # noqa: F811
     """No model, defense: the rule isolates the device (its MAC in the neighbour table), or cannot (a static address
-    nothing ties, an older firewall): the incident's note says "acted" only in the first case."""
-    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, old_fw=True)
+    nothing ties): the incident's note says "acted" only in the first case."""
+    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, no_field=True)
     if can:
         b.table[SRC] = MAC
     else:
@@ -465,7 +452,7 @@ def test_the_reoffer_says_when_the_mac_was_not_known(conn, sent, tmp_path, monke
     """The rule could not act (no tie: "its MAC is not known"), the owner was told; later the address is tied to a
     device, some isolation ended and newer evidence came: the offer again does not say the MAC "is not known"."""
     from swirlagent import defense
-    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, old_fw=True)
+    b = HeldBox(conn, tmp_path, monkeypatch, "defense", None, no_field=True)
     b.table.pop(SRC, None)
     b.look(3, D - 5)
     inc = next(iter(b.p.book.incidents.values()))

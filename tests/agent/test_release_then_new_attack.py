@@ -656,33 +656,35 @@ def test_a_rearmed_incident_does_not_wait_for_the_model_in_defense():
     assert "isolate_device" in order and order.index("isolate_device") < order.index("MODEL")
 
 
-# --- a firewall whose alerts carry no times ------------------------------------
+# --- a source whose rows the read cut: no alert times ------------------------------------
 
 from pipeline_fakes import alerts as alerts_answer  # noqa: E402
+from pipeline_fakes import sources  # noqa: E402
 
 
-def old_fw_poll(at, mode, count, minutes=1, sid=2019232):
-    """An older firewall's `alerts` answer: by_sid rows only, no `sources`, no times."""
+def undated_poll(at, mode, count, minutes=1, sid=2019232):
+    """An `alerts` answer whose source is known, but whose rows the read cut: no times."""
     res = alerts_answer([(sid, 1, SRC, DST)], minutes=minutes)
     res["suricata"]["by_sid"][0]["count"] = count
+    res["suricata"]["sources"] = sources(res["suricata"]["by_sid"])
     return Poll(at, mode, {"alerts": res}, frozenset())
 
 
 def test_a_reread_or_a_wider_window_after_a_release_is_not_new_evidence(capsys):
-    """With a firewall whose alerts carry no times, the same alerts read again after a release (also in a wider
+    """With a source whose alerts carry no times, the same alerts read again after a release (also in a wider
     window, as after the mode went to management, which counts them as grown) are not new: the released device is
     not isolated again."""
     book = incidents.Book()
     ch = Firewall("defense", by="admin", since=NOW - 3000)
     p = Pipeline(owner_ms(), book=book, save=False)
-    p.on_poll(ch, None, old_fw_poll(NOW - 60, "defense", 3))
-    p.on_poll(ch, old_fw_poll(NOW - 60, "defense", 3), old_fw_poll(NOW - 30, "defense", 6))   # the attack grows
+    p.on_poll(ch, None, undated_poll(NOW - 60, "defense", 3))
+    p.on_poll(ch, undated_poll(NOW - 60, "defense", 3), undated_poll(NOW - 30, "defense", 6))   # the attack grows
     assert len(ch.told("isolate_device")) == 1
     first = ch.next_id
     ch.release(first, NOW - 20)
-    prev = old_fw_poll(NOW - 30, "defense", 6)
+    prev = undated_poll(NOW - 30, "defense", 6)
     for i, (count, minutes) in enumerate([(6, 1), (6, 1), (9, 5), (9, 5)]):   # re-reads; then a 5-minute window
-        cur = old_fw_poll(NOW + 30 * i, "defense", count, minutes)
+        cur = undated_poll(NOW + 30 * i, "defense", count, minutes)
         p.on_poll(ch, prev, cur)
         prev = cur
     assert len(ch.told("isolate_device")) == 1                       # never again on the old evidence
@@ -693,11 +695,11 @@ def test_counts_that_grow_in_the_same_window_after_a_release_are_new():
     book = incidents.Book()
     ch = Firewall("defense", by="admin", since=NOW - 3000)
     p = Pipeline(owner_ms(), book=book, save=False)
-    p.on_poll(ch, None, old_fw_poll(NOW - 60, "defense", 3))
-    p.on_poll(ch, old_fw_poll(NOW - 60, "defense", 3), old_fw_poll(NOW - 30, "defense", 6))
+    p.on_poll(ch, None, undated_poll(NOW - 60, "defense", 3))
+    p.on_poll(ch, undated_poll(NOW - 60, "defense", 3), undated_poll(NOW - 30, "defense", 6))
     ch.release(ch.next_id, NOW - 20)
-    p.on_poll(ch, old_fw_poll(NOW - 30, "defense", 6), old_fw_poll(NOW, "defense", 6))    # learnt; a re-read
-    p.on_poll(ch, old_fw_poll(NOW, "defense", 6), old_fw_poll(NOW + 30, "defense", 9))    # grew after NOW >= release
+    p.on_poll(ch, undated_poll(NOW - 30, "defense", 6), undated_poll(NOW, "defense", 6))    # learnt; a re-read
+    p.on_poll(ch, undated_poll(NOW, "defense", 6), undated_poll(NOW + 30, "defense", 9))    # grew after NOW >= release
     assert len(ch.told("isolate_device")) == 2
 
 
@@ -706,18 +708,18 @@ def test_counts_that_grow_in_the_same_window_after_a_release_are_new():
     ([(3, 1), (5, 5)], None),                 # a wider window shows more: not proof
     ([(3, 1), (3, 1), (5, 1)], True),         # grew in the same window after a read made after the change
 ])
-def test_the_old_evidence_hold_with_an_older_firewall(reads, newer):
-    """With a firewall whose alerts carry no times, the same alerts read again are not new (the poll's time is not
+def test_the_old_evidence_hold_with_undated_alerts(reads, newer):
+    """With a source whose alerts carry no times, the same alerts read again are not new (the poll's time is not
     theirs). Only a count that grew in the same window after a read made after the change is new; the hold
     (`Pipeline._old_evidence`, the held-by-person check) asks the same question."""
     from swirlagent import signals
     st, book = signals.SignalState(), incidents.Book()
-    prev = old_fw_poll(NOW - 60, "monitoring", 2)
+    prev = undated_poll(NOW - 60, "monitoring", 2)
     book.add(signals.evaluate(None, prev, st), prev.at)              # the attack, before the person's change
     [inc] = book.incidents.values()
     change = NOW - 5
     for i, (count, minutes) in enumerate(reads):
-        cur = old_fw_poll(NOW + 30 * i, "monitoring", count, minutes)
+        cur = undated_poll(NOW + 30 * i, "monitoring", count, minutes)
         book.add(signals.evaluate(prev, cur, st), cur.at)
         prev = cur
     assert incidents.newer_than(inc, change) is newer
@@ -727,9 +729,9 @@ def test_the_pipeline_holds_and_says_so_once(capsys):
     book = incidents.Book()
     p = Pipeline(owner_ms(Scripted(URGENT)), book=book, save=False)
     ch = Firewall("monitoring", by="admin", since=NOW - 5)
-    prev = old_fw_poll(NOW - 60, "monitoring", 2)
+    prev = undated_poll(NOW - 60, "monitoring", 2)
     p.on_poll(ch, None, prev)                                         # opened and looked at: before the change? held
-    p.on_poll(ch, prev, old_fw_poll(NOW, "monitoring", 4, minutes=5))   # a wider window: not proof
+    p.on_poll(ch, prev, undated_poll(NOW, "monitoring", 4, minutes=5))   # a wider window: not proof
     assert ch.mode == "monitoring" and ch.told("isolate_device") == []
     assert capsys.readouterr().err.count("evidence_time_unknown") == 1
 
@@ -863,7 +865,7 @@ def test_a_mac_tester_marked_by_the_firewall_raises_nothing_on_the_at_once_path(
 
 @pytest.mark.parametrize("signals_of", ["scan", "severe_spread"])
 def test_a_tester_refusal_without_the_mark_puts_the_mode_back(signals_of):
-    """An older firewall (no `tester` mark): the agent cannot tell; the firewall refuses the isolate as a tester's,
+    """No `tester` mark on the evidence: the agent cannot tell; the firewall refuses the isolate as a tester's,
     and the rule's raise goes back at once, with no message."""
     book = incidents.Book()
     if signals_of == "scan":
@@ -1135,7 +1137,7 @@ def test_a_box_only_scan_after_a_persons_change_is_not_called_older():
 def test_a_scan_with_no_time_after_a_persons_change_is_held_and_not_called_older():
     book = incidents.Book()
     book.person_mode_at, book.person_mode_seen = NOW - 300, NOW - 290
-    book.add([_fw_scan(None)], NOW - 20)                                           # an older firewall: no time
+    book.add([_fw_scan(None)], NOW - 20)                                           # no time
     ch = Firewall("defense", by="brain:test", since=NOW - 100)
     p = Pipeline(owner_ms(Scripted(URGENT)), book=book, save=False)
     p.on_poll(ch, quiet(NOW - 10, "defense"), quiet(NOW, "defense"))

@@ -1,7 +1,5 @@
 #!/bin/sh
 set -e
-# See postinst: an older swirlgate's sudoers file goes, the root helper's socket replaced it.
-dpkg-maintscript-helper rm_conffile /etc/sudoers.d/swirlgate 0.0.15~ -- "$@"
 # See postinst.
 for hook in ip-up.d/swirlgate-resolv ip-down.d/swirlgate-resolv ip-up.d/swirlgate-upnp ip-up.d/swirlgate-chrony ip-down.d/swirlgate-chrony; do
     dpkg-maintscript-helper rm_conffile "/etc/ppp/$hook" 0.0.63 -- "$@"

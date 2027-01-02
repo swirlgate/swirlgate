@@ -35,9 +35,9 @@ prompt (prompts/base.md) says once what that means.
 Every run appends one line to `runs.jsonl` in the state directory (rotated at 5 MB, one old file): the
 task, the outcome, the steps, the tool names, the token counts and the seconds: `seconds` is the whole time from the
 call, `wait_seconds` the part of it spent waiting for the one model slot (before the first step, and between steps
-while a triage went first) and `run_seconds` the rest, the time the task itself ran. A line from an older agent has
-only `seconds`. A triage that asked the firewall for its host's evidence (triage.py) also has `evidence_bytes`, its
-size in the packet (0: refused), and `evidence_ms`, how long the firewall took. No prompt, no result."""
+while a triage went first) and `run_seconds` the rest, the time the task itself ran. A triage that asked
+the firewall for its host's evidence (triage.py) also has `evidence_bytes`, its size in the packet (0: refused), and
+`evidence_ms`, how long the firewall took. No prompt, no result."""
 from __future__ import annotations
 
 import json
@@ -118,7 +118,6 @@ TRIM = {
     "incident_report": ("title", "timeline[]", "done[]", "open[]", "for_a_person[]"),
     "silence": ("proposals[].reason",),
 }
-ELLIPSIS = "…"
 # A field's name a model is seen to write for another one: read as that one when the right name is absent. Only where the
 # two cannot be told apart by their place: a triage's `reasons` sits beside actions that each carry a `reason`.
 ALIASES = {"triage": {"reason": "reasons"}}
@@ -167,7 +166,7 @@ BUDGETS = {"checkup": Budget(12, 240), "digest": Budget(20, 300, 8192),
            "triage": Budget(6, 90),
            # A final report (title, timeline, done, open) with a thinking model needs more than 4096 tokens: 8192 fits it,
            # and the retry stays.
-           "incident_report": Budget(20, 300, 8192), "investigation": Budget(40, 900),
+           "incident_report": Budget(20, 300, 8192),
            # One packet, one answer: the steps are for a cut or an answer that does not fit. Its wait for the slot and
            # its run together fit the firewall's deadline for the request (8 minutes), unless a triage takes the slot.
            "silence": Budget(4, 200, 8192)}

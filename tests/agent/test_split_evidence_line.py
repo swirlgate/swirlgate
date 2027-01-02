@@ -98,7 +98,7 @@ def test_the_split_survives_a_restart_and_a_damaged_one_is_dropped(tmp_path):
         assert Book.load(path).incidents[i.id].split is None, bad
     del data["incidents"][0]["split"]
     path.write_text(json.dumps(data))
-    assert Book.load(path).incidents[i.id].split is None             # a book of an older agent
+    assert Book.load(path).incidents[i.id].split is None             # none kept
 
 
 def test_the_triage_packet_carries_the_ruling_line_from_the_record():

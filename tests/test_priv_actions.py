@@ -242,7 +242,8 @@ def test_the_running_actions_are_in_the_sets_before_the_network_comes_up():
     assert act["After"] == ["swirlgate-firewall.service"]
     assert "systemd-networkd.service" in unit_keys("swirlgate-boot-state.service")["After"]
     assert "network" not in " ".join(act.get("Requires", []) + act.get("Wants", [])).replace("network-pre.target", "")
-    assert "systemctl reenable swirlgate-actions.service" in (REPO / "packaging/debian/postinst").read_text()
+    postinst = (REPO / "packaging/debian/postinst").read_text()
+    assert any("systemctl enable " in line and " swirlgate-actions.service" in line for line in postinst.splitlines())
 
 
 # --- the helper tells the owner, next to the audit row --------------------------------------

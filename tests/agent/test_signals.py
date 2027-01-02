@@ -4,6 +4,9 @@ import copy
 import json
 from pathlib import Path
 
+import pytest
+from pipeline_fakes import sources
+
 from swirlagent import signals
 from swirlagent.signals import Poll, SignalState, evaluate
 
@@ -38,6 +41,7 @@ def alerts(*rows, minutes=10, bans=None):
     a = fx("alerts")
     a["minutes"] = minutes
     a["suricata"]["by_sid"] = list(rows)
+    a["suricata"]["sources"] = sources(rows)
     if bans is not None:
         a["crowdsec"]["newest"] = bans
     return a
@@ -108,12 +112,31 @@ def test_ids_spread_nine_then_ten_inside_targets():
     assert [(x.code, x.host, x.weight, x.facts["inside_targets"]) for x in s] == [("ids.spread", src, 5, 10)]
 
 
-def test_ids_spread_ignores_outside_targets_and_rows_with_several_sources():
+def test_ids_spread_ignores_outside_targets():
     src = "192.168.10.9"
     out = alerts(*[row(100 + i, [src], [f"203.0.113.{20 + i}"]) for i in range(10)])
     assert "ids.spread" not in codes(evaluate(poll(0, alerts=QUIET), poll(30, alerts=out)))
-    two = alerts(*[row(100 + i, [src, "192.168.10.8"], [f"192.168.10.{20 + i}"]) for i in range(10)])
-    assert "ids.spread" not in codes(evaluate(poll(0, alerts=QUIET), poll(30, alerts=two)))
+
+
+def bare(*rows, **kw):
+    """An `alerts` answer without the per-source view: the key missing, or null."""
+    a = alerts(*rows)
+    a["suricata"].pop("sources")
+    a["suricata"].update(kw)
+    return a
+
+
+@pytest.mark.parametrize("kw", [{}, {"sources": None}], ids=["missing", "null"])
+def test_without_the_per_source_view_rows_with_one_source_pair_it_with_its_destinations(kw):
+    src, hosts = "192.168.10.9", [f"192.168.10.{20 + i}" for i in range(10)]
+    prev = poll(0, alerts=QUIET)
+    s = evaluate(prev, poll(30, alerts=bare(*[row(100 + i, [src], [d], severity=1) for i, d in enumerate(hosts)], **kw)))
+    by = {x.code: x for x in s}
+    assert set(by) == {"ids.severe", "ids.many", "ids.spread"} and {x.host for x in s} == {src}
+    assert sorted(by["ids.severe"].facts["targets"]) == hosts and by["ids.spread"].facts["inside_targets"] == 10
+    two = bare(*[row(100 + i, [src, "192.168.10.8"], [d], severity=1) for i, d in enumerate(hosts)], **kw)
+    s = evaluate(prev, poll(30, alerts=two))                 # two sources: which one hit which is not certain
+    assert "ids.spread" not in codes(s) and all("targets" not in x.facts for x in s)
 
 
 def test_ban_local_a_community_ban_is_not_one_a_local_one_is():
@@ -406,7 +429,7 @@ def test_a_row_with_an_outside_source_beside_an_inside_one_still_keys_the_inside
     mixed = alerts(row(2003, [ATTACKER, "198.51.100.7"], [VICTIM], severity=1))
     s = evaluate(poll(0, alerts=QUIET), poll(30, alerts=mixed))
     assert sorted(x.host for x in s) == [VICTIM, ATTACKER]
-    assert all("targets" not in x.facts for x in s)       # two sources: which one hit the victim is not certain
+    assert {x.host: x.facts.get("targets") for x in s} == {VICTIM: None, ATTACKER: [VICTIM]}
 
 
 def test_a_host_that_is_a_source_elsewhere_still_gets_its_own_signal():

@@ -192,7 +192,7 @@ def timed(row_, last_at):
     return {**row_, "last_at": last_at}
 
 
-@pytest.mark.parametrize("last_at", [None, 1_794_999_900])          # an older firewall without times, and one with
+@pytest.mark.parametrize("last_at", [None, 1_794_999_900])          # scans without times, and with
 def test_a_sweep_seen_under_the_old_threshold_is_not_new_when_the_threshold_is_lowered(last_at):
     from swirlagent import incidents
     sweep = origin(7, 1, 100, 100)
@@ -204,7 +204,8 @@ def test_a_sweep_seen_under_the_old_threshold_is_not_new_when_the_threshold_is_l
     assert s.fresh is False
     assert book.add([s], NOW + 360) == [] and book.incidents == {}
     # the same device going on is new evidence, one more connection or minute is enough
-    more = timed({**sweep, "conns": 101, "failed": 101}, last_at + 60) if last_at else {**sweep, "conns": 101, "failed": 101}
+    more = {**sweep, "conns": 101, "failed": 101}
+    more = timed(more, last_at + 60) if last_at else more
     [s] = [s for s in evaluate(None, scan_poll(more, at=NOW + 420), st) if s.code == "zeek.scan"]
     assert s.fresh is True
     assert len(book.add([s], NOW + 420)) == 1
@@ -212,8 +213,8 @@ def test_a_sweep_seen_under_the_old_threshold_is_not_new_when_the_threshold_is_l
 
 def test_a_sweep_that_grows_across_the_threshold_is_still_new_evidence():
     st = SignalState()
-    assert [s for s in evaluate(None, scan_poll(origin(9, 1, 90, 90), at=NOW), st) if s.code == "zeek.scan"] == []
-    [s] = [s for s in evaluate(None, scan_poll(origin(10, 1, 100, 100), at=NOW + 30), st) if s.code == "zeek.scan"]
+    assert [s for s in evaluate(None, scan_poll(timed(origin(9, 1, 90, 90), int(NOW) - 60), at=NOW), st) if s.code == "zeek.scan"] == []
+    [s] = [s for s in evaluate(None, scan_poll(timed(origin(10, 1, 100, 100), int(NOW)), at=NOW + 30), st) if s.code == "zeek.scan"]
     assert s.fresh is True
 
 
