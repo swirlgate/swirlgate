@@ -95,6 +95,13 @@ nav = [
   ] },
   { "How it works" = [
     { "Apply and rollback" = "explanation/how-it-works.md" },
+    { "Rollback, boot and power cut: every case" = "explanation/rollback-cases.md" },
+    { "How timed actions hold" = "explanation/timed-actions.md" },
+    { "The brain in detail" = [
+      { "How an action is carried out" = "explanation/brain-actions.md" },
+      { "Old and new evidence" = "explanation/brain-evidence.md" },
+      { "Alert reads and repeats" = "explanation/brain-signals.md" },
+    ] },
     { "Hardening" = "explanation/hardening.md" },
     { "Security test: 0.0.60 release candidate" = "explanation/security-tests/lan-0.0.60.md" },
     { "Security test: 0.0.61 development build" = "explanation/security-tests/lan-0.0.61.md" },

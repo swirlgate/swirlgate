@@ -49,6 +49,10 @@ go straight to the one whose question you have.
 | [Testers and protected hosts](brain-testers.md) | Which hosts may test my network, which must never be cut off, and what does the brain do when a protected host attacks or is attacked? |
 | [Limits, checks and what is kept where](brain-troubleshooting.md) | Something looks wrong: the known limits, the checks, a model that stays at `judges`, the files. |
 
+Three more pages explain how it works inside, for the reader who wants every rule:
+[how an action is carried out](../explanation/brain-actions.md), [old and new evidence](../explanation/brain-evidence.md) and
+[how alerts are read and repeats counted](../explanation/brain-signals.md).
+
 - **Setting a brain up for the first time:** switch it on, the model, then online, offline and the first checkup.
 - **A message just reached your phone:** reports and messages.
 - **Deciding what the brain may do and how it judges:** modes and permissions, the model, what it watches, defense, testers and protected hosts.
