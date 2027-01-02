@@ -144,7 +144,7 @@ login_window_minutes = 5       # the window (default 5)
 login_probes = 8               # tries for a name that is no account, failed or refused by the limit (default 8)
 alert_rules = 5                # different Suricata rules for one inside host in 10 minutes (default 5)
 alert_targets = 10             # inside hosts one inside host sent alerts toward in 10 minutes (default 10)
-alert_repeat_seconds = 30      # seconds a host's severe alerts at inside hosts went on (default 30)
+alert_repeat_seconds = 30      # seconds a host's severe alerts at other hosts went on (default 30)
 brain_refusals = 3             # calls of the brain the firewall refused in 10 minutes (default 3)
 dns_queries_per_round = 500    # names one client asked in one poll round (default 500)
 ```
